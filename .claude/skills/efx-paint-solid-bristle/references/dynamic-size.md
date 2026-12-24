@@ -24,13 +24,21 @@ surface-bristle set `SURFACE_BRISTLE_RESPONSE_IDS` (declared and exported in
 the leaf `bristles.ts`, the source of truth): bristle-round (Gouache),
 bristle-acrylic, bristle-impasto-soft, bristle-impasto-hard, bristle-chalk,
 bristle-fiber-soft, bristle-solid, bristle-solid-paint — the same eight the
-shared engine routes. For the six non-solid surface responses the px addition
-stacks on the preset `BrushPreset.pressureSize` exponent taper — the two laws
-combine:
-`footprint = (size[0] + (size[1] − size[0])·pr^pressureSize)·speed·sizeMult·0.8
-+ (amount·pr)/(2·h)` — and the taper itself is untouched. `'pen'` (Pen 1B),
-the watercolor responses (`'round'`, `'detail'`, `'flat'`…) and unknown ids
-return exactly 0; a pressure-less pointer adds 0 everywhere. The per-stroke
+shared engine routes. quick 261224-j3y (artist ruling 2026-12-24): the base of
+all eight surface responses is pressure-invariant — `pressureTaperFactor`
+(bristles.ts, exported at the package root) returns 1, so the base is the
+full-pressure `size[1]` and the px addition is the ONLY pressure-size term:
+`diameter(p) = brushPx + maxPx·p` (Brush size 10 + Max size 300 → 10 px at
+touch-down, 40 px at p = 0.1, 130 px at p = 0.4, 310 px at full pressure) and
+**Max size 0 paints exactly the Brush size at every pressure**. The three
+mirrors call the ONE helper — `Engine.brushRadius`,
+`aquarelleFootprint.ts`'s `brushRadius` and `aquarelleStrokeBand.ts`'s
+`paintRadiusDocFor` — so the cursor ring, the stamped area and the stroke band
+cannot drift. `'pen'` (Pen 1B), the watercolor responses (`'round'`,
+`'detail'`, `'flat'`…) and unknown ids keep the preset
+`BrushPreset.pressureSize` exponent taper (`clamp01(pressure)^pressureSize`,
+non-finite pressure as 0) and return exactly 0 from `solidPressureRadius`; a
+pressure-less pointer adds 0 everywhere. The per-stroke
 `solidPressureSize` record gate (app `snapshotAquarelleRecord`) and attach
 gate (`resolveStrokeBrush`) use `isSurfaceBristleResponseId` /
 `isSurfaceBristleResponse(base)` — the same 8, never under Lift;
@@ -40,7 +48,7 @@ Engine.ts) — it no longer gates Pressure size. `SOLID_PRESSURE_SIZE` 50 now
 applies to all 8 (UAT approved 2026-12-21: the default-50 impact on every
 Medium pen stroke was approved live); old recordings without the per-stroke
 key fall back to the
-document value (`??` law). `Engine.brushRadius` read unchanged:
+document value (`??` law). `Engine.brushRadius` reads unchanged:
 `solidPressureRadius(b.id, b.solidPressureSize ?? this.solidTuning.pressureSize,
 this.stroke?.sizePr ?? 0, workingHeight)`.
 
@@ -51,18 +59,23 @@ bristle-acrylic, bristle-impasto-soft, bristle-impasto-hard, bristle-chalk,
 bristle-fiber-soft, bristle-solid, bristle-solid-paint; exported at the
 package root; Pen 1B and Watercolor keep the plain 1..512 px Brush size
 control) the Studio top-bar `physics-brush-size` SliderStepper blends Brush
-size and Pressure size into ONE control on a 1012 px display track
-(`PAINT_SIZE_MAX_PX + SOLID_TUNING_BANDS.pressureSize.max = 512 + 500`): the
+size and Max size into ONE control on ONE **512 px track** (`trackMax =
+primaryMax`, quick 261224-j3y — was 512 + 500 = 1012 px): the
 blue thumb (`#3289cc`) is Brush size px (1..512), the yellow thumb (`#fbbf24`)
-the Pressure size reach — drawn at size + pressureSize (Pressure size px,
-0..500, clamped at the track max). Two readouts ride the label row
-(`Brush size` + `Pressure size`), both always visible, and each thumb and
+the **Max size** reach — drawn at (Brush size + Max size)/512 and capped at
+the track end: when the sum exceeds 512 the yellow thumb stays PINNED at the
+track end while the blue thumb still reaches its own 512 max, and both thumbs
+merge at 512 when the sum reaches the end; Max size 0 hides the yellow thumb
+and ends the fill at the blue thumb. Two readouts ride the label row
+(`Brush size` + `Max size` — the visible label renamed from "Pressure size" by
+quick 261224-j3y), both always visible, and each thumb and
 each readout edits its OWN band directly (`sliderDualBandGrab` hit-tests the
-grabbed thumb; Pressure size 0 = coincident thumbs, pointer side decides):
+grabbed thumb; Max size 0 = coincident thumbs, pointer side decides):
 Brush size → `onBrushSizeChange(aquarellePaintCanonicalFromPx(value))` +
-`commitAquarelleSelectionParam('size', …)`; Pressure size →
+`commitAquarelleSelectionParam('size', …)`; Max size →
 `SolidTuning.pressureSize` via `onSolidTuningChange` / `onSolidTuningCommit`
-(the Solid tuning writer pair). Clicking a thumb or focusing a readout
+(the Solid tuning writer pair). Pointer mapping runs on the 512 grid
+(`sliderDualBandPointerValue`). Clicking a thumb or focusing a readout
 ACTIVATES that band (the thumb wears a white ring, the readout a
 band-coloured border) — the ± steppers step the active band;
 `aquarelleBrushSizeBand` is `'size' | 'pressure'`, session-only, never
@@ -75,3 +88,26 @@ writer). Pure band math lives in
 Studio restyle: dark rounded track `#222222`, muted fill `#526571`, thumbs
 `#3289cc` / `#fbbf24`; the cursor ring and painted footprint already grow with
 real pen pressure (the law above) — no change.
+
+**Quick 261224-j3y (artist ruling 2026-12-24; UAT rows PENDING):** four linked
+fixes on the eight Medium surface responses: (1) linear size law
+`diameter(p) = brushPx + maxPx·p` (Brush size 10 + Max size 300 → 10 / 40 /
+130 / 310 px at p = 0 / 0.1 / 0.4 / 1); (2) Max size 0 = exactly the Brush
+size at every pressure (the doubled-variation bug: the six non-solid surface
+responses used to taper the base with `Math.pow(pr, pressureSize)` while the
+px addition stacked); (3) the visible label reads **"Max size"** (readout
+label, active-band aria-label, and the dead Medium settings label — the blue
+band stays "Brush size"; field names `pressureSize` / `solidPressureSize`
+untouched); (4) the dual-band slider on ONE 512 px track (pinned yellow thumb,
+merged at 512). Pins: `bristles.test.ts` (pressureTaperFactor surface 1 /
+non-surface exponent taper), `solidPressureSize.test.ts` (root re-export,
+engine call-site, Max size 0 constancy all 8, linear law, exact projection
+delta 200·(1−0.2)/(2·DH) = 0.074074), `solidTuning.test.ts` (Gouache
+pressure-invariant base + px addition), `engineTraceSpacing.test.ts` (Size 1
+Bristle Round 1.8066 px at widthFactor 1 / floored 0.9033 px at 0.5 with
+amountScale 1.10706), `aquarelleFootprint.test.ts` +
+`aquarelleStrokeBand.test.ts` (constancy, linear law, three-mirror agreement
+at 12 decimals), `sliderStepperBands.test.ts` + `SliderStepper.test.tsx`
+(512-grid layout/pinned/merged/pointer/grab + pinned render/drag and merged
+render), `PhysicsPaintTopBar.test.ts` ('Max size' assertions + positive source
+pins).

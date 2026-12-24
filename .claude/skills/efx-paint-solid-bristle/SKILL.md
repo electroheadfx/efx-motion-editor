@@ -1,6 +1,6 @@
 ---
 name: efx-paint-solid-bristle
-description: EFX paint Solid Bristle (Medium) response — bristle-solid, Solid paint (bristle-solid-paint), and the EIGHT shared surface responses (bristle-round/Gouache, acrylic, impasto-soft, impasto-hard, chalk, fiber-soft, solid, solid-paint; Pen 1B excluded): the study surface law and study tips, the stroke-anchored tip sampler (Tip blur, Sampling, Motion blur), Tip spacing (Projection | Brush | Spray, tipOffset), the SolidTuning document bag and panel, dynamic Pressure size (pen pressure, SURFACE_BRISTLE_RESPONSE_IDS), the stable stroke heading law (tipHeading.ts), the corner tip law (span foreshorten, look-ahead hold, corner commit + miter, corner tip fade), the relief grain leveling laws (MEDIUM_BURIAL_THICKNESS burial table, uBurialOn, evalBase, liveReliefEq, bristleReliefUnifiedFS), the Medium thickness pressure taper (reliefTaper, reliefPress), the paper-level emboss split (uPaperEmboss, Paper tab "Paper emboss"), the Medium edge-thickness ridge (reliefEdge 0..100, Edge thickness row, RIDGE_GLSL, RIDGE_GAIN 128.0, ridgePress, ridgeBasePress, tilt law), the water dilution law (reliefDilute, RELIEF_DILUTE_GAIN 0.25 / RELIEF_DILUTE_MAX 0.5), the UAT round-1 display law (uPaperFond, fondComp, paperFondAligned), and the §4.2 run value-jitter bands (makeBristles: dark 0.94–0.99, light 1.02–1.06, neutral 0.96–1.04). Load before touching the Solid Bristle response, its engine predicates, its tuning bag, the pressure/size law, the tip heading law, the relief grain leveling laws, the thickness pressure taper, the paper-level emboss split, the edge thickness ridge, the water dilution law, or the Render tab's Brush & tip rows.
+description: EFX paint Solid Bristle (Medium) response — bristle-solid, Solid paint (bristle-solid-paint), and the EIGHT shared surface responses (bristle-round/Gouache, acrylic, impasto-soft, impasto-hard, chalk, fiber-soft, solid, solid-paint; Pen 1B excluded): the study surface law and study tips, the stroke-anchored tip sampler (Tip blur, Sampling, Motion blur), Tip spacing (Projection | Brush | Spray, tipOffset), the SolidTuning document bag and panel, dynamic Pressure size (pen pressure, SURFACE_BRISTLE_RESPONSE_IDS), the pressure-invariant Medium surface base and Max size law (pressureTaperFactor, diameter(p) = brushPx + maxPx·p, 512 px dual-band track with the pinned yellow thumb, 'Max size' label), the stable stroke heading law (tipHeading.ts), the corner tip law (span foreshorten, look-ahead hold, corner commit + miter, corner tip fade), the relief grain leveling laws (MEDIUM_BURIAL_THICKNESS burial table, uBurialOn, evalBase, liveReliefEq, bristleReliefUnifiedFS), the Medium thickness pressure taper (reliefTaper, reliefPress), the paper-level emboss split (uPaperEmboss, Paper tab "Paper emboss"), the Medium edge-thickness ridge (reliefEdge 0..100, Edge thickness row, RIDGE_GLSL, RIDGE_GAIN 128.0, ridgePress, ridgeBasePress, tilt law), the water dilution law (reliefDilute, RELIEF_DILUTE_GAIN 0.25 / RELIEF_DILUTE_MAX 0.5), the UAT round-1 display law (uPaperFond, fondComp, paperFondAligned), and the §4.2 run value-jitter bands (makeBristles: dark 0.94–0.99, light 1.02–1.06, neutral 0.96–1.04). Load before touching the Solid Bristle response, its engine predicates, its tuning bag, the pressure/size law, the tip heading law, the relief grain leveling laws, the thickness pressure taper, the paper-level emboss split, the edge thickness ridge, the water dilution law, or the Render tab's Brush & tip rows.
 ---
 
 # EFX Paint — Solid Bristle (the Medium response, shipped 2026-12-07/08; shared engine since 2026-12-09)
@@ -18,7 +18,7 @@ load the whole set. When unsure which law applies, read
 | Topic | Reference file |
 | --- | --- |
 | Response identity, landing bag, the SHARED ENGINE RULE, the Pen 1B exception, bundled study tips | `references/shared-engine.md` |
-| Dynamic Pressure size law (`solidPressureRadius`, the top-bar dual-band Pressure size — blue Brush size thumb, yellow Pressure size thumb) | `references/dynamic-size.md` |
+| Dynamic size law (`solidPressureRadius`, `pressureTaperFactor` — pressure-invariant Medium surface base, Max size, the 512 px dual-band top-bar control: blue Brush size thumb, yellow Max size thumb) | `references/dynamic-size.md` |
 | The tip sampler (`STUDY_TIP_MASK`; the live Tip blur / Sampling / Motion blur rows) | `references/tip-sampler.md` |
 | Tip spacing (`Projection \| Brush \| Spray`, `tipOffset`, the Paint tab's three-mode group band) | `references/tip-spacing.md` |
 | Stable stroke heading (`tipHeading.ts`, the hover cursor ring) | `references/tip-heading.md` |
@@ -44,3 +44,15 @@ paint colour is the only intended change (probe tooth-burial: pigment digests +
 `digestPaper` / `digestRelief` re-baselined — a tiny colour-gated pickup drift
 reaches the gather coverage; every row verdict unchanged). Details in
 `references/surface-law.md` and `references/verification-gates.md`.
+
+The pressure-invariant surface base + Max size (quick 261224-j3y, artist
+ruling 2026-12-24; UAT rows PENDING): for the eight Medium surface responses
+`pressureTaperFactor` (bristles.ts, package root) returns 1 so the base is the
+full-pressure `size[1]` and the Max size px addition is the ONLY pressure-size
+term — `diameter(p) = brushPx + maxPx·p`, Max size 0 = exactly the Brush size
+at every pressure; the three mirrors (Engine.brushRadius, aquarelleFootprint,
+aquarelleStrokeBand) share the ONE helper; the top-bar dual-band slider runs
+on ONE 512 px track (yellow thumb pinned at the track end, merged at 512) and
+the visible label reads "Max size"; watercolor / Pen 1B keep the exponent
+taper. Details in `references/dynamic-size.md`,
+`references/verification-gates.md` and `references/seams-and-files.md`.

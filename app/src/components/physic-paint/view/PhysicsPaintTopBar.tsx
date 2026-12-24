@@ -649,13 +649,15 @@ export function PhysicsPaintTopBar({
                 2026-12-21): the dual-band control serves the eight Medium
                 surface responses (the brush tool with a surface-bristle tip:
                 SURFACE_BRISTLE_RESPONSE_IDS). The blue thumb is the Brush
-                size through the ONE px law, the yellow thumb the Pressure
-                size reach through the tuning writer pair; each thumb and
-                each readout edits its own band directly on one track scaled
-                across the Brush size max plus the Pressure size max, and
-                clicking one activates it (the ± steppers step the active
-                band); one gesture = one value = one store. Pen 1B and
-                Watercolor keep the plain control. */}
+                size through the ONE px law, the yellow thumb the Max size
+                reach through the tuning writer pair; each thumb and each
+                readout edits its own band directly on ONE track scaled to
+                the Brush size max (512 px, quick 261224-j3y) — when Brush
+                size + Max size reaches the end the yellow thumb pins at the
+                track end and both thumbs merge at 512 — and clicking one
+                activates it (the ± steppers step the active band); one
+                gesture = one value = one store. Pen 1B and Watercolor keep
+                the plain control. */}
             <TopBarSlider
               id="physics-brush-size"
               label="Brush size"
@@ -672,7 +674,7 @@ export function PhysicsPaintTopBar({
               }}
               disabled={disabled}
               class="physics-paint-topbar-size"
-              ariaLabel={pressureBandActive ? 'Pressure size' : 'Brush size'}
+              ariaLabel={pressureBandActive ? 'Max size' : 'Brush size'}
               {...(surfaceBrushContext ? { dualBand: {
                 primaryValue: liveBrushSizePx,
                 primaryMin: PAINT_SIZE_MIN_PX,
@@ -683,7 +685,7 @@ export function PhysicsPaintTopBar({
                 active: pressureBandActive ? ('secondary' as const) : ('primary' as const),
                 onActiveChange: (band: 'primary' | 'secondary') => setAquarelleBrushSizeBand(band === 'secondary' ? 'pressure' : 'size'),
                 primaryLabel: 'Brush size',
-                secondaryLabel: 'Pressure size',
+                secondaryLabel: 'Max size',
                 onPrimaryChange: (value: number) => onBrushSizeChange(aquarellePaintCanonicalFromPx(value)),
                 onPrimaryCommit: (value: number) => { void commitAquarelleSelectionParam('size', aquarellePaintCanonicalFromPx(value)); },
                 onSecondaryChange: (value: number) => { onSolidTuningChange?.({ pressureSize: value }); },

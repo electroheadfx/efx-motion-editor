@@ -44,8 +44,10 @@ const ROW_LABELS: Record<keyof SolidTuning, string> = {
   // 2026-12-08: Blur is back with its PRE-FILTER definition (the mask is
   // softened before it stamps).
   // 261209-ndg: Pressure size lives in the Render tab too — labeled for the
-  // Record completeness only.
-  pressureSize: 'Pressure size',
+  // Record completeness only. quick 261224-j3y: renamed 'Max size' — the Max
+  // size band lives in the top-bar Brush size control (labeled here for Record
+  // completeness only).
+  pressureSize: 'Max size',
   tipBlur: 'Blur',
   tipSample: 'Sampling',
   tipMotionBlur: 'Motion blur',

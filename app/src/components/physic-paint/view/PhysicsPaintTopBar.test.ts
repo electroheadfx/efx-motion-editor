@@ -1592,8 +1592,9 @@ describe('quick-261112 top-bar action cluster (retired to the canvas stack, 2611
 // quick 261221-lqu (direct-drag revision, artist ruling 2026-12-21): the
 // Studio top-bar Brush size control is a dual-band SliderStepper on the eight
 // Medium surface responses — blue thumb = Brush size px, yellow thumb = the
-// Pressure size reach (solidTuning.pressureSize); each thumb/readout edits
-// its own store; clicking one activates it for the ± steppers.
+// Max size reach (solidTuning.pressureSize; renamed 'Max size' by quick
+// 261224-j3y) on ONE 512 px track; each thumb/readout edits its own store;
+// clicking one activates it for the ± steppers.
 describe('quick 261221-lqu — dual-band Brush size (eight Medium responses)', () => {
   afterEach(() => {
     aquarelleBrushSizeBand.value = 'size';
@@ -1630,7 +1631,7 @@ describe('quick 261221-lqu — dual-band Brush size (eight Medium responses)', (
       const dual = node.props.dualBand;
       expect(dual, `${id} dual band`).toBeDefined();
       expect(dual.primaryLabel).toBe('Brush size');
-      expect(dual.secondaryLabel).toBe('Pressure size');
+      expect(dual.secondaryLabel).toBe('Max size');
       expect(dual.primaryMin).toBe(1);
       expect(dual.primaryMax).toBe(512);
       expect(dual.secondaryMin).toBe(0);
@@ -1647,7 +1648,7 @@ describe('quick 261221-lqu — dual-band Brush size (eight Medium responses)', (
     expect(tuned.props.dualBand.secondaryValue).toBe(120);
   });
 
-  it('each band writer routes to its own store — blue → Brush size, yellow → Pressure size', () => {
+  it('each band writer routes to its own store — blue → Brush size, yellow → Max size', () => {
     aquarelleSelectedTipId.value = 'bristle-solid';
     const onBrushSizeChange = vi.fn();
     const onSolidTuningChange = vi.fn();
@@ -1672,7 +1673,7 @@ describe('quick 261221-lqu — dual-band Brush size (eight Medium responses)', (
     expect(() => dual.onPrimaryCommit(37)).not.toThrow();
   });
 
-  it('Pressure band active swaps the ± target to Pressure size', () => {
+  it('Max size band active swaps the ± target to Max size', () => {
     aquarelleSelectedTipId.value = 'bristle-solid';
     aquarelleBrushSizeBand.value = 'pressure';
     const onSolidTuningChange = vi.fn();
@@ -1688,7 +1689,7 @@ describe('quick 261221-lqu — dual-band Brush size (eight Medium responses)', (
     expect(node.props.min).toBe(0);
     expect(node.props.max).toBe(500);
     expect(node.props.value).toBe(120);
-    expect(node.props.ariaLabel).toBe('Pressure size');
+    expect(node.props.ariaLabel).toBe('Max size');
     expect(node.props.dualBand.active).toBe('secondary');
     node.props.onChange(77);
     expect(onSolidTuningChange).toHaveBeenCalledWith({ pressureSize: 77 });
@@ -1766,6 +1767,8 @@ describe('quick 261221-lqu — dual-band Brush size (eight Medium responses)', (
     expect(body.split('onSolidTuningCommit?.({ pressureSize: value })').length - 1).toBe(2);
     expect(body.split('dualBand:').length - 1).toBeGreaterThanOrEqual(1);
     expect(body.split('physics-brush-size').length - 1).toBe(1);
+    expect(body.split("secondaryLabel: 'Max size'").length - 1).toBe(1);
+    expect(body.split("ariaLabel={pressureBandActive ? 'Max size' : 'Brush size'}").length - 1).toBe(1);
   });
 });
 

@@ -15,9 +15,11 @@
   the gate is the eight Medium surface responses (`SURFACE_BRISTLE_RESPONSE_IDS`
   — bristle-round/Gouache, bristle-acrylic, bristle-impasto-soft,
   bristle-impasto-hard, bristle-chalk, bristle-fiber-soft, bristle-solid,
-  bristle-solid-paint); the px addition stacks on the preset `pressureSize`
-  exponent taper (two laws combine); `'pen'` and `'round'` still return 0; at
-  Pressure size 0 the footprint is byte-identical; a mouse/trackpad always
+  bristle-solid-paint); quick 261224-j3y: the surface base is pressure-invariant
+  (`pressureTaperFactor` = 1 → base = `size[1]`) so the px addition is the ONLY
+  pressure-size term — `diameter(p) = brushPx + maxPx·p`, and Max size 0 = exactly
+  the Brush size at every pressure; `'pen'` and `'round'` keep the preset
+  `pressureSize` exponent taper and still return 0; a mouse/trackpad always
   paints the Size-set base; a pen at full pressure paints base + row px; the
   cursor ring and the stroke band grow with the same law and the same
   working-height scale; live = committed at the default 50 (now applies to all
@@ -33,6 +35,37 @@
   Gouache; mouse no addition; Pen 1B / Watercolor unchanged; change the row
   with strokes painted → keep recorded footprint; re-render / reopen /
   replay) — see the 261221-kwj SUMMARY
+- Pressure-invariant surface base + Max size (quick 261224-j3y; live UAT rows
+  PENDING): `pressureTaperFactor(brushId, pressure, exponent)` in `bristles.ts`
+  (package-root re-export) returns 1 for the eight Medium surface responses and
+  `Math.pow(clamp01(finite ? pressure : 0), exponent)` for every other brush;
+  all three mirrors call it (`Engine.brushRadius`,
+  `aquarelleFootprint.ts` `brushRadius`, `aquarelleStrokeBand.ts`
+  `paintRadiusDocFor`) — base = `size[1]·sizeMult·0.8` at every pressure for
+  the 8, so Max size 0 = exactly the Brush size and `diameter(p) = brushPx +
+  maxPx·p` (10 + 300 → 10 / 40 / 130 / 310 px at p = 0 / 0.1 / 0.4 / 1);
+  watercolor responses / Pen 1B keep the exponent taper. Dual-band slider on
+  ONE 512 px track (`trackMax = primaryMax`): yellow thumb = (Brush size + Max
+  size)/512 pinned at the track end when the sum exceeds 512 (400 + 300 →
+  width 112/512), blue thumb still reaches 512, merged at 512, Max size 0 hides
+  the yellow thumb; pointer/grab on the 512 grid (secondary at fraction 1 with
+  primary 400 → 112). Visible label 'Max size' in the readout label, the
+  active-band aria-label and the dead Medium settings label; field names
+  (`pressureSize`, `solidPressureSize`) untouched. Pins: `pnpm --dir
+  packages/efx-watercolor exec vitest run src/playground/bristles.test.ts
+  src/playground/solidTuning.test.ts src/playground/solidPressureSize.test.ts
+  src/playground/engineTraceSpacing.test.ts
+  src/playground/projectionPressureSize.test.ts` + `pnpm --dir app exec vitest
+  run src/components/physic-paint/engine/aquarelleFootprint.test.ts
+  src/components/physic-paint/view/aquarelleStrokeBand.test.ts
+  src/components/shared/sliderStepperBands.test.ts
+  src/components/shared/SliderStepper.test.tsx
+  src/components/physic-paint/view/PhysicsPaintTopBar.test.ts`. Trace spacing
+  re-derived: Size 1 Bristle Round 1.8066 px at widthFactor 1, 0.9033 px
+  floored at 0.5 (amountScale 1.10706); projection delta 0.074074 (ratio
+  1.478). Live UAT rows PENDING (see the 261224-j3y SUMMARY): 10 + 300 linear
+  read; 50 + 0 exactly 50 px all 8; 'Max size' label + aria; pinned/merged/
+  hidden yellow thumb; replay / bake identical.
 - Corner tip law (UAT approved 2026-12-11): `pnpm --dir packages/efx-watercolor
   exec vitest run src/playground/lookaheadStampBuffer.test.ts
   src/playground/studyTipForeshorten.test.ts`; probe: fan bar 0 beyond-band ink
