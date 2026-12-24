@@ -638,11 +638,10 @@ describe('studio bar variant (quick 261130-i74)', () => {
 
 /**
  * quick 261221-lqu (direct-drag revision — artist ruling 2026-12-21) — the
- * optional dual-band studioBar props.
- *
- * `dualBand` adds the Pressure size reach to the studioBar variant: the blue
- * thumb = Brush size (primary), the yellow thumb = the Pressure size reach
- * drawn from the primary end (secondary). Each thumb and readout edits its own
+ * optional dual-band studioBar props. quick 261224-j3y: ONE 512 px track
+ * (trackMax = primaryMax) — the blue thumb = Brush size (primary), the yellow
+ * thumb = the Max size reach drawn at (Brush size + Max size)/512 and pinned at
+ * the track end when the sum passes 512. Each thumb and readout edits its own
  * band directly; clicking one ACTIVATES that band (the ± steppers follow it).
  * Absent (or without `studioBar`) every existing slider renders and behaves
  * byte-identical.
@@ -652,8 +651,8 @@ describe('dual band (quick 261221-lqu)', () => {
     return (vnode.props.style ?? {}) as Record<string, unknown>;
   }
 
-  /** A 1012px-wide track starting at x=0 — `clientX` maps to fraction × 1012. */
-  function trackTarget(width = 1012) {
+  /** A 512px-wide track starting at x=0 — `clientX` maps to fraction × 512 (trackMax = primaryMax). */
+  function trackTarget(width = 512) {
     return {
       setPointerCapture: () => {},
       getBoundingClientRect: () => ({ left: 0, top: 0, width, height: 22, right: width, bottom: 22 }),
@@ -678,7 +677,7 @@ describe('dual band (quick 261221-lqu)', () => {
       active: 'primary' as const,
       onActiveChange: vi.fn(),
       primaryLabel: 'Brush size',
-      secondaryLabel: 'Pressure size',
+      secondaryLabel: 'Max size',
       onPrimaryChange: vi.fn(),
       onPrimaryCommit: vi.fn(),
       onSecondaryChange: vi.fn(),
@@ -708,23 +707,23 @@ describe('dual band (quick 261221-lqu)', () => {
     expect(byTestId(tree, 'slider-stepper-value-primary')).toBeUndefined();
   });
 
-  it('draws both readouts and the blue/yellow thumbs on the 1012 px scale — no switcher', () => {
+  it('draws both readouts and the blue/yellow thumbs on the 512 px track — no switcher', () => {
     const tree = renderStepper({ studioBar: true, min: 1, max: 512, value: 10, dualBand: baseDual() });
 
-    // Two readouts: Brush size + Pressure size (mixed case, each editing its band).
+    // Two readouts: Brush size + Max size (mixed case, each editing its band).
     expect(byTestId(tree, 'slider-stepper-value-primary')!.props.value).toBe('10');
     expect(byTestId(tree, 'slider-stepper-value-primary')!.props['aria-label']).toBe('Brush size');
     expect(byTestId(tree, 'slider-stepper-value-secondary')!.props.value).toBe('50');
-    expect(byTestId(tree, 'slider-stepper-value-secondary')!.props['aria-label']).toBe('Pressure size');
+    expect(byTestId(tree, 'slider-stepper-value-secondary')!.props['aria-label']).toBe('Max size');
     expect(byTestId(tree, 'slider-stepper-band-switcher')).toBeUndefined();
     expect(byTestId(tree, 'slider-stepper-band-primary')).toBeUndefined();
 
-    // One muted fill spans to the yellow thumb (size + pressure = 60 on the 1012 scale).
+    // One muted fill spans to the yellow thumb (size + Max size = 60 on the 512 px track).
     const fill = byTestId(tree, 'slider-stepper-progress-dual');
     expect(fill, 'the dual fill must render').toBeDefined();
     expect(String(fill!.props.class).split(/\s+/)).toContain('slider-stepper-progress-dual');
     expect(styleOf(fill!).background).toBe('#526571');
-    expect(styleOf(fill!).width).toBe(`calc((100% - 16px) * ${60 / 1012} + 12px)`);
+    expect(styleOf(fill!).width).toBe(`calc((100% - 16px) * ${60 / 512} + 12px)`);
 
     // Blue thumb at the size end — active by default (white ring).
     const primaryThumb = byTestId(tree, 'slider-stepper-thumb-primary');
@@ -732,18 +731,18 @@ describe('dual band (quick 261221-lqu)', () => {
     expect(String(primaryThumb!.props.class).split(/\s+/)).toContain('slider-stepper-thumb-primary');
     expect(String(primaryThumb!.props.class).split(/\s+/)).toContain('slider-stepper-thumb-active');
     expect(styleOf(primaryThumb!).background).toBe('#3289cc');
-    expect(styleOf(primaryThumb!).left).toBe(`calc((100% - 16px) * ${10 / 1012} + 2px)`);
+    expect(styleOf(primaryThumb!).left).toBe(`calc((100% - 16px) * ${10 / 512} + 2px)`);
 
-    // Yellow thumb at size + pressure.
+    // Yellow thumb at size + Max size.
     const secondaryThumb = byTestId(tree, 'slider-stepper-thumb-secondary');
     expect(secondaryThumb, 'the yellow thumb must render').toBeDefined();
     expect(String(secondaryThumb!.props.class).split(/\s+/)).toContain('slider-stepper-thumb-secondary');
     expect(String(secondaryThumb!.props.class).split(/\s+/)).not.toContain('slider-stepper-thumb-active');
     expect(styleOf(secondaryThumb!).background).toBe('#fbbf24');
-    expect(styleOf(secondaryThumb!).left).toBe(`calc((100% - 16px) * ${60 / 1012} + 2px)`);
+    expect(styleOf(secondaryThumb!).left).toBe(`calc((100% - 16px) * ${60 / 512} + 2px)`);
   });
 
-  it('the active band wears the highlight — yellow thumb and Pressure readout when Pressure is active', () => {
+  it('the active band wears the highlight — yellow thumb and Max size readout when Max size is active', () => {
     const tree = renderStepper({
       studioBar: true,
       min: 0,
@@ -763,7 +762,7 @@ describe('dual band (quick 261221-lqu)', () => {
     expect(styleOf(byTestId(tree, 'slider-stepper-value-primary')!).borderColor).toBeUndefined();
   });
 
-  it('a zero Pressure size renders no yellow thumb and the fill ends at the blue thumb', () => {
+  it('a zero Max size renders no yellow thumb and the fill ends at the blue thumb', () => {
     const tree = renderStepper({
       studioBar: true,
       min: 1,
@@ -773,9 +772,56 @@ describe('dual band (quick 261221-lqu)', () => {
     });
     expect(byTestId(tree, 'slider-stepper-thumb-secondary')).toBeUndefined();
     expect(styleOf(byTestId(tree, 'slider-stepper-progress-dual')!).width).toBe(
-      `calc((100% - 16px) * ${10 / 1012} + 12px)`,
+      `calc((100% - 16px) * ${10 / 512} + 12px)`,
     );
     expect(byTestId(tree, 'slider-stepper-thumb-primary')).toBeDefined();
+  });
+
+  it('a pinned yellow thumb sits at the track end while the blue thumb keeps its own position', () => {
+    const dual = { ...baseDual(), primaryValue: 400, secondaryValue: 300 };
+    const tree = renderStepper({ studioBar: true, min: 1, max: 512, value: 400, step: 1, dualBand: dual });
+    const fill = byTestId(tree, 'slider-stepper-progress-dual');
+    expect(fill, 'the dual fill must render').toBeDefined();
+    expect(styleOf(fill!).width).toBe(`calc((100% - 16px) * 1 + 12px)`);
+    const primaryThumb = byTestId(tree, 'slider-stepper-thumb-primary');
+    expect(primaryThumb, 'the blue thumb must render').toBeDefined();
+    expect(styleOf(primaryThumb!).left).toBe(`calc((100% - 16px) * ${400 / 512} + 2px)`);
+    const secondaryThumb = byTestId(tree, 'slider-stepper-thumb-secondary');
+    expect(secondaryThumb, 'the pinned yellow thumb must render').toBeDefined();
+    expect(styleOf(secondaryThumb!).left).toBe(`calc((100% - 16px) * 1 + 2px)`);
+  });
+
+  it('merged at 512 the yellow thumb is hidden — the fill and blue thumb sit at the track end', () => {
+    const dual = { ...baseDual(), primaryValue: 512, secondaryValue: 300 };
+    const tree = renderStepper({ studioBar: true, min: 1, max: 512, value: 512, step: 1, dualBand: dual });
+    expect(byTestId(tree, 'slider-stepper-thumb-secondary')).toBeUndefined();
+    expect(styleOf(byTestId(tree, 'slider-stepper-progress-dual')!).width).toBe(`calc((100% - 16px) * 1 + 12px)`);
+    expect(styleOf(byTestId(tree, 'slider-stepper-thumb-primary')!).left).toBe(`calc((100% - 16px) * 1 + 2px)`);
+  });
+
+  it('a pinned drag grabs the yellow thumb at the track end; the blue thumb still reaches 512', () => {
+    const dual = { ...baseDual(), primaryValue: 400, secondaryValue: 300 };
+    const tree = renderStepper({ studioBar: true, min: 1, max: 512, value: 400, step: 1, dualBand: dual });
+    const track = byClass(tree, 'slider-stepper-track')!;
+
+    // Pointerdown at the track end lands on the pinned yellow thumb (end = 1): 512 − 400 = 112.
+    track.props.onPointerDown({ clientX: 512, preventDefault: () => {}, currentTarget: trackTarget(512) });
+    expect(dual.onActiveChange).toHaveBeenLastCalledWith('secondary');
+    expect(dual.onSecondaryChange).toHaveBeenLastCalledWith(112);
+    expect(dual.onPrimaryChange).not.toHaveBeenCalled();
+    track.props.onPointerUp();
+    expect(dual.onSecondaryCommit).toHaveBeenCalledWith(112);
+    expect(dual.onPrimaryCommit).not.toHaveBeenCalled();
+
+    // Pointerdown on the blue thumb drags Brush size up to its own 512 max.
+    track.props.onPointerDown({ clientX: 400, preventDefault: () => {}, currentTarget: trackTarget(512) });
+    expect(dual.onActiveChange).toHaveBeenLastCalledWith('primary');
+    expect(dual.onPrimaryChange).toHaveBeenLastCalledWith(400);
+    track.props.onPointerMove({ clientX: 512, currentTarget: trackTarget(512) });
+    expect(dual.onPrimaryChange).toHaveBeenLastCalledWith(512);
+    track.props.onPointerUp();
+    expect(dual.onPrimaryCommit).toHaveBeenCalledWith(512);
+    expect(dual.onSecondaryChange).toHaveBeenCalledTimes(1);
   });
 
   it('typed readouts commit through their own band writer; Escape reverts; focus activates', () => {
@@ -811,13 +857,13 @@ describe('dual band (quick 261221-lqu)', () => {
     const tree = renderStepper({ studioBar: true, min: 1, max: 512, value: 10, step: 1, dualBand: dual });
     const track = byClass(tree, 'slider-stepper-track')!;
 
-    // Pointerdown near the blue thumb (fraction 20/1012 ≈ the primary thumb at 10/1012).
-    track.props.onPointerDown({ clientX: 20, preventDefault: () => {}, currentTarget: trackTarget(1012) });
+    // Pointerdown near the blue thumb (fraction 20/512 ≈ the primary thumb at 10/512).
+    track.props.onPointerDown({ clientX: 20, preventDefault: () => {}, currentTarget: trackTarget(512) });
     expect(dual.onActiveChange).toHaveBeenCalledWith('primary');
     expect(dual.onPrimaryChange).toHaveBeenLastCalledWith(20);
-    track.props.onPointerMove({ clientX: 506, currentTarget: trackTarget(1012) });
-    expect(dual.onPrimaryChange).toHaveBeenLastCalledWith(506);
-    track.props.onPointerMove({ clientX: 1012, currentTarget: trackTarget(1012) });
+    track.props.onPointerMove({ clientX: 256, currentTarget: trackTarget(512) });
+    expect(dual.onPrimaryChange).toHaveBeenLastCalledWith(256);
+    track.props.onPointerMove({ clientX: 512, currentTarget: trackTarget(512) });
     expect(dual.onPrimaryChange).toHaveBeenLastCalledWith(512);
     track.props.onPointerUp();
     expect(dual.onPrimaryCommit).toHaveBeenCalledWith(512);
@@ -825,20 +871,20 @@ describe('dual band (quick 261221-lqu)', () => {
     expect(dual.onSecondaryCommit).not.toHaveBeenCalled();
   });
 
-  it('dragging the yellow thumb edits Pressure size from the primary end (secondary writer + commit)', () => {
+  it('dragging the yellow thumb edits Max size from the primary end (secondary writer + commit)', () => {
     const dual = baseDual();
     const tree = renderStepper({ studioBar: true, min: 1, max: 512, value: 10, step: 1, dualBand: dual });
     const track = byClass(tree, 'slider-stepper-track')!;
 
-    // Pointerdown at fraction 100/1012 is nearest the yellow thumb (end 60/1012).
-    track.props.onPointerDown({ clientX: 100, preventDefault: () => {}, currentTarget: trackTarget(1012) });
+    // Pointerdown at fraction 100/512 is nearest the yellow thumb (end 60/512).
+    track.props.onPointerDown({ clientX: 100, preventDefault: () => {}, currentTarget: trackTarget(512) });
     expect(dual.onActiveChange).toHaveBeenCalledWith('secondary');
     expect(dual.onSecondaryChange).toHaveBeenLastCalledWith(90);
-    track.props.onPointerMove({ clientX: 506, currentTarget: trackTarget(1012) });
-    expect(dual.onSecondaryChange).toHaveBeenLastCalledWith(496);
-    track.props.onPointerMove({ clientX: 0, currentTarget: trackTarget(1012) });
+    track.props.onPointerMove({ clientX: 256, currentTarget: trackTarget(512) });
+    expect(dual.onSecondaryChange).toHaveBeenLastCalledWith(246);
+    track.props.onPointerMove({ clientX: 0, currentTarget: trackTarget(512) });
     expect(dual.onSecondaryChange).toHaveBeenLastCalledWith(0);
-    track.props.onPointerMove({ clientX: 1012, currentTarget: trackTarget(1012) });
+    track.props.onPointerMove({ clientX: 512, currentTarget: trackTarget(512) });
     expect(dual.onSecondaryChange).toHaveBeenLastCalledWith(500);
     track.props.onPointerUp();
     expect(dual.onSecondaryCommit).toHaveBeenCalledWith(500);
@@ -846,18 +892,18 @@ describe('dual band (quick 261221-lqu)', () => {
     expect(dual.onPrimaryCommit).not.toHaveBeenCalled();
   });
 
-  it('with Pressure size 0 the coincident thumbs split by pointer side', () => {
+  it('with Max size 0 the coincident thumbs split by pointer side', () => {
     const dual = { ...baseDual(), secondaryValue: 0 };
     const tree = renderStepper({ studioBar: true, min: 1, max: 512, value: 10, step: 1, dualBand: dual });
     const track = byClass(tree, 'slider-stepper-track')!;
 
-    // Left of the shared end (fraction 5/1012 < 10/1012): grabs Brush size.
-    track.props.onPointerDown({ clientX: 5, preventDefault: () => {}, currentTarget: trackTarget(1012) });
+    // Left of the shared end (fraction 5/512 < 10/512): grabs Brush size.
+    track.props.onPointerDown({ clientX: 5, preventDefault: () => {}, currentTarget: trackTarget(512) });
     expect(dual.onPrimaryChange).toHaveBeenLastCalledWith(5);
     track.props.onPointerUp();
 
-    // Right of the shared end (fraction 110/1012): grabs Pressure → 110 − 10 = 100.
-    track.props.onPointerDown({ clientX: 110, preventDefault: () => {}, currentTarget: trackTarget(1012) });
+    // Right of the shared end (fraction 110/512): grabs Max size → 110 − 10 = 100.
+    track.props.onPointerDown({ clientX: 110, preventDefault: () => {}, currentTarget: trackTarget(512) });
     expect(dual.onSecondaryChange).toHaveBeenLastCalledWith(100);
     track.props.onPointerUp();
   });

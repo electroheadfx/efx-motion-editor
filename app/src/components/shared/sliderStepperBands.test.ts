@@ -9,11 +9,15 @@ import {
   type SliderDualBandPointerInput,
 } from './sliderStepperBands';
 
-const TRACK_MAX = PAINT_SIZE_MAX_PX + SOLID_TUNING_BANDS.pressureSize.max;
+// quick 261224-j3y: the dual-band control runs on ONE 512 px track
+// (trackMax = primaryMax = Brush size max) — the yellow Max size thumb is
+// drawn at (Brush size + Max size)/512 and pinned at the track end when the
+// sum exceeds 512.
+const TRACK_MAX = PAINT_SIZE_MAX_PX;
 
-describe('sliderStepperBands — the dual-band track scale (quick 261221-lqu)', () => {
-  it('reads the 1012 px display scale from the REAL constants', () => {
-    expect(TRACK_MAX).toBe(1012);
+describe('sliderStepperBands — the dual-band track scale (quick 261221-lqu, 512 px since 261224-j3y)', () => {
+  it('reads the 512 px display scale from the REAL constants', () => {
+    expect(TRACK_MAX).toBe(512);
     expect(PAINT_SIZE_MAX_PX).toBe(512);
     expect(PAINT_SIZE_MIN_PX).toBe(1);
     expect(SOLID_TUNING_BANDS.pressureSize.min).toBe(0);
@@ -22,21 +26,31 @@ describe('sliderStepperBands — the dual-band track scale (quick 261221-lqu)', 
 });
 
 describe('sliderStepperBands — sliderDualBandLayout', () => {
-  it('splits the track into the blue size band and the orange pressure band', () => {
+  it('splits the 512 px track into the blue size band and the yellow Max size reach', () => {
     const layout = sliderDualBandLayout({ primaryValue: 10, primaryMax: 512, secondaryValue: 50, secondaryMax: 500 });
-    expect(layout.trackMax).toBe(1012);
-    expect(layout.primaryFraction).toBeCloseTo(10 / 1012, 12);
-    expect(layout.secondaryEndFraction).toBeCloseTo(60 / 1012, 12);
-    expect(layout.secondaryWidthFraction).toBeCloseTo(50 / 1012, 12);
+    expect(layout.trackMax).toBe(512);
+    expect(layout.primaryFraction).toBeCloseTo(10 / 512, 12);
+    expect(layout.secondaryEndFraction).toBeCloseTo(60 / 512, 12);
+    expect(layout.secondaryWidthFraction).toBeCloseTo(50 / 512, 12);
   });
 
-  it('clamps the orange end at the 1012 px ceiling (size 512 + pressure 500)', () => {
-    const layout = sliderDualBandLayout({ primaryValue: 512, primaryMax: 512, secondaryValue: 500, secondaryMax: 500 });
+  it('pins the yellow thumb at the track end when Brush size + Max size passes 512', () => {
+    const layout = sliderDualBandLayout({ primaryValue: 400, primaryMax: 512, secondaryValue: 300, secondaryMax: 500 });
+    expect(layout.trackMax).toBe(512);
+    expect(layout.primaryFraction).toBeCloseTo(400 / 512, 12);
     expect(layout.secondaryEndFraction).toBe(1);
-    expect(layout.secondaryWidthFraction).toBeCloseTo(500 / 1012, 12);
+    expect(layout.secondaryWidthFraction).toBeCloseTo(112 / 512, 12);
+    expect(layout.secondaryWidthFraction).toBeCloseTo(0.21875, 12);
   });
 
-  it('a zero Pressure size is a zero-width orange band starting at the blue end', () => {
+  it('merges both thumbs at the track end at 512 (size 512 + Max size 500)', () => {
+    const layout = sliderDualBandLayout({ primaryValue: 512, primaryMax: 512, secondaryValue: 500, secondaryMax: 500 });
+    expect(layout.primaryFraction).toBe(1);
+    expect(layout.secondaryEndFraction).toBe(1);
+    expect(layout.secondaryWidthFraction).toBe(0);
+  });
+
+  it('a zero Max size is a zero-width yellow band starting at the blue end', () => {
     const layout = sliderDualBandLayout({ primaryValue: 50, primaryMax: 512, secondaryValue: 0, secondaryMax: 500 });
     expect(layout.secondaryWidthFraction).toBe(0);
     expect(layout.secondaryEndFraction).toBe(layout.primaryFraction);
@@ -51,7 +65,7 @@ describe('sliderStepperBands — sliderDualBandLayout', () => {
     ).toBe(0);
     expect(
       sliderDualBandLayout({ primaryValue: 9999, primaryMax: 512, secondaryValue: 0, secondaryMax: 500 }).primaryFraction,
-    ).toBeCloseTo(512 / 1012, 12);
+    ).toBe(1);
     expect(
       sliderDualBandLayout({ primaryValue: 10, primaryMax: 512, secondaryValue: Number.NaN, secondaryMax: 500 })
         .secondaryWidthFraction,
@@ -86,24 +100,27 @@ describe('sliderStepperBands — sliderDualBandPointerValue', () => {
   const pointer = (overrides: Partial<SliderDualBandPointerInput>): number =>
     sliderDualBandPointerValue({ ...base, fraction: 0, active: 'primary', ...overrides });
 
-  it('primary (Size) maps the whole 1012 px track onto 1..512', () => {
+  it('primary (Brush size) maps the whole 512 px track onto 1..512', () => {
     expect(pointer({ active: 'primary', fraction: 0 })).toBe(1);
-    expect(pointer({ active: 'primary', fraction: 0.5 })).toBe(506);
+    expect(pointer({ active: 'primary', fraction: 0.5 })).toBe(256);
     expect(pointer({ active: 'primary', fraction: 1 })).toBe(512);
     expect(pointer({ active: 'primary', fraction: -3 })).toBe(1);
     expect(pointer({ active: 'primary', fraction: 2 })).toBe(512);
     expect(pointer({ active: 'primary', fraction: Number.NaN })).toBe(1);
-    expect(pointer({ active: 'primary', fraction: 0.5, step: 10 })).toBe(510);
+    expect(pointer({ active: 'primary', fraction: 0.5, step: 10 })).toBe(260);
   });
 
-  it('secondary (Pressure) maps the pointer to Pressure size 0..500 above the primary end', () => {
-    expect(pointer({ active: 'secondary', fraction: 0.5 })).toBe(496);
+  it('secondary (Max size) maps the pointer to Max size 0..500 above the primary end', () => {
+    expect(pointer({ active: 'secondary', fraction: 0.5 })).toBe(246);
     expect(pointer({ active: 'secondary', fraction: 0.005 })).toBe(0);
     expect(pointer({ active: 'secondary', fraction: 0 })).toBe(0);
     expect(pointer({ active: 'secondary', fraction: Number.NaN })).toBe(0);
     expect(pointer({ active: 'secondary', fraction: 0.4, primaryValue: 512 })).toBe(0);
-    expect(pointer({ active: 'secondary', fraction: 1, primaryValue: 512 })).toBe(500);
+    expect(pointer({ active: 'secondary', fraction: 1, primaryValue: 512 })).toBe(0);
+    expect(pointer({ active: 'secondary', fraction: 1 })).toBe(500);
     expect(pointer({ active: 'secondary', fraction: 0, primaryValue: 10, secondaryMin: 5 })).toBe(5);
+    // A pinned yellow thumb dragged at the track end: 512 − primary 400 = 112.
+    expect(pointer({ active: 'secondary', fraction: 1, primaryValue: 400 })).toBe(112);
   });
 
   it('never returns NaN and honours a degenerate track', () => {
@@ -134,23 +151,23 @@ describe('sliderStepperBands — sliderDualBandPointerValue', () => {
 
 describe('sliderStepperBands — sliderDualBandGrab (direct-drag hit test)', () => {
   it('grabs the nearest thumb — blue at the primary end, yellow at the secondary end', () => {
-    // Primary at 10/1012, secondary end at 60/1012.
+    // Primary at 10/512, secondary end at 60/512.
     const grab = (fraction: number) =>
-      sliderDualBandGrab({ fraction, primaryFraction: 10 / 1012, secondaryEndFraction: 60 / 1012 });
+      sliderDualBandGrab({ fraction, primaryFraction: 10 / 512, secondaryEndFraction: 60 / 512 });
     expect(grab(0)).toBe('primary');
-    expect(grab(10 / 1012)).toBe('primary');
-    expect(grab(30 / 1012)).toBe('primary');
-    expect(grab(40 / 1012)).toBe('secondary');
-    expect(grab(60 / 1012)).toBe('secondary');
+    expect(grab(10 / 512)).toBe('primary');
+    expect(grab(30 / 512)).toBe('primary');
+    expect(grab(40 / 512)).toBe('secondary');
+    expect(grab(60 / 512)).toBe('secondary');
     expect(grab(0.9)).toBe('secondary');
   });
 
-  it('coincident thumbs (Pressure size 0): left of the shared end grabs size, right grabs pressure', () => {
+  it('coincident thumbs (Max size 0): left of the shared end grabs size, right grabs Max size', () => {
     const grab = (fraction: number) =>
-      sliderDualBandGrab({ fraction, primaryFraction: 50 / 1012, secondaryEndFraction: 50 / 1012 });
+      sliderDualBandGrab({ fraction, primaryFraction: 50 / 512, secondaryEndFraction: 50 / 512 });
     expect(grab(0)).toBe('primary');
-    expect(grab(50 / 1012)).toBe('primary');
-    expect(grab(51 / 1012)).toBe('secondary');
+    expect(grab(50 / 512)).toBe('primary');
+    expect(grab(51 / 512)).toBe('secondary');
     expect(grab(1)).toBe('secondary');
   });
 
@@ -165,7 +182,7 @@ describe('sliderStepperBands — sliderDualBandGrab (direct-drag hit test)', () 
 });
 
 describe('sliderStepperBands — SLIDER_DUAL_BAND_COLORS', () => {
-  it('is the artist mockup pair — blue Brush size thumb, yellow Pressure size thumb', () => {
+  it('is the artist mockup pair — blue Brush size thumb, yellow Max size thumb', () => {
     expect(SLIDER_DUAL_BAND_COLORS).toEqual({ primary: '#3289cc', secondary: '#fbbf24' });
   });
 });
