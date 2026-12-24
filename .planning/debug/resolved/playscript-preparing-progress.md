@@ -3,7 +3,7 @@ status: resolved
 goal: find_and_fix
 trigger: "Playscript preparing + fausse progression — Play Script: after Run Script, 'Preparing Play Script…' runs for minutes while the rendering itself is fast. The progress bar is not a real progression — indeterminate during preparation, then stuck at full. Why does preparation take minutes instead of playing the rendering directly? Find where the time goes between confirm and the first rendered frame and what the progress bar reflects."
 created: 2026-12-24T00:00:00Z
-updated: 2026-12-24T11:45:00Z
+updated: 2026-12-24T10:40:00Z
 ---
 
 # Debug Session: playscript-preparing-progress
@@ -28,7 +28,7 @@ updated: 2026-12-24T11:45:00Z
 - hypothesis: "CONFIRMED. Play's aquarelle bake never yields to the host between engine ticks. `bakeAquarelleScript` passed no `yieldToHostMs`, so `sliceMs = 0` and `sliceNow()` is a no-op; the only per-stroke yield (`reportFed`) is guarded by `frameSpan === 1`; and all frame replays are pre-chained on `adapterChain` (microtasks), so the whole bake runs in one unbroken microtask drain. With `paintSeedVariation` ON (saved dialog default true), the bake is `count` (20) from-scratch salted replays of the whole script (progressive = prefix replays ≈10.5× OFF sample ticks; static = 20× whole script), each replay re-ticking the engine per sample — measured seed cost 1.8 s / 240 samples → minutes. The browser cannot paint during the drain, so the dialog stays at the last painted state ('Preparing Play Script…' indeterminate — the `phase='rendering'` write never paints), then jumps to a full bar during committing/regenerating."
 - test: "TDD GREEN: (1) controller bake test asserts Play forwards a positive `yieldToHostMs` in the `createAquarelleBake` options (was `undefined` → RED, now 8 → GREEN); (2) package test: a multi-replay ON progressive bake with a time-burning fake adapter yields host macrotasks when `yieldToHostMs` is set (salts [0..3], resets 3 kept)."
 - expecting: "GREEN — 15/15 controller bake tests, 60/60 aquarelleBake tests, 15/15 liveSeed tests, 373/373 related Play Script suites, app + package `tsc --noEmit` clean."
-- next_action: "None for code. User-side live UAT: Run Script / Play Script on the 36-stroke project — the dialog should show 'Rendering k / 20' with an advancing determinate bar during the bake instead of a frozen 'Preparing Play Script…' indeterminate bar."
+- next_action: "CLOSED — live UAT APPROVED by the artist 2026-12-24: the Play Script dialog now shows an advancing determinate 'Rendering k / N' bar during the bake instead of a frozen 'Preparing Play Script…' indeterminate bar."
 - reasoning_checkpoint: "Minutes = paintSeedVariation ON replay count × per-replay sample ticks (authority payload and skipTicks both measured negligible). Fake progression = zero host yields during the bake (sliceMs 0 + reportFed frameSpan===1 guard + microtask-chained replays). Fix = forward yieldToHostMs: 8 (same LIVE-SEED constant); yields land between samples/ticks in manual mode so baked bytes are untouched."
 - tdd_checkpoint: "RED confirmed (controller option assertion: expected undefined to be type of 'number') → fix applied → GREEN (controller bake 15/15, package bake+liveSeed 75/75, related Play Script suites 373/373, typecheck clean)"
 
@@ -147,9 +147,9 @@ verification: >-
   TDD RED confirmed first (controller option assertion failed: expected undefined to be type of
   'number'). After the fix: controller bake suite 15/15, watercolor bake suite 60/60, liveSeed
   15/15, related Play Script suites 8 files / 373 tests passed, app tsc --noEmit and package tsc
-  --noEmit clean. Live visible UAT pending user-side (Run Script on the 36-stroke project:
-  expect an advancing 'Rendering k / 20' determinate bar instead of a frozen 'Preparing Play
-  Script…' indeterminate bar).
+  --noEmit clean. Live visible UAT APPROVED by the artist 2026-12-24 (Run Script on the
+  36-stroke project: advancing 'Rendering k / 20' determinate bar instead of the frozen
+  'Preparing Play Script…' indeterminate bar).
 files_changed:
   - app/src/components/physic-paint/roto/physicsPaintRotoPlayScriptController.ts
   - app/src/components/physic-paint/roto/physicsPaintRotoPlayScriptController.bake.test.ts
@@ -160,4 +160,11 @@ tdd: yes
 cycles: 1 (investigation) + 1 (fix)
 specialist_review: none (TDD mode)
 prevention: "why not caught: 261030-v1t's cost projection was measured on a fake adapter without the skip seam (1.75×) and the LIVE-SEED slicing test only covered frameCount 1, so neither the real multi-replay cost nor the missing host yield on multi-frame bakes was pinned; guard: controller option test pinning yieldToHostMs on Play bakes + package slicing test on a multi-frame ON bake."
+uat: "APPROVED 2026-12-24 — artist live UAT (verbatim: 'approbated UAT !'): the Play Script dialog advances a determinate 'Rendering k / N' bar during the bake instead of a frozen 'Preparing Play Script…' indeterminate bar."
+
+## Artist UAT (APPROVED 2026-12-24)
+
+Live, native, on the 36-stroke project: Run Script → the Play Script dialog shows a determinate
+'Rendering k / N' bar advancing with real commits during the bake, then plays the rendered
+result. Artist verbatim: "approbated UAT !".
 
