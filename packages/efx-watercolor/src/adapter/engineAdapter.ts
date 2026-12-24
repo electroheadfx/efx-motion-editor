@@ -910,7 +910,14 @@ export function createAquarelleEngineAdapter(
       engine.tick(HOST_DT)
     },
     captureFrame(): CanvasImageSource {
-      const frame = engine?.exportCanvas('transparent') ?? canvas
+      // includeOpenLayer: the bake captures MID-STROKE while a progressively
+      // fed stroke still lives in its open Edge layer (261125-kvl). The default
+      // export is stroke-only by design (it never binds the layer), so without
+      // this a partial stroke is invisible until its scriptEnd merge — one
+      // tick after the final sample — and progressive Play collapses to whole
+      // strokes appearing one per frame. This readback is the live-screen
+      // composite (displayLayerFS), the same mix the merge commits.
+      const frame = engine?.exportCanvas('transparent', true, true) ?? canvas
       if (!frame) throw new Error('createAquarelleEngineAdapter: no canvas to capture — pass options.canvas')
       return frame as CanvasImageSource
     },

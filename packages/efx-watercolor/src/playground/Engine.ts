@@ -2825,15 +2825,25 @@ export class WatercolorEngine {
     if (!awake && this.active) this.sleep();
   }
 
-  /** The composited document as an RGBA8 canvas (bottom row first flipped to top). */
-  exportCanvas(background: ExportBackground = 'transparent', texture = true): HTMLCanvasElement {
+  /**
+   * The composited document as an RGBA8 canvas (bottom row first flipped to top).
+   *
+   * `includeOpenLayer` (default false) keeps the stored/captured sheet
+   * stroke-only: an open Edge stroke layer (261125-kvl) is never part of an
+   * export. Pass true to read the LIVE-SCREEN composite instead — the open
+   * stroke's layer mixed exactly as displayLayerFS shows it. The progressive
+   * Play bake captures mid-stroke and needs this: a partially fed stroke
+   * still lives in the layer until its scriptEnd merge, so the default
+   * readback omits it and progressive frames collapse to whole strokes.
+   */
+  exportCanvas(background: ExportBackground = 'transparent', texture = true, includeOpenLayer = false): HTMLCanvasElement {
     // 2026-11-21: the coverage sheet is a FIELD readback, not a display mode.
     // The capture merge needs the engine's own per-dab replacement weight:
     // a dab attenuates the settled underneath by (1 - a) and the cover channel
     // accumulates that same a, so the committed base survives by (1 - cover).
     if (background === 'coverage') return this.exportCoverageCanvas();
     const { dw, dh } = this;
-    const px = this.readback(false, MODE[background], texture);
+    const px = this.readback(false, MODE[background], texture, includeOpenLayer);
     // displayFS writes PREMULTIPLIED alpha (F1). ImageData / WebP want
     // STRAIGHT alpha — un-premultiply here so the cache bytes match the
     // classic export. Opaque modes (a=255) are a no-op.
@@ -3791,10 +3801,10 @@ export class WatercolorEngine {
   }
 
   /** The composited document at full resolution as RGBA8 bytes, bottom row first. */
-  private readback(flat: boolean, mode: number = MODE.paper, texture = true): Uint8Array {
+  private readback(flat: boolean, mode: number = MODE.paper, texture = true, includeOpenLayer = false): Uint8Array {
     const { gl, g, dw, dh } = this;
     const out = g.target(dw, dh, [RGBA8], gl.NEAREST);
-    this.drawDisplay(out, { x: 0, y: 0, w: dw, h: dh }, null, flat, mode, texture);
+    this.drawDisplay(out, { x: 0, y: 0, w: dw, h: dh }, null, flat, mode, texture, includeOpenLayer);
     // 64-20 decision A: the pigment capture is cleared of stale coverage where
     // the final film reads paper-white — a dedicated pass after the display
     // draw, never part of displayFS itself. Every other export mode reads the
@@ -6948,13 +6958,15 @@ export class WatercolorEngine {
     return this.stroke !== null && this.stroke.directLevel && this.burialOn();
   }
 
-  private drawDisplay(target: Target | null, view: { x: number; y: number; w: number; h: number }, scissor: Rect | null, flat = false, mode: number = MODE.screen, texture = true) {
+  private drawDisplay(target: Target | null, view: { x: number; y: number; w: number; h: number }, scissor: Rect | null, flat = false, mode: number = MODE.screen, texture = true, includeOpenLayer = false) {
     const { gl, g } = this;
     // 261125-kvl (SPIKE 006): while an Edge stroke's layer is OPEN the live
     // compositor shows the layer's band mix (displayLayerFS). `target === null`
-    // is the on-screen render only — every export passes its own target, so an
-    // export structurally binds the shipped program and never the layer.
-    const layerLive = target === null && this.layerOpen && this.layerInk !== null
+    // is the on-screen render; an export passes its own target and binds the
+    // shipped program (stroke-only readback) unless the caller opts into the
+    // live-screen composite (`includeOpenLayer` — the Play bake's mid-stroke
+    // capture, so a partially fed stroke is visible before its merge).
+    const layerLive = (target === null || includeOpenLayer) && this.layerOpen && this.layerInk !== null
       && this.layerFilm !== null && this.layerRelief !== null;
     // Solid Bristle Q2b (261206-gjh) + quick 261209-fze: the blended surface
     // permutation is picked per DRAW by content for every surface bristle
