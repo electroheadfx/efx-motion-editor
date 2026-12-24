@@ -708,6 +708,7 @@ export function SliderStepper({
               fraction,
               primaryFraction: dualLayout.primaryFraction,
               secondaryEndFraction: dualLayout.secondaryEndFraction,
+              active: dual.active,
             });
       dragBand.current = band;
       dual.onActiveChange(band);
@@ -898,6 +899,27 @@ export function SliderStepper({
     );
   };
 
+  /** The dual-band labels select their band (artist ruling 2026-12-24):
+   *  the chosen band's thumb comes to the top z-index and owns
+   *  coincident-thumb drags. Selectable labels are white at rest, blue on
+   *  hover (studio stylesheet). */
+  const dualBandLabel = (band: SliderBand, text: string) => {
+    if (!dual) return null;
+    return (
+      <button
+        type="button"
+        class="slider-stepper-label slider-stepper-label-selectable"
+        style={LABEL_STYLE}
+        disabled={disabled}
+        aria-pressed={dual.active === band}
+        data-testid={`slider-stepper-label-${band}`}
+        onClick={() => dual.onActiveChange(band)}
+      >
+        {text}
+      </button>
+    );
+  };
+
   // UAT 2026-11-30: the Studio cells sit OUTSIDE the bar (flanking it, at the
   // bar's height); the shipping variant keeps them inside. Same element either way.
   const cell = (delta: -1 | 1) => {
@@ -942,7 +964,9 @@ export function SliderStepper({
     <div id={id} class={rootClass} style={FIELD_STYLE} data-testid="slider-stepper">
       <div class="slider-stepper-label-row" style={LABEL_ROW_STYLE}>
         <div class="slider-stepper-label-cell" style={LABEL_CELL_STYLE}>
-          <span class="slider-stepper-label" style={LABEL_STYLE}>{dual ? dual.primaryLabel : label}</span>
+          {dual ? dualBandLabel('primary', dual.primaryLabel) : (
+            <span class="slider-stepper-label" style={LABEL_STYLE}>{label}</span>
+          )}
         </div>
         {dual ? dualBandReadout('primary') : (
         <input
@@ -1006,7 +1030,7 @@ export function SliderStepper({
         )}
         {dual ? (
           <div class="slider-stepper-label-cell" style={DUAL_LABEL_CELL_STYLE}>
-            <span class="slider-stepper-label" style={LABEL_STYLE}>{dual.secondaryLabel}</span>
+            {dualBandLabel('secondary', dual.secondaryLabel)}
           </div>
         ) : null}
         {dual ? dualBandReadout('secondary') : null}
@@ -1038,13 +1062,14 @@ export function SliderStepper({
               data-testid="slider-stepper-thumb-primary"
               style={{
                 ...THUMB_STUDIO_STYLE,
+                zIndex: dual.active === 'primary' ? 1 : 0,
                 background: SLIDER_DUAL_BAND_COLORS.primary,
                 left: studioThumbLeft(dualLayout.primaryFraction),
                 ...(dual.active === 'primary' ? THUMB_ACTIVE_STYLE : null),
               }}
             />
           ) : null}
-          {studioBar && dual && dualLayout && dualLayout.secondaryWidthFraction > 0 ? (
+          {studioBar && dual && dualLayout && (dualLayout.secondaryWidthFraction > 0 || dual.active === 'secondary') ? (
             <div
               class={
                 dual.active === 'secondary'
@@ -1054,6 +1079,7 @@ export function SliderStepper({
               data-testid="slider-stepper-thumb-secondary"
               style={{
                 ...THUMB_STUDIO_STYLE,
+                zIndex: dual.active === 'secondary' ? 1 : 0,
                 background: SLIDER_DUAL_BAND_COLORS.secondary,
                 left: studioThumbLeft(dualLayout.secondaryEndFraction),
                 ...(dual.active === 'secondary' ? THUMB_ACTIVE_STYLE : null),

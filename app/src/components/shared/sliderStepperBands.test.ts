@@ -171,6 +171,24 @@ describe('sliderStepperBands — sliderDualBandGrab (direct-drag hit test)', () 
     expect(grab(1)).toBe('secondary');
   });
 
+  it('coincident thumbs (Max size 0): the active band owns the drag from either side of the shared end', () => {
+    const grab = (fraction: number, active: 'primary' | 'secondary') =>
+      sliderDualBandGrab({ fraction, primaryFraction: 50 / 512, secondaryEndFraction: 50 / 512, active });
+    expect(grab(0, 'primary')).toBe('primary');
+    expect(grab(50 / 512, 'primary')).toBe('primary');
+    expect(grab(1, 'primary')).toBe('primary');
+    expect(grab(0, 'secondary')).toBe('secondary');
+    expect(grab(50 / 512, 'secondary')).toBe('secondary');
+    expect(grab(1, 'secondary')).toBe('secondary');
+  });
+
+  it('separated thumbs: the active band never overrides the nearest thumb', () => {
+    const grab = (fraction: number, active: 'primary' | 'secondary') =>
+      sliderDualBandGrab({ fraction, primaryFraction: 10 / 512, secondaryEndFraction: 60 / 512, active });
+    expect(grab(30 / 512, 'secondary')).toBe('primary');
+    expect(grab(40 / 512, 'primary')).toBe('secondary');
+  });
+
   it('clamps out-of-band and NaN inputs — never NaN', () => {
     expect(sliderDualBandGrab({ fraction: Number.NaN, primaryFraction: 0.1, secondaryEndFraction: 0.5 })).toBe('primary');
     expect(sliderDualBandGrab({ fraction: -5, primaryFraction: 0.1, secondaryEndFraction: 0.5 })).toBe('primary');

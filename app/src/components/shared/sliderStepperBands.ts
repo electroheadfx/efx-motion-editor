@@ -49,6 +49,8 @@ export interface SliderDualBandGrabInput {
   fraction: number;
   primaryFraction: number;
   secondaryEndFraction: number;
+  /** The label-selected band — grabbed first when the thumbs coincide. */
+  active?: SliderBand;
 }
 
 export interface SliderDualBandPointerInput {
@@ -93,18 +95,22 @@ export function sliderDualBandLayout(input: SliderDualBandLayoutInput): SliderDu
 /**
  * Hit-test which thumb a pointer grabs: the nearest of the blue (primary) and
  * yellow (secondary end) thumbs. When the thumbs coincide (Max size 0) the
- * pointer side decides — left of the shared end grabs the brush size, right of
- * it grabs the Max size reach. Never returns NaN.
+ * label-selected `active` band owns the track — it is the one on top and
+ * draggable from either side of the shared end; without an `active` band the
+ * pointer side decides (left grabs brush size, right grabs Max size). Never
+ * returns NaN.
  */
 export function sliderDualBandGrab(input: SliderDualBandGrabInput): SliderBand {
   const fraction = clamp(finiteOrZero(input.fraction), 0, 1);
   const primaryFraction = clamp(finiteOrZero(input.primaryFraction), 0, 1);
   const secondaryEndFraction = clamp(finiteOrZero(input.secondaryEndFraction), 0, 1);
+  const coincident = Math.abs(primaryFraction - secondaryEndFraction) <= 1e-9;
+  if (coincident && input.active) return input.active;
   const primaryDistance = Math.abs(fraction - primaryFraction);
   const secondaryDistance = Math.abs(fraction - secondaryEndFraction);
   if (primaryDistance < secondaryDistance) return 'primary';
   if (secondaryDistance < primaryDistance) return 'secondary';
-  return fraction > primaryFraction ? 'secondary' : 'primary';
+  return input.active ?? (fraction > primaryFraction ? 'secondary' : 'primary');
 }
 
 /**

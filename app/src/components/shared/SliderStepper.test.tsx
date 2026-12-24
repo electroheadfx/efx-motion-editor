@@ -732,6 +732,7 @@ describe('dual band (quick 261221-lqu)', () => {
     expect(String(primaryThumb!.props.class).split(/\s+/)).toContain('slider-stepper-thumb-active');
     expect(styleOf(primaryThumb!).background).toBe('#3289cc');
     expect(styleOf(primaryThumb!).left).toBe(`calc((100% - 16px) * ${10 / 512} + 2px)`);
+    expect(styleOf(primaryThumb!).zIndex).toBe(1);
 
     // Yellow thumb at size + Max size.
     const secondaryThumb = byTestId(tree, 'slider-stepper-thumb-secondary');
@@ -740,6 +741,7 @@ describe('dual band (quick 261221-lqu)', () => {
     expect(String(secondaryThumb!.props.class).split(/\s+/)).not.toContain('slider-stepper-thumb-active');
     expect(styleOf(secondaryThumb!).background).toBe('#fbbf24');
     expect(styleOf(secondaryThumb!).left).toBe(`calc((100% - 16px) * ${60 / 512} + 2px)`);
+    expect(styleOf(secondaryThumb!).zIndex).toBe(0);
   });
 
   it('the active band wears the highlight — yellow thumb and Max size readout when Max size is active', () => {
@@ -753,9 +755,11 @@ describe('dual band (quick 261221-lqu)', () => {
     const secondaryThumb = byTestId(tree, 'slider-stepper-thumb-secondary')!;
     expect(String(secondaryThumb.props.class).split(/\s+/)).toContain('slider-stepper-thumb-active');
     expect(styleOf(secondaryThumb).boxShadow).toBe('0 0 0 1px rgba(255, 255, 255, 0.85)');
+    expect(styleOf(secondaryThumb).zIndex).toBe(1);
     const primaryThumb = byTestId(tree, 'slider-stepper-thumb-primary')!;
     expect(String(primaryThumb.props.class).split(/\s+/)).not.toContain('slider-stepper-thumb-active');
     expect(styleOf(primaryThumb).boxShadow).toBeUndefined();
+    expect(styleOf(primaryThumb).zIndex).toBe(0);
     const secondaryValue = byTestId(tree, 'slider-stepper-value-secondary')!;
     expect(String(secondaryValue.props.class).split(/\s+/)).toContain('slider-stepper-value-active');
     expect(styleOf(secondaryValue).borderColor).toBe('#fbbf24');
@@ -775,6 +779,21 @@ describe('dual band (quick 261221-lqu)', () => {
       `calc((100% - 16px) * ${10 / 512} + 12px)`,
     );
     expect(byTestId(tree, 'slider-stepper-thumb-primary')).toBeDefined();
+  });
+
+  it('a zero Max size with Max size active shows the yellow thumb on top of the blue one', () => {
+    const tree = renderStepper({
+      studioBar: true,
+      min: 0,
+      max: 500,
+      value: 50,
+      dualBand: { ...baseDual(), secondaryValue: 0, active: 'secondary' as const },
+    });
+    const secondaryThumb = byTestId(tree, 'slider-stepper-thumb-secondary');
+    expect(secondaryThumb, 'the active yellow thumb must render at the shared end').toBeDefined();
+    expect(styleOf(secondaryThumb!).left).toBe(`calc((100% - 16px) * ${10 / 512} + 2px)`);
+    expect(styleOf(secondaryThumb!).zIndex).toBe(1);
+    expect(styleOf(byTestId(tree, 'slider-stepper-thumb-primary')!).zIndex).toBe(0);
   });
 
   it('a pinned yellow thumb sits at the track end while the blue thumb keeps its own position', () => {
@@ -892,20 +911,55 @@ describe('dual band (quick 261221-lqu)', () => {
     expect(dual.onPrimaryCommit).not.toHaveBeenCalled();
   });
 
-  it('with Max size 0 the coincident thumbs split by pointer side', () => {
+  it('with Max size 0 the active band owns the coincident thumbs — the label picks the draggable band', () => {
     const dual = { ...baseDual(), secondaryValue: 0 };
     const tree = renderStepper({ studioBar: true, min: 1, max: 512, value: 10, step: 1, dualBand: dual });
     const track = byClass(tree, 'slider-stepper-track')!;
 
-    // Left of the shared end (fraction 5/512 < 10/512): grabs Brush size.
+    // Active Brush size: any pointer position drags Brush size — the blue
+    // thumb is grabbable from either side of the shared end.
     track.props.onPointerDown({ clientX: 5, preventDefault: () => {}, currentTarget: trackTarget(512) });
     expect(dual.onPrimaryChange).toHaveBeenLastCalledWith(5);
+    track.props.onPointerMove({ clientX: 110, currentTarget: trackTarget(512) });
+    expect(dual.onPrimaryChange).toHaveBeenLastCalledWith(110);
     track.props.onPointerUp();
+    expect(dual.onSecondaryChange).not.toHaveBeenCalled();
 
-    // Right of the shared end (fraction 110/512): grabs Max size → 110 − 10 = 100.
-    track.props.onPointerDown({ clientX: 110, preventDefault: () => {}, currentTarget: trackTarget(512) });
-    expect(dual.onSecondaryChange).toHaveBeenLastCalledWith(100);
-    track.props.onPointerUp();
+    // Max size selected: its coincident thumb owns the drag from either side.
+    const secondaryDual = { ...baseDual(), secondaryValue: 0, active: 'secondary' as const };
+    const secondaryTree = renderStepper({
+      studioBar: true,
+      min: 1,
+      max: 512,
+      value: 10,
+      step: 1,
+      dualBand: secondaryDual,
+    });
+    const secondaryTrack = byClass(secondaryTree, 'slider-stepper-track')!;
+    secondaryTrack.props.onPointerDown({ clientX: 110, preventDefault: () => {}, currentTarget: trackTarget(512) });
+    expect(secondaryDual.onSecondaryChange).toHaveBeenLastCalledWith(100);
+    expect(secondaryDual.onPrimaryChange).not.toHaveBeenCalled();
+    secondaryTrack.props.onPointerUp();
+    expect(secondaryDual.onSecondaryCommit).toHaveBeenCalledWith(100);
+  });
+
+  it('the Brush size / Max size labels select their band', () => {
+    const dual = baseDual();
+    const tree = renderStepper({ studioBar: true, min: 1, max: 512, value: 10, dualBand: dual });
+    const primaryLabel = byTestId(tree, 'slider-stepper-label-primary')!;
+    const secondaryLabel = byTestId(tree, 'slider-stepper-label-secondary')!;
+    expect(primaryLabel.props.children).toBe('Brush size');
+    expect(secondaryLabel.props.children).toBe('Max size');
+    expect(primaryLabel.props.type).toBe('button');
+    expect(String(primaryLabel.props.class).split(/\s+/)).toContain('slider-stepper-label-selectable');
+    expect(String(secondaryLabel.props.class).split(/\s+/)).toContain('slider-stepper-label-selectable');
+    expect(primaryLabel.props['aria-pressed']).toBe(true);
+    expect(secondaryLabel.props['aria-pressed']).toBe(false);
+
+    secondaryLabel.props.onClick();
+    expect(dual.onActiveChange).toHaveBeenLastCalledWith('secondary');
+    primaryLabel.props.onClick();
+    expect(dual.onActiveChange).toHaveBeenLastCalledWith('primary');
   });
 
   it('± steppers ride the component step law on the active value with dual props', () => {
@@ -940,6 +994,8 @@ describe('dual band (quick 261221-lqu)', () => {
     });
     expect(byTestId(tree, 'slider-stepper-value-primary')!.props.disabled).toBe(true);
     expect(byTestId(tree, 'slider-stepper-value-secondary')!.props.disabled).toBe(true);
+    expect(byTestId(tree, 'slider-stepper-label-primary')!.props.disabled).toBe(true);
+    expect(byTestId(tree, 'slider-stepper-label-secondary')!.props.disabled).toBe(true);
   });
 });
 

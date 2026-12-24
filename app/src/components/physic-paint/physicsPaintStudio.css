@@ -4239,6 +4239,25 @@ button.destructive {
   color: #a8b1ba !important;
 }
 
+/* The dual-band Brush size / Max size labels select the band on top of the
+   512 px track — white at rest, blue on hover (artist ruling 2026-12-24).
+   Reset the global button chrome (the label is a <button> for keyboard/AT
+   selection). */
+.physics-paint-studio .slider-stepper-label.slider-stepper-label-selectable {
+  padding: 0;
+  border: 0;
+  background: transparent !important;
+  color: #ffffff !important;
+  text-transform: none;
+  cursor: pointer;
+  user-select: none;
+}
+
+.physics-paint-studio .slider-stepper-label.slider-stepper-label-selectable:hover:not(:disabled) {
+  color: #3289cc !important;
+  background: transparent !important;
+}
+
 /* quick 261130-i74: the Paint tab's Reset takes the Studio pressed-orange
    fill + amber ring + glow while held (the canvas action stack's recipe),
    back to the resting text-button chrome on release. */
