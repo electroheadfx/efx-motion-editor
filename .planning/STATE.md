@@ -889,7 +889,7 @@ Items acknowledged and carried forward from previous milestone close:
 | 261223-nih | Edge thickness default 20 on the 8 Medium presets + water dilution law — Watercolor/Water wet tools erode emboss thickness per dab (RELIEF_DILUTE_GAIN 0.25, RELIEF_DILUTE_MAX 0.5), probe row 12 water-dilute, skill docs; UAT APPROVED (artist) 2026-12-23 | 2026-12-23 | 7b326c536 | [261223-nih-milestone-v2-2-1-quick-edge-thickness-de](./quick/261223-nih-milestone-v2-2-1-quick-edge-thickness-de/) |
 | 261223-pep | Softened §4.2 bristle run value-jitter — dark runs 0.94–0.99 (was 0.80–0.92), light 1.02–1.06 (was 1.04–1.12), neutral unchanged; probe pigment digests re-baselined, skill docs; UAT APPROVED (artist) 2026-12-23 | 2026-12-23 | 0c3419a48 | [261223-pep-milestone-v2-2-1-quick-soften-the-4-2-br](./quick/261223-pep-milestone-v2-2-1-quick-soften-the-4-2-br/) |
 | 261224-j3y | Brush size ↔ Max size: pressure-invariant Medium surface base (pressureTaperFactor), linear diameter(p) = brushPx + maxPx·p, 'Max size' label, ONE 512 px dual-band track (pinned/merged); UAT APPROVED (artist) 2026-12-24 | 2026-12-24 | 5fa13bcf5 | [261224-j3y-brush-size-max-size-pressure-size-respon](./quick/261224-j3y-brush-size-max-size-pressure-size-respon/) |
-| 25 | dual-band Brush size / Max size labels select the draggable band — click brings that slider to top z-index (owns Max size 0 drags); only the selected label is white | 2026-12-24 | bf6862e8a | — |
+| 25 | dual-band Brush size / Max size labels select the draggable band — click brings that slider to top z-index (owns Max size 0 drags); only the selected label is white; UAT APPROVED (artist) 2026-12-24 | 2026-12-24 | bf6862e8a | — |
 
 ## Roadmap Evolution
 
