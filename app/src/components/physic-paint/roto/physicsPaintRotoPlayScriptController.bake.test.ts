@@ -804,6 +804,53 @@ describe('aquarelle bake consume branch (56-08)', () => {
     // OFF still logs the ordinary completion line — never the cost line.
     expect(off.log.mock.calls.some(([message]) => String(message).startsWith('Paint seed variation'))).toBe(false);
   });
+
+  // playscript-preparing-progress: Play's bake replays the engine on the host
+  // thread. With no host slice the whole bake runs in one unbroken microtask
+  // drain — the dialog cannot paint 'Rendering k / N' and stays at the last
+  // painted 'Preparing Play Script…' indeterminate bar until the drain ends.
+  // Every Play bake must opt into host slicing (the LIVE-SEED law,
+  // aquarelleSeed.ts:106) so the bar advances with real commits.
+  it('forwards a positive yieldToHostMs in both modes so the bake slices to the host', async () => {
+    const runOptions = async (scenario: { mode: 'progressive' | 'static'; paintSeedVariation: boolean }) => {
+      const committed: AquarelleBakeFrame[] = [];
+      const { bake, harness: fake } = makeFakeBake(committed);
+      fake.framesToReturn = [0, 1, 2].map((index) => ({
+        eventIndex: index, strokeIndex: index, tick: 0, bytes: webpStub(String(index)), width: 10, height: 10,
+      }));
+      let capturedOptions: AquarelleBakeOptions | undefined;
+      const createAquarelleBake = vi.fn((_adapter: EngineAdapter<AquarelleStrokePayload>, options?: AquarelleBakeOptions) => {
+        capturedOptions = options;
+        return bake;
+      });
+      const test = harness({ createAquarelleBake, createAquarelleAdapter: vi.fn(() => makeAdapter()), log: vi.fn() });
+      test.setSnapshot({ ...baseScript(99), engineId: 'efx-watercolor' });
+
+      await test.controller.openConfirmation();
+      test.controller.mode.value = scenario.mode;
+      test.controller.countText.value = '3';
+      if (scenario.paintSeedVariation) test.controller.setPaintSeedVariation(true);
+      const confirmPromise = test.controller.confirm();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+      fake.bakeGate.resolve();
+      expect(await confirmPromise).toBe(true);
+      return capturedOptions!;
+    };
+
+    const scenarios = [
+      { mode: 'progressive' as const, paintSeedVariation: false },
+      { mode: 'progressive' as const, paintSeedVariation: true },
+      { mode: 'static' as const, paintSeedVariation: false },
+      { mode: 'static' as const, paintSeedVariation: true },
+    ];
+    for (const scenario of scenarios) {
+      const options = await runOptions(scenario);
+      expect(options.yieldToHostMs, `${scenario.mode} paintSeedVariation=${scenario.paintSeedVariation}`).toBeTypeOf('number');
+      expect(options.yieldToHostMs!).toBeGreaterThan(0);
+    }
+  });
 });
 
 // ============================================================

@@ -2735,6 +2735,14 @@ export function createRotoPlayScriptController(ports: RotoPlayScriptControllerPo
       // copies below — the complete drawing on every frame (engine-1 static).
       // 261030-v1t: ON bakes `count` from-scratch replays in BOTH modes.
       frameCount: mode === 'static' && !paintSeedVariation ? 1 : count,
+      // playscript-preparing-progress: the bake replays the script on the host
+      // thread (`count` replays with paintSeedVariation ON). Without a host
+      // slice the whole bake is one unbroken microtask drain — the dialog
+      // cannot paint 'Rendering k / N' and stays on the last painted
+      // 'Preparing Play Script…' indeterminate bar until the drain ends. Same
+      // 8 ms slice as LIVE-SEED (aquarelleSeed.ts:106); yields land between
+      // samples/ticks in manual mode, so the baked bytes are untouched.
+      yieldToHostMs: 8,
       ...(paintSeedVariation ? { paintSeedVariation: mode } as const : {}),
       // 261030-v1t: the ON-only cost evidence line (bake + encode + replays).
       // OFF attaches nothing and stays silent.

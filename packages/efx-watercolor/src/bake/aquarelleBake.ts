@@ -669,8 +669,9 @@ export function createAquarelleBake(
     // these the main thread is owned for seconds (measured seedMs in the
     // probe). Every yield lands BETWEEN samples/ticks with the engine in
     // manual mode, so the stepped state — and therefore the bake's bytes —
-    // is untouched. Commit and Play never pass the option: their yield
-    // points stay exactly where they were.
+    // is untouched. LIVE-SEED and the Play path (playscript-preparing-
+    // progress) pass the option so their progress can paint; commit
+    // (Apply/Lift) never passes it and keeps its yield points.
     const sliceMs = options.yieldToHostMs ?? 0
     // Small chunks: one engine tick is the cost unit and a slow CPU can spend
     // several ms on it, so the check cadence — never a timer — bounds a block.
@@ -766,9 +767,10 @@ export function createAquarelleBake(
       fedStrokes.add(stroke)
       fedStrokeCount += 1
       onStrokeFed(fedStrokeCount, strokeTotal)
-      // Apply (one output frame) yields so the progress write paints. Play's
-      // multi-frame bakes already yield per captured frame — never add a
-      // macrotask per stroke there.
+      // Apply (one output frame) yields so the progress write paints. Multi-
+      // frame bakes never add a macrotask per stroke here: their host slicing
+      // is the bake's yieldToHostMs option (the Play path passes it), and ON
+      // replays walk the same strokes more than once.
       if (frameSpan === 1 && fedStrokeCount < strokeTotal) await yieldToHost()
     }
 
