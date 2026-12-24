@@ -3,7 +3,7 @@ status: resolved
 goal: find_and_fix
 trigger: "pression en mode Projection issue — Tip spacing Projection mode only: the stroke's impression never grows with pressure — I cannot paint at full size, full pressure or not. Brush and Spray modes are fine. Labelled hypothesis: Projection is stamp mode (tipOffset 0) — the stroke's ONE dab is the first-contact impression stamped with the touch-down sample's pressure (sizePr), and trace() suppresses every later dab, so pressure applied afterwards never reaches it. Guardrails: Brush/Spray behaviour unchanged; replay/re-render must stamp the same final impression."
 created: 2026-12-24T12:08:33Z
-updated: 2026-12-24T13:40:00Z
+updated: 2026-12-24T12:45:00Z
 ---
 
 # Debug Session: projection-pressure-size
@@ -138,6 +138,9 @@ verification: >-
   efx-watercolor full suite 71 files / 1778 passed / 8 skipped (0 failed); tsc --noEmit clean;
   tsup build success (dist rebuilt for the app). Guardrails pinned: Brush/Spray multi-dab
   unchanged, replay determinism, mouse sentinel, no-step/non-top no-op.
+uat: >-
+  APPROVED by the artist 2026-12-24 — live UAT: the pen-pressure ramp in Projection mode
+  grows the impression (Pressure size row respected).
 files_changed:
   - packages/efx-watercolor/src/playground/Engine.ts
   - packages/efx-watercolor/src/playground/history.ts
@@ -151,4 +154,4 @@ prevention: "why not caught: the tipOffset law test pinned only touch-down stamp
 ## Current Focus
 
 - hypothesis: "CONFIRMED — Projection stamp mode (tipOffset 0): the stroke's ONE dab is the first-contact impression stamped with the touch-down pressure, and trace()'s two !stampMode gates suppress every later dab. Fixed via History.restoreCurrent + origin snapshot re-stamp at the rising pressure peak."
-- next_action: "CLOSED — TDD RED→GREEN verified, package suite + tsc + build clean; changes committed. Live artist UAT pending (pen pressure ramp in Projection mode should grow the impression and respect the Pressure size row)."
+- next_action: "CLOSED — live UAT APPROVED by the artist 2026-12-24 (pen-pressure ramp in Projection mode grows the impression; Pressure size row respected). TDD RED→GREEN verified; package suite + tsc + build clean; changes committed."
