@@ -145,18 +145,19 @@ coverage:
     requirement: j3y-07
     verification: []
     human_judgment: true
-    rationale: "The size response, visible label and slider feel on the real canvas are artist live-UAT judgments — automation cannot sign off the live result. All five rows are PENDING (automated-ready, not done until the artist approves live)."
+    rationale: "The size response, visible label and slider feel on the real canvas are artist live-UAT judgments — automation cannot sign off the live result. All five rows APPROVED (artist) 2026-12-24."
 
 # Metrics
 duration: 11min
 completed: 2026-12-24
 status: complete
-uat: pending
+uat: approved
+uat_approved: 2026-12-24
 ---
 
 # Quick 261224-j3y Plan 01: Brush size / Max size / pressure-size response — Summary
 
-**The eight Medium surface responses now have a pressure-invariant base footprint via ONE exported package helper `pressureTaperFactor` (the base is the full-pressure `size[1]`, so `diameter(p) = brushPx + maxPx·p` — Brush size 10 + Max size 300 → 10 / 40 / 130 / 310 px at p = 0 / 0.1 / 0.4 / 1, and Max size 0 paints exactly the Brush size at every pressure); the dual-band slider runs on ONE 512 px track (`trackMax = primaryMax`) with the yellow thumb pinned at the track end when the sum exceeds 512, merged at 512 and hidden at Max size 0; the visible label reads 'Max size'; all gates green, skill docs updated, five live UAT rows PENDING.**
+**The eight Medium surface responses now have a pressure-invariant base footprint via ONE exported package helper `pressureTaperFactor` (the base is the full-pressure `size[1]`, so `diameter(p) = brushPx + maxPx·p` — Brush size 10 + Max size 300 → 10 / 40 / 130 / 310 px at p = 0 / 0.1 / 0.4 / 1, and Max size 0 paints exactly the Brush size at every pressure); the dual-band slider runs on ONE 512 px track (`trackMax = primaryMax`) with the yellow thumb pinned at the track end when the sum exceeds 512, merged at 512 and hidden at Max size 0; the visible label reads 'Max size'; all gates green, skill docs updated, five live UAT rows ALL APPROVED (artist) 2026-12-24.**
 
 ## Performance
 
@@ -311,17 +312,22 @@ None - plan executed exactly as written.
 - `SliderStepper.test.tsx` is executed through the 4-line launcher `SliderStepper.test.tsx.test.ts` (the app vitest config matches `*.test.ts` only), so the run reports that filename (71 tests) — observed, not changed.
 - The plan-head ledger for this plan did not exist at session start; it was written with the pre-plan HEAD (`7173b7948`) before measuring the SUMMARY counts.
 
-## Live UAT — PENDING (automated-ready, not done until the artist approves live)
+## Live UAT — FIVE rows APPROVED (artist live UAT 2026-12-24)
 
 | # | Row | Status |
 | --- | --- | --- |
-| 1 | Brush size 10 + Max size 300 → light pen pressure ~10–50 px, full ~310 px (linear-ish) | PENDING |
-| 2 | Brush size 50 + Max size 0 → exactly 50 px at every pen pressure, all 8 Medium responses (no doubled variation) | PENDING |
-| 3 | Top-bar readout label + aria read "Max size", "Brush size" unchanged | PENDING |
-| 4 | Dual-band slider: yellow thumb pinned at the track end when Brush size + Max size exceeds 512 while the blue thumb still reaches 512; both merge at 512; Max size 0 hides the yellow thumb | PENDING |
-| 5 | Replay / bake identical to live; existing records keep their footprint | PENDING |
+| 1 | Brush size 10 + Max size 300 → light pen pressure ~10–50 px, full ~310 px (linear-ish) | APPROVED |
+| 2 | Brush size 50 + Max size 0 → exactly 50 px at every pen pressure, all 8 Medium responses (no doubled variation) | APPROVED |
+| 3 | Top-bar readout label + aria read "Max size", "Brush size" unchanged | APPROVED |
+| 4 | Dual-band slider: yellow thumb pinned at the track end when Brush size + Max size exceeds 512 while the blue thumb still reaches 512; both merge at 512; Max size 0 hides the yellow thumb | APPROVED |
+| 5 | Replay / bake identical to live; existing records keep their footprint | APPROVED |
 
-**Status: UAT PENDING**
+## Live UAT — artist APPROVED (2026-12-24)
+
+_All 5 rows above: artist APPROVED live in the Studio on 2026-12-24._
+
+- Shipped law accepted as-is: `diameter(p) = brushPx + maxPx·p` (pressure-invariant surface base via `pressureTaperFactor`), 'Max size' label, ONE 512 px dual-band track — no retune.
+- Commits: `9f0800184`, `1c9680882`, `327dd724f`, `cd55789bd`, `5fa13bcf5` (code + skill docs); docs `d61023c37`.
 
 ## User Setup Required
 
@@ -329,11 +335,11 @@ None - no external service configuration required.
 
 ## Next Phase Readiness
 
-- Automated-ready: all gates green (pre-existing unrelated failures named); the five live UAT rows await the artist's live check before the quick can be marked done.
+- Live UAT: artist APPROVED all 5 rows on 2026-12-24 (see the "Live UAT — artist APPROVED" section).
 
 ---
 *Phase: 261224-j3y-brush-size-max-size-pressure-size-respon*
-*Completed: 2026-12-24 (UAT PENDING)*
+*Completed: 2026-12-24 (UAT APPROVED — artist)*
 
 ## Self-Check: PASSED
 
