@@ -26,9 +26,13 @@ export type { Brush, BrushPreset, BrushGroupSection, Rotation } from './brushes'
 // ONE band table — the app's Medium panel imports these from the package root.
 // 261209-ndg: the ONE Solid Bristle dynamic-size law — shared by the
 // engine's brushRadius and the app's cursor footprint.
+// quick 261224-j3y (artist ruling 2026-12-24): the ONE base-size pressure
+// taper — 1 (pressure-invariant) for the eight Medium surface responses,
+// Math.pow(pressure, exponent) for every other response.
 export {
   DEFAULT_SOLID_TUNING,
   SOLID_TUNING_BANDS,
+  pressureTaperFactor,
   solidPressureRadius,
   SOLID_PRESSURE_SIZE,
   SOLID_PRESSURE_SIZE_MAX,

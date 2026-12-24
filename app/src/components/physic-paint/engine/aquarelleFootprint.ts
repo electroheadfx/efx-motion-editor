@@ -26,6 +26,7 @@ import {
   advanceTravelHeading,
   buildBrushForStroke,
   maskGeneration,
+  pressureTaperFactor,
   solidPressureRadius,
   tipHeadingMinTravel,
   toEngineParams,
@@ -150,7 +151,10 @@ function engineSizeMult(size: number): number {
 
 /** Engine.brushRadius at speed 0 (clamp(1 − 0·speedThin, 0.4, 1) = 1). */
 function brushRadius(brush: Brush, pressure: number, sizeMult: number): number {
-  const t = Math.pow(Math.min(1, Math.max(0, pressure)), brush.pressureSize);
+  // quick 261224-j3y: the ONE package taper law (Engine.brushRadius and
+  // aquarelleStrokeBand import the same helper) — 1 for the eight Medium
+  // surface responses, Math.pow(pressure, exponent) for the rest.
+  const t = pressureTaperFactor(brush.id, pressure, brush.pressureSize);
   return (brush.size[0] + (brush.size[1] - brush.size[0]) * t) * sizeMult * 0.8;
 }
 
@@ -200,9 +204,10 @@ export function aquarelleFootprintFor(input: AquarelleFootprintInput): Aquarelle
   // real pen pressure — the additive px law, exactly like Engine.brushRadius.
   // quick 261221-kwj: the addition serves the eight Medium surface responses
   // (gate = SURFACE_BRISTLE_RESPONSE_IDS inside solidPressureRadius; Pen 1B,
-  // watercolor and unknown ids add 0) and stacks on the preset pressureSize
-  // exponent taper; a pressure-less pointer (mouse/trackpad) adds 0, so the
-  // ring stays the base.
+  // watercolor and unknown ids add 0); a pressure-less pointer (mouse/trackpad)
+  // adds 0, so the ring stays the base. quick 261224-j3y: the surface base is
+  // pressure-invariant (pressureTaperFactor = 1), so the addition is the ONLY
+  // pressure-size term — diameter(p) = brushPx + maxPx·p.
   const radius =
     brushRadius(brush, input.pressure, sizeMult) +
     solidPressureRadius(

@@ -443,15 +443,17 @@ export const SOLID_TIP_MOTION_BLUR_MAX = 1000;
  *  impressions — a blur of the paint. */
 export const SOLID_MOTION_REACH_RADII = 1.5;
 /** 2026-12-09 (artist decision, second design): the Render tab's
- *  "Pressure size" row — DYNAMIC SIZE. At full pen pressure the footprint
+ *  "Max size" row — DYNAMIC SIZE. At full pen pressure the footprint
  *  grows by up to this many px of DIAMETER on top of the Size-set base (10 px
  *  base + 50 → 60 px at full pressure); with no pen pressure (mouse/trackpad)
  *  the footprint stays exactly the base. quick 261221-kwj (artist ruling
  *  2026-12-21): this document default serves the eight Medium surface
  *  responses (was Solid family only — the gate inside `solidPressureRadius`
- *  is `SURFACE_BRISTLE_RESPONSE_IDS`); on the six non-solid surface
- *  responses the addition stacks on the preset `BrushPreset.pressureSize`
- *  exponent taper. 0 is the shipped byte-identical footprint. */
+ *  is `SURFACE_BRISTLE_RESPONSE_IDS`). quick 261224-j3y (artist ruling
+ *  2026-12-24): the surface base is pressure-invariant (`pressureTaperFactor`
+ *  returns 1 → the base is `size[1]`), so this px addition is the ONLY
+ *  pressure-size term — diameter(p) = brushPx + maxPx·p, and Max size 0 is
+ *  exactly the Brush size at every pressure. */
 export const SOLID_PRESSURE_SIZE = 50;
 /** The row's ceiling (SOLID_TUNING_BANDS): 500 px of extra diameter at full
  *  pressure. The addition only ever GROWS the footprint, so no dab-floor
@@ -550,19 +552,21 @@ export const SOLID_RESPONSE_IDS: ReadonlySet<string> = new Set([
  *
  *   extraRadius = (amount / 2) · clamp01(pressure) / docHeight
  *
- * `amount` is the Render tab's Pressure size value in the SAME px the size
+ * `amount` is the Render tab's Max size value in the SAME px the size
  * controls display (the diameter at the working height): at full pressure the
  * painted diameter grows by exactly `amount` px (10 px base + 200 → 210 px),
  * linearly with pressure; pressure 0 (a mouse/trackpad has no pen pressure)
  * adds nothing, so the mark stays exactly the Size-set base. quick
  * 261221-kwj (artist ruling 2026-12-21): the gate is the surface-bristle set
  * (the eight Medium surface responses, SURFACE_BRISTLE_RESPONSE_IDS above) —
- * Pen 1B, the watercolor responses and unknown ids return exactly 0. On the
- * six non-solid surface responses the addition STACKS on the preset
- * BrushPreset.pressureSize exponent taper (two laws combine — the taper is
- * unchanged and nothing is double-counted). A non-finite amount or pressure
- * and a missing height read as 0 (the shipped footprint); the setters clamp
- * the amount to 0..SOLID_PRESSURE_SIZE_MAX first.
+ * Pen 1B, the watercolor responses and unknown ids return exactly 0. quick
+ * 261224-j3y (artist ruling 2026-12-24): the surface base is pressure-
+ * invariant (`pressureTaperFactor` below returns 1 → the base is `size[1]`),
+ * so this px addition is the ONLY pressure-size term — diameter(p) = brushPx
+ * + maxPx·p; Max size 0 is exactly the Brush size at every pressure. A
+ * non-finite amount or pressure and a missing height read as 0 (the shipped
+ * footprint); the setters clamp the amount to 0..SOLID_PRESSURE_SIZE_MAX
+ * first.
  */
 export function solidPressureRadius(
   brushId: string,
@@ -579,6 +583,25 @@ export function solidPressureRadius(
   const h = Number.isFinite(docHeight) && docHeight > 0 ? docHeight : 0;
   if (p === 0 || h === 0) return 0;
   return (growth * p) / (2 * h);
+}
+
+/**
+ * quick 261224-j3y (artist ruling 2026-12-24): the ONE base-size pressure law
+ * shared by Engine.brushRadius, aquarelleFootprint.brushRadius and
+ * aquarelleStrokeBand.paintRadiusDocFor, so the three mirrors cannot drift.
+ *
+ * The eight Medium surface responses (SURFACE_BRISTLE_RESPONSE_IDS above)
+ * have a pressure-INVARIANT base: this returns exactly 1 at every pressure and
+ * exponent, so the base footprint becomes the full-pressure `Brush.size[1]` —
+ * Max size 0 paints exactly the Brush size, and `solidPressureRadius` is the
+ * ONLY pressure-size term (diameter(p) = brushPx + maxPx·p). Every other brush
+ * (watercolor responses, Pen 1B) keeps the preset BrushPreset.pressureSize
+ * exponent taper: clamp01(pressure)^exponent, a non-finite pressure reading as
+ * 0 (never NaN). This module stays import-free.
+ */
+export function pressureTaperFactor(brushId: string, pressure: number, exponent: number): number {
+  if (SURFACE_BRISTLE_RESPONSE_IDS.has(brushId)) return 1;
+  return Math.pow(clamp01(Number.isFinite(pressure) ? pressure : 0), exponent);
 }
 
 /** §4.3 `paint.streak` — how early in the drying process the dashes start (0.9). */

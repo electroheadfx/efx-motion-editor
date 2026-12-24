@@ -49,6 +49,7 @@ import {
   TIP_CORNER_FADE_BAND,
   LAST_TOUCH_DRY_SECONDS,
   makeBristles,
+  pressureTaperFactor,
   solidPressureRadius,
 } from './bristles';
 import { f32ToF16, fromHalf } from './half';
@@ -4272,15 +4273,23 @@ export class WatercolorEngine {
   /** Half the long axis of the current brush's footprint, in document heights. */
   private brushRadius(pr: number, speed: number, widthFactor = 1) {
     const b = this.brush;
-    const t = Math.pow(clamp(pr, 0, 1), b.pressureSize);
+    // quick 261224-j3y (artist ruling 2026-12-24): the base is
+    // pressure-invariant for the eight Medium surface responses — the SAME
+    // pressureTaperFactor law aquarelleFootprint and aquarelleStrokeBand
+    // mirror — so the px addition is the ONLY pressure-size term and Max size
+    // 0 is exactly the Brush size at every pressure. Every other response
+    // keeps its Math.pow(pressure, exponent) taper.
+    const t = pressureTaperFactor(b.id, pr, b.pressureSize);
     // preset sizes describe the full footprint; 0.8 keeps a hard-pressed stroke on a desktop screen sane
     // 261209-ndg (artist's dynamic-size decision): the footprint GROWS with
     // real pen pressure — an absolute px addition on top of the Size-set base
     // (10 px base + 200 → 210 px at full pressure). quick 261221-kwj (artist
     // ruling 2026-12-21): the addition serves the eight Medium surface
     // responses (gate = SURFACE_BRISTLE_RESPONSE_IDS inside
-    // solidPressureRadius) and stacks on the preset pressureSize exponent
-    // taper (two laws combine). Pen 1B, the watercolor responses and a
+    // solidPressureRadius). quick 261224-j3y: because the surface base is
+    // now pressure-invariant (t = 1), the addition is the ONLY pressure-size
+    // term — diameter(p) = brushPx + maxPx·p, and Max size 0 is exactly the
+    // Brush size. Pen 1B, the watercolor responses and a
     // pressure-less pointer add 0, so a mouse paints exactly the base. The px
     // scale is the host-fed working height — the same H the px size controls
     // use (fallback: the document height). pressure-size-rerender

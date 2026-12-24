@@ -64,6 +64,7 @@
 
 import {
   buildBrushForStroke,
+  pressureTaperFactor,
   solidPressureRadius,
   toEngineParams,
   type Brush,
@@ -144,9 +145,12 @@ export function paintTipForStroke(
  * `Engine.brushRadius` (Engine.ts:3566-3589) and the cursor ring
  * (`aquarelleFootprint.ts:199-210`) add. The growth lands on the base radius
  * BEFORE the water x1.3, exactly like the engine. quick 261221-kwj: the
- * addition serves the eight Medium surface responses (stacking on the preset
- * pressureSize exponent taper); Pen 1B, the watercolor responses and unknown
- * ids add 0. Both parameters default to 0, the fail-safe identity, so the
+ * addition serves the eight Medium surface responses; Pen 1B, the watercolor
+ * responses and unknown ids add 0. quick 261224-j3y: the base taper comes
+ * from the ONE package law `pressureTaperFactor` — 1 (pressure-invariant)
+ * for the surface responses, so the addition is the ONLY pressure-size term
+ * (diameter(p) = brushPx + maxPx·p); the rest keep the preset exponent taper.
+ * Both parameters default to 0, the fail-safe identity, so the
  * shipped law is byte-identical.
  */
 export function paintRadiusDocFor(
@@ -170,7 +174,7 @@ export function paintRadiusDocFor(
     // splatInk: (0.0016 + 0.0042 p) * 1.12, isotropic.
     return (0.0016 + 0.0042 * clamped) * 1.12 * sizeMult;
   }
-  const t = Math.pow(clamped, brush.pressureSize);
+  const t = pressureTaperFactor(brush.id, clamped, brush.pressureSize);
   // 261209-ndg / 261210-ptw: the Solid Bristle dynamic-size addition — the
   // ONE package law, never a retyped copy. It grows the diameter by
   // `pressureSize` px at full pressure, linearly below it (a mouse adds 0).
