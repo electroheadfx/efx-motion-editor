@@ -4240,22 +4240,20 @@ button.destructive {
 }
 
 /* The dual-band Brush size / Max size labels select the band on top of the
-   512 px track — white at rest, blue on hover (artist ruling 2026-12-24).
-   Reset the global button chrome (the label is a <button> for keyboard/AT
-   selection). */
+   512 px track (artist ruling 2026-12-24): only the selected label is white,
+   the unselected one keeps the studio label gray. Reset the global button
+   chrome (the label is a <button> for keyboard/AT selection). */
 .physics-paint-studio .slider-stepper-label.slider-stepper-label-selectable {
   padding: 0;
   border: 0;
   background: transparent !important;
-  color: #ffffff !important;
   text-transform: none;
   cursor: pointer;
   user-select: none;
 }
 
-.physics-paint-studio .slider-stepper-label.slider-stepper-label-selectable:hover:not(:disabled) {
-  color: #3289cc !important;
-  background: transparent !important;
+.physics-paint-studio .slider-stepper-label.slider-stepper-label-selectable.slider-stepper-label-active {
+  color: #ffffff !important;
 }
 
 /* quick 261130-i74: the Paint tab's Reset takes the Studio pressed-orange

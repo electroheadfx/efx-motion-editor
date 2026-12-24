@@ -901,14 +901,18 @@ export function SliderStepper({
 
   /** The dual-band labels select their band (artist ruling 2026-12-24):
    *  the chosen band's thumb comes to the top z-index and owns
-   *  coincident-thumb drags. Selectable labels are white at rest, blue on
-   *  hover (studio stylesheet). */
+   *  coincident-thumb drags. Only the selected label is white; the other
+   *  keeps the studio label gray (studio stylesheet). */
   const dualBandLabel = (band: SliderBand, text: string) => {
     if (!dual) return null;
     return (
       <button
         type="button"
-        class="slider-stepper-label slider-stepper-label-selectable"
+        class={
+          dual.active === band
+            ? 'slider-stepper-label slider-stepper-label-selectable slider-stepper-label-active'
+            : 'slider-stepper-label slider-stepper-label-selectable'
+        }
         style={LABEL_STYLE}
         disabled={disabled}
         aria-pressed={dual.active === band}

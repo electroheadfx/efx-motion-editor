@@ -764,6 +764,12 @@ describe('dual band (quick 261221-lqu)', () => {
     expect(String(secondaryValue.props.class).split(/\s+/)).toContain('slider-stepper-value-active');
     expect(styleOf(secondaryValue).borderColor).toBe('#fbbf24');
     expect(styleOf(byTestId(tree, 'slider-stepper-value-primary')!).borderColor).toBeUndefined();
+    expect(String(byTestId(tree, 'slider-stepper-label-secondary')!.props.class).split(/\s+/)).toContain(
+      'slider-stepper-label-active',
+    );
+    expect(String(byTestId(tree, 'slider-stepper-label-primary')!.props.class).split(/\s+/)).not.toContain(
+      'slider-stepper-label-active',
+    );
   });
 
   it('a zero Max size renders no yellow thumb and the fill ends at the blue thumb', () => {
@@ -943,7 +949,7 @@ describe('dual band (quick 261221-lqu)', () => {
     expect(secondaryDual.onSecondaryCommit).toHaveBeenCalledWith(100);
   });
 
-  it('the Brush size / Max size labels select their band', () => {
+  it('the Brush size / Max size labels select their band — only the selected label is white', () => {
     const dual = baseDual();
     const tree = renderStepper({ studioBar: true, min: 1, max: 512, value: 10, dualBand: dual });
     const primaryLabel = byTestId(tree, 'slider-stepper-label-primary')!;
@@ -953,6 +959,8 @@ describe('dual band (quick 261221-lqu)', () => {
     expect(primaryLabel.props.type).toBe('button');
     expect(String(primaryLabel.props.class).split(/\s+/)).toContain('slider-stepper-label-selectable');
     expect(String(secondaryLabel.props.class).split(/\s+/)).toContain('slider-stepper-label-selectable');
+    expect(String(primaryLabel.props.class).split(/\s+/)).toContain('slider-stepper-label-active');
+    expect(String(secondaryLabel.props.class).split(/\s+/)).not.toContain('slider-stepper-label-active');
     expect(primaryLabel.props['aria-pressed']).toBe(true);
     expect(secondaryLabel.props['aria-pressed']).toBe(false);
 
