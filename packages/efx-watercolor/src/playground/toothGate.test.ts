@@ -64,6 +64,9 @@ type LevelExports = {
   RELIEF_DILUTE_GAIN?: number
   RELIEF_DILUTE_MAX?: number
   reliefDilute?: (wetAmount: number) => number
+  // 261225-gdd (pressure thickness gain): the gain twin + the neutral default.
+  RELIEF_PRESSURE_DEFAULT?: number
+  thicknessGain?: (t: number, r: number) => number
 }
 const levelApi = TG as unknown as LevelExports
 
@@ -429,5 +432,90 @@ describe('water dilution law twins (261223-nih)', () => {
     expect(levelApi.reliefDilute?.(-1)).toBe(0)
     expect(levelApi.reliefDilute?.(Number.NaN)).toBe(0)
     expect(levelApi.reliefDilute?.(Number.POSITIVE_INFINITY)).toBe(0)
+  })
+})
+
+describe('pressure thickness gain (261225-gdd)', () => {
+  const gain = (t: number, r: number): number => levelApi.thicknessGain!(t, r)
+
+  it('pins RELIEF_PRESSURE_DEFAULT at 0.5 (canonical 50)', () => {
+    expect(levelApi.RELIEF_PRESSURE_DEFAULT).toBe(0.5)
+  })
+
+  it('anchors: 0 -> 0, 0.25 -> 0.5*r, 0.5 -> r bit-exact, 0.75 -> 0.5 + 0.5*r, 1 -> 1', () => {
+    expect(levelApi.thicknessGain).toBeDefined()
+    for (const r of [0, 0.28, 0.6, 0.75, 1]) {
+      expect(gain(0, r)).toBe(0)
+      expect(gain(0.25, r)).toBe(0.5 * r)
+      expect(gain(0.5, r)).toBe(r)
+      expect(gain(0.75, r)).toBe(r + 0.5 * (1 - r))
+      expect(gain(0.75, r)).toBeCloseTo(0.5 + 0.5 * r, 12)
+      expect(gain(1, r)).toBe(1)
+    }
+  })
+
+  it('default 0.5 is the algebraic identity over a dense grid; 1 is exactly 1', () => {
+    let badMid = 0
+    let badOne = 0
+    for (let i = 0; i <= 200000; i += 1) {
+      const r = i / 200000
+      if (gain(0.5, r) !== r) badMid += 1
+      if (gain(1, r) !== 1) badOne += 1
+    }
+    expect(badMid).toBe(0)
+    expect(badOne).toBe(0)
+  })
+
+  it('clamps t outside 0..1 and fails back to r on non-finite t', () => {
+    const r = 0.6
+    expect(gain(1.5, r)).toBe(1)
+    expect(gain(-0.5, r)).toBe(0)
+    expect(gain(Number.NaN, r)).toBe(r)
+    expect(gain(Number.POSITIVE_INFINITY, r)).toBe(r)
+    expect(gain(Number.NEGATIVE_INFINITY, r)).toBe(r)
+  })
+
+  it('is monotone non-decreasing in t for fixed r', () => {
+    for (const r of [0, 0.28, 0.6, 1]) {
+      let prev = gain(0, r)
+      for (let i = 1; i <= 100; i += 1) {
+        const cur = gain(i / 100, r)
+        expect(cur).toBeGreaterThanOrEqual(prev)
+        prev = cur
+      }
+    }
+  })
+
+  it('solid response row (r = 1): 0 -> 0, 0.25 -> 0.5, 0.5 -> 1, 0.75 -> 1, 1 -> 1', () => {
+    expect(gain(0, 1)).toBe(0)
+    expect(gain(0.25, 1)).toBe(0.5)
+    expect(gain(0.5, 1)).toBe(1)
+    expect(gain(0.75, 1)).toBe(1)
+    expect(gain(1, 1)).toBe(1)
+  })
+
+  it('composes with reliefTaper / ridgeBasePress at the anchors (bit-exact identity at 0.5)', () => {
+    for (let i = 0; i <= 100; i += 1) {
+      const p = i / 100
+      const ridge = levelApi.ridgeBasePress!(p, 0.3)
+      const taper = levelApi.reliefTaper!(p)
+      expect(gain(0.5, ridge)).toBe(ridge)
+      expect(gain(0, taper)).toBe(0)
+      expect(gain(1, taper)).toBe(1)
+    }
+  })
+
+  it('mirrors the gather burial ramp: smoothstep(0.25, 0.60, p) through the same gain', () => {
+    const smoothstep = (e0: number, e1: number, x: number): number => {
+      const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)))
+      return t * t * (3 - 2 * t)
+    }
+    for (let i = 0; i <= 100; i += 1) {
+      const p = i / 100
+      const burial = smoothstep(0.25, 0.6, p)
+      expect(gain(0.5, burial)).toBe(burial)
+      expect(gain(0, burial)).toBe(0)
+      expect(gain(1, burial)).toBe(1)
+    }
   })
 })
