@@ -20,6 +20,9 @@ import {
   DECAL_RELIEF_TOOTH_WEIGHT,
   DECAL_SHADE_GAIN,
 } from './decalRelief';
+// 261225-o78: the Vogel-disk tap count of the blender neighbourhood average is
+// interpolated into the two deposit shaders (the kernel loop bound and N).
+import { BLENDER_MIX_TAPS } from './blenderLaw';
 
 /** GLSL float literal for an interpolated constant: GLSL ES has no implicit
  *  int -> float conversion, so a whole number must carry its `.0`. */
@@ -306,8 +309,8 @@ float blenderFootprint(vec2 vUv, float spread){
 }`;
 // 261225-hvk: the blender snapshot — ink.read + fixed on BOTH attachments. The
 // full 4-lane RGBA16F views survive (the S lane included), unlike the bristle
-// snapshot which packs cover into .a. Drawn once per dab over the union of the
-// dab rect and its motion-lag source rect.
+// snapshot which packs cover into .a. Drawn once per dab over the dab stamp
+// rect (quick 261225-o78 — one rect, the in-place border-blend law).
 export const blenderSnapFS = `${HEADER}
 layout(location=0) out vec4 o0;
 layout(location=1) out vec4 o1;
@@ -318,8 +321,8 @@ void main(){
 }`;
 // 261225-hvk: the colour attenuation — the MRT mask (uAmount x footprint) drawn
 // into ink.read and fixed under ZERO / ONE_MINUS_SRC_COLOR (dst' = dst - src).
-// 261225-mwa: the footprint is evaluated at vUv with the dilution spread — the
-// mask that attenuates a source texel is the mask the deposit re-uses at suv.
+// 261225-o78: the footprint is evaluated at vUv with the dilution spread — the
+// same mask gates the deposit at the same vUv (in-place border blend).
 export const blenderAttenFS = `${HEADER}
 layout(location=0) out vec4 o0;
 layout(location=1) out vec4 o1;
@@ -331,7 +334,7 @@ void main(){
   o1 = vec4(uAmount * f);
 }`;
 // 261225-hvk: the relief attenuation — the same footprint mask on the single
-// R16F thickness target. 261225-mwa: evaluated at vUv with uSpread.
+// R16F thickness target. 261225-o78: evaluated at vUv with uSpread.
 export const blenderReliefAttenFS = `${HEADER}
 layout(location=0) out vec4 o0;
 ${BLENDER_FOOTPRINT}
@@ -340,38 +343,62 @@ void main(){
   float f = blenderFootprint(vUv, uSpread);
   o0 = vec4(uAmount * f);
 }`;
-// 261225-hvk: the colour re-deposit — the snapshot sampled one motion lag back
-// (suv = vUv - uOffset), scaled by uStrength x the SAME footprint mask (uSnapA/B =
-// blenderSnap.tex[0]/[1]), added into ink.read under ONE / ONE.
-// 261225-mwa (mask at source): suv is computed FIRST and the footprint mask is
-// evaluated at suv — the mask that attenuated a source texel deposits it, so
-// per-dab mass is conserved and a dwell (offset 0) is an exact identity.
+// 261225-o78 (2026-12-25 artist ruling): the colour deposit — the neighbourhood
+// average A of the snapshot over a Vogel-disk kernel bounded by the footprint,
+// scaled by uStrength x the SAME mask f(vUv) at the SAME vUv, added into
+// ink.read under ONE / ONE (uSnapA/B = blenderSnap.tex[0]/[1]). C' = C(1 - a)
+// + A x a is convex: never darker than the source, blank stays blank. The
+// footprint call (with its discard) runs first and prunes the loop outside the
+// footprint; the write is gated ONLY by f(vUv) — no offset, no transport.
 export const blenderDepositFS = `${HEADER}
 layout(location=0) out vec4 o0;
 layout(location=1) out vec4 o1;
 ${BLENDER_FOOTPRINT}
-uniform vec2 uOffset;
+uniform float uMixRadius;
 uniform float uStrength;
 uniform sampler2D uSnapA, uSnapB;
 void main(){
-  vec2 suv = vUv - uOffset;
-  float f = blenderFootprint(suv, uSpread);
-  o0 = texture(uSnapA, suv) * (uStrength * f);
-  o1 = texture(uSnapB, suv) * (uStrength * f);
+  float f = blenderFootprint(vUv, uSpread);
+  float phase = fract(sin(dot(uPoint, vec2(12.9898, 78.233))) * 43758.5453) * 6.2831853;
+  const float N = ${glslFloat(BLENDER_MIX_TAPS)};
+  float rhoMax = uMixRadius * uRadius * uSpread;
+  vec4 a0 = vec4(0.0);
+  vec4 a1 = vec4(0.0);
+  for (int i = 0; i < ${BLENDER_MIX_TAPS}; i++) {
+    float th = float(i) * 2.39996323 + phase;
+    float rho = rhoMax * sqrt((float(i) + 0.5) / N);
+    vec2 tuv = vUv + vec2(cos(th) * rho / uAspect, sin(th) * rho);
+    a0 += texture(uSnapA, tuv);
+    a1 += texture(uSnapB, tuv);
+  }
+  a0 /= N;
+  a1 /= N;
+  o0 = a0 * (uStrength * f);
+  o1 = a1 * (uStrength * f);
 }`;
-// 261225-hvk: the relief re-deposit — the relief snapshot sampled one motion
-// lag back x uAmount x the same footprint mask, added into relief.
-// 261225-mwa: suv first, then the mask at suv (mask at source, as above).
+// 261225-o78: the relief deposit — the same Vogel-disk kernel average of the
+// relief snapshot (uReliefSnap), the same mask, weights and kernel, scaled by
+// uAmount x f(vUv): R' = R(1 - a) + RAvg x a. No offset, no transport.
 export const blenderReliefFS = `${HEADER}
 layout(location=0) out vec4 o0;
 ${BLENDER_FOOTPRINT}
-uniform vec2 uOffset;
+uniform float uMixRadius;
 uniform float uAmount;
 uniform sampler2D uReliefSnap;
 void main(){
-  vec2 suv = vUv - uOffset;
-  float f = blenderFootprint(suv, uSpread);
-  o0 = vec4(texture(uReliefSnap, suv).r * uAmount * f);
+  float f = blenderFootprint(vUv, uSpread);
+  float phase = fract(sin(dot(uPoint, vec2(12.9898, 78.233))) * 43758.5453) * 6.2831853;
+  const float N = ${glslFloat(BLENDER_MIX_TAPS)};
+  float rhoMax = uMixRadius * uRadius * uSpread;
+  float sum = 0.0;
+  for (int i = 0; i < ${BLENDER_MIX_TAPS}; i++) {
+    float th = float(i) * 2.39996323 + phase;
+    float rho = rhoMax * sqrt((float(i) + 0.5) / N);
+    vec2 tuv = vUv + vec2(cos(th) * rho / uAspect, sin(th) * rho);
+    sum += texture(uReliefSnap, tuv).r;
+  }
+  sum /= N;
+  o0 = vec4(sum * uAmount * f);
 }`;
 
 // Phase 67 (PROJ-13, D-04, D-05, D-07, D-09, PROJ-15): the decal relief

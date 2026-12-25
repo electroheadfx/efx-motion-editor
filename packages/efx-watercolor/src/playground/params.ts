@@ -83,19 +83,19 @@ export interface AquarelleCanonicalParams {
    */
   reliefPressure: number
   /**
-   * Quick 261225-hvk (Quick Prompt 03): the Blender's attenuation weight,
-   * 0..100. 0 smears nothing; 100 is full strength. The engine maps it to the
-   * 0..1 blendStrength (blenderWeight).
+   * Quick 261225-hvk (Quick Prompt 03), revised by 261225-o78: the blend
+   * strength of the Blender's in-place border mix, 0..100. 0 = no mix,
+   * 100 = full strength. The engine maps it to the 0..1 blendStrength in
+   * blenderWeight.
    */
   blendStrength: number
   /**
-   * Quick 261225-hvk (Quick Prompt 03), repaired by 261225-mwa: the Blender's
-   * dilution, 0..100. 0 re-deposits the moved load in full at the tip
-   * footprint 1:1; 100 widens the ONE shared footprint uniformly to 1.5x
-   * (blenderSpread = 1 + 0.5 x dilution) with the per-area strength scaled by
-   * 1/spread^2 — a wider, thinner, watery smear over the same moved load,
-   * never a new pigment. The engine maps it to the 0..1 dilution
-   * (blenderSpread / blenderCarry / blenderWet).
+   * Quick 261225-hvk (Quick Prompt 03), revised by 261225-o78: the Blender's
+   * dilution, 0..100. Dilution widens the ONE shared footprint uniformly
+   * (blenderSpread = 1 + 0.5 x dilution; 0 keeps the tip footprint 1:1, 100
+   * widens it 1.5x) with the per-area carry scaled by 1/spread^2 — the
+   * strength of BOTH attenuation and the kernel-average deposit. The engine
+   * maps it to the 0..1 dilution via blenderSpread / blenderCarry.
    */
   dilution: number
   /**

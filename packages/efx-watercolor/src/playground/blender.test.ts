@@ -1,20 +1,22 @@
 // ============================================================
 //  Blender tool — dab law, shaders, engine wiring and tool swap pins
-//  (quick 261225-hvk, Quick Prompt 03 — relief blender).
+//  (quick 261225-hvk, Quick Prompt 03 — relief blender; quick
+//  261225-o78 — the in-place border-blend law).
 //
-//  The Blender replaces the rail Pen tool after Water: a brush-stroke
-//  mixer that smears pigment and moves paint thickness as ONE gesture
-//  (snapshot -> attenuate by strength x footprint mask at vUv -> re-deposit
-//  the snapshot a motion lag back x the SAME strength x the SAME mask at
-//  the source uv suv), pushes standing water in watercolor mode, and owns
-//  its own parameter-visibility context. Quick 261225-mwa repaired the dab
-//  law: mask-at-source (mass conserved, a dwell is an identity) and dilution
-//  as a uniform spread of the ONE shared footprint.
+//  The Blender replaces the rail Pen tool after Water: an in-place
+//  border blend that mixes pigment and thickness as ONE gesture
+//  (snapshot -> attenuate by a = carry x f(vUv) -> deposit the
+//  neighbourhood average A of the SAME snapshot scaled by the SAME a at
+//  the SAME vUv — C' = C(1 - a) + A x a, convex: never darker than the
+//  source, blank stays blank; R' = R(1 - a) + RAvg x a on the same mask,
+//  weights and kernel). Colour-medium only: no water, no push, no offset.
+//  The 2026-12-25 artist ruling supersedes the 261225-hvk / 261225-mwa
+//  motion-lag smear law.
 //
 //  Family: source-scan on the existing setup — no new config. vitest has
-//  no WebGL2, so the byte-level proof (smear colour, moved relief, the
-//  coupled row, the watercolor push row, the blank-sheet inert row and
-//  the replay digests) lives in probe/medium-engine against
+//  no WebGL2, so the byte-level proof (the border blend, no darkening,
+//  the relief mix, the coupled row, the wet-mix row, the blank-sheet inert
+//  row and the replay digests) lives in probe/medium-engine against
 //  baselines/blender.json; what a source scan CAN prove is pinned here.
 // ============================================================
 
@@ -22,19 +24,16 @@ import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import * as blenderLaw from './blenderLaw'
 import {
   BLENDER_DILUTE_SPREAD,
-  BLENDER_DWELL_PUSH,
-  BLENDER_LAG_FRAC,
+  BLENDER_MIX_RADIUS,
+  BLENDER_MIX_TAPS,
   BLENDER_PRESS_MIN,
-  BLENDER_PUSH,
   BLENDER_STAMP_EXTENT,
-  BLENDER_WATER_MAX,
   blenderCarry,
-  blenderLag,
   blenderSpread,
   blenderWeight,
-  blenderWet,
 } from './blenderLaw'
 import {
   BLENDER_FOOTPRINT,
@@ -121,13 +120,24 @@ const TIP_SAMPLER_PINS = [
 
 describe('blenderLaw — the probe-calibrated dab law', () => {
   it('exports the probe-calibrated constants', () => {
-    expect(BLENDER_LAG_FRAC).toBe(0.35)
+    expect(BLENDER_MIX_RADIUS).toBe(0.75)
+    expect(BLENDER_MIX_TAPS).toBe(12)
     expect(BLENDER_PRESS_MIN).toBe(0.35)
     expect(BLENDER_DILUTE_SPREAD).toBe(0.5)
-    expect(BLENDER_WATER_MAX).toBe(0.45)
-    expect(BLENDER_PUSH).toBe(0.25)
-    expect(BLENDER_DWELL_PUSH).toBe(0.5)
-    expect(BLENDER_STAMP_EXTENT).toBe(2.0)
+    expect(BLENDER_STAMP_EXTENT).toBe(3.3)
+  })
+
+  it('no longer exports the retired motion-lag / water / push symbols', () => {
+    for (const name of [
+      'BLENDER_LAG_FRAC',
+      'BLENDER_WATER_MAX',
+      'BLENDER_PUSH',
+      'BLENDER_DWELL_PUSH',
+      'blenderLag',
+      'blenderWet',
+    ]) {
+      expect(name in blenderLaw, name).toBe(false)
+    }
   })
 
   it('blenderSpread(dilution) = 1 + BLENDER_DILUTE_SPREAD * clamp01(dilution)', () => {
@@ -195,21 +205,6 @@ describe('blenderLaw — the probe-calibrated dab law', () => {
     expect(blenderCarry(0.5, Number.NaN, 0.5)).toBe(0)
     expect(blenderCarry(0.5, Number.POSITIVE_INFINITY, 0.5)).toBe(0)
     expect(blenderCarry(Number.NaN, 0.5, 0.5)).toBe(0)
-  })
-
-  it('blenderWet(dilution) = BLENDER_WATER_MAX * clamp01(dilution)', () => {
-    expect(blenderWet(0)).toBe(0)
-    expect(blenderWet(0.5)).toBe(0.225)
-    expect(blenderWet(1)).toBe(0.45)
-    expect(blenderWet(-1)).toBe(0)
-    expect(blenderWet(2)).toBe(0.45)
-    expect(blenderWet(Number.NaN)).toBe(0)
-  })
-
-  it('blenderLag(r) = r * BLENDER_LAG_FRAC', () => {
-    expect(blenderLag(0)).toBe(0)
-    expect(blenderLag(0.1)).toBeCloseTo(0.035, 12)
-    expect(blenderLag(2)).toBeCloseTo(0.7, 12)
   })
 })
 
@@ -299,47 +294,85 @@ describe('blender shaders', () => {
     }
   })
 
-  it('blenderDepositFS evaluates the mask at the source uv suv = vUv - uOffset x uStrength', () => {
+  it('blenderDepositFS averages the snapshot over a Vogel-disk kernel at vUv (uMixRadius x uStrength)', () => {
     expect(uniformNames(blenderDepositFS)).toEqual(
-      [...BLENDER_FOOTPRINT_UNIFORMS, 'uOffset', 'uSnapA', 'uSnapB', 'uStrength'].sort(),
+      [...BLENDER_FOOTPRINT_UNIFORMS, 'uMixRadius', 'uSnapA', 'uSnapB', 'uStrength'].sort(),
     )
     expect(blenderDepositFS).toContain('layout(location=0) out vec4 o0;')
     expect(blenderDepositFS).toContain('layout(location=1) out vec4 o1;')
-    expect(blenderDepositFS).toContain('uniform vec2 uOffset;')
+    expect(blenderDepositFS).toContain('uniform float uMixRadius;')
     expect(blenderDepositFS).toContain('uniform float uStrength;')
     expect(blenderDepositFS).toContain('uniform sampler2D uSnapA, uSnapB;')
-    // Mask at source: suv is computed FIRST, then the footprint is evaluated there.
-    expect(blenderDepositFS).toContain('vec2 suv = vUv - uOffset;')
-    expect(blenderDepositFS).toContain('float f = blenderFootprint(suv, uSpread);')
-    expect(blenderDepositFS).not.toContain('float f = blenderFootprint(vUv);')
-    const suvAt = blenderDepositFS.indexOf('vec2 suv = vUv - uOffset;')
-    const footAt = blenderDepositFS.indexOf('float f = blenderFootprint(suv, uSpread);')
-    expect(suvAt).toBeGreaterThanOrEqual(0)
-    expect(footAt).toBeGreaterThan(suvAt)
-    expect(blenderDepositFS).toContain('o0 = texture(uSnapA, suv) * (uStrength * f);')
-    expect(blenderDepositFS).toContain('o1 = texture(uSnapB, suv) * (uStrength * f);')
+    // The mask is evaluated at vUv — the same call the attenuation makes.
+    expect(blenderDepositFS).toContain('float f = blenderFootprint(vUv, uSpread);')
+    expect(blenderDepositFS).toContain('float phase = fract(sin(dot(uPoint, vec2(12.9898, 78.233))) * 43758.5453) * 6.2831853;')
+    expect(blenderDepositFS).toContain('float rhoMax = uMixRadius * uRadius * uSpread;')
+    // The footprint call (and its discard) runs BEFORE the kernel loop.
+    const footAt = blenderDepositFS.indexOf('float f = blenderFootprint(vUv, uSpread);')
+    const loopAt = blenderDepositFS.indexOf(`for (int i = 0; i < ${BLENDER_MIX_TAPS}; i++) {`)
+    expect(footAt).toBeGreaterThanOrEqual(0)
+    expect(loopAt).toBeGreaterThan(footAt)
+    expect(blenderDepositFS).toContain(`const float N = ${BLENDER_MIX_TAPS}.0;`)
+    expect(blenderDepositFS).toContain('float th = float(i) * 2.39996323 + phase;')
+    expect(blenderDepositFS).toContain('float rho = rhoMax * sqrt((float(i) + 0.5) / N);')
+    expect(blenderDepositFS).toContain('vec2 tuv = vUv + vec2(cos(th) * rho / uAspect, sin(th) * rho);')
+    expect(blenderDepositFS).toContain('a0 += texture(uSnapA, tuv);')
+    expect(blenderDepositFS).toContain('a1 += texture(uSnapB, tuv);')
+    expect(blenderDepositFS).toContain('a0 /= N;')
+    expect(blenderDepositFS).toContain('a1 /= N;')
+    expect(blenderDepositFS).toContain('o0 = a0 * (uStrength * f);')
+    expect(blenderDepositFS).toContain('o1 = a1 * (uStrength * f);')
+    // The raw template text interpolates the law tap count (loop bound and N).
+    const raw = shaderSource('blenderDepositFS')
+    expect(raw).toContain('const float N = ${glslFloat(BLENDER_MIX_TAPS)};')
+    expect(raw).toContain('for (int i = 0; i < ${BLENDER_MIX_TAPS}; i++) {')
+    // No transport: no offset uniform and no source-uv sample.
+    expect(blenderDepositFS).not.toContain('uOffset')
+    expect(blenderDepositFS).not.toContain('suv')
+    expect(blenderDepositFS).not.toContain('texture(uSnapA, suv)')
     for (const pin of TIP_SAMPLER_PINS) {
       expect(blenderDepositFS, pin).toContain(pin)
     }
   })
 
-  it('blenderReliefFS evaluates the mask at the source uv suv = vUv - uOffset x uAmount', () => {
+  it('blenderReliefFS averages the relief snapshot over the same Vogel-disk kernel at vUv (uMixRadius x uAmount)', () => {
     expect(uniformNames(blenderReliefFS)).toEqual(
-      [...BLENDER_FOOTPRINT_UNIFORMS, 'uAmount', 'uOffset', 'uReliefSnap'].sort(),
+      [...BLENDER_FOOTPRINT_UNIFORMS, 'uAmount', 'uMixRadius', 'uReliefSnap'].sort(),
     )
     expect(blenderReliefFS).toContain('layout(location=0) out vec4 o0;')
     expect(blenderReliefFS).not.toContain('layout(location=1)')
-    expect(blenderReliefFS).toContain('vec2 suv = vUv - uOffset;')
-    expect(blenderReliefFS).toContain('float f = blenderFootprint(suv, uSpread);')
-    expect(blenderReliefFS).not.toContain('float f = blenderFootprint(vUv);')
-    const suvAt = blenderReliefFS.indexOf('vec2 suv = vUv - uOffset;')
-    const footAt = blenderReliefFS.indexOf('float f = blenderFootprint(suv, uSpread);')
-    expect(suvAt).toBeGreaterThanOrEqual(0)
-    expect(footAt).toBeGreaterThan(suvAt)
-    expect(blenderReliefFS).toContain('o0 = vec4(texture(uReliefSnap, suv).r * uAmount * f);')
+    expect(blenderReliefFS).toContain('uniform float uMixRadius;')
+    expect(blenderReliefFS).toContain('uniform float uAmount;')
+    expect(blenderReliefFS).toContain('uniform sampler2D uReliefSnap;')
+    expect(blenderReliefFS).toContain('float f = blenderFootprint(vUv, uSpread);')
+    expect(blenderReliefFS).toContain('float phase = fract(sin(dot(uPoint, vec2(12.9898, 78.233))) * 43758.5453) * 6.2831853;')
+    expect(blenderReliefFS).toContain('float rhoMax = uMixRadius * uRadius * uSpread;')
+    const footAt = blenderReliefFS.indexOf('float f = blenderFootprint(vUv, uSpread);')
+    const loopAt = blenderReliefFS.indexOf(`for (int i = 0; i < ${BLENDER_MIX_TAPS}; i++) {`)
+    expect(footAt).toBeGreaterThanOrEqual(0)
+    expect(loopAt).toBeGreaterThan(footAt)
+    expect(blenderReliefFS).toContain(`const float N = ${BLENDER_MIX_TAPS}.0;`)
+    expect(blenderReliefFS).toContain('float th = float(i) * 2.39996323 + phase;')
+    expect(blenderReliefFS).toContain('float rho = rhoMax * sqrt((float(i) + 0.5) / N);')
+    expect(blenderReliefFS).toContain('vec2 tuv = vUv + vec2(cos(th) * rho / uAspect, sin(th) * rho);')
+    expect(blenderReliefFS).toContain('float sum = 0.0;')
+    expect(blenderReliefFS).toContain('sum += texture(uReliefSnap, tuv).r;')
+    expect(blenderReliefFS).toContain('sum /= N;')
+    expect(blenderReliefFS).toContain('o0 = vec4(sum * uAmount * f);')
+    const raw = shaderSource('blenderReliefFS')
+    expect(raw).toContain('const float N = ${glslFloat(BLENDER_MIX_TAPS)};')
+    expect(raw).toContain('for (int i = 0; i < ${BLENDER_MIX_TAPS}; i++) {')
+    expect(blenderReliefFS).not.toContain('uOffset')
+    expect(blenderReliefFS).not.toContain('suv')
     for (const pin of TIP_SAMPLER_PINS) {
       expect(blenderReliefFS, pin).toContain(pin)
     }
+  })
+
+  it('interpolates the law tap count from ./blenderLaw (BLENDER_MIX_TAPS)', () => {
+    expect(SHADERS_SOURCE).toContain("import { BLENDER_MIX_TAPS } from './blenderLaw';")
+    expect(SHADERS_SOURCE).toContain('${BLENDER_MIX_TAPS}')
+    expect(SHADERS_SOURCE).toContain('${glslFloat(BLENDER_MIX_TAPS)}')
   })
 
   it('wires the prelude into exactly the four footprint shaders', () => {
@@ -366,21 +399,27 @@ describe('blender Engine wiring', () => {
     )
   })
 
-  it('imports the blender dab law from ./blenderLaw (blenderSpread in, blenderWeight out)', () => {
-    const block = sliceBetween(ENGINE_SOURCE, 'import {\n  BLENDER_DWELL_PUSH,', "} from './blenderLaw';")
+  it('imports the border-blend dab law from ./blenderLaw (carry, spread, mix radius, stamp extent)', () => {
+    const block = sliceBetween(ENGINE_SOURCE, 'import {\n  BLENDER_MIX_RADIUS,', "} from './blenderLaw';")
     for (const name of [
-      'BLENDER_DWELL_PUSH',
-      'BLENDER_LAG_FRAC',
-      'BLENDER_PUSH',
+      'BLENDER_MIX_RADIUS',
       'BLENDER_STAMP_EXTENT',
       'blenderCarry',
-      'blenderLag',
       'blenderSpread',
-      'blenderWet',
     ]) {
       expect(block, name).toContain(name)
     }
     expect(block).not.toContain('blenderWeight')
+    for (const gone of [
+      'BLENDER_DWELL_PUSH',
+      'BLENDER_LAG_FRAC',
+      'BLENDER_PUSH',
+      'BLENDER_WATER_MAX',
+      'blenderLag',
+      'blenderWet',
+    ]) {
+      expect(block, gone).not.toContain(gone)
+    }
   })
 
   it("radius('blender') = brushRadius(pr, speed, widthFactor) — the pen arm is gone", () => {
@@ -412,17 +451,27 @@ describe('blender Engine wiring', () => {
     expect(breakAt).toBeGreaterThan(gateAt)
   })
 
-  it('computes carry / spread / wet from the blenderLaw and the motion lag in footprint space', () => {
+  it('computes carry and spread from the blenderLaw — no motion-lag, wet or watercolor terms', () => {
     const blender = sliceBetween(ENGINE_SOURCE, "case 'blender': {", "case 'lift': {")
     expect(blender).toContain('const carry = blenderCarry(P.blendStrength, P.dilution, pr);')
     expect(blender).toContain('const spread = blenderSpread(P.dilution);')
     expect(blender).not.toContain('blenderWeight(P.blendStrength, pr)')
-    expect(blender).toContain('const wetAmt = blenderWet(P.dilution);')
-    expect(blender).toContain('const lag = blenderLag(r);')
-    expect(blender).toContain('const offX = (dirX * lag) / aspect;')
-    expect(blender).toContain('const offY = dirY * lag;')
-    // The movement direction normalises in footprint space (vx * aspect, vy).
-    expect(blender).toContain('const fx = vx * aspect, fy = vy;')
+    for (const gone of [
+      'blenderLag',
+      'const lag',
+      'dirX',
+      'offX',
+      'offY',
+      'wetAmt',
+      'watercolorMode',
+      'brushWet',
+      'reliefDilute',
+      'reliefErode',
+      'splatVelocity',
+      'brushNow',
+    ]) {
+      expect(blender, gone).not.toContain(gone)
+    }
     expect(blender).toContain('const dryness = b.grain * 0.7;')
     expect(blender).toContain('const grainThr = 0.55 - 0.3 * pr;')
   })
@@ -432,7 +481,7 @@ describe('blender Engine wiring', () => {
     expect(blender.match(/this\.touch\(/g) ?? []).toHaveLength(1)
     expect(blender.match(/this\.protectHistory\(1,/g) ?? []).toHaveLength(1)
     expect(blender).toContain(
-      'const spanRect = this.stampRect(x, y, r * (1 + b.sizeJitter + b.scatter) * (1 + BLENDER_LAG_FRAC), this.dw, this.dh, BLENDER_STAMP_EXTENT);',
+      'const spanRect = this.stampRect(x, y, r * (1 + b.sizeJitter + b.scatter), this.dw, this.dh, BLENDER_STAMP_EXTENT);',
     )
     expect(blender).toContain('this.touch(spanRect);')
     const touchAt = blender.indexOf('this.touch(spanRect);')
@@ -443,15 +492,14 @@ describe('blender Engine wiring', () => {
     expect(eachAt).toBeGreaterThan(protectAt)
   })
 
-  it('snapshots the local sheet (colour via blenderSnap, relief via reliefRead) per dab', () => {
+  it('snapshots the local sheet (colour via blenderSnap, relief via reliefRead) over one dab stampRect', () => {
     const blender = sliceBetween(ENGINE_SOURCE, "case 'blender': {", "case 'lift': {")
     expect(blender).toContain(
-      'const dabRect = this.stampRect(dx, dy, dr, this.dw, this.dh, BLENDER_STAMP_EXTENT);',
+      'const rect = this.stampRect(dx, dy, dr, this.dw, this.dh, BLENDER_STAMP_EXTENT);',
     )
-    expect(blender).toContain(
-      'const srcRect = this.stampRect(dx - offX, dy - offY, dr, this.dw, this.dh, BLENDER_STAMP_EXTENT);',
-    )
-    expect(blender).toContain('const rect = union(dabRect, srcRect);')
+    expect(blender).not.toContain('srcRect')
+    expect(blender).not.toContain('dabRect')
+    expect(blender).not.toContain('union(')
     expect(blender).toContain(
       'g.blit(this.relief.views[0]!, rect.x0, rect.y0, this.reliefRead.views[0]!, rect.x0, rect.y0, rect.x1 - rect.x0, rect.y1 - rect.y0);',
     )
@@ -479,18 +527,19 @@ describe('blender Engine wiring', () => {
     expect(blender).toContain('g.draw(this.relief, rect);')
   })
 
-  it('re-deposits the snapshot at uOffset x carry under ONE / ONE into ink.read and relief', () => {
+  it('re-deposits the kernel average at uMixRadius x carry under ONE / ONE into ink.read and relief', () => {
     const blender = sliceBetween(ENGINE_SOURCE, "case 'blender': {", "case 'lift': {")
     expect(blender.match(/gl\.blendFunc\(gl\.ONE, gl\.ONE\)/g) ?? []).toHaveLength(1)
     expect(blender).toContain('const dep = this.programs.blenderDeposit;')
-    expect(blender).toContain('gl.uniform2f(dep.u.uOffset!, offX, offY);')
+    expect(blender).toContain('gl.uniform1f(dep.u.uMixRadius!, BLENDER_MIX_RADIUS);')
     expect(blender).toContain('gl.uniform1f(dep.u.uStrength!, carry);')
     expect(blender).toContain('gl.uniform1i(dep.u.uSnapA!, g.bindTex(2, this.blenderSnap.tex[0]!));')
     expect(blender).toContain('gl.uniform1i(dep.u.uSnapB!, g.bindTex(3, this.blenderSnap.tex[1]!));')
     expect(blender).toContain('const reliefDep = this.programs.blenderRelief;')
-    expect(blender).toContain('gl.uniform2f(reliefDep.u.uOffset!, offX, offY);')
+    expect(blender).toContain('gl.uniform1f(reliefDep.u.uMixRadius!, BLENDER_MIX_RADIUS);')
     expect(blender).toContain('gl.uniform1f(reliefDep.u.uAmount!, carry);')
     expect(blender).toContain('gl.uniform1i(reliefDep.u.uReliefSnap!, g.bindTex(2, this.reliefRead.tex[0]!));')
+    expect(blender).not.toContain('uOffset')
   })
 
   it('binds every blender footprint draw through bindBlenderFootprint (uSpread + SolidTuning rows)', () => {
@@ -515,24 +564,19 @@ describe('blender Engine wiring', () => {
     }
   })
 
-  it('carries the watercolor-mode arms (wet + dilute + push) and no Motion-blur or drawRelief arm', () => {
+  it('is colour-medium only — no watercolor arms, no Motion-blur or drawRelief arm', () => {
     const blender = sliceBetween(ENGINE_SOURCE, "case 'blender': {", "case 'lift': {")
-    expect(blender).toContain("const watercolorMode = brushGroupOf(b) === 'watercolor';")
-    expect(blender).toContain(
-      'this.brushWet(dx, dy, dr, angle, wet, Math.max(b.wetRound, 0.3), dryness, grainThr);',
-    )
-    expect(blender).toContain('const dilute = reliefDilute(wet);')
-    expect(blender).toContain(
-      'this.reliefErode(dx, dy, dr, angle, dilute, dryness, grainThr, b.wetRound);',
-    )
-    expect(blender).toContain('this.brushNow = { x, y, r };')
-    expect(blender).toContain(
-      'this.splatVelocity(x, y, r * 1.15, vx, vy, (15 + P.flow * 95) * BLENDER_PUSH * b.flow);',
-    )
-    expect(blender).toContain(
-      'const a = this.rng() * Math.PI * 2, m = (6 + 26 * P.flow) * pr * BLENDER_DWELL_PUSH;',
-    )
-    expect(blender).toContain('this.splatVelocityRaw(x, y, r * 0.9, Math.cos(a) * m, Math.sin(a) * m);')
+    for (const gone of [
+      'brushWet',
+      'reliefDilute',
+      'reliefErode',
+      'splatVelocity',
+      'splatVelocityRaw',
+      'brushNow',
+      'watercolorMode',
+    ]) {
+      expect(blender, gone).not.toContain(gone)
+    }
     // The blender deposit draws through blenderReliefFS — never drawRelief.
     expect(blender).not.toContain('drawRelief(')
     // beginLevel's s.directLevel is the brush's unified layer path.

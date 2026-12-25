@@ -68,18 +68,14 @@ import { burialThickFor } from './toothGate';
 // 261222-vo7 revision (UAT 2026-12-23): ridgeBasePress = the base deposit's
 // pressure taper with the ridge split (identity at reliefEdge 0).
 import { LEVEL_BASE, REPLACE_KEEP_BASE, levelRadiusPx, reliefDilute, reliefTaper, ridgeBasePress, thicknessGain, tiltAcross } from './toothGate';
-// 261225-hvk (Quick Prompt 03), repaired by 261225-mwa: the Blender dab law —
-// the mass-conserving carry (strength on BOTH sides), the dilution spread, the
-// watercolor wet amount and the motion lag.
+// 261225-o78 (2026-12-25 artist ruling): the Blender border-blend dab law —
+// the in-place kernel-average mix (carry, spread, the kernel radius and the
+// snapshot read reach).
 import {
-  BLENDER_DWELL_PUSH,
-  BLENDER_LAG_FRAC,
-  BLENDER_PUSH,
+  BLENDER_MIX_RADIUS,
   BLENDER_STAMP_EXTENT,
   blenderCarry,
-  blenderLag,
   blenderSpread,
-  blenderWet,
 } from './blenderLaw';
 // HOLD-WET (261123-vkb): the ONE visible settle formula (zero-import module)
 // bounds the held awake window — never a second copy of the constants here.
@@ -5492,44 +5488,34 @@ export class WatercolorEngine {
         break;
       }
       case 'blender': {
-        // 261225-hvk (Quick Prompt 03), repaired by 261225-mwa: the Blender —
-        // a brush-stroke mixer on the mass-conserving dab law. Each dab
-        // snapshots the local sheet (pigment AND thickness together) into
-        // blenderSnap (the relief snapshot is this case's own blit into
-        // reliefRead), attenuates the sheet by carry x the footprint mask at
-        // vUv, then re-deposits the snapshot sampled at suv = vUv - uOffset
-        // scaled by the SAME carry x the SAME mask evaluated at suv (mask at
-        // source: the mask that attenuated a source texel deposits it, so
-        // per-dab mass is conserved and a dwell — offset 0 — is an exact
-        // identity). carry = blenderWeight / blenderSpread(dilution)^2 — the
-        // dilution widens the ONE shared footprint uniformly (uSpread) and
-        // thins the per-area weight so the same load moves over a wider swath.
-        // The moved load is exactly what the sheet holds — never a new
-        // pigment. On a blank, dry sheet the stamp is inert: the gate returns
-        // before any touch, snapshot or fluid push. No Motion-blur arm: the
-        // motion mirror is the surface-bristle stroke-layer pass, and the
-        // blender draws directly.
+        // 261225-o78 (2026-12-25 artist ruling): the Blender — an in-place,
+        // non-additive border blend; supersedes the 261225-hvk / 261225-mwa
+        // motion-lag smear. Each dab snapshots the local sheet (pigment AND
+        // thickness together) into blenderSnap (the relief snapshot is this
+        // case's own blit into reliefRead), attenuates ink.read / fixed /
+        // relief by a = carry x f(vUv) under ZERO / ONE_MINUS_SRC_COLOR, then
+        // re-deposits the NEIGHBOURHOOD AVERAGE A of the SAME snapshot scaled
+        // by the SAME a at the SAME vUv under ONE / ONE — C' = C(1 - a) + A x
+        // a (convex: never darker than the source, blank stays blank);
+        // R' = R(1 - a) + RAvg x a on the same mask, weights and kernel. A is
+        // a Vogel-disk kernel average around vUv (BLENDER_MIX_TAPS taps,
+        // radius BLENDER_MIX_RADIUS x r x spread, per-dab phase from the
+        // uPoint hash); the write is gated ONLY by f(vUv) — no offset, no
+        // transport, no lag, no push. carry = blenderWeight /
+        // blenderSpread(dilution)^2: dilution widens the ONE shared footprint
+        // uniformly (uSpread) and thins the per-area weight. Colour-medium
+        // only: no water, no relief erode. On a blank, dry sheet the stamp is
+        // inert: the gate returns before any touch or snapshot. No Motion-blur
+        // arm: the motion mirror is the surface-bristle stroke-layer pass, and
+        // the blender draws directly.
         const canWake = this.hasPaint || this.wetPeak > 0;
         if (!canWake) break;
         const b = this.brush;
         const carry = blenderCarry(P.blendStrength, P.dilution, pr);
         const spread = blenderSpread(P.dilution);
-        const wetAmt = blenderWet(P.dilution);
         const dryness = b.grain * 0.7;
         const grainThr = 0.55 - 0.3 * pr;
-        const aspect = this.dw / this.dh;
-        let dirX = 0, dirY = 0;
-        if (moving && Math.hypot(vx, vy) > 1e-9) {
-          const fx = vx * aspect, fy = vy;
-          const mag = Math.hypot(fx, fy) || 1;
-          dirX = fx / mag;
-          dirY = fy / mag;
-        }
-        const lag = blenderLag(r);
-        const offX = (dirX * lag) / aspect;
-        const offY = dirY * lag;
-        const watercolorMode = brushGroupOf(b) === 'watercolor';
-        const spanRect = this.stampRect(x, y, r * (1 + b.sizeJitter + b.scatter) * (1 + BLENDER_LAG_FRAC), this.dw, this.dh, BLENDER_STAMP_EXTENT);
+        const spanRect = this.stampRect(x, y, r * (1 + b.sizeJitter + b.scatter), this.dw, this.dh, BLENDER_STAMP_EXTENT);
         this.touch(spanRect);
         const margin = PROTECT_MARGIN;
         this.protectHistory(1, {
@@ -5538,9 +5524,7 @@ export class WatercolorEngine {
         }, this.fixed.views);
         this.eachDab(s, x, y, r, (dx, dy, dr, angle) => {
           const { gl, g } = this;
-          const dabRect = this.stampRect(dx, dy, dr, this.dw, this.dh, BLENDER_STAMP_EXTENT);
-          const srcRect = this.stampRect(dx - offX, dy - offY, dr, this.dw, this.dh, BLENDER_STAMP_EXTENT);
-          const rect = union(dabRect, srcRect);
+          const rect = this.stampRect(dx, dy, dr, this.dw, this.dh, BLENDER_STAMP_EXTENT);
           g.blit(this.relief.views[0]!, rect.x0, rect.y0, this.reliefRead.views[0]!, rect.x0, rect.y0, rect.x1 - rect.x0, rect.y1 - rect.y0);
           const snap = this.programs.blenderSnap;
           snap.bind();
@@ -5568,7 +5552,7 @@ export class WatercolorEngine {
           const dep = this.programs.blenderDeposit;
           dep.bind();
           this.bindBlenderFootprint(dep, dx, dy, dr, angle, dryness, grainThr, spread);
-          gl.uniform2f(dep.u.uOffset!, offX, offY);
+          gl.uniform1f(dep.u.uMixRadius!, BLENDER_MIX_RADIUS);
           gl.uniform1f(dep.u.uStrength!, carry);
           gl.uniform1i(dep.u.uSnapA!, g.bindTex(2, this.blenderSnap.tex[0]!));
           gl.uniform1i(dep.u.uSnapB!, g.bindTex(3, this.blenderSnap.tex[1]!));
@@ -5576,25 +5560,11 @@ export class WatercolorEngine {
           const reliefDep = this.programs.blenderRelief;
           reliefDep.bind();
           this.bindBlenderFootprint(reliefDep, dx, dy, dr, angle, dryness, grainThr, spread);
-          gl.uniform2f(reliefDep.u.uOffset!, offX, offY);
+          gl.uniform1f(reliefDep.u.uMixRadius!, BLENDER_MIX_RADIUS);
           gl.uniform1f(reliefDep.u.uAmount!, carry);
           gl.uniform1i(reliefDep.u.uReliefSnap!, g.bindTex(2, this.reliefRead.tex[0]!));
           g.draw(this.relief, rect);
-          if (watercolorMode) {
-            const wet = wetAmt;
-            if (wet > 0) this.brushWet(dx, dy, dr, angle, wet, Math.max(b.wetRound, 0.3), dryness, grainThr);
-            const dilute = reliefDilute(wet);
-            if (dilute > 0) this.reliefErode(dx, dy, dr, angle, dilute, dryness, grainThr, b.wetRound);
-          }
         });
-        if (watercolorMode) {
-          this.brushNow = { x, y, r };
-          if (moving) this.splatVelocity(x, y, r * 1.15, vx, vy, (15 + P.flow * 95) * BLENDER_PUSH * b.flow);
-          else {
-            const a = this.rng() * Math.PI * 2, m = (6 + 26 * P.flow) * pr * BLENDER_DWELL_PUSH;
-            this.splatVelocityRaw(x, y, r * 0.9, Math.cos(a) * m, Math.sin(a) * m);
-          }
-        }
         this.gl.disable(this.gl.BLEND);
         break;
       }

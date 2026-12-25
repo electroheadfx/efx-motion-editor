@@ -1,77 +1,83 @@
 // ============================================================
 //  blenderLaw.ts — the Blender dab law (quick 261225-hvk,
-//  Quick Prompt 03 — relief blender; repaired by quick
-//  261225-mwa — the mass-conserving dab law).
+//  Quick Prompt 03 — relief blender; rebuilt by quick 261225-o78
+//  — the in-place border-blend law).
 //
 //  A pure zero-import module: the constants and the weights the
-//  Engine's `case 'blender'` reads. The Blender is a brush-stroke
-//  mixer — each dab snapshots the local sheet (pigment AND thickness
-//  together), attenuates each source texel by strength x the footprint
-//  mask AT THAT SOURCE TEXEL, and re-deposits the same snapshot one
-//  motion lag back along the stroke scaled by the SAME strength x the
-//  SAME mask evaluated at the source uv:
+//  Engine's `case 'blender'` reads. The Blender is an in-place
+//  non-additive border blend — each dab snapshots the local sheet
+//  (C = ink.read + fixed, relief blit into reliefRead), attenuates
+//  each lane by a = carry x f(vUv), then re-deposits the NEIGHBOURHOOD
+//  AVERAGE A of the SAME snapshot scaled by the SAME a, at the SAME
+//  vUv:
 //
-//    The mask-at-source law: blenderDepositFS / blenderReliefFS compute
-//    suv = vUv - uOffset FIRST and evaluate blenderFootprint(suv, uSpread);
-//    the attenuation shaders evaluate the same helper at vUv with the same
-//    uSpread. A dab removes strength x f(y) from source texel y and
-//    deposits exactly that at y + uOffset — per-dab mass is conserved at
-//    any spacing and lag, and a dwell (offset 0) is an exact identity
-//    (attenuation and re-deposit cancel), never an erase.
+//    C' = C(1 - a) + A x a        (a convex combination)
+//    R' = R(1 - a) + RAvg x a     (same mask, same weights, same kernel)
 //
+//  The mask f(vUv) = blenderFootprint(vUv, uSpread) gates attenuation
+//  AND deposit at the same vUv: the write is gated ONLY by f(vUv) —
+//  no offset, no transport, no lag, no push. Because a is in [0, 1]
+//  and A is an average of the snapshot, the blend is convex: it is
+//  never darker than the source and a blank stays blank.
+//
+//    A      = the neighbourhood average of the snapshot over a
+//             Vogel-disk kernel bounded by the footprint: BLENDER_MIX_TAPS
+//             taps, golden angle 2.39996323, per-dab phase from the
+//             uPoint hash idiom (the one BLENDER_FOOTPRINT already
+//             uses), radius rho_i = BLENDER_MIX_RADIUS x uRadius x uSpread
+//             x sqrt((i + 0.5) / N); uv offset vec2(cos(th) rho / uAspect,
+//             sin(th) rho).
 //    spread = blenderSpread(dilution)
 //             the uniform widening of the ONE shared footprint:
 //             1 + BLENDER_DILUTE_SPREAD x clamp01(dilution) — dilution 0
 //             keeps the tip footprint 1:1, dilution 1 widens it 1.5x.
 //    carry  = blenderCarry(blendStrength, dilution, pressure)
-//             the strength of BOTH the attenuation and the deposit:
-//             blenderWeight(blendStrength, pressure) / spread^2. A wider
-//             footprint scales its area by spread^2, so dividing the
-//             per-area weight by spread^2 moves the SAME load over a wider,
-//             thinner swath — a watery smear, never a new pigment (the
-//             watercolor water precedent; hue untouched because absorbance
-//             and S scale identically). At dilution 0 spread is 1 and
-//             carry === blenderWeight bit-exact.
+//             the strength of BOTH the attenuation and the kernel-average
+//             deposit: blenderWeight(blendStrength, pressure) / spread^2.
+//             A wider footprint scales its area by spread^2, so dividing
+//             the per-area weight by spread^2 keeps the per-area strength
+//             of the blend equal to the undiluted dab. At dilution 0
+//             spread is 1 and carry === blenderWeight bit-exact.
 //    w      = blenderWeight(blendStrength, pressure)
 //             clamp01(blendStrength) scaled by a pressure curve that
 //             floors at BLENDER_PRESS_MIN (a light press still mixes; full
 //             press + full strength is exactly 1).
-//    wet    = blenderWet(dilution)
-//             the watercolor-mode wet amount: BLENDER_WATER_MAX x
-//             clamp01(dilution) — zero dilution adds no water.
-//    lag    = blenderLag(r)
-//             the re-deposit offset: BLENDER_LAG_FRAC x the dab radius,
-//             back along the stroke. A dwell (zero velocity) has offset 0.
 //
-//  The constants are probe-calibrated initial values: live UAT steers
-//  the feel (the artist's ruling, 2026-12-20 — a mixer based on the
-//  brush stroke that moves relief and mixes colour as if diluted with
-//  water).
+//  Colour-medium only: no water, no wet push, no relief erode. The
+//  2026-12-25 artist ruling supersedes the 261225-hvk / 261225-mwa
+//  motion-lag smear law and SPECS/v2.2.1 §4's "watercolor mode pushes
+//  and mixes water" clause for the blender.
+//
+//  The constants are probe-calibrated candidates: live UAT steers the
+//  feel (the artist's ruling, 2026-12-25 — "Blend is for blend the
+//  border with other color").
 // ============================================================
 
-/** The re-deposit offset as a fraction of the dab radius (motion lag). */
-export const BLENDER_LAG_FRAC = 0.35
-
-/** The pressure floor of the smear weight: a light press still mixes. */
+/** The pressure floor of the blend weight: a light press still mixes. */
 export const BLENDER_PRESS_MIN = 0.35
 
 /** How much dilution widens the shared footprint (dilution 1 -> spread 1.5). */
 export const BLENDER_DILUTE_SPREAD = 0.5
 
-/** The watercolor-mode wet amount at dilution 100. */
-export const BLENDER_WATER_MAX = 0.45
+/**
+ * The disk-kernel radius of the neighbourhood average, as a fraction of the
+ * (spread-widened) footprint radius: rho_max = BLENDER_MIX_RADIUS x uRadius
+ * x uSpread.
+ */
+export const BLENDER_MIX_RADIUS = 0.75
 
-/** The moving-stroke fluid push share. */
-export const BLENDER_PUSH = 0.25
-
-/** The dwell (zero-velocity) fluid push share. */
-export const BLENDER_DWELL_PUSH = 0.5
+/** The Vogel-disk tap count of the neighbourhood average per dab. */
+export const BLENDER_MIX_TAPS = 12
 
 /**
- * The stamp rect extent factor — covers the widest footprint (1.5 r at
- * dilution 100) plus the 0.35 r motion lag = 1.85 r from the dab centre.
+ * The stamp rect extent factor — the snapshot rect must cover the footprint
+ * AND the kernel read reach: the footprint square's furthest point is
+ * sqrt(2) r spread from the dab centre and the kernel reaches
+ * BLENDER_MIX_RADIUS r spread beyond a footprint texel, so the reach is
+ * spread x (sqrt(2) + BLENDER_MIX_RADIUS) x r = 3.25 r at spread 1.5 (the
+ * maximum spread). 3.3 covers it with margin.
  */
-export const BLENDER_STAMP_EXTENT = 2.0
+export const BLENDER_STAMP_EXTENT = 3.3
 
 /** Clamp to the 0..1 band, same shape as toothGate's local helper. */
 export function clamp01(value: number): number {
@@ -89,7 +95,7 @@ export function blenderSpread(dilution: number): number {
 }
 
 /**
- * The smear weight: how strongly a dab attenuates the local sheet.
+ * The blend weight: how strongly a dab attenuates the local sheet.
  * clamp01(blendStrength) x (BLENDER_PRESS_MIN + (1 - BLENDER_PRESS_MIN) x clamp01(pressure));
  * non-finite input mixes nothing.
  */
@@ -100,27 +106,14 @@ export function blenderWeight(blendStrength: number, pressure: number): number {
 
 /**
  * The carried strength: the share of the snapshot a dab attenuates AND
- * re-deposits — blenderWeight(blendStrength, pressure) / blenderSpread(dilution)^2.
+ * re-deposits — attenuation and the kernel-average deposit share the carry:
+ * blenderWeight(blendStrength, pressure) / blenderSpread(dilution)^2.
  * The widened footprint's area grows by spread^2, so the per-area weight divides
- * by spread^2 and the moved load is conserved. Dilution 0 equals blenderWeight
- * bit-exact; a non-finite dilution carries nothing.
+ * by spread^2 and the blend strength is conserved. Dilution 0 equals
+ * blenderWeight bit-exact; a non-finite dilution carries nothing.
  */
 export function blenderCarry(blendStrength: number, dilution: number, pressure: number): number {
   if (!Number.isFinite(dilution)) return 0
   const spread = blenderSpread(dilution)
   return blenderWeight(blendStrength, pressure) / (spread * spread)
-}
-
-/**
- * The watercolor-mode wet amount: BLENDER_WATER_MAX x clamp01(dilution).
- * 0 at dilution 0 (no water added); non-finite is inert.
- */
-export function blenderWet(dilution: number): number {
-  if (!Number.isFinite(dilution)) return 0
-  return BLENDER_WATER_MAX * clamp01(dilution)
-}
-
-/** The re-deposit offset in document heights: r x BLENDER_LAG_FRAC. */
-export function blenderLag(r: number): number {
-  return r * BLENDER_LAG_FRAC
 }
