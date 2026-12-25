@@ -519,16 +519,19 @@ export function PhysicsPaintTopBar({
   const pressureBandActive = surfaceBrushContext && brushSizeBand === 'pressure';
   const liftStrength = aquarelleParams.value.lift;
   // 261029-hy2 / quick 261202-m70: the paint tools (Brush, quick 261121-mtu's
-  // Watercolor and Water) and the Eraser own top-bar settings. Pen REMOVES the
-  // cluster from the DOM (not merely disable it) — an empty flex: 1 1 auto box
-  // would still eat the bar's remaining width. 'watercolor' is a paint tool
-  // with the brush family: without it the Size slider would vanish while
-  // painting watercolor. Water now owns the bar (Size, Flow, Bleed, Edges);
-  // its size slider is the Water-150 default writer.
+  // Watercolor and Water) and the Eraser own top-bar settings. A tool that
+  // does not own the cluster REMOVES it from the DOM (not merely disable it) —
+  // an empty flex: 1 1 auto box would still eat the bar's remaining width.
+  // 'watercolor' is a paint tool with the brush family: without it the Size
+  // slider would vanish while painting watercolor. Water now owns the bar
+  // (Size, Flow, Bleed, Edges); its size slider is the Water-150 default
+  // writer. quick 261225-hvk: the Blender owns the bar with Brush size, Blend
+  // strength and Dilution — its pair comes through the shared row law below.
   const toolOwnsSettings =
     activeTool === 'brush' ||
     activeTool === 'watercolor' ||
     activeTool === 'water' ||
+    activeTool === 'blender' ||
     activeTool === 'lift';
   // 2026-11-27 (artist's live ruling): EVERY top-bar paint knob is gated by
   // the SAME row law the Paint panel renders, so a row the panel hides can
@@ -555,6 +558,11 @@ export function PhysicsPaintTopBar({
   // only), same 0..100 canonical keys.
   const reliefEdgeRowVisible = isAquarelleParamRowVisible(activeTool, selectedMediumId, 'reliefEdge');
   const reliefPressureRowVisible = isAquarelleParamRowVisible(activeTool, selectedMediumId, 'reliefPressure');
+  // quick 261225-hvk: the Blender's fixed pair — Blend strength and Dilution —
+  // mirrors the Paint tab through the same row law (true for the blender
+  // context alone, so every other tool's bar stays byte-identical).
+  const blendStrengthRowVisible = isAquarelleParamRowVisible(activeTool, selectedMediumId, 'blendStrength');
+  const dilutionRowVisible = isAquarelleParamRowVisible(activeTool, selectedMediumId, 'dilution');
   const pigmentRowVisible =
     isAquarelleParamRowVisible(activeTool, selectedMediumId, 'load') &&
     (selectedMediumId ?? DEFAULT_MEDIUM_ID) === 'watercolor';
@@ -697,6 +705,40 @@ export function PhysicsPaintTopBar({
                 onSecondaryCommit: (value: number) => { onSolidTuningCommit?.({ pressureSize: value }); },
               } satisfies SliderDualBandProps } : {})}
             />
+            {/* quick 261225-hvk: the Blender's two fixed rows ride right after
+                Brush size — Blend strength (the attenuation weight the dab
+                leaves in the underlay) then Dilution (the thinner that keeps
+                the mixed pigment from becoming a new pigment). */}
+            {blendStrengthRowVisible && (
+              <TopBarSlider
+                id="physics-aquarelle-blend-strength"
+                label="Blend strength"
+                min={0}
+                max={100}
+                value={aquarelleParams.value.blendStrength}
+                onChange={(value) => setAquarelleParam('blendStrength', value)}
+                onCommit={(value) => {
+                  void commitAquarelleSelectionParam('blendStrength', value);
+                }}
+                disabled={disabled}
+                class="physics-paint-topbar-optional-relief"
+              />
+            )}
+            {dilutionRowVisible && (
+              <TopBarSlider
+                id="physics-aquarelle-dilution"
+                label="Dilution"
+                min={0}
+                max={100}
+                value={aquarelleParams.value.dilution}
+                onChange={(value) => setAquarelleParam('dilution', value)}
+                onCommit={(value) => {
+                  void commitAquarelleSelectionParam('dilution', value);
+                }}
+                disabled={disabled}
+                class="physics-paint-topbar-optional-relief"
+              />
+            )}
             {/* quick 261202-m70: the Water tool's two fluid knobs — the same
                 `flow` / `bleed` keys the Watercolor context writes, gated by
                 the shared row law plus `waterToolActive` so every other

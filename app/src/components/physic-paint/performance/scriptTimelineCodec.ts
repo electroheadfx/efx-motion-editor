@@ -47,7 +47,7 @@
 //      mask (bit order tip, aspect, rotation, sizeCurve, scatter,
 //      capacity, grain, wetRound) + one f64 per set bit; engine block;
 //      u32 pointCount; point records.
-//    Engine block: u8 tool (brush=0, water=1, pen=2, lift=3); u8 color
+//    Engine block: u8 tool (brush=0, water=1, blender=2, lift=3); u8 color
 //      presence + string; brushId string; u32 params count + (u16 key,
 //      f64 value) in sorted key order; u8 toolOverrides mask + f64
 //      values; u8 mutationId presence + u32; u8 diffusionFrames
@@ -308,12 +308,15 @@ const OVERRIDE_KEYS = [
 // quick 261121-mtu: 'watercolor' APPENDS at code 4 — never inserted in the
 // middle. The decoder indexes this table by position, so a middle insert
 // would corrupt every existing snapshot's tool codes.
-const TOOL_NAMES = ['brush', 'water', 'pen', 'lift', 'watercolor'] as const;
+// quick 261225-hvk: slot 2 is reused by the Blender (clean break — a legacy
+// rail-pen snapshot decodes as the blender; brush 0, water 1, lift 3 and
+// watercolor 4 are unchanged).
+const TOOL_NAMES = ['brush', 'water', 'blender', 'lift', 'watercolor'] as const;
 
 const TOOL_CODE_BY_NAME: Readonly<Record<string, number>> = {
   brush: 0,
   water: 1,
-  pen: 2,
+  blender: 2,
   lift: 3,
   watercolor: 4,
 };

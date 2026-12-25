@@ -61,7 +61,7 @@ describe('brushMenuPresets', () => {
     ]);
 
     // The utility tools carry no family of their own.
-    for (const tool of ['water', 'pen', 'lift'] as const) {
+    for (const tool of ['water', 'blender', 'lift'] as const) {
       expect(brushMenuPresets('brush', tool).map((preset) => preset.id)).toEqual(shipped);
     }
   });

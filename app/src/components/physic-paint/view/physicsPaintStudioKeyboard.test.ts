@@ -692,13 +692,14 @@ describe('isPhysicsPaintShortcutTarget', () => {
   });
 });
 
-describe('Studio tool shortcuts (B / N / W / P / E / D)', () => {
+describe('Studio tool shortcuts (B / N / W / M / E / D)', () => {
   it.each([
     ['b', 'brush'],
     // 2026-11-27: N is the Watercolor paint tool; Move/Edit is bare A.
     ['n', 'watercolor'],
     ['w', 'water'],
-    ['p', 'pen'],
+    // quick 261225-hvk: M picks the Blender (the rail Pen's slot); P is free.
+    ['m', 'blender'],
     ['e', 'lift'],
   ] as const)('picks the tool on a bare %s key', (key, tool) => {
     const { handlers, preventDefault } = dispatch(key, new TestHTMLElement('canvas') as unknown as EventTarget);
@@ -735,7 +736,7 @@ describe('Studio tool shortcuts (B / N / W / P / E / D)', () => {
     ['b', 'brush'],
     ['n', 'watercolor'],
     ['e', 'lift'],
-    ['p', 'pen'],
+    ['m', 'blender'],
   ] as const)('never consults the gate for a bare %s key', (key, tool) => {
     const canSelectWater = vi.fn(() => false);
     const { handlers } = dispatch(
@@ -747,6 +748,17 @@ describe('Studio tool shortcuts (B / N / W / P / E / D)', () => {
     expect(handlers.selectAquarelleTool).toHaveBeenCalledOnce();
     expect(handlers.selectAquarelleTool).toHaveBeenCalledWith(tool);
     expect(canSelectWater).not.toHaveBeenCalled();
+  });
+
+  // quick 261225-hvk: the rail Pen left the studio — bare P now selects no
+  // tool and is not consumed.
+  it('leaves bare P unconsumed (no tool is selected)', () => {
+    const { handlers, preventDefault } = dispatch(
+      'p',
+      new TestHTMLElement('canvas') as unknown as EventTarget,
+    );
+    expect(handlers.selectAquarelleTool).not.toHaveBeenCalled();
+    expect(preventDefault).not.toHaveBeenCalled();
   });
 
   it('toggles the Move/Edit surface on a bare A key', () => {

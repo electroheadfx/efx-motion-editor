@@ -2,14 +2,16 @@
 //  AquarelleToolRow — the five-tool row (AQUA-02 / D-13, quick
 //  261121-mtu).
 //
-//  Exactly brush | watercolor | water | pen | lift. Dry is NOT a
+//  Exactly brush | watercolor | water | blender | lift. Dry is NOT a
 //  tool (D-15) — it is an action button in WatercolorModuleSection.
 //  Selection lives in the click handler (never a deferred effect).
 //  Must stay in lockstep with the live rail's WATERCOLOR_RAIL_TOOLS
 //  (the lift-contract source pin checks both).
+//  quick 261225-hvk: Blender takes the fourth seat after Water (M,
+//  Blend glyph) — the rail and the Paint-tab dropdown stay one list.
 // ============================================================
 
-import { Droplets, Eraser, Paintbrush, Pen } from 'lucide-preact';
+import { Blend, Droplets, Eraser, Paintbrush } from 'lucide-preact';
 import { WatercolorToolIcon } from './WatercolorToolIcon';
 import type { ComponentChildren } from 'preact';
 import {
@@ -36,7 +38,9 @@ const TOOLS: ReadonlyArray<{
   // brush + droplet mark; Water takes the double droplet.
   { id: 'watercolor', label: 'Watercolor', shortcut: 'N', Icon: WatercolorToolIcon, iconSize: 16 },
   { id: 'water', label: 'Water', shortcut: 'W', Icon: Droplets },
-  { id: 'pen', label: 'Pen', shortcut: 'P', Icon: Pen },
+  // quick 261225-hvk: the Blender brush-stroke mixer seats after Water
+  // (shortcut M, Blend glyph).
+  { id: 'blender', label: 'Blender', shortcut: 'M', Icon: Blend },
   { id: 'lift', label: 'Eraser', shortcut: 'E', Icon: Eraser },
 ]);
 

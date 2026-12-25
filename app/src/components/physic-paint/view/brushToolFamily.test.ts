@@ -40,7 +40,7 @@ describe('brushGroupsForTool', () => {
   });
 
   it('the utility tools expose the whole table', () => {
-    for (const tool of ['water', 'pen', 'lift'] as const) {
+    for (const tool of ['water', 'blender', 'lift'] as const) {
       expect(brushGroupsForTool(tool), tool).toEqual(brushGroupOrder);
     }
   });
@@ -65,7 +65,7 @@ describe('brushPresetsForTool', () => {
 
   it('the utility tools keep the shipped table intact', () => {
     const shipped = BRUSH_PRESETS.map((preset) => preset.id);
-    for (const tool of ['water', 'pen', 'lift'] as const) {
+    for (const tool of ['water', 'blender', 'lift'] as const) {
       expect(brushPresetsForTool(tool).map((preset) => preset.id), tool).toEqual(shipped);
     }
   });

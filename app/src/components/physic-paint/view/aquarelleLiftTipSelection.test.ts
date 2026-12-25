@@ -160,7 +160,7 @@ describe('261028-k03c D1 aquarelleActiveTipId', () => {
     setAquarelleSelectedTipIdForTest('round');
     setAquarelleTool('lift');
     expect(aquarelleActiveTipId()).toBe('flat');
-    for (const tool of ['brush', 'watercolor', 'water', 'pen'] as const) {
+    for (const tool of ['brush', 'watercolor', 'water', 'blender'] as const) {
       setAquarelleTool(tool);
       expect(aquarelleActiveTipId(), `active tip on ${tool}`).toBe('round');
     }
@@ -202,7 +202,7 @@ describe('261028-k03c D1 aquarelleBrushForActiveTool', () => {
     setAquarelleLiftTipId('flat');
     setAquarelleSelectedTipIdForTest('round');
     setAquarelleMultiplier('capacity', 1.6);
-    for (const tool of ['brush', 'watercolor', 'water', 'pen'] as const) {
+    for (const tool of ['brush', 'watercolor', 'water', 'blender'] as const) {
       setAquarelleTool(tool);
       const selection = aquarelleBrushForActiveTool();
       expect(selection.brushId, `brushId on ${tool}`).toBe('round');

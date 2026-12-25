@@ -315,12 +315,13 @@ export type StrokeListTypeFilter = 'all' | 'paint' | 'lift';
  * Closed map over the five payload tools (quick 261121-mtu added watercolor).
  * quick 261130-k7o: the names mirror the Studio tool rails (`AquarelleToolRow`
  * / `PhysicsPaintToolRail` label the brush tool "Medium").
+ * quick 261225-hvk: the Blender takes the fourth seat after Water.
  */
 const STROKE_TOOL_LABELS: Readonly<Record<ScriptStrokeTool, string>> = Object.freeze({
   brush: 'Medium',
   watercolor: 'Watercolor',
   water: 'Water',
-  pen: 'Pen',
+  blender: 'Blender',
   lift: 'Eraser',
 });
 
@@ -338,7 +339,7 @@ const STROKE_VECTOR_FILTER_LABELS: Readonly<Record<'vector' | `${ScriptStrokeToo
     'brush-vector': 'Medium-Vector',
     'watercolor-vector': 'Watercolor-Vector',
     'water-vector': 'Water-Vector',
-    'pen-vector': 'Pen-Vector',
+    'blender-vector': 'Blender-Vector',
     'lift-vector': 'Eraser-Vector',
   });
 
@@ -378,8 +379,8 @@ function isWatercolorGroupTip(brushId: string): boolean {
  * quick 261201-r9i: full non-vector precedence is emboss (smoothRelief +
  * `brush`) > watercolor-tip > raw tool. A `brush` row whose recorded tip is a
  * watercolor-group preset reads `watercolor`; the tip rung is brush-only, so
- * Water / Pen / Watercolor / Eraser rows keep their own category even with a
- * watercolor-group tip, and an unknown or untagged tip falls back to `brush`.
+ * Water / Blender / Watercolor / Eraser rows keep their own category even with
+ * a watercolor-group tip, and an unknown or untagged tip falls back to `brush`.
  */
 export function strokeRowFilterValue(
   stroke: Pick<
@@ -400,8 +401,8 @@ export function strokeRowFilterValue(
       return 'watercolor-vector';
     case 'water':
       return 'water-vector';
-    case 'pen':
-      return 'pen-vector';
+    case 'blender':
+      return 'blender-vector';
     default:
       return stroke.tool;
   }
@@ -482,14 +483,15 @@ export const ALL_COLOR_FILTER_LABEL = 'All colors';
 /**
  * The categories, in canonical display order — tools first, vectors after.
  * quick 261130-k7o: Emboss slots between Eraser and the vector categories
- * (the user's order: Medium, Watercolor, Water, Pen, Eraser, Emboss, vectors).
+ * (the user's order: Medium, Watercolor, Water, Blender, Eraser, Emboss,
+ * vectors — quick 261225-hvk: Blender in the fourth seat).
  */
 const STROKE_FILTER_ORDER: readonly ScriptStrokeFilterValue[] = Object.freeze([
   'brush',
   // quick 261121-mtu: the fifth payload tool, after Brush (tool-row order).
   'watercolor',
   'water',
-  'pen',
+  'blender',
   'lift',
   // quick 261130-k7o: the relief family, before the vector categories.
   'emboss',
@@ -497,7 +499,7 @@ const STROKE_FILTER_ORDER: readonly ScriptStrokeFilterValue[] = Object.freeze([
   'brush-vector',
   'watercolor-vector',
   'water-vector',
-  'pen-vector',
+  'blender-vector',
 ]);
 
 /** One offered Tool-filter value: a category or a synthetic scope entry. */
@@ -1152,7 +1154,7 @@ export function resolvePaintedCurveEligibility(stroke: AquarelleStroke): CurveEn
     // watercolor stroke is path-editable too.
     && candidate.tool !== 'watercolor'
     && candidate.tool !== 'water'
-    && candidate.tool !== 'pen'
+    && candidate.tool !== 'blender'
   ) {
     return { kind: 'refused', reason: PATH_EDIT_DEGENERATE_DISABLED_REASON };
   }

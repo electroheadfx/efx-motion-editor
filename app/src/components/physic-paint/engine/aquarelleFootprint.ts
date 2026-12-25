@@ -181,15 +181,8 @@ function angleFor(brush: Brush, moveAngle: number, tiltX: number, tiltY: number)
 /** The footprint the engine would use for the next dab at this pointer state. */
 export function aquarelleFootprintFor(input: AquarelleFootprintInput): AquarelleFootprint {
   const sizeMult = engineSizeMult(input.size);
-  if (input.tool === 'pen') {
-    return {
-      // Engine.radius('pen', pr, 0): clamp(1.12 − 0, 0.55, 1.12) = 1.12.
-      radiusDoc: (0.0016 + 0.0042 * input.pressure) * 1.12 * sizeMult,
-      aspect: 1,
-      angle: 0,
-      rounded: false,
-    };
-  }
+  // quick 261225-hvk: the Blender falls through to the brush footprint path
+  // (the rail Pen's isotropic splat branch is retired with the tool).
   const brush = brushFor(input.tipId, input.textureId, input.toolOverrides);
   const angle = angleFor(brush, input.moveAngle, input.tiltX, input.tiltY);
   if (input.tool === 'lift') {

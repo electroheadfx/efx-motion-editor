@@ -40,8 +40,8 @@ const MAX_BASE_PRESET_ID_CHARS: usize = 64;
 /// A saved response may bind only a tip every machine ships.
 const TEXTURE_ID_PREFIX: &str = "wc/default-";
 
-/// The tools that own a save surface (never the Eraser).
-const RESPONSE_TOOLS: [&str; 4] = ["brush", "watercolor", "water", "pen"];
+/// The tools that own a save surface (never the Eraser or the Blender).
+const RESPONSE_TOOLS: [&str; 3] = ["brush", "watercolor", "water"];
 
 /// `resp-` + 8..56 chars of `[a-z0-9-]` (the shared wire bounds).
 const ID_PREFIX: &str = "resp-";

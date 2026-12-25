@@ -111,11 +111,15 @@ describe('radius law (footprint table)', () => {
     }
   });
 
-  it('pen is (0.0016 + 0.0042·pr)·1.12·sizeMult', () => {
+  it('blender follows the brush radius law (the pen law is retired)', () => {
     for (const size of [12, 40, 80]) {
       for (const pressure of [0.4, 1]) {
-        const expected = (0.0016 + 0.0042 * pressure) * 1.12 * sizeMult(size);
-        expect(fp('pen', null, { size, pressure }).radiusDoc).toBeCloseTo(expected, 10);
+        const b = brushOf('filbert');
+        const expected =
+          (b.size[0] + (b.size[1] - b.size[0]) * Math.pow(pressure, b.pressureSize)) *
+          sizeMult(size) *
+          0.8;
+        expect(fp('blender', 'filbert', { size, pressure }).radiusDoc).toBeCloseTo(expected, 10);
       }
     }
   });
@@ -131,14 +135,13 @@ describe('radius law (footprint table)', () => {
 });
 
 describe('shape law', () => {
-  it('aspect is 1 for pen and b.aspect for brush/water/lift', () => {
+  it('aspect is b.aspect for brush/water/lift/blender', () => {
     for (const id of ['filbert', 'flat', 'round']) {
       const b = brushOf(id);
-      for (const tool of ['brush', 'water', 'lift'] as const) {
+      for (const tool of ['brush', 'water', 'lift', 'blender'] as const) {
         expect(fp(tool, id).aspect, `${tool}/${id}`).toBeCloseTo(b.aspect, 12);
       }
     }
-    expect(fp('pen', 'flat').aspect).toBe(1);
   });
 
   it('reads the tip through the same buildBrushForStroke binding the engine uses', () => {
@@ -158,14 +161,13 @@ describe('shape law', () => {
     expect(actual.aspect).toBeCloseTo(b.aspect, 12);
   });
 
-  it('rounded is true exactly when aspect < 0.6 for brush/water/lift, never for pen', () => {
+  it('rounded is true exactly when aspect < 0.6 for brush/water/lift/blender', () => {
     expect(brushOf('flat').aspect).toBeLessThan(0.6);
     expect(brushOf('round').aspect).toBeGreaterThanOrEqual(0.6);
-    for (const tool of ['brush', 'water', 'lift'] as const) {
+    for (const tool of ['brush', 'water', 'lift', 'blender'] as const) {
       expect(fp(tool, 'flat').rounded, tool).toBe(true);
       expect(fp(tool, 'round').rounded, tool).toBe(false);
     }
-    expect(fp('pen', 'flat').rounded).toBe(false);
   });
 });
 
@@ -202,8 +204,11 @@ describe('rotation law (Engine.brushAngle)', () => {
     expect(fp('brush', 'sponge').angle).toBeCloseTo(Math.atan2(40, 40), 12);
   });
 
-  it('pen has no rotation', () => {
-    expect(fp('pen', 'flat', { tiltX: 40, tiltY: -40 }).angle).toBe(0);
+  it('the blender follows the brush rotation law (the pen zero-angle branch is retired)', () => {
+    expect(fp('blender', 'flat', { tiltX: 40, tiltY: -40 }).angle).toBeCloseTo(
+      Math.atan2(40, 40),
+      12,
+    );
   });
 });
 
@@ -445,10 +450,17 @@ describe('261209-ndg dynamic Pressure size (cursor mirror)', () => {
         `${id} is untouched`,
       ).toBe(shipped);
     }
-    // Pen and lift have no brush law at all.
+    // quick 261225-hvk: the blender follows the brush arm — the surface
+    // response's dynamic-size addition applies to it too (pressure 0.4).
+    const blenderBase = fp('blender', 'bristle-solid', { sizePressure: 0.4 }).radiusDoc;
     expect(
-      fp('pen', null, { pressureSize: 500, sizePressure: 1, docHeight: H }).radiusDoc,
-    ).toBe(fp('pen', null, { pressure: 0.4 }).radiusDoc);
+      fp('blender', 'bristle-solid', {
+        pressureSize: 500,
+        sizePressure: 0.4,
+        docHeight: H,
+      }).radiusDoc,
+    ).toBeCloseTo(blenderBase + (500 * 0.4) / (2 * H), 10);
+    // Lift has no brush law at all.
     expect(
       fp('lift', 'bristle-solid', { pressureSize: 500, sizePressure: 1, docHeight: H }).radiusDoc,
     ).toBe(fp('lift', 'bristle-solid', { pressure: 0.4 }).radiusDoc);

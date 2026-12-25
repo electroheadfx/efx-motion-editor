@@ -2640,7 +2640,9 @@ export interface PhysicPaintBrushCatalogPayload {
  */
 export interface PhysicPaintSavedBrushResponse {
   id: string;
-  tool: 'brush' | 'watercolor' | 'water' | 'pen';
+  // quick 261225-hvk: the three save-surface tools — the Blender and the
+  // Eraser own no saved-response family.
+  tool: 'brush' | 'watercolor' | 'water';
   name: string;
   sizePx: number;
   params: Record<string, number>;
@@ -3438,7 +3440,6 @@ const SAVED_BRUSH_RESPONSE_TOOLS: ReadonlySet<string> = new Set([
   'brush',
   'watercolor',
   'water',
-  'pen',
 ]);
 
 const BRUSH_RESPONSE_MUTATION_FAILURE_REASONS: ReadonlySet<string> =

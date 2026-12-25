@@ -49,8 +49,9 @@ export function RightPanelLightTab(props: {
   const solidTuning = props.solidTuning ?? DEFAULT_SOLID_TUNING;
   // quick 261221-fte: the Replace strength row lives here (moved out of the
   // top bar) — Medium (acrylic) context only, a paint tool (never the Water
-  // or Lift tools), a null medium resolving to the canonical default.
-  const replaceRowVisible = aquarelleActiveTool.value !== 'lift' && aquarelleActiveTool.value !== 'water' && (aquarelleSelectedMediumId.value ?? DEFAULT_MEDIUM_ID) === 'acrylic';
+  // or Lift tools; quick 261225-hvk: the Blender carries no pressure-replace
+  // drive), a null medium resolving to the canonical default.
+  const replaceRowVisible = aquarelleActiveTool.value !== 'lift' && aquarelleActiveTool.value !== 'water' && aquarelleActiveTool.value !== 'blender' && (aquarelleSelectedMediumId.value ?? DEFAULT_MEDIUM_ID) === 'acrylic';
   return (
     <div data-testid="right-panel-light-tab">
       {/* 64-09 (D-06): the three light rows — one option group, no second

@@ -572,40 +572,44 @@ describe('261029-hy2 tool pill + settings-cluster gating', () => {
     for (const mount of mounts) expect(mount).toContain('disabled={disabled}');
   });
 
-  it('renders the brush pill but no tool settings for Pen', () => {
-    // quick 261202-m70 retargeted this pin: Water used to share the
-    // no-settings assertion; it now owns its own cluster (asserted below), so
-    // the retargeted literal covers Pen alone.
-    for (const tool of ['pen'] as const) {
-      setAquarelleTool(tool);
-      try {
-        const tree = renderTopBar(baseTopBarProps());
-        const nodes = childrenOf(tree) as AnyVNode[];
-        // quick-261112: the cluster shell always renders; the tool SETTINGS
-        // leave the DOM. 261130-gto: the action quartet lives in the canvas
-        // action stack now, so the shell is empty for Pen.
-        const primary = nodes.find((node) => node.props?.class === 'physics-paint-topbar-primary');
-        expect(primary, `${tool} keeps the primary shell`).toBeDefined();
-        const primaryDesc = childrenOf(primary) as AnyVNode[];
-        expect(
-          primaryDesc.some((node) => typeof node.props?.label === 'string'),
-          `${tool} removes the whole settings cluster from the DOM`,
-        ).toBe(false);
-        expect(
-          primaryDesc.some((node) => node.props?.['data-testid'] === 'physics-lift-controls'),
-          `${tool} has no Eraser settings`,
-        ).toBe(false);
-        expect(
-          primaryDesc.some((node) => String(node.props?.class ?? '') === 'physics-paint-topbar-actions'),
-          `${tool} renders no action cluster in the bar — the canvas stack owns it`,
-        ).toBe(false);
-        const pill = findPill(tree);
-        expect(pill, `${tool} keeps the brush pill`).toBeDefined();
-        expect(pill!.props?.tool).toBe('brush');
-        expect(pill!.props?.presetId).toBe('bristle-round');
-      } finally {
-        setAquarelleTool('brush');
+  it('renders the blender bar as Brush size + Blend strength + Dilution alone', () => {
+    // quick 261225-hvk: the Blender owns the top bar with its own pair —
+    // Brush size, then Blend strength and Dilution (0..100 canonical keys);
+    // every other row-law gate is false for the blender context.
+    setAquarelleTool('blender');
+    try {
+      const tree = renderTopBar(baseTopBarProps());
+      const ids = controlIds(tree);
+      expect(ids).toEqual([
+        'physics-brush-size',
+        'physics-aquarelle-blend-strength',
+        'physics-aquarelle-dilution',
+      ]);
+      for (const forbidden of [
+        'physics-aquarelle-pickup',
+        'physics-aquarelle-opacity',
+        'physics-aquarelle-feather-noise',
+        'physics-aquarelle-emboss',
+        'physics-aquarelle-relief-edge',
+        'physics-aquarelle-relief-pressure',
+        'physics-aquarelle-water',
+        'physics-aquarelle-flow',
+        'physics-aquarelle-bleed',
+        'physics-aquarelle-pigment',
+        'physics-aquarelle-edges',
+      ]) {
+        expect(ids, `Blender must not render ${forbidden}`).not.toContain(forbidden);
       }
+      const labels = childrenOf(tree)
+        .filter((node) => typeof (node as AnyVNode).props?.label === 'string')
+        .map((node) => (node as AnyVNode).props.label);
+      expect(labels).toEqual(['Brush size', 'Blend strength', 'Dilution']);
+      const pill = findPill(tree);
+      expect(pill, 'the Blender keeps the brush pill').toBeDefined();
+      expect(pill!.props?.tool).toBe('brush');
+      expect(pill!.props?.presetId).toBe('bristle-round');
+    } finally {
+      setAquarelleTool('brush');
     }
   });
 
@@ -630,6 +634,8 @@ describe('261029-hy2 tool pill + settings-cluster gating', () => {
         'physics-aquarelle-feather-noise',
         'physics-aquarelle-emboss',
         'physics-aquarelle-pigment',
+        'physics-aquarelle-blend-strength',
+        'physics-aquarelle-dilution',
       ]) {
         expect(ids, `Water must not render ${forbidden}`).not.toContain(forbidden);
       }
@@ -893,9 +899,17 @@ describe('261018-f15 watercolor top-bar aquarelle globals', () => {
     // 261027-klx: one module — no branch gate.
     expect(body).not.toContain('isWatercolor');
     // Every optional knob is gated through the shared row law (one import +
-    // eleven call sites; quick 261202-m70 added the Flow/Bleed gates,
-    // 261225-gdd added reliefEdge + reliefPressure).
-    expect(body.split('isAquarelleParamRowVisible').length - 1).toBe(12);
+    // twelve call sites; quick 261202-m70 added the Flow/Bleed gates,
+    // 261225-gdd added reliefEdge + reliefPressure, quick 261225-hvk added the
+    // blender pair blendStrength + dilution).
+    expect(body.split('isAquarelleParamRowVisible').length - 1).toBe(14);
+    // quick 261225-hvk: the blender owns the bar and its pair routes through
+    // the one param seam (live) and the one selection commit seam (release).
+    expect(body).toContain("isAquarelleParamRowVisible(activeTool, selectedMediumId, 'blendStrength')");
+    expect(body).toContain("isAquarelleParamRowVisible(activeTool, selectedMediumId, 'dilution')");
+    expect(body).toContain("setAquarelleParam('blendStrength'");
+    expect(body).toContain("setAquarelleParam('dilution'");
+    expect(body).toContain("activeTool === 'blender'");
     // quick 261202-m70: the Water tool's own bar — Flow and Bleed resolve
     // through the SAME selector (no hand-rolled medium gate).
     expect(body).toContain("isAquarelleParamRowVisible(activeTool, selectedMediumId, 'flow')");

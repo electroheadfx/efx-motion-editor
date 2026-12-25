@@ -38,7 +38,9 @@ describe('Hand removed from the Studio tool rail (261107-sg3)', () => {
       // (brush + droplet); Water wears the double Droplets.
       // 2026-12-07: MemoryStick joins for the Memory sheet's rail entry point.
       // 261210-p1l: Spline joins for the Motion boundaries host tool.
-      "import { Droplets, Eraser, MemoryStick, Paintbrush, Pen, PenTool, Pipette, Spline } from 'lucide-preact';",
+      // quick 261225-hvk: Blend joins for the Blender tool; Pen leaves with
+      // the retired rail-pen tool (PenTool stays for the vector host button).
+      "import { Blend, Droplets, Eraser, MemoryStick, Paintbrush, PenTool, Pipette, Spline } from 'lucide-preact';",
     );
     expect(rail).toContain("import { memo } from 'preact/compat';");
     // Only the hand session used hooks — both imports leave with it.

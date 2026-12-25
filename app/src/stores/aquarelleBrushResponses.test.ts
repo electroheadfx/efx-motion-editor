@@ -155,17 +155,18 @@ describe('aquarelleBrushResponses — the entry list (quick 261202-m70)', () => 
     expect(savedBrushResponsesRevision.value).toBe(2);
   });
 
-  it('savedBrushResponsesForTool filters by tool and never lists lift', () => {
+  it('savedBrushResponsesForTool filters by tool and never lists lift or blender', () => {
     const brush = entry('resp-aaaaaaaa-1111', { name: 'Brush one' });
     const watercolor = entry('resp-bbbbbbbb-2222', { tool: 'watercolor', name: 'Wc one' });
     const water = entry('resp-cccccccc-3333', { tool: 'water', name: 'Water one' });
-    const pen = entry('resp-dddddddd-4444', { tool: 'pen', name: 'Pen one' });
-    replaceSavedBrushResponses([brush, watercolor, water, pen]);
+    replaceSavedBrushResponses([brush, watercolor, water]);
 
     expect(savedBrushResponsesForTool('brush').map((e) => e.id)).toEqual([brush.id]);
     expect(savedBrushResponsesForTool('watercolor').map((e) => e.id)).toEqual([watercolor.id]);
     expect(savedBrushResponsesForTool('water').map((e) => e.id)).toEqual([water.id]);
-    expect(savedBrushResponsesForTool('pen').map((e) => e.id)).toEqual([pen.id]);
+    // quick 261225-hvk: neither the Eraser nor the Blender has a saved
+    // response family (the response tool union is 3-way after the Pen swap).
+    expect(savedBrushResponsesForTool('blender')).toEqual([]);
     expect(savedBrushResponsesForTool('lift')).toEqual([]);
   });
 

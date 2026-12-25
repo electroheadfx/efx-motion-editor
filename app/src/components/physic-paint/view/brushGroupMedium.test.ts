@@ -79,7 +79,9 @@ import type { ScriptStrokeAppearancePatch } from './strokeSettingsModel';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
-/** The twenty-three keys a medium may set — never size, never lift (D-02). */
+/** The twenty-five keys a medium may set — never size, never lift (D-02).
+ *  quick 261225-hvk: blendStrength and dilution (the Blender's fixed pair)
+ *  ride the records after reliefPressure. */
 const MEDIUM_KEYS: readonly MediumParamKey[] = [
   'water',
   'load',
@@ -94,6 +96,8 @@ const MEDIUM_KEYS: readonly MediumParamKey[] = [
   'reliefReplace',
   'reliefEdge',
   'reliefPressure',
+  'blendStrength',
+  'dilution',
   'feather',
   'pickup',
   'refill',
@@ -140,7 +144,7 @@ const ACRYLIC_BAG: Readonly<Partial<Record<MediumParamKey, number>>> = {
   reliefEdge: 20,
   reliefPressure: 50,
 };
-/** The record keys the bag never touches (twelve of the twenty-three). */
+/** The record keys the bag never touches (twelve of the twenty-five). */
 const RECORD_ONLY_KEYS = MEDIUM_KEYS.filter((key) => !ACRYLIC_BAG_KEYS.includes(key));
 
 /** The twelve record-only keys still equal the acrylic record. */
@@ -516,8 +520,8 @@ describe('the Paint tab agrees after a cross-group pick (64-12 MED-28)', () => {
     expectAcrylicRecordMinusBag();
     expectAcrylicBag();
     // 2026-11-28 (Fibers): the four Fiber keys ride the bag beside the
-    // twenty-three medium keys.
-    expect(Object.keys(aquarelleParams.value).sort(), 'the bag keeps its twenty-nine keys').toEqual(
+    // twenty-five medium keys.
+    expect(Object.keys(aquarelleParams.value).sort(), 'the bag keeps its thirty-one keys').toEqual(
       [...MEDIUM_KEYS, 'size', 'lift', 'fiberWarp', 'fiberLine', 'fiberCell', 'fiberValue'].sort(),
     );
     expect(aquarelleParams.value.size, 'the brush bag owns size').toBe(

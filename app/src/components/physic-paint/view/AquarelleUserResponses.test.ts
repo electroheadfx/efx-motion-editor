@@ -460,9 +460,9 @@ describe('AquarelleUserResponseDialog (quick 261202-m70)', () => {
     aquarelleActiveTool.value = 'water';
     openAquarelleUserResponseDialog();
     expect(aquarelleUserResponseDialogDraft.value).toBe('Water setting');
-    aquarelleActiveTool.value = 'pen';
+    aquarelleActiveTool.value = 'blender';
     openAquarelleUserResponseDialog();
-    expect(aquarelleUserResponseDialogDraft.value).toBe('Pen setting');
+    expect(aquarelleUserResponseDialogDraft.value).toBe('Blender setting');
   });
 
   it('confirm sends the save and closes on success', async () => {

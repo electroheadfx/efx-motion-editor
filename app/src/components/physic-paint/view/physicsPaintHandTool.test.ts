@@ -100,18 +100,18 @@ describe('read surfaces', () => {
 
 describe('host-tool isolation', () => {
   it('never writes the paint tool, Select mode, or the picker', () => {
-    setAquarelleTool('pen');
+    setAquarelleTool('blender');
     setAquarelleSelectMode(true);
     setAquarellePickerLatched(true);
 
     setHandToolArmed(true);
     expect(isHandToolArmed()).toBe(true);
-    expect(aquarelleActiveTool.value).toBe('pen');
+    expect(aquarelleActiveTool.value).toBe('blender');
     expect(aquarelleSelectMode.value).toBe(true);
     expect(aquarellePickerLatched.value).toBe(true);
 
     disarmHandTool();
-    expect(aquarelleActiveTool.value).toBe('pen');
+    expect(aquarelleActiveTool.value).toBe('blender');
     expect(aquarelleSelectMode.value).toBe(true);
     expect(aquarellePickerLatched.value).toBe(true);
   });

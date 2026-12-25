@@ -1999,7 +1999,7 @@ describe('261031-euf stroke list model', () => {
     // quick 261121-mtu: the fifth payload tool is its own list category.
     expect(strokeToolLabel('watercolor')).toBe('Watercolor');
     expect(strokeToolLabel('water')).toBe('Water');
-    expect(strokeToolLabel('pen')).toBe('Pen');
+    expect(strokeToolLabel('blender')).toBe('Blender');
     expect(strokeToolLabel('lift')).toBe('Eraser');
   });
 
@@ -2101,7 +2101,7 @@ describe('261031-euf fine-filter state', () => {
       expect(aquarelleStrokeToolFilter.value).toBe('all');
       expect(aquarelleStrokeTipFilter.value).toBe('all');
 
-      setAquarelleStrokeToolFilter('pen');
+      setAquarelleStrokeToolFilter('blender');
       setAquarelleStrokeTipFilter('wc/round-medium');
       setAquarelleSelectMode(false);
       expect(aquarelleStrokeToolFilter.value).toBe('all');
@@ -2151,19 +2151,20 @@ describe('261031-euf finer filter model', () => {
     listStroke(8, 'lift', 'round'),
   ];
 
-  it('lists only the present tools in the canonical brush/watercolor/water/pen/lift order', () => {
+  it('lists only the present tools in the canonical brush/watercolor/water/blender/lift order', () => {
     expect(listStrokeToolOptions([])).toEqual([]);
     // quick 261220-egc: the leading 'paint' entry precedes the canonical categories.
     expect(listStrokeToolOptions(MIXED_ROWS)).toEqual(['paint', 'brush', 'lift']);
     // quick 261121-mtu: watercolor slots between brush and water (tool-row order).
+    // quick 261225-hvk: the Blender takes the rail Pen's slot after Water.
     expect(listStrokeToolOptions([
       listStroke(1, 'lift', 'round'),
-      listStroke(2, 'pen', 'wc/flat-dry'),
+      listStroke(2, 'blender', 'wc/flat-dry'),
       listStroke(3, 'water', 'water-mop'),
       listStroke(4, 'brush', 'wc/round-medium'),
       listStroke(5, 'water', 'water-mop'),
       listStroke(6, 'watercolor', 'round'),
-    ])).toEqual(['paint', 'brush', 'watercolor', 'water', 'pen', 'lift']);
+    ])).toEqual(['paint', 'brush', 'watercolor', 'water', 'blender', 'lift']);
   });
 
   it('dedupes tips in first-appearance order with their resolved names', () => {
@@ -2199,7 +2200,7 @@ describe('261031-euf finer filter model', () => {
     expect(resolveStrokeToolFilter('all', ['brush', 'lift'])).toBe('all');
     expect(resolveStrokeToolFilter('brush', ['brush', 'lift'])).toBe('brush');
     expect(resolveStrokeToolFilter('lift', ['brush'])).toBe('all');
-    expect(resolveStrokeToolFilter('pen', [])).toBe('all');
+    expect(resolveStrokeToolFilter('blender', [])).toBe('all');
     expect(resolveStrokeTipFilter('all', ['round'])).toBe('all');
     expect(resolveStrokeTipFilter('round', ['round'])).toBe('round');
     expect(resolveStrokeTipFilter('wc/flat-wash', ['round'])).toBe('all');
@@ -2435,7 +2436,7 @@ describe('62-UAT vector row naming and filter categories', () => {
     expect(strokeToolFilterLabel('vector')).toBe('Vector');
     expect(strokeToolFilterLabel('brush-vector')).toBe('Medium-Vector');
     expect(strokeToolFilterLabel('water-vector')).toBe('Water-Vector');
-    expect(strokeToolFilterLabel('pen-vector')).toBe('Pen-Vector');
+    expect(strokeToolFilterLabel('blender-vector')).toBe('Blender-Vector');
     expect(strokeToolFilterLabel('brush')).toBe('Medium');
     // quick 261201-r9i: the watercolor-tip family's category label.
     expect(strokeToolFilterLabel('watercolor')).toBe('Watercolor');
@@ -2482,7 +2483,7 @@ describe('quick 261130-k7o the Studio family vocabulary and the Emboss family', 
     expect(strokeToolLabel('brush')).toBe('Medium');
     expect(strokeToolLabel('watercolor')).toBe('Watercolor');
     expect(strokeToolLabel('water')).toBe('Water');
-    expect(strokeToolLabel('pen')).toBe('Pen');
+    expect(strokeToolLabel('blender')).toBe('Blender');
     expect(strokeToolLabel('lift')).toBe('Eraser');
   });
 
@@ -2494,7 +2495,7 @@ describe('quick 261130-k7o the Studio family vocabulary and the Emboss family', 
     expect(strokeToolFilterLabel('vector')).toBe('Vector');
     expect(strokeToolFilterLabel('watercolor-vector')).toBe('Watercolor-Vector');
     expect(strokeToolFilterLabel('water-vector')).toBe('Water-Vector');
-    expect(strokeToolFilterLabel('pen-vector')).toBe('Pen-Vector');
+    expect(strokeToolFilterLabel('blender-vector')).toBe('Blender-Vector');
     expect(strokeToolFilterLabel('lift')).toBe('Eraser');
   });
 
@@ -2584,8 +2585,8 @@ describe('quick 261201-r9i the watercolor-tip family', () => {
   it('applies the tip rung to the brush tool only', () => {
     expect(strokeRowFilterValue(tipRow(45, 'water', 'round'))).toBe('water');
     expect(strokeRowTypeLabel(tipRow(45, 'water', 'round'))).toBe('Water');
-    expect(strokeRowFilterValue(tipRow(46, 'pen', 'round'))).toBe('pen');
-    expect(strokeRowTypeLabel(tipRow(46, 'pen', 'round'))).toBe('Pen');
+    expect(strokeRowFilterValue(tipRow(46, 'blender', 'round'))).toBe('blender');
+    expect(strokeRowTypeLabel(tipRow(46, 'blender', 'round'))).toBe('Blender');
     expect(strokeRowFilterValue(tipRow(47, 'lift', 'round'))).toBe('lift');
     expect(strokeRowTypeLabel(tipRow(47, 'lift', 'round'))).toBe('Eraser');
     // The raw watercolor tool is unchanged (already its own category).
@@ -3051,13 +3052,13 @@ describe('261031-euf empty-selection stroke list dialog', () => {
     const { bundle } = watercolorListBundle();
     setAquarelleSelectMode(true);
     setAquarelleStrokeTypeFilter('all');
-    // A stale tool from a previous frame (this frame has no pen stroke).
-    aquarelleStrokeToolFilter.value = 'pen';
+    // A stale tool from a previous frame (this frame has no blender stroke).
+    aquarelleStrokeToolFilter.value = 'blender';
 
     const tree = renderDialog(bundle);
     expect(findByTestId(tree, 'stroke-settings-tool-filter')!.props.value).toBe('all');
     // The render body only DERIVES the effective value — it never normalizes.
-    expect(aquarelleStrokeToolFilter.value).toBe('pen');
+    expect(aquarelleStrokeToolFilter.value).toBe('blender');
     expect(strokeRows(tree).map((row) => row.props['data-testid'])).toEqual([
       'stroke-settings-stroke-9',
       'stroke-settings-stroke-7',
@@ -5349,7 +5350,7 @@ describe('61-31 curve mode reading (Curve)', () => {
 //  refusals and the ONE write-admission predicate.
 //
 //  The spline-pointer must accept a hand-painted Brush, Water
-//  or Pen stroke and still refuse a Lift tool or a degenerate
+//  or Blender stroke and still refuse a Lift tool or a degenerate
 //  stroke, with fixed module copy that can never be
 //  interpolated. Every new symbol is reached through a DYNAMIC
 //  import so a RED run fails behaviourally (the shipped module
@@ -5412,9 +5413,9 @@ describe('62-02 D-10 painted-curve eligibility and named refusals', () => {
       .toBe('Edit path — this stroke has too few points to edit');
   });
 
-  it('admits brush, water and pen strokes with at least two distinct finite points', async () => {
+  it('admits brush, water and blender strokes with at least two distinct finite points', async () => {
     const model = await curveEntryModule();
-    for (const tool of ['brush', 'water', 'pen'] as const) {
+    for (const tool of ['brush', 'water', 'blender'] as const) {
       expect(model.resolvePaintedCurveEligibility?.(paintedStrokeFixture({ tool })), tool)
         .toEqual({ kind: 'painted', reason: null });
     }
@@ -5470,7 +5471,7 @@ describe('62-02 D-10 painted-curve eligibility and named refusals', () => {
     }
     // Every non-Lift tool degenerates the same way — the refusal is about the
     // samples, never the tool's paint kind.
-    for (const tool of ['brush', 'water', 'pen'] as const) {
+    for (const tool of ['brush', 'water', 'blender'] as const) {
       expect(model.resolvePaintedCurveEligibility?.(paintedStrokeFixture({ tool, points: [] })))
         .toEqual({ kind: 'refused', reason: model.PATH_EDIT_DEGENERATE_DISABLED_REASON });
     }
@@ -5498,7 +5499,7 @@ describe('62-02 D-10 painted-curve eligibility and named refusals', () => {
     const model = await curveEntryModule();
     expect(model.admitsPathEditWrite?.(paintedStrokeFixture({ anchors: CURVE_FIXTURE_ANCHORS })))
       .toBe(true);
-    for (const tool of ['brush', 'water', 'pen'] as const) {
+    for (const tool of ['brush', 'water', 'blender'] as const) {
       expect(model.admitsPathEditWrite?.(paintedStrokeFixture({ tool })), tool).toBe(true);
       // The same tool degenerates out of admission with too few samples.
       expect(model.admitsPathEditWrite?.(paintedStrokeFixture({ tool, points: [] })), tool)
@@ -5645,13 +5646,13 @@ describe('261210-mto — the tool select type-scope law', () => {
       'brush',
       'watercolor',
       'water',
-      'pen',
+      'blender',
       'emboss',
       'vector',
       'brush-vector',
       'watercolor-vector',
       'water-vector',
-      'pen-vector',
+      'blender-vector',
     ] as const;
     for (const value of paintCategories) {
       expect(strokeToolImpliedTypeFilter(value), value).toBe('paint');

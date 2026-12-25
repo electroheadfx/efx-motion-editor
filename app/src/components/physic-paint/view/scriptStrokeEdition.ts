@@ -54,9 +54,10 @@ export interface ScriptStrokeSize {
  * quick 261031-euf: the recorded paint tools. Display metadata only — the
  * filter, hit-test and geometry laws stay on `kind`. quick 261121-mtu added
  * the fifth payload tool (`watercolor`); it is additive, so every stored
- * brush/water/pen/lift row keeps its category.
+ * brush/water/blender/lift row keeps its category (quick 261225-hvk: the
+ * Blender takes the fourth seat after Water).
  */
-export type ScriptStrokeTool = 'brush' | 'watercolor' | 'water' | 'pen' | 'lift';
+export type ScriptStrokeTool = 'brush' | 'watercolor' | 'water' | 'blender' | 'lift';
 
 /**
  * 62-UAT: the stroke list's filter categories. The tool values are
@@ -74,7 +75,7 @@ export type ScriptStrokeFilterValue =
   | 'brush-vector'
   | 'watercolor-vector'
   | 'water-vector'
-  | 'pen-vector'
+  | 'blender-vector'
   | 'emboss';
 
 export interface SelectableScriptStroke {

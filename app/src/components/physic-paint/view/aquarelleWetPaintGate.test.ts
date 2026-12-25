@@ -98,9 +98,9 @@ describe('aquarelleHasWetPaint tool fallback', () => {
 
   it('leaves any other active tool alone', () => {
     setAquarelleHasWetPaint(true);
-    setAquarelleTool('pen');
+    setAquarelleTool('blender');
     setAquarelleHasWetPaint(false);
-    expect(aquarelleActiveTool.peek()).toBe('pen');
+    expect(aquarelleActiveTool.peek()).toBe('blender');
   });
 
   it('clearAquarelleWetPaint() never mutates the tool', () => {

@@ -60,7 +60,6 @@ const RESPONSE_TOOLS: readonly PhysicPaintSavedBrushResponse['tool'][] = Object.
   'brush',
   'watercolor',
   'water',
-  'pen',
 ]);
 
 /** Names count CODE POINTS — the same unit as Rust's `chars().count()` (WR-02). */
@@ -345,15 +344,16 @@ function captureVisibleParamValues(tool: AquarelleTool): Record<string, number> 
 
 /**
  * Save the active tool's full visible settings under `name`. Resolves false
- * without a port, for the Eraser, for an empty or overlong name and for a
- * custom texture — no mutation is sent in any refusal, so an overlong name
- * never round-trips to a generic `invalid-request`. The cap counts CODE
- * POINTS, matching Rust (WR-02). `sizePx` is the VISIBLE Brush size as an
- * integer in 1..512 (the derived readout is a float; never store it raw).
+ * without a port, for the Eraser, for the Blender (quick 261225-hvk: no
+ * save surface), for an empty or overlong name and for a custom texture — no
+ * mutation is sent in any refusal, so an overlong name never round-trips to
+ * a generic `invalid-request`. The cap counts CODE POINTS, matching Rust
+ * (WR-02). `sizePx` is the VISIBLE Brush size as an integer in 1..512 (the
+ * derived readout is a float; never store it raw).
  */
 export async function saveBrushResponse(name: string): Promise<boolean> {
   const tool = aquarelleActiveTool.value;
-  if (tool === 'lift') return false;
+  if (tool === 'lift' || tool === 'blender') return false;
   const trimmed = name.trim();
   if (
     trimmed.length === 0

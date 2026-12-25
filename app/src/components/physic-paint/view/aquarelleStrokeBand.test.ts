@@ -4,12 +4,11 @@
 //  One pure entry point for BOTH stroke kinds: an Eraser (lift)
 //  delegates to the 261029-eur ribbon law, a paint stroke draws the
 //  area its own bake footprint covers (size, recorded tip aspect,
-//  per-point recorded pressure, water x1.3, the isotropic pen law).
-//  The paint radius and tip aspect are pinned equal to the engine /
-//  cursor law (`aquarelleFootprintFor`) with a FIXED-rotation
-//  NON-ROUND tip, so the drawn area and the stamped area cannot
-//  drift — and the pen pin is non-vacuous precisely because the
-//  recorded tip is not round.
+//  per-point recorded pressure, water x1.3). quick 261225-hvk: the
+//  rail Pen left the studio — the Blender follows the default brush
+//  arm (its pen-specific isotropic branch is retired), and the
+//  pinned agreement with `aquarelleFootprintFor` stays non-vacuous
+//  because the recorded tip is not round.
 //
 //  The module stays pure: no Preact, no signals, no DOM, and no
 //  import of the STATEFUL footprint helper (its header comment names
@@ -63,7 +62,7 @@ type Recorded = Pick<
 >;
 
 function paintStroke(
-  tool: 'brush' | 'water' | 'pen',
+  tool: 'brush' | 'water' | 'blender',
   points: ReturnType<typeof point>[],
   overrides: typeof NEUTRAL_TOOL_OVERRIDES = ROUND,
   brushId = 'round',
@@ -203,19 +202,23 @@ describe('261101-mvg stroke band — paint footprint', () => {
     expect(waterMax).toBeCloseTo(brushMax * 1.3, 6);
   });
 
-  it('forces the pen to an isotropic aspect-1 splat even with a non-round recorded tip', () => {
+  it('keeps the recorded tip aspect on the blender (the pen isotropic branch is retired)', () => {
     const wideTip = { ...NEUTRAL_TOOL_OVERRIDES, aspect: 2 };
     const points = [point(0.2, 0.5), point(0.5, 0.5), point(0.8, 0.5)];
-    const recorded = paintStroke('pen', points, wideTip);
+    const recorded = paintStroke('blender', points, wideTip);
     const tip = paintTipForStroke(recorded);
-    expect(tip.aspect).toBe(1);
+    expect(tip.aspect).toBe(2);
     expect(tip.angle).toBe(0);
     expect(tip.rotation).toBe('fixed');
-    const penRadiusPx =
-      paintRadiusDocFor('pen', roundBrush(wideTip), engineSizeOf(), 0.5) * SIZE.height;
+    const radiusPx =
+      paintRadiusDocFor('blender', roundBrush(wideTip), engineSizeOf(), 0.5) * SIZE.height;
     const polygon = buildStrokeBand(recorded, SIZE).polygonPx;
-    expect(maxDistanceFromCenterline(polygon, horizontalCenterline(points, SIZE)))
-      .toBeLessThanOrEqual(penRadiusPx + 1e-6);
+    let maxAcross = 0;
+    for (const vertex of polygon) {
+      maxAcross = Math.max(maxAcross, Math.abs(vertex.y - 0.5 * SIZE.height));
+    }
+    // Non-vacuous: the aspect-2 tip reaches 2R across, never a round 1R splat.
+    expect(maxAcross).toBeCloseTo(radiusPx * 2, 6);
   });
 });
 
@@ -249,12 +252,12 @@ describe('261101-mvg stroke band — pinned to the engine/cursor footprint law',
     }
   });
 
-  it('agrees with aquarelleFootprintFor on the pen law and its isotropic cut', () => {
+  it('agrees with aquarelleFootprintFor on the blender footprint (the default brush arm)', () => {
     const wideTip = { ...NEUTRAL_TOOL_OVERRIDES, aspect: 2 };
     const engineSize = engineSizeOf();
     for (const pressure of [0.2, 0.5, 1]) {
       const footprint = aquarelleFootprintFor({
-        tool: 'pen',
+        tool: 'blender',
         tipId: 'round',
         textureId: null,
         toolOverrides: wideTip,
@@ -264,13 +267,13 @@ describe('261101-mvg stroke band — pinned to the engine/cursor footprint law',
         tiltX: 0,
         tiltY: 0,
       });
-      // Non-vacuous: the recorded tip IS aspect 2, yet the pen stays round.
+      // The recorded tip IS aspect 2 and the blender keeps it (no round cut).
       expect(
-        paintTipForStroke({ tool: 'pen', brushId: 'round', toolOverrides: wideTip }).aspect,
-      ).toBe(1);
-      expect(footprint.aspect).toBe(1);
+        paintTipForStroke({ tool: 'blender', brushId: 'round', toolOverrides: wideTip }).aspect,
+      ).toBe(2);
+      expect(footprint.aspect).toBe(2);
       expect(
-        paintRadiusDocFor('pen', roundBrush(wideTip), engineSize, pressure),
+        paintRadiusDocFor('blender', roundBrush(wideTip), engineSize, pressure),
       ).toBeCloseTo(footprint.radiusDoc, 12);
     }
   });
@@ -415,7 +418,7 @@ describe('261101-mvg stroke band — frames, determinism and budget', () => {
 describe('261101-mvg stroke band — zero stations on BOTH branches', () => {
   it('returns an empty polygon for a paint stroke with no points, without throwing', () => {
     expect(buildStrokeBand(paintStroke('brush', []), SIZE)).toEqual({ polygonPx: [] });
-    expect(buildStrokeBand(paintStroke('pen', []), SIZE)).toEqual({ polygonPx: [] });
+    expect(buildStrokeBand(paintStroke('blender', []), SIZE)).toEqual({ polygonPx: [] });
   });
 
   it('returns an empty polygon when every paint sample is non-finite, without throwing', () => {
@@ -503,7 +506,7 @@ describe('62-03 D-09 — the recorded pressure profile predicate', () => {
 
   it('is true for a stroke carrying finite non-negative per-sample pressure', async () => {
     const hasRecordedPressureProfile = await pressurePredicate();
-    expect(hasRecordedPressureProfile(paintStroke('pen', [point(0.2, 0.5, 0.2), point(0.8, 0.5, 0.9)]))).toBe(true);
+    expect(hasRecordedPressureProfile(paintStroke('blender', [point(0.2, 0.5, 0.2), point(0.8, 0.5, 0.9)]))).toBe(true);
     expect(hasRecordedPressureProfile(paintStroke('brush', [point(0.2, 0.5, 0.4), point(0.8, 0.5, 0.6)]))).toBe(true);
     // Zero is a recorded HEAVY-LIGHT profile too, not an absent one.
     expect(hasRecordedPressureProfile(paintStroke('water', [point(0.2, 0.5, 0), point(0.8, 0.5, 1)]))).toBe(true);
@@ -625,7 +628,7 @@ describe('261210-ptw — the band carries the live Solid Bristle Pressure size',
     expect(softAcross(PRESSURE_SIZE) - softAcross(0)).toBeCloseTo(40, 6);
   });
 
-  it('is the exact shipped law at Pressure size 0, the mouse sentinel, pen and other responses', () => {
+  it('is the exact shipped law at Pressure size 0, the mouse sentinel and other responses', () => {
     const brush = solidBrush();
     const engineSize = engineSizeOf();
     for (const pressure of [0, 0.2, 0.5, 1]) {
@@ -638,10 +641,12 @@ describe('261210-ptw — the band carries the live Solid Bristle Pressure size',
     // The -1 speed sentinel reads as 0 on BOTH sides: a mouse adds nothing.
     expect(paintRadiusDocFor('brush', brush, engineSize, -1, PRESSURE_SIZE, SIZE.height))
       .toBe(paintRadiusDocFor('brush', brush, engineSize, -1, 0, SIZE.height));
-    // Pen is an isotropic splat with no dynamic-size term at all.
-    const penBrush = roundBrush();
-    expect(paintRadiusDocFor('pen', penBrush, engineSize, 0.6, 500, SIZE.height))
-      .toBe(paintRadiusDocFor('pen', penBrush, engineSize, 0.6));
+    // quick 261225-hvk: the blender follows the default brush arm (its pen
+    // branch is retired) — the round watercolor response adds no dynamic-size
+    // term at Pressure size 500.
+    const blenderBrush = roundBrush();
+    expect(paintRadiusDocFor('blender', blenderBrush, engineSize, 0.6, 500, SIZE.height))
+      .toBe(paintRadiusDocFor('blender', blenderBrush, engineSize, 0.6));
     // Every watercolor response adds exactly 0.
     for (const id of ['round']) {
       const otherTip = buildBrushForStroke(id, { textureId: null, overrides: ROUND });
@@ -714,7 +719,7 @@ describe('261210-ptw — the band carries the live Solid Bristle Pressure size',
     expect(across(500) - across(0)).toBeCloseTo(250, 6);
   });
 
-  it('keeps mouse, pen, round and lift geometry byte-identical with a live tuning', () => {
+  it('keeps mouse, blender, round and lift geometry byte-identical with a live tuning', () => {
     // A mouse bristle-solid stroke (all -1) never grows.
     const mousePoints = [point(0.2, 0.5, -1), point(0.8, 0.5, -1)];
     const mouse = paintStroke('brush', mousePoints, ROUND, SOLID);
@@ -725,10 +730,10 @@ describe('261210-ptw — the band carries the live Solid Bristle Pressure size',
     const round = paintStroke('brush', roundPoints);
     expect(ringOf(buildStrokeBand(round, SIZE, 500).polygonPx))
       .toBe(ringOf(buildStrokeBand(round, SIZE).polygonPx));
-    // A pen stroke keeps its isotropic splat.
-    const pen = paintStroke('pen', [point(0.2, 0.5, 0.6), point(0.8, 0.5, 0.6)]);
-    expect(ringOf(buildStrokeBand(pen, SIZE, 500).polygonPx))
-      .toBe(ringOf(buildStrokeBand(pen, SIZE).polygonPx));
+    // A blender stroke with the round response follows the same law.
+    const blender = paintStroke('blender', [point(0.2, 0.5, 0.6), point(0.8, 0.5, 0.6)]);
+    expect(ringOf(buildStrokeBand(blender, SIZE, 500).polygonPx))
+      .toBe(ringOf(buildStrokeBand(blender, SIZE).polygonPx));
     // The Eraser delegates to the 261029-eur ribbon, tuning or not.
     const lift = liftStroke([point(0.2, 0.4, 0.6, 18, 5), point(0.8, 0.6, 0.6, 18, 5)]);
     const tunedLift = buildStrokeBand(lift, SIZE, 500);
@@ -971,11 +976,11 @@ describe('261210-qvw — the mouse simulated-pressure replay band', () => {
     );
   });
 
-  it('leaves pen, real-pressure, lift and untimed strokes byte-identical', () => {
-    const penPoints = [point(0.2, 0.5, 0.6), point(0.5, 0.5, 0.4), point(0.8, 0.5, 0.9)];
+  it('leaves blender, real-pressure, lift and untimed strokes byte-identical', () => {
+    const blenderPoints = [point(0.2, 0.5, 0.6), point(0.5, 0.5, 0.4), point(0.8, 0.5, 0.9)];
     expect(
-      ringOf(buildStrokeBand(withTicks(paintStroke('pen', penPoints), [0, 1, 2]), SIZE).polygonPx),
-    ).toBe(ringOf(buildStrokeBand(paintStroke('pen', penPoints), SIZE).polygonPx));
+      ringOf(buildStrokeBand(withTicks(paintStroke('blender', blenderPoints), [0, 1, 2]), SIZE).polygonPx),
+    ).toBe(ringOf(buildStrokeBand(paintStroke('blender', blenderPoints), SIZE).polygonPx));
 
     const realPoints = [point(0.2, 0.5, 0.4), point(0.5, 0.5, 0.6), point(0.8, 0.5, 0.5)];
     expect(

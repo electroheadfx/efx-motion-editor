@@ -193,7 +193,7 @@ describe('single-engine right panel (261027-klx)', () => {
     expectMountsBehindToolGate(body, 'MediumSettingsPanel', 'brush');
     // None of the other members mounts anything: no branch exists for them
     // and the function falls through to null.
-    for (const tool of ['water', 'pen', 'lift']) {
+    for (const tool of ['water', 'blender', 'lift']) {
       expect(body, `no ${tool} branch`).not.toContain(
         `aquarelleActiveTool.value === '${tool}'`,
       );
@@ -371,5 +371,30 @@ describe('single-engine right panel (261027-klx)', () => {
     expect(stripComments(memoryModalSource), 'the sheet is never module-gated').not.toMatch(
       /activeModule/,
     );
+  });
+
+  // quick 261225-hvk: the Blender context hides the Paint tab's tip-spacing
+  // mode row (Projection | Brush | Spray) and the Render tab's Replace row;
+  // the SolidTuning Tip blur / Sampling rows stay document-wide (they shape
+  // a blender stroke through the engine's uTipBlur / uTipSample bindings).
+  it('quick 261225-hvk: the blender hides TipOffsetRow and the Render Replace row', () => {
+    const body = stripComments(panelSource);
+    const offsetAt = body.indexOf('<TipOffsetRow');
+    expect(offsetAt, 'TipOffsetRow mount exists').toBeGreaterThan(-1);
+    const gateAt = body.lastIndexOf("aquarelleActiveTool.value !== 'blender'", offsetAt);
+    expect(gateAt, 'the blender gate precedes the TipOffsetRow mount').toBeGreaterThan(-1);
+    expect(offsetAt - gateAt, 'the gate is the nearest condition on the mount').toBeLessThan(160);
+    expect(body.slice(gateAt, offsetAt), 'the mount rides the true arm').toContain('? ');
+    const lightBody = stripComments(lightTabSource);
+    expect(
+      lightBody,
+      'the Render Replace row hides for the blender',
+    ).toContain(
+      "const replaceRowVisible = aquarelleActiveTool.value !== 'lift' && aquarelleActiveTool.value !== 'water' && aquarelleActiveTool.value !== 'blender' &&",
+    );
+    expect(
+      lightBody,
+      'the Replace row keeps its one mount',
+    ).toContain('{replaceRowVisible && (');
   });
 });

@@ -50,6 +50,12 @@
 //  edge-thickness ridge's Edge thickness row (reliefEdge) moved out of
 //  the Render tab's Brush & tip section into the Relief group beside
 //  Emboss — acrylic paint context only, 0..100, same key/record.
+//
+//  quick 261225-hvk: the Blender tool (rail seat after Water) owns a fixed
+//  pair of its own — Blend strength (`blendStrength`) and Dilution
+//  (`dilution`), both `blender: true` + `fixed: true`. The blender arm of
+//  the harvest runs before the paint harvest: a blender context renders
+//  those two rows alone, and no group heading ever renders for it.
 // ============================================================
 
 import { DEFAULT_MEDIUM_ID, type MediumId } from '@efxlab/efx-watercolor';
@@ -77,7 +83,8 @@ export interface AquarelleParamGroup {
  *    Watercolor / Pen). `'all'` = every medium; an array restricts;
  *    absent = not a paint row.
  *  - `hiddenForMedia`: subtracts media INSIDE the paint context only.
- *  - `water` / `lift`: add the row to the Water tool / Eraser context.
+ *  - `water` / `blender` / `lift`: add the row to the Water tool / Blender
+ *    tool / Eraser context.
  */
 export interface AquarelleParamRow {
   readonly key: AquarelleGlobalKey;
@@ -112,6 +119,8 @@ export interface AquarelleParamRow {
    */
   readonly invert?: boolean;
   readonly water?: boolean;
+  /** The Blender tool context's row (quick 261225-hvk): Blend strength and Dilution only. */
+  readonly blender?: boolean;
   readonly lift?: boolean;
 }
 
@@ -173,13 +182,15 @@ const PICKUP_HIDDEN: readonly MediumId[] = Object.freeze(['watercolor']);
 const ACRYLIC_HIDDEN: readonly MediumId[] = Object.freeze(['acrylic']);
 
 /**
- * The twenty-four rows in Matrix 2's order (twenty-three canvas rows — the four
- * Fibers rows and the Edge-blur pair among them — plus the Eraser-context Lift
- * row). The Replace strength row left this table for the Render tab (quick
- * 261221-fte); quick 261222-vo7 revision (artist UAT 2026-12-23) brings the
- * Relief group's Edge thickness row (`reliefEdge`) in beside Emboss; quick
- * 261225-gdd appends the Medium's Pressure thickness row (`reliefPressure`)
- * after it. Reset restores the active medium record and then the four Fibers
+ * The twenty-six rows in Matrix 2's order (twenty-three canvas rows — the four
+ * Fibers rows and the Edge-blur pair among them — plus the Blender-context
+ * Blend strength + Dilution pair and the Eraser-context Lift row). The Replace
+ * strength row left this table for the Render tab (quick 261221-fte); quick
+ * 261222-vo7 revision (artist UAT 2026-12-23) brings the Relief group's Edge
+ * thickness row (`reliefEdge`) in beside Emboss; quick 261225-gdd appends the
+ * Medium's Pressure thickness row (`reliefPressure`) after it; quick
+ * 261225-hvk appends the blender pair (`blendStrength`, `dilution`) before
+ * Lift. Reset restores the active medium record and then the four Fibers
  * defaults (the fiber keys are NOT medium-record keys), in ONE batch.
  */
 export const AQUARELLE_PARAM_ROWS: readonly AquarelleParamRow[] = Object.freeze([
@@ -329,12 +340,31 @@ export const AQUARELLE_PARAM_ROWS: readonly AquarelleParamRow[] = Object.freeze(
     group: 'relief',
     paint: BRISTLE_MEDIA,
   }),
+  // quick 261225-hvk: the Blender tool context's two FIXED rows — Blend
+  // strength (`blendStrength`) and Dilution (`dilution`), 0..100, default 50.
+  // `blender: true` alone (no paint/water/lift flag): only the blender arm
+  // harvests them, and `fixed: true` keeps them out of every group heading.
+  Object.freeze({
+    key: 'blendStrength',
+    label: 'Blend strength',
+    group: 'paint',
+    fixed: true,
+    blender: true,
+  }),
+  Object.freeze({
+    key: 'dilution',
+    label: 'Dilution',
+    group: 'paint',
+    fixed: true,
+    blender: true,
+  }),
   Object.freeze({ key: 'lift', label: 'Lift', group: 'eraser', lift: true }),
 ]);
 
 /**
  * The rows a context renders, in row order. The Eraser renders the Lift
- * row alone; the Water tool renders its own fluid set; every other tool
+ * row alone; the Water tool renders its own fluid set; the Blender tool
+ * renders its fixed Blend strength + Dilution pair alone; every other tool
  * is a paint tool, where the medium (null → the canonical default)
  * decides the harvest.
  */
@@ -347,6 +377,9 @@ export function visibleAquarelleParamRows(
   }
   if (tool === 'water') {
     return AQUARELLE_PARAM_ROWS.filter((row) => row.water === true && row.hidden !== true);
+  }
+  if (tool === 'blender') {
+    return AQUARELLE_PARAM_ROWS.filter((row) => row.blender === true && row.hidden !== true);
   }
   const medium = mediumId ?? DEFAULT_MEDIUM_ID;
   return AQUARELLE_PARAM_ROWS.filter((row) => {

@@ -45,7 +45,7 @@ vi.mock('lucide-preact', () => {
     Eraser: Icon,
     MemoryStick: Icon,
     Paintbrush: Icon,
-    Pen: Icon,
+    Blend: Icon,
     PenTool: Icon,
     Pipette: Icon,
     RefreshCcwDot: Icon,
@@ -178,17 +178,29 @@ describe('WatercolorRail — the fifth entry (D-05 / C-01)', () => {
     );
     expect(matches).toHaveLength(1);
 
-    // quick 261121-mtu: the row is Medium · Watercolor · Water · Pen · Eraser —
-    // five payload tools, the engine still sees four (`watercolor → brush`).
+    // quick 261121-mtu: the row is Medium · Watercolor · Water · Blender ·
+    // Eraser — five payload tools, the engine still sees four
+    // (`watercolor → brush`). quick 261225-hvk: the Blender replaces the rail
+    // Pen after Water (shortcut M, lucide Blend glyph); the vector pen host
+    // button keeps its PenTool glyph.
     // 2026-11-27 (artist's live ruling): the first tool reads "Medium" in the
     // tooltip; its B shortcut is unchanged.
     const paintTitles = ordered.slice(0, 5).map((node) => String(node.props?.title ?? ''));
     expect(paintTitles[0]?.startsWith('Medium')).toBe(true);
     expect(paintTitles[1]?.startsWith('Watercolor')).toBe(true);
     expect(paintTitles[2]?.startsWith('Water')).toBe(true);
-    expect(paintTitles[3]?.startsWith('Pen')).toBe(true);
+    expect(paintTitles[3]?.startsWith('Blender')).toBe(true);
     expect(paintTitles[4]?.startsWith('Eraser')).toBe(true);
     for (const node of ordered.slice(0, 5)) expect(node.type).toBe('button');
+    expect(paintTitles.some((title) => title.startsWith('Blender (M)'))).toBe(true);
+    expect(paintTitles.some((title) => title.startsWith('Pen'))).toBe(false);
+    const railSource = readFileSync(resolve(__dirname, 'PhysicsPaintToolRail.tsx'), 'utf8');
+    const railImport = railSource
+      .split('\n')
+      .find((line) => line.includes("from 'lucide-preact'"))!;
+    expect(railImport, 'the rail imports the Blend glyph').toContain('Blend');
+    expect(railImport, 'the rail Pen glyph import is gone').not.toMatch(/\bPen\b/);
+    expect(railImport, 'the vector pen host glyph stays').toContain('PenTool');
 
     const penIndex = ordered.indexOf(penButton(nav));
     expect(penIndex).toBeGreaterThan(4);
@@ -282,7 +294,7 @@ describe('WatercolorRail — 61-25 UI-01', () => {
       'Medium (B)',
       'Watercolor (N)',
       'Water (W) — needs standing water',
-      'Pen (P)',
+      'Blender (M)',
       'Eraser (E)',
     ]);
     expect(paint[0]!.props?.disabled).toBe(false);

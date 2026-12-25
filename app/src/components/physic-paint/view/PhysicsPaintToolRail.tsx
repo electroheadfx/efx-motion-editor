@@ -1,6 +1,6 @@
 import { memo } from 'preact/compat';
 import type { ReadonlySignal } from '@preact/signals';
-import { Droplets, Eraser, MemoryStick, Paintbrush, Pen, PenTool, Pipette, Spline } from 'lucide-preact';
+import { Blend, Droplets, Eraser, MemoryStick, Paintbrush, PenTool, Pipette, Spline } from 'lucide-preact';
 import { WatercolorToolIcon } from './WatercolorToolIcon';
 import type { ComponentChildren } from 'preact';
 import moveToolIcon from '../../../assets/physics-paint-ui/icons/move-tool.svg';
@@ -40,8 +40,8 @@ export interface PhysicsPaintToolRailItem {
 /**
  * 261027-klx: engine-1 removal leaves the shared clear actions. The Brush tool
  * set (Paint / Paint with physics / Erase / Move) and its engine-1 dispatch are
- * gone — Water color is the only paint surface and its tool row (Brush | Pen |
- * Lift) lives in `WatercolorRail` below.
+ * gone — Water color is the only paint surface and its tool row (Medium |
+ * Watercolor | Water | Blender | Eraser) lives in `WatercolorRail` below.
  * quick-261112: Undo/Redo moved to the top-bar action cluster.
  */
 export const PHYSICS_PAINT_TOOL_RAIL_ITEMS: PhysicsPaintToolRailItem[] = [
@@ -57,11 +57,12 @@ const VECTOR_PEN_TOOLTIP =
   'Vector pen (V) — click to place a smooth anchor · hold Alt for a corner · Enter or double-click to finish · click the first anchor to finish there';
 
 /**
- * UI checklist rows 8/9: Water color rail = Brush | Watercolor | Water | Pen |
- * Eraser (quick 261121-mtu added the Watercolor paint tool; 2026-11-27 the
- * artist's live ruling gave Watercolor the assembled brush + droplet mark
- * and Water the double Droplets). quick-261112: the Flash-dry action left
- * for the top-bar action cluster.
+ * UI checklist rows 8/9: Water color rail = Brush | Watercolor | Water |
+ * Blender | Eraser (quick 261121-mtu added the Watercolor paint tool; 2026-11-27
+ * the artist's live ruling gave Watercolor the assembled brush + droplet mark
+ * and Water the double Droplets; quick 261225-hvk seats the Blender after
+ * Water — shortcut M, Blend glyph). The vector host button keeps PenTool.
+ * quick-261112: the Flash-dry action left for the top-bar action cluster.
  */
 const WATERCOLOR_RAIL_TOOLS: ReadonlyArray<{
   id: AquarelleTool;
@@ -76,7 +77,7 @@ const WATERCOLOR_RAIL_TOOLS: ReadonlyArray<{
   { id: 'brush', label: 'Medium', shortcut: 'B', Icon: Paintbrush },
   { id: 'watercolor', label: 'Watercolor', shortcut: 'N', Icon: WatercolorToolIcon, iconSize: 24 },
   { id: 'water', label: 'Water', shortcut: 'W', Icon: Droplets },
-  { id: 'pen', label: 'Pen', shortcut: 'P', Icon: Pen },
+  { id: 'blender', label: 'Blender', shortcut: 'M', Icon: Blend },
   { id: 'lift', label: 'Eraser', shortcut: 'E', Icon: Eraser },
 ]);
 

@@ -96,6 +96,7 @@ import {
 } from './scriptStrokeEdition';
 import type { ScriptStrokeAppearancePatch } from './strokeSettingsModel';
 import { AquarelleGlobalsPanel } from './AquarelleGlobalsPanel';
+import { WatercolorTextureStrip } from './WatercolorTextureStrip';
 
 vi.mock('preact/hooks', async (importOriginal) => {
   const actual = await importOriginal<typeof import('preact/hooks')>();
@@ -238,9 +239,10 @@ const GLOBAL_LABELS = [
 /** Display names in the fixed MEDIUM_IDS order (quick 261124-iq9: the acrylic
  *  record is displayed as "Gouache"; the old gouache/pastel/graphite media are
  *  retired). */
-/** 2026-11-27: the Tool dropdown's five names, row order (AquarelleToolRow). */
-const TOOL_NAMES = ['Medium', 'Watercolor', 'Water', 'Pen', 'Eraser'] as const;
-const TOOL_IDS = ['brush', 'watercolor', 'water', 'pen', 'lift'] as const;
+/** 2026-11-27: the Tool dropdown's five names, row order (AquarelleToolRow).
+ *  quick 261225-hvk: Blender takes the rail Pen's seat after Water (M). */
+const TOOL_NAMES = ['Medium', 'Watercolor', 'Water', 'Blender', 'Eraser'] as const;
+const TOOL_IDS = ['brush', 'watercolor', 'water', 'blender', 'lift'] as const;
 /** The Medium tool's family, in shipped table order. quick 261202-m70: the
  *  acrylic group now holds the seven response presets, Gouache FIRST;
  *  quick 261206-bz1 adds Solid Bristle before the Pen; quick 261214 adds
@@ -276,6 +278,10 @@ const RESET_EXPECTED = {
   reliefReplace: 0,
   reliefEdge: 0,
   reliefPressure: 50,
+  // quick 261225-hvk: the Blender's fixed pair — Reset restores both from
+  // the record (50 / 50 in the watercolor record).
+  blendStrength: 50,
+  dilution: 50,
   feather: 0,
 
   // 261119-pod (D-A): the record opens Pickup at 100.
@@ -322,6 +328,9 @@ const ACRYLIC_RESET_EXPECTED = {
   reliefReplace: 0,
   reliefEdge: 0,
   reliefPressure: 50,
+  // quick 261225-hvk: the Blender's fixed pair — 50 / 50 in the acrylic record.
+  blendStrength: 50,
+  dilution: 50,
   feather: 85,
   pickup: 100,
   refill: 0,
@@ -1091,8 +1100,8 @@ describe('Brush response dropdown (2026-11-27)', () => {
     expect(ids, 'the selected watercolor response is listed').toContain('round');
   });
 
-  it('renders no response row for Water, Pen or Eraser — the Tool trigger fills the row', () => {
-    for (const tool of ['water', 'pen', 'lift'] as const) {
+  it('renders no response row for Water, Blender or Eraser — the Tool trigger fills the row', () => {
+    for (const tool of ['water', 'blender', 'lift'] as const) {
       aquarelleActiveTool.value = tool;
       const tree = renderPanel();
       expect(findTestId(tree, 'aquarelle-response-row'), `${tool} owns no family`).toBeUndefined();
@@ -1105,6 +1114,100 @@ describe('Brush response dropdown (2026-11-27)', () => {
       const style = (rowButtons[0]!.props.style ?? {}) as Record<string, unknown>;
       expect(style.flex, `${tool}: the lone trigger fills the row`).toBe('1 1 0');
     }
+  });
+});
+
+// quick 261225-hvk — the Blender tool context: Blend strength + Dilution alone
+// (fixed Paint-tab rows, no group heading), the compact tip picker, no Grain,
+// no Opacity, no Save, no response dropdown.
+describe('Blender tool context (quick 261225-hvk)', () => {
+  beforeEach(() => {
+    aquarelleActiveTool.value = 'blender';
+  });
+
+  it('renders Blend strength and Dilution alone — no groups, no Grain, no Opacity', () => {
+    const tree = renderPanel();
+    const sliders = [...walk(tree)].filter(
+      (node) => node.props?.['data-testid'] === 'slider-stepper',
+    );
+    const labels = sliders.map(
+      (slider) =>
+        [...walk(slider)].find((node) => node.props?.class === 'slider-stepper-label')
+          ?.props?.children,
+    );
+    expect(labels.join('|'), 'the blender pair is the whole slider set').toBe(
+      'Blend strength|Dilution',
+    );
+    const groups = [...walk(tree)].filter((node) => {
+      const id = node.props?.['data-testid'];
+      return typeof id === 'string' && id.startsWith('aquarelle-param-group-');
+    });
+    expect(groups, 'fixed rows render no group heading').toHaveLength(0);
+    const allLabels = collectLabels(tree);
+    expect(allLabels, 'Grain is gated off for the blender').not.toContain('Grain');
+    expect(allLabels, 'Opacity is gated off for the blender').not.toContain('Opacity');
+  });
+
+  it('wires Blend strength and Dilution through the one record seam', () => {
+    const row = (label: string): TestVNode | undefined =>
+      [...walk(AquarelleGlobalsPanel())].find(
+        (node) => node.props?.['label'] === label && typeof node.props?.['onChange'] === 'function',
+      );
+    const blend = row('Blend strength');
+    expect(blend, 'the Blend strength row must render').toBeTruthy();
+    expect(blend!.props['value']).toBe(50);
+    (blend!.props['onChange'] as (value: number) => void)(72);
+    expect(aquarelleParams.value.blendStrength, 'Blend strength writes its key').toBe(72);
+    expect(typeof blend!.props['onCommit'], 'the release path is wired').toBe('function');
+    const dilution = row('Dilution');
+    expect(dilution, 'the Dilution row must render').toBeTruthy();
+    expect(dilution!.props['value']).toBe(50);
+    (dilution!.props['onChange'] as (value: number) => void)(18);
+    expect(aquarelleParams.value.dilution, 'Dilution writes its key').toBe(18);
+    expect(typeof dilution!.props['onCommit'], 'the release path is wired').toBe('function');
+  });
+
+  it('mounts the compact tip picker for the blender alone', () => {
+    const strips = (): TestVNode[] =>
+      [...walk(AquarelleGlobalsPanel())].filter(
+        (node) => node.type === WatercolorTextureStrip,
+      );
+    expect(strips(), 'the blender mounts the tip picker').toHaveLength(1);
+    expect(strips()[0]!.props?.['compact'], 'compact strip').toBe(true);
+    aquarelleActiveTool.value = 'brush';
+    expect(strips(), 'Brush mounts no tip picker here').toHaveLength(0);
+    aquarelleActiveTool.value = 'water';
+    expect(strips(), 'Water mounts no tip picker here').toHaveLength(0);
+    aquarelleActiveTool.value = 'watercolor';
+    expect(strips(), 'Watercolor mounts no tip picker here').toHaveLength(0);
+    aquarelleActiveTool.value = 'lift';
+    expect(strips(), 'Eraser mounts no tip picker here').toHaveLength(0);
+  });
+
+  it('hides Save for the blender while Reset stays', () => {
+    const tree = renderPanel();
+    expect(
+      findTestId(tree, 'paint-tab-save-user-setting'),
+      'the blender renders no Save',
+    ).toBeUndefined();
+    const row = findTestId(tree, 'aquarelle-reset-save-row');
+    expect(row, 'the Reset row stays').toBeTruthy();
+    expect(findTestId(row!, 'aquarelle-params-reset'), 'Reset stays').toBeTruthy();
+  });
+
+  it('renders the blender rows and gates from the one row law (source pins)', () => {
+    const body = stripComments(
+      readFileSync(
+        resolve(dirname(fileURLToPath(import.meta.url)), 'AquarelleGlobalsPanel.tsx'),
+        'utf8',
+      ),
+    );
+    expect(body).toContain("activeTool !== 'lift' && activeTool !== 'blender'");
+    expect(body).toContain("activeTool === 'blender' ?");
+    expect(body).toContain('<WatercolorTextureStrip compact />');
+    expect(body).toContain("isAquarelleParamRowVisible(activeTool, selectedMediumId, 'blendStrength')");
+    expect(body).toContain("isAquarelleParamRowVisible(activeTool, selectedMediumId, 'dilution')");
+    expect(body).toContain("activeTool !== 'blender'");
   });
 });
 

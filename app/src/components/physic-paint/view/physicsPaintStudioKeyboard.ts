@@ -357,8 +357,9 @@ export function dispatchPhysicsPaintStudioKeyDown(
     return;
   }
 
-  // Bare tool keys: N / B / W / E / P pick a painting tool and leave Select
-  // mode (N is the Watercolor tool), A toggles the
+  // Bare tool keys: N / B / W / M / E pick a painting tool and leave Select
+  // mode (N is the Watercolor tool, M is the Blender — quick 261225-hvk — and
+  // bare P is free: it consumes nothing), A toggles the
   // Move/Edit surface (leaving resumes the previous paint tool), Tab cycles
   // its stroke filter Paint → Eraser → All while Move/Edit is on; F
   // flash-dries, S toggles Script/Pixel recording, C clears the frame, D
@@ -373,13 +374,13 @@ export function dispatchPhysicsPaintStudioKeyDown(
         event.preventDefault();
         return;
       }
-      if ((key === 'n' || key === 'b' || key === 'w' || key === 'e' || key === 'p') && actions.selectAquarelleTool) {
+      if ((key === 'n' || key === 'b' || key === 'w' || key === 'e' || key === 'm') && actions.selectAquarelleTool) {
         event.preventDefault();
         // 261029-lel: W is a silent no-op while the live sheet is dry (the key
-        // is still consumed). N / B / E / P never consult the gate.
+        // is still consumed). N / B / M / E never consult the gate.
         if (key === 'w' && state.canSelectWater && !state.canSelectWater()) return;
         actions.selectAquarelleTool(
-          key === 'n' ? 'watercolor' : key === 'b' ? 'brush' : key === 'w' ? 'water' : key === 'p' ? 'pen' : 'lift',
+          key === 'n' ? 'watercolor' : key === 'b' ? 'brush' : key === 'w' ? 'water' : key === 'm' ? 'blender' : 'lift',
         );
         return;
       }

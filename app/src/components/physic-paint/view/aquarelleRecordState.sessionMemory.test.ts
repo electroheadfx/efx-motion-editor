@@ -302,18 +302,18 @@ describe('per-tool memory (quick 261202-m70)', () => {
     expect(aquarelleActiveTool.value).toBe('water');
   });
 
-  it('Pen restores its full settings without changing the shared tip', () => {
-    selectAquarellePaintTool('pen');
-    expect(aquarelleActiveTool.value).toBe('pen');
+  it('Blender restores its full settings without changing the shared tip', () => {
+    selectAquarellePaintTool('blender');
+    expect(aquarelleActiveTool.value).toBe('blender');
     expect(aquarelleSelectedTipId.value, 'the shared tip is untouched').toBe('bristle-round');
     setAquarelleParam('size', 199);
     setAquarelleParam('water', 33);
     setAquarelleSelectedTextureId('wc/default-wootha-006');
 
-    // Leave and return: the Pen's edited settings come back as one unit.
+    // Leave and return: the Blender's edited settings come back as one unit.
     selectAquarellePaintTool('brush');
-    selectAquarellePaintTool('pen');
-    expect(aquarelleActiveTool.value).toBe('pen');
+    selectAquarellePaintTool('blender');
+    expect(aquarelleActiveTool.value).toBe('blender');
     expect(aquarelleSelectedTipId.value).toBe('bristle-round');
     expect(paramsOf().size).toBe(199);
     expect(paramsOf().water).toBe(33);

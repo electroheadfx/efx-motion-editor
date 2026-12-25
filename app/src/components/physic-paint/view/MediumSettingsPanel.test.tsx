@@ -157,8 +157,8 @@ describe('the tool-aware Settings sheet (quick 261207-hnq D-1)', () => {
     ).toBe(false);
   });
 
-  it('renders neither panel for the water, pen and lift tools', () => {
-    for (const tool of ['water', 'pen', 'lift'] as const) {
+  it('renders neither panel for the water, blender and lift tools', () => {
+    for (const tool of ['water', 'blender', 'lift'] as const) {
       aquarelleActiveTool.value = tool;
       const nodes = nodesOf(renderTab());
       expect(

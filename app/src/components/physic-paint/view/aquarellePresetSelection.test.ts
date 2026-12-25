@@ -126,7 +126,7 @@ describe('I-03 playground preset ids on the tip seam', () => {
     // quick 261121-mtu: the old blanket `brush` flip is gone. `round` is a
     // watercolor-group preset, so the pick lands on the Watercolor tool;
     // `bristle-round` is acrylic (Gouache) and lands on Brush.
-    for (const tool of ['water', 'pen', 'lift'] as const) {
+    for (const tool of ['water', 'blender', 'lift'] as const) {
       resetSelection();
       setAquarelleTool(tool);
       expect(aquarelleActiveTool.value).toBe(tool);

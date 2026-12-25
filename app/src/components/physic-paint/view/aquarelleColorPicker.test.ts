@@ -240,8 +240,8 @@ describe('disarm laws — a paint tool or Move/Edit leaves the picker', () => {
   });
 
   it('a paint-tool pick keeps the active tool compare-then-write', () => {
-    setAquarelleTool('pen');
-    expect(aquarelleActiveTool.value).toBe('pen');
+    setAquarelleTool('blender');
+    expect(aquarelleActiveTool.value).toBe('blender');
     setAquarelleTool('water');
     expect(aquarelleActiveTool.value).toBe('water');
   });

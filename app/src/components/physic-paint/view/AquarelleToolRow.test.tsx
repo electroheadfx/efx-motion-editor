@@ -3,8 +3,9 @@
  * (AQUA-02 UI, D-13, D-15).
  *
  * Laws pinned here:
- *   D-13   5-button row brush|watercolor|water|pen|lift (quick 261121-mtu
- *          added Watercolor), one active, 32×32, never wraps
+ *   D-13   5-button row brush|watercolor|water|blender|lift (quick 261121-mtu
+ *          added Watercolor; quick 261225-hvk swapped the rail Pen for the
+ *          Blender), one active, 32×32, never wraps
  *   D-15   Dry is an ACTION button (not a 5th tool), label 'Dry',
  *          tooltip 'Flash-dry the sheet (F). Recorded in the script.'
  *   AQUA-02 concurrency: clicking another tool replaces the active one
@@ -18,7 +19,7 @@ import { resolve } from 'node:path';
 import { aquarelleActiveTool, onAquarelleDry, setAquarelleTool, emitAquarelleDry, aquarelleRecordClock } from './aquarelleRecordState';
 import { setAquarelleSelectMode } from './aquarelleStrokeSelection';
 import { clearAquarelleWetPaint, setAquarelleHasWetPaint } from './aquarelleWetPaintGate';
-import { AquarelleToolRow } from './AquarelleToolRow';
+import { AquarelleToolRow, AQUARELLE_TOOL_LABELS, AQUARELLE_TOOL_ORDER } from './AquarelleToolRow';
 import { WatercolorModuleSection } from './WatercolorModuleSection';
 
 vi.mock('preact/hooks', async (importOriginal) => {
@@ -42,7 +43,7 @@ vi.mock('lucide-preact', () => {
     Paintbrush: Icon,
     Droplet: Icon,
     Droplets: Icon,
-    Pen: Icon,
+    Blend: Icon,
     Eraser: Icon,
     Plus: Icon,
     FolderOpen: Icon,
@@ -144,11 +145,11 @@ function renderModule(): TestVNode {
   return materialize(WatercolorModuleSection()) as TestVNode;
 }
 
-const TOOLS = ['Medium', 'Watercolor', 'Water', 'Pen', 'Eraser'] as const;
+const TOOLS = ['Medium', 'Watercolor', 'Water', 'Blender', 'Eraser'] as const;
 const DRY_TOOLTIP = 'Flash-dry the sheet (F). Recorded in the script.';
 
 describe('AquarelleToolRow (AQUA-02 / D-13)', () => {
-  it('renders exactly 5 tools with labels Medium, Watercolor, Water, Pen, Eraser', () => {
+  it('renders exactly 5 tools with labels Medium, Watercolor, Water, Blender, Eraser', () => {
     setAquarelleTool('brush');
     const tree = renderToolRow();
     const labels = buttonLabels(tree);
@@ -194,14 +195,35 @@ describe('AquarelleToolRow (AQUA-02 / D-13)', () => {
 
   it('is one active tool at a time (AQUA-02 concurrency)', () => {
     setAquarelleTool('brush');
-    setAquarelleTool('pen');
-    expect(aquarelleActiveTool.value).toBe('pen');
+    setAquarelleTool('blender');
+    expect(aquarelleActiveTool.value).toBe('blender');
     const tree = renderToolRow();
     const activeAfter = findButtons(tree).filter((b) =>
       String(b.props?.class ?? '').includes('active'),
     );
     expect(activeAfter.length).toBe(1);
-    expect(textContent(activeAfter[0]!).trim()).toContain('Pen');
+    expect(textContent(activeAfter[0]!).trim()).toContain('Blender');
+  });
+
+  // quick 261225-hvk: the rail order after Water is the Blender (shortcut M,
+  // lucide Blend glyph); the pencil Pen tool id is gone from this row.
+  it('lists Medium | Watercolor | Water | Blender | Eraser and the Blender carries shortcut M', () => {
+    expect([...AQUARELLE_TOOL_ORDER]).toEqual(['brush', 'watercolor', 'water', 'blender', 'lift']);
+    expect(AQUARELLE_TOOL_LABELS.blender).toBe('Blender');
+    setAquarelleTool('watercolor');
+    const tree = renderToolRow();
+    const blender = findButtons(tree).find(
+      (b) => b.props?.['data-testid'] === 'aquarelle-tool-blender',
+    );
+    expect(blender, 'no Blender button').toBeTruthy();
+    expect(blender!.props.title).toBe('Blender (M)');
+    expect(findButtons(tree).some((b) => b.props?.['data-testid'] === 'aquarelle-tool-pen')).toBe(
+      false,
+    );
+    const source = readFileSync(resolve(__dirname, 'AquarelleToolRow.tsx'), 'utf8');
+    const importLine = source.split('\n').find((line) => line.includes("from 'lucide-preact'"))!;
+    expect(importLine, 'the row imports the Blend glyph').toContain('Blend');
+    expect(importLine, 'the Pen glyph import is gone').not.toMatch(/\bPen\b/);
   });
 
   it('deselects the paint tool while select mode is on (261022-pim)', () => {
@@ -247,8 +269,8 @@ describe('Water gate (261029-lel)', () => {
     clickButton(water!);
     expect(aquarelleActiveTool.value).toBe('brush');
 
-    // Brush / Pen / Eraser never read the gate.
-    for (const id of ['brush', 'pen', 'lift']) {
+    // Brush / Blender / Eraser never read the gate.
+    for (const id of ['brush', 'blender', 'lift']) {
       expect(toolButton(tree, id)!.props.disabled, `${id} must stay ungated`).toBeFalsy();
     }
   });

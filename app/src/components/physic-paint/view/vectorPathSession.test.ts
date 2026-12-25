@@ -58,7 +58,7 @@ describe('vectorPathSession — the vector pen and path-edit session', () => {
     expect(pathEditMutationId.peek()).toBeNull();
     expect(vectorDrawDraft.peek()).toBeNull();
 
-    setAquarelleTool('pen');
+    setAquarelleTool('blender');
     setAquarelleSelectMode(true);
     setAquarellePickerLatched(true);
     enterPathEdit('m7');
@@ -70,7 +70,7 @@ describe('vectorPathSession — the vector pen and path-edit session', () => {
     expect(aquarelleSelectMode.value).toBe(false);
     expect(aquarellePickerActive.value).toBe(false);
     // A host tool: the paint tool is untouched in both directions.
-    expect(aquarelleActiveTool.value).toBe('pen');
+    expect(aquarelleActiveTool.value).toBe('blender');
   });
 
   it('exits the vector pen without touching the paint tool or arming a sibling', () => {

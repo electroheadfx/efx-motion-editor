@@ -10,6 +10,7 @@ import { recordPhysicsPaintPerformanceCounter } from '../performance/physicsPain
 import type { BlendMode } from '../../../efx-paint/document/efxPaintDocument';
 import { SliderStepper } from '../../shared/SliderStepper';
 import {
+  aquarelleActiveTool,
   aquarellePaintCanonicalFromPx,
   aquarellePaintSizePx,
   aquarelleParams,
@@ -617,8 +618,12 @@ export function PhysicsPaintRightPanel({
                 {/* quick 261213-tpo rev 5 (artist's UI ruling): the tip-spacing
                     MODE switch opens the Paint tab — Projection | Brush |
                     Spray (Brush = the default), the Spray arm revealing a
-                    pitch slider capped at the working canvas extent. */}
-                <TipOffsetRow />
+                    pitch slider capped at the working canvas extent.
+                    quick 261225-hvk: the Blender is brush-carried — it has no
+                    tip-spacing mode, so the row hides for it. */}
+                {aquarelleActiveTool.value !== 'blender' ? (
+                  <TipOffsetRow />
+                ) : null}
                 {/* quick 261116-inu / Task 8: the SAME px mapping as the top
                     bar — one handler, one law, no second size state. */}
                  <SliderStepper studioBar

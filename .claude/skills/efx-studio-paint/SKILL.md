@@ -1,6 +1,6 @@
 ---
 name: efx-studio-paint
-description: EFX Motion Studio paint engine — entry point and router for every paint/compositing change (Physic Paint, Studio watercolor washes, acrylic bristle media). Owns the one dab law (pigment replacement with coverage, the Body cliff) and routes to the focused paint skills: efx-paint-edge-layer (Opacity / Edge blur / Feather noise / stroke layer), efx-paint-fibers, efx-paint-emboss-light (emboss, light, relief, Replace), efx-paint-solid-bristle (Medium response, tips, SolidTuning, Pressure size), efx-paint-parity-cache (live = committed, bake, KEY = CACHE, capture merge), efx-paint-photo-placement, efx-paint-decal-relief (decal relief, tooth gate, relief grain leveling, pressure taper, pressure-thickness gain, paper emboss, edge-thickness ridge, water dilution, uPaperFond), efx-paint-auto-color, efx-paint-editor-composite (cache → editor flatten, paper pass, fond multiply). Keywords: paint, Studio, Physic Paint, watercolor, acrylic, bristle, compositing, relief depth, decal relief, paper tooth, paper grain, relief grain leveling, MEDIUM_BURIAL_THICKNESS, evalBase, reliefTaper, reliefPressure, thicknessGain, uReliefPressure, reliefEdge, uRidgeAmount, edge ridge, RIDGE_GLSL, RIDGE_GAIN, reliefDilute, uPaperFond, fondComp, live vs committed, capture merge, auto-color, photo placement, stroke end cap, end-cap tail, pen-lift collapse, uEndCap. Load FIRST before touching the aquarelle engine (@efxlab/efx-watercolor), its Studio layers, the key/sheet path, the capture merge, brush/mutation recording, medium records, or anything that changes what the paint looks like.
+description: EFX Motion Studio paint engine — entry point and router for every paint/compositing change (Physic Paint, Studio watercolor washes, acrylic bristle media). Owns the one dab law (pigment replacement with coverage, the Body cliff) and routes to the focused paint skills: efx-paint-edge-layer (Opacity / Edge blur / Feather noise / stroke layer), efx-paint-fibers, efx-paint-emboss-light (emboss, light, relief, Replace), efx-paint-solid-bristle (Medium response, tips, SolidTuning, Pressure size), efx-paint-parity-cache (live = committed, bake, KEY = CACHE, capture merge), efx-paint-photo-placement, efx-paint-decal-relief (decal relief, tooth gate, relief grain leveling, pressure taper, pressure-thickness gain, paper emboss, edge-thickness ridge, water dilution, uPaperFond), efx-paint-auto-color, efx-paint-editor-composite (cache → editor flatten, paper pass, fond multiply). Keywords: paint, Studio, Physic Paint, watercolor, acrylic, bristle, compositing, relief depth, decal relief, paper tooth, paper grain, relief grain leveling, MEDIUM_BURIAL_THICKNESS, evalBase, reliefTaper, reliefPressure, thicknessGain, uReliefPressure, reliefEdge, uRidgeAmount, edge ridge, RIDGE_GLSL, RIDGE_GAIN, reliefDilute, uPaperFond, fondComp, live vs committed, capture merge, auto-color, photo placement, stroke end cap, end-cap tail, pen-lift collapse, uEndCap, Blender tool, blendStrength, dilution, blenderLaw, BLENDER_LAG_FRAC, blenderSnapFS, relief blender. Load FIRST before touching the aquarelle engine (@efxlab/efx-watercolor), its Studio layers, the key/sheet path, the capture merge, brush/mutation recording, medium records, or anything that changes what the paint looks like.
 ---
 
 # EFX Studio Paint — core law and skill router
@@ -172,6 +172,37 @@ Consequences, and they are not negotiable:
   dilute 0 draws nothing (byte-identical). The layer path is not involved;
   replay/live parity rides `eachDab`. Probe row 12 `water-dilute` (COLD paper
   between row 11 and row 8). Detail: `Skill("efx-paint-decal-relief")`.
+- **Blender tool (quick 261225-hvk, Quick Prompt 03) — the rail's seat after
+  Water (shortcut M, `Blend` glyph; the rail Pen tool is retired).** A
+  brush-stroke mixer: each dab snapshots the local sheet (pigment AND
+  thickness together), attenuates it by `w = blenderWeight(blendStrength,
+  pressure) × ` the tip mask, then re-deposits the snapshot one motion lag
+  back along the stroke (`uOffset = blenderLag(r) = r × BLENDER_LAG_FRAC`,
+  scaled by `carry = blenderCarry(blendStrength, dilution, pressure)`) —
+  colour and relief move on the same footprint and the same offset (coupled
+  carrier: the moved load is exactly what the sheet holds, never a new
+  pigment; a dwell has offset 0). Canonical keys `blendStrength` and
+  `dilution` 0..100 default 50 (Paint tab blender context rows `Blend
+  strength` and `Dilution`; top bar right after Brush size; the visibility
+  context is those two fixed rows alone — no groups, no Grain, no Opacity,
+  no response dropdown, no Save, no Tip spacing row, no Render Replace row).
+  `blenderLaw.ts` constants `BLENDER_LAG_FRAC` 0.35 / `BLENDER_PRESS_MIN`
+  0.35 / `BLENDER_DILUTE_GAIN` 0.6 / `BLENDER_WATER_MAX` 0.45 /
+  `BLENDER_PUSH` 0.25 / `BLENDER_DWELL_PUSH` 0.5 / `BLENDER_STAMP_EXTENT`
+  1.6 — probe-calibrated initial values; live UAT steers the feel.
+  Brush-carried: tip mask + brush characteristics (SolidTuning Tip blur /
+  Sampling through the footprint uniforms `uTipBlur` / `uTipSample`,
+  `bindBlenderFootprint`); no Motion-blur arm (that mirror is the
+  surface-bristle stroke-layer pass — the blender draws directly). Inert
+  gate: a blank, dry sheet (`!hasPaint && wetPeak <= 0`) returns before any
+  touch, snapshot or fluid push. Undo: `touch(spanRect)` + fixed
+  `protectHistory`. Watercolor mode (`brushGroupOf(b) === 'watercolor'`):
+  `blenderWet(dilution)` = `BLENDER_WATER_MAX × dilution` pushes standing
+  water (`brushWet` + `splatVelocity`), then `reliefDilute(wet)` erodes
+  thickness on the same footprint. Five shaders (`blenderSnapFS` /
+  `blenderAttenFS` / `blenderReliefAttenFS` / `blenderDepositFS` /
+  `blenderReliefFS`); codec slot 2 is reused (a legacy rail-pen snapshot
+  decodes as the blender); probe `probe/medium-engine --scenario blender`.
 
 ## Paint skill family — load the focused skill(s) for the surface you touch
 

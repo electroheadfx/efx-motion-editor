@@ -1246,7 +1246,7 @@ describe('brush family filter per tool (quick 261121-mtu rev 2)', () => {
   });
 
   it('the utility tools keep every group reachable', () => {
-    for (const tool of ['water', 'pen', 'lift'] as const) {
+    for (const tool of ['water', 'blender', 'lift'] as const) {
       aquarelleActiveTool.value = tool;
       const tree = renderLibrary();
       expect(sectionIds(tree), tool).toHaveLength(2);

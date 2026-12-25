@@ -104,12 +104,9 @@ export interface StrokeBandTip {
  * The recorded tip of a paint stroke, resolved through the SAME
  * `buildBrushForStroke` call the bake and the punch use.
  *
- * A `pen` is an isotropic ink splat: `Engine` taps `splatInk`, which takes no
- * angle, and `aquarelleFootprintFor` reports `aspect: 1, angle: 0`. The
- * recorder, however, stores the SELECTED tip's overrides for pen too, so an
- * unforced band would draw an off-law ellipse for a pen stroke recorded with
- * a surviving asymmetric-tip response (e.g. `flat`). Force aspect 1 and
- * angle 0 here.
+ * quick 261225-hvk: the Blender follows this default arm — it keeps the
+ * recorded tip's aspect, angle and rotation like the brush (the rail Pen's
+ * isotropic splat branch is retired with the tool).
  */
 export function paintTipForStroke(
   stroke: Pick<AquarelleStroke, 'tool' | 'brushId' | 'toolOverrides' | 'textureId'>,
@@ -120,9 +117,6 @@ export function paintTipForStroke(
     textureId: stroke.textureId ?? null,
     overrides: stroke.toolOverrides,
   });
-  if (stroke.tool === 'pen') {
-    return { brush, aspect: 1, angle: 0, rotation: 'fixed' };
-  }
   return {
     brush,
     aspect: brush.aspect,
@@ -170,10 +164,8 @@ export function paintRadiusDocFor(
   // -1 and non-finite values land on 0, so the dynamic-size term adds nothing
   // for a pressure-less pointer.
   const clamped = Number.isFinite(pressure) ? Math.min(1, Math.max(0, pressure)) : 0;
-  if (tool === 'pen') {
-    // splatInk: (0.0016 + 0.0042 p) * 1.12, isotropic.
-    return (0.0016 + 0.0042 * clamped) * 1.12 * sizeMult;
-  }
+  // quick 261225-hvk: the Blender takes the default brush arm below (the rail
+  // Pen's isotropic radius law is retired with the tool).
   const t = pressureTaperFactor(brush.id, clamped, brush.pressureSize);
   // 261209-ndg / 261210-ptw: the Solid Bristle dynamic-size addition — the
   // ONE package law, never a retyped copy. It grows the diameter by

@@ -2816,9 +2816,13 @@ fn validate_engine_payload(value: Option<&Value>) -> Result<(), String> {
 }
 
 /// 261018-odm: aquarelle stroke engine-slot guard (AquarelleStrokePayload).
+/// quick 261225-hvk: the accepted tool set equals the payload AquarelleTool
+/// union (brush | watercolor | water | blender | lift) — a recorded blender
+/// stroke saves and reloads, watercolor is reconciled, and the removed rail
+/// pen tool refuses on the clean break.
 fn validate_engine_payload_aquarelle(engine: &serde_json::Map<String, Value>) -> Result<(), String> {
     match engine.get("tool").and_then(Value::as_str) {
-        Some("brush" | "water" | "pen" | "lift") => {}
+        Some("brush" | "watercolor" | "water" | "blender" | "lift") => {}
         _ => return Err("Invalid stroke tool".to_string()),
     }
     if let Some(color) = engine.get("color") {
@@ -4000,6 +4004,32 @@ mod tests {
         assert!(
             validate_document(document, None).is_ok(),
             "aquarelle document with one stroke + one Dry marker must validate"
+        );
+    }
+
+    #[test]
+    fn validate_document_accepts_blender_and_watercolor_engine_tools() {
+        // quick 261225-hvk: the guard accepts the payload AquarelleTool union —
+        // a recorded blender stroke saves and reloads; watercolor, previously
+        // missing from the guard, is reconciled here.
+        for tool in ["blender", "watercolor"] {
+            let mut document = aquarelle_document(SCRIPT_ENGINE_ID_AQUARELLE);
+            document["strokes"][0]["engine"]["tool"] = json!(tool);
+            assert!(
+                validate_document(document, None).is_ok(),
+                "the {tool} tool must validate on an aquarelle document"
+            );
+        }
+    }
+
+    #[test]
+    fn validate_document_refuses_removed_rail_pen_engine_tool() {
+        // quick 261225-hvk clean break: the removed rail pen tool refuses.
+        let mut document = aquarelle_document(SCRIPT_ENGINE_ID_AQUARELLE);
+        document["strokes"][0]["engine"]["tool"] = json!("pen");
+        assert!(
+            validate_document(document, None).is_err(),
+            "the removed rail pen tool must refuse on an aquarelle document"
         );
     }
 

@@ -2274,7 +2274,7 @@ describe('261031-euf stroke list fine-filter state', () => {
       expect(aquarelleStrokeToolFilter.value).toBe('all');
       expect(aquarelleStrokeTipFilter.value).toBe('all');
 
-      setAquarelleStrokeToolFilter('pen');
+      setAquarelleStrokeToolFilter('blender');
       setAquarelleStrokeTipFilter('wc/round-medium');
       setAquarelleSelectMode(false);
       expect(aquarelleStrokeToolFilter.value).toBe('all');

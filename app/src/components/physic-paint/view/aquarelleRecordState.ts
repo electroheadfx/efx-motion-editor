@@ -131,6 +131,16 @@ export interface AquarelleGlobalParams {
    */
   reliefPressure: number;
   /**
+   * Quick 261225-hvk: the Blender tool's two canonical keys, 0..100 (default
+   * 50). `blendStrength` is the attenuation weight the dab leaves in the
+   * underlay (0 = no mix, 100 = full strength); `dilution` thins what the
+   * blender carries (0 = the raw mix, 100 = 0.4x carry plus the watercolor
+   * mode's wet push). Both ride the record loop and the selection write
+   * allowlist; the blender context alone renders them.
+   */
+  blendStrength: number;
+  dilution: number;
+  /**
    * 64-22 (D-22, §6): the gather's coverage-band width, 0..100. 0 is the §6
    * `paint.softness` band — a pre-milestone bag replays unchanged.
    */
@@ -216,6 +226,8 @@ export const AQUARELLE_GLOBAL_KEYS: readonly AquarelleGlobalKey[] = Object.freez
   'reliefReplace',
   'reliefEdge',
   'reliefPressure',
+  'blendStrength',
+  'dilution',
   'feather',
   'pickup',
   'refill',
@@ -248,6 +260,9 @@ export const DEFAULT_AQUARELLE_PARAMS: Readonly<AquarelleGlobalParams> = Object.
   reliefReplace: 0,
   reliefEdge: 0,
   reliefPressure: 50,
+  // quick 261225-hvk: the Blender context's pair — 50 is the neutral default.
+  blendStrength: 50,
+  dilution: 50,
   feather: 0,
   pickup: 100,
   refill: 60,

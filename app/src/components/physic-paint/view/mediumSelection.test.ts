@@ -119,6 +119,26 @@ describe('the medium keys in the live bag', () => {
     expect(aquarelleParams.value.reliefPressure).toBe(50);
   });
 
+  // quick 261225-hvk: the Blender's two canonical globals ride the same list —
+  // after reliefPressure, 0..100 with a 50 default, snapshot and bag alike.
+  it('carries blendStrength and dilution in the key list and the defaults', () => {
+    expect(AQUARELLE_GLOBAL_KEYS).toContain('blendStrength');
+    expect(AQUARELLE_GLOBAL_KEYS).toContain('dilution');
+    expect(AQUARELLE_GLOBAL_KEYS.indexOf('blendStrength')).toBe(
+      AQUARELLE_GLOBAL_KEYS.indexOf('reliefPressure') + 1,
+    );
+    expect(AQUARELLE_GLOBAL_KEYS.indexOf('dilution')).toBe(
+      AQUARELLE_GLOBAL_KEYS.indexOf('blendStrength') + 1,
+    );
+    expect(DEFAULT_AQUARELLE_PARAMS.blendStrength).toBe(50);
+    expect(DEFAULT_AQUARELLE_PARAMS.dilution).toBe(50);
+    expect(aquarelleParams.value.blendStrength).toBe(50);
+    expect(aquarelleParams.value.dilution).toBe(50);
+    const fresh = snapshotAquarelleRecord();
+    expect(fresh.params.blendStrength).toBe(50);
+    expect(fresh.params.dilution).toBe(50);
+  });
+
   // 64-22 (D-22, §3.1, §6): Feather, Pickup and Refill are canonical globals
   // and wetSeconds rides the recorded bag. They enter through the SAME key
   // list, so the record loop and the selection write allowlist both carry them.
@@ -133,7 +153,8 @@ describe('the medium keys in the live bag', () => {
     // quick 261220-owk: the progressive Replace adds one more — 27.
     // quick 261222-vo7: the edge-thickness ridge adds one more — 28.
     // quick 261225-gdd: the pressure→thickness gain adds one more — 29.
-    expect(AQUARELLE_GLOBAL_KEYS).toHaveLength(29);
+    // quick 261225-hvk: the blender pair adds two more — 31.
+    expect(AQUARELLE_GLOBAL_KEYS).toHaveLength(31);
     expect(DEFAULT_AQUARELLE_PARAMS.feather).toBe(0);
     // 261119-pod (D-A): Pickup opens at 100 — the reference's §6 default.
     expect(DEFAULT_AQUARELLE_PARAMS.pickup).toBe(100);
@@ -194,12 +215,15 @@ describe('the medium keys in the live bag', () => {
     expect(snapped.params.featherFalloff).toBe(20);
   });
 
-  it('keeps the bag at exactly the twenty-nine canonical keys', () => {
+  it('keeps the bag at exactly the thirty-one canonical keys', () => {
     // 2026-11-28 (Fibers): the four Fiber keys.
     // quick 261128-r9p: the Edge-blur pair, sorted beside the edge keys.
+    // quick 261225-hvk: the Blender's Blend strength and Dilution pair.
     expect(Object.keys(aquarelleParams.value).sort()).toEqual([
       'bleed',
+      'blendStrength',
       'body',
+      'dilution',
       'dry',
       'edge',
       'edgeBlur',

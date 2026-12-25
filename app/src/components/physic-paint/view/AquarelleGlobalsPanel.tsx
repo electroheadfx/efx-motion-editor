@@ -11,8 +11,9 @@
 //  (the control names ride aria-label), and the tool trigger fills the whole
 //  row when the response control is absent.
 //  2026-11-27 (artist's live ruling): the Medium dropdown becomes the
-//  five-tool selector (Medium · Watercolor · Water · Pen · Eraser) with
-//  a single label, and a second dropdown below it picks the BRUSH
+//  five-tool selector (Medium · Watercolor · Water · Blender · Eraser) with
+//  a single label (quick 261225-hvk: the Blender takes the rail Pen's seat
+//  after Water), and a second dropdown below it picks the BRUSH
 //  RESPONSE the active tool exposes. quick 261122-gys stays true: a
 //  re-pick of the ACTIVE paint tool restores a drifted medium record
 //  (pickAquarelleMedium); a switch applies the record inside
@@ -101,6 +102,7 @@ import {
   aquarelleSelectionEditActive,
   setAquarelleSelectMode,
 } from './aquarelleStrokeSelection';
+import { WatercolorTextureStrip } from './WatercolorTextureStrip';
 
 const GLOBAL_MIN = 0;
 const GLOBAL_MAX = 100;
@@ -279,6 +281,9 @@ export function AquarelleGlobalsPanel(props: { children?: ComponentChildren } = 
   // the row is absent for them. A tip outside the family (a stale pick, a
   // utility-tool pick) shows the family's first preset, which is also what the
   // menu marks, so the label and the checked item can never disagree.
+  // quick 261225-hvk: the Blender is brush-carried — it owns the compact tip
+  // picker inline (no response dropdown), and its two fixed rows (Blend
+  // strength, Dilution) come from the one row law.
   const responseVisible = activeTool === 'brush' || activeTool === 'watercolor';
   const toolResponses = brushPresetsForTool(activeTool);
   const shownResponse = responseVisible
@@ -296,7 +301,10 @@ export function AquarelleGlobalsPanel(props: { children?: ComponentChildren } = 
           only), then the tab's fixed top rows (Brush size and Grain, supplied
           by the right panel as children), then the context-driven groups.
           quick 261202-m70: Save sits beside Reset in the leading row (the
-          Eraser renders no Save — it has no save surface). */}
+          Eraser renders no Save — it has no save surface). quick 261225-hvk:
+          the Blender's two fixed rows (Blend strength, Dilution) render from
+          the row law after the children; its compact tip picker rides between
+          the Tool row and the children, and Save is hidden for it too. */}
       <div
         class="physics-paint-option-row"
         data-testid="aquarelle-reset-save-row"
@@ -319,7 +327,7 @@ export function AquarelleGlobalsPanel(props: { children?: ComponentChildren } = 
         >
           Reset
         </button>
-        {activeTool !== 'lift' ? (
+        {activeTool !== 'lift' && activeTool !== 'blender' ? (
           <button
             type="button"
             data-testid="paint-tab-save-user-setting"
@@ -509,13 +517,36 @@ export function AquarelleGlobalsPanel(props: { children?: ComponentChildren } = 
         </div>
       ) : null}
 
+      {/* quick 261225-hvk: the Blender is brush-carried — its compact tip
+          picker rides here (the tips-library texture row), the same strip the
+          brush library mounts. */}
+      {activeTool === 'blender' ? <WatercolorTextureStrip compact /> : null}
+
       {/* The tab's fixed top rows: the shared Brush size control
           (write-through, supplied by the right panel), then Opacity for every
           bristle tool (2026-11-29 artist's ruling: directly under Brush size),
           then Grain — available under every medium (2026-11-27 ruling). The
           Opacity row is the SAME `edgeFade` row the top bar reads: stored as
-          transparency, rendered inverted (100 = opaque). */}
+          transparency, rendered inverted (100 = opaque). quick 261225-hvk:
+          the Blender renders its own fixed pair (Blend strength, Dilution)
+          from the same row law, and Grain is gated off for it. */}
       {props.children}
+      {isAquarelleParamRowVisible(activeTool, selectedMediumId, 'blendStrength') ? (
+        <GlobalSlider
+          label="Blend strength"
+          value={params.blendStrength}
+          onChange={onGlobalChange('blendStrength')}
+          onCommit={onGlobalCommit('blendStrength')}
+        />
+      ) : null}
+      {isAquarelleParamRowVisible(activeTool, selectedMediumId, 'dilution') ? (
+        <GlobalSlider
+          label="Dilution"
+          value={params.dilution}
+          onChange={onGlobalChange('dilution')}
+          onCommit={onGlobalCommit('dilution')}
+        />
+      ) : null}
       {isAquarelleParamRowVisible(activeTool, selectedMediumId, 'edgeFade') ? (
         <GlobalSlider
           label="Opacity"
@@ -525,12 +556,14 @@ export function AquarelleGlobalsPanel(props: { children?: ComponentChildren } = 
           onCommit={onGlobalCommit('edgeFade')}
         />
       ) : null}
-      <GlobalSlider
-        label="Grain"
-        value={params.granulation}
-        onChange={onGlobalChange('granulation')}
-        onCommit={onGlobalCommit('granulation')}
-      />
+      {activeTool !== 'blender' ? (
+        <GlobalSlider
+          label="Grain"
+          value={params.granulation}
+          onChange={onGlobalChange('granulation')}
+          onCommit={onGlobalCommit('granulation')}
+        />
+      ) : null}
 
       {groups.map((group) => (
         <div key={group.id} data-testid={`aquarelle-param-group-${group.id}`}>

@@ -37,7 +37,7 @@ import {
   type AquarelleParamRow,
 } from './aquarelleParamVisibility';
 
-const PAINT_TOOLS: readonly AquarelleTool[] = ['brush', 'watercolor', 'pen'];
+const PAINT_TOOLS: readonly AquarelleTool[] = ['brush', 'watercolor'];
 /** The two medium ids in the engine's fixed order. */
 const MEDIA = ['watercolor', 'acrylic'] as const;
 
@@ -71,6 +71,9 @@ const P_W = 'viscosity|load|water|dry|flow|bleed|edge';
 // Flow, Bleed and Edges (the Water row stays Paint-tab-only).
 const W_KEYS = 'viscosity|water|dry|flow|bleed|edge';
 const L_KEYS = 'lift';
+// quick 261225-hvk: the Blender tool context — its two fixed rows (Blend
+// strength + Dilution), medium-independent, before the paint harvest.
+const B_KEYS = 'blendStrength|dilution';
 
 function keys(rows: readonly AquarelleParamRow[]): string {
   return rows.map((row) => row.key).join('|');
@@ -79,6 +82,7 @@ function keys(rows: readonly AquarelleParamRow[]): string {
 function expectedKeys(tool: AquarelleTool, medium: (typeof MEDIA)[number]): string {
   if (tool === 'lift') return L_KEYS;
   if (tool === 'water') return W_KEYS;
+  if (tool === 'blender') return B_KEYS;
   if (medium === 'acrylic') return P_A;
   return P_W;
 }
@@ -115,6 +119,67 @@ describe('Matrix 2 — the row set per (tool, medium) context', () => {
     }
   });
 
+  // quick 261225-hvk: the Blender context is its own two-row law — Blend
+  // strength + Dilution, fixed top rows, no group, medium-independent.
+  it('pins the Blender as Blend strength + Dilution alone (B), medium-independent', () => {
+    for (const medium of [...MEDIA, null] as const) {
+      const rows = visibleAquarelleParamRows('blender', medium);
+      expect(keys(rows), `blender + ${medium}`).toBe(B_KEYS);
+      expect(rows, 'the Blender context is exactly two rows').toHaveLength(2);
+      expect(rows.map((row) => row.fixed), 'both blender rows are fixed top rows').toEqual([
+        true,
+        true,
+      ]);
+      expect(visibleAquarelleParamGroups('blender', medium), 'no group heading for the blender').toEqual(
+        [],
+      );
+    }
+  });
+
+  it('shows the blender rows only in the Blender context and hides every paint/fluid row there', () => {
+    for (const medium of [...MEDIA, null] as const) {
+      for (const key of ['blendStrength', 'dilution'] as const) {
+        expect(
+          isAquarelleParamRowVisible('blender', medium, key),
+          `blender + ${medium} shows ${key}`,
+        ).toBe(true);
+      }
+      for (const key of [
+        'load',
+        'pickup',
+        'edgeFade',
+        'granulation',
+        'emboss',
+        'reliefEdge',
+        'reliefPressure',
+        'water',
+        'flow',
+        'bleed',
+        'edge',
+        'featherNoise',
+        'viscosity',
+        'refill',
+        'dry',
+        'lift',
+      ] as const) {
+        expect(
+          isAquarelleParamRowVisible('blender', medium, key),
+          `blender + ${medium} hides ${key}`,
+        ).toBe(false);
+      }
+    }
+    for (const tool of ['brush', 'watercolor', 'water', 'lift'] as AquarelleTool[]) {
+      for (const medium of MEDIA) {
+        for (const key of ['blendStrength', 'dilution'] as const) {
+          expect(
+            isAquarelleParamRowVisible(tool, medium, key),
+            `${tool} + ${medium} hides ${key}`,
+          ).toBe(false);
+        }
+      }
+    }
+  });
+
   it('resolves a null medium to DEFAULT_MEDIUM_ID (a fresh session)', () => {
     expect(DEFAULT_MEDIUM_ID).toBe('watercolor');
     for (const tool of PAINT_TOOLS) {
@@ -125,13 +190,15 @@ describe('Matrix 2 — the row set per (tool, medium) context', () => {
     }
   });
 
-  it('reproduces the gated row counts: P-A 15, P-W 7, W 6, L 1', () => {
+  it('reproduces the gated row counts: P-A 15, P-W 7, W 6, L 1, B 2', () => {
     expect(visibleAquarelleParamRows('brush', 'acrylic'), 'P-A').toHaveLength(15);
     expect(visibleAquarelleParamRows('brush', 'watercolor'), 'P-W').toHaveLength(7);
     expect(visibleAquarelleParamRows('water', 'watercolor'), 'W').toHaveLength(6);
     expect(visibleAquarelleParamRows('water', 'acrylic'), 'W (acrylic)').toHaveLength(6);
     expect(visibleAquarelleParamRows('lift', 'watercolor'), 'L').toHaveLength(1);
     expect(visibleAquarelleParamRows('lift', 'acrylic'), 'L (acrylic)').toHaveLength(1);
+    expect(visibleAquarelleParamRows('blender', 'watercolor'), 'B').toHaveLength(2);
+    expect(visibleAquarelleParamRows('blender', 'acrylic'), 'B (acrylic)').toHaveLength(2);
   });
 
   it('renders the Emboss row for the Medium (acrylic) context only', () => {
@@ -219,7 +286,7 @@ describe('groups — fixed order, empty groups dropped', () => {
   });
 
   it('never emits an empty group and keeps every group heading non-blank', () => {
-    for (const tool of ['brush', 'watercolor', 'water', 'pen', 'lift'] as AquarelleTool[]) {
+    for (const tool of ['brush', 'watercolor', 'water', 'blender', 'lift'] as AquarelleTool[]) {
       for (const medium of [...MEDIA, null] as const) {
         for (const group of visibleAquarelleParamGroups(tool, medium)) {
           expect(group.rows.length, `${tool}/${medium}/${group.id} is non-empty`).toBeGreaterThan(0);
@@ -231,7 +298,7 @@ describe('groups — fixed order, empty groups dropped', () => {
 });
 
 describe('the row table itself', () => {
-  it('holds exactly the twenty-four Matrix 2 rows in order', () => {
+  it('holds exactly the twenty-six Matrix 2 rows in order', () => {
     expect(keys(AQUARELLE_PARAM_ROWS)).toBe(
       [
         'viscosity',
@@ -257,6 +324,8 @@ describe('the row table itself', () => {
         'emboss',
         'reliefEdge',
         'reliefPressure',
+        'blendStrength',
+        'dilution',
         'lift',
       ].join('|'),
     );
@@ -406,7 +475,7 @@ describe('the row table itself', () => {
     expect(feather.label, 'the row label is untouched').toBe('Feather');
     expect(feather.paint, 'it stays a bristle-only row').toEqual(['acrylic']);
     expect(feather.hidden, 'hidden in every context').toBe(true);
-    for (const tool of ['brush', 'watercolor', 'pen', 'water', 'lift'] as AquarelleTool[]) {
+    for (const tool of ['brush', 'watercolor', 'blender', 'water', 'lift'] as AquarelleTool[]) {
       for (const medium of [...MEDIA, null] as const) {
         expect(
           isAquarelleParamRowVisible(tool, medium, 'feather'),
@@ -486,6 +555,36 @@ describe('the row table itself', () => {
     }
   });
 
+  // quick 261225-hvk: the two blender rows carry ONLY the blender flag — no
+  // paint/water/lift context, the exact labels, the default band.
+  it('gives Blend strength and Dilution the blender flag alone, with exact labels', () => {
+    const byKey = (key: string) => AQUARELLE_PARAM_ROWS.find((row) => row.key === key)!;
+    for (const [key, label] of [
+      ['blendStrength', 'Blend strength'],
+      ['dilution', 'Dilution'],
+    ] as const) {
+      const row = byKey(key);
+      expect(row.label, `${key} keeps its mixed-case label`).toBe(label);
+      expect(row.group, `${key} sits in the paint group slot`).toBe('paint');
+      expect(row.fixed, `${key} is a fixed top row`).toBe(true);
+      expect(row.blender, `${key} is a blender-context row`).toBe(true);
+      expect(row.paint, `${key} is not a paint row`).toBeUndefined();
+      expect(row.water, `${key} is not a Water-tool row`).toBeUndefined();
+      expect(row.lift, `${key} is not an Eraser row`).toBeUndefined();
+      expect(row.min, `${key} keeps the default floor`).toBeUndefined();
+      expect(row.max, `${key} keeps the default ceiling`).toBeUndefined();
+      expect(row.hidden, `${key} is not hidden`).toBeUndefined();
+      expect(row.invert, `${key} is never inverted`).toBeUndefined();
+    }
+    for (const row of AQUARELLE_PARAM_ROWS) {
+      if (row.key !== 'blendStrength' && row.key !== 'dilution') {
+        expect(row.blender, `${row.key} is not a blender row`).toBeUndefined();
+      }
+    }
+    // The blender rows sit directly before Lift (after Pressure thickness).
+    expect(keys(AQUARELLE_PARAM_ROWS).indexOf('reliefPressure|blendStrength|dilution|lift')).toBeGreaterThan(-1);
+  });
+
   it('is pure data: no Preact, no signals, no DOM in the source', () => {
     const source = readFileSync(
       resolve(dirname(fileURLToPath(import.meta.url)), 'aquarelleParamVisibility.ts'),
@@ -516,7 +615,7 @@ describe('the shared row selector — isAquarelleParamRowVisible', () => {
   });
 
   it('keeps the Eraser-only Lift row out of every other tool context', () => {
-    for (const tool of ['brush', 'watercolor', 'pen', 'water'] as AquarelleTool[]) {
+    for (const tool of ['brush', 'watercolor', 'blender', 'water'] as AquarelleTool[]) {
       expect(isAquarelleParamRowVisible(tool, 'watercolor', 'lift'), `${tool} hides Lift`).toBe(
         false,
       );
