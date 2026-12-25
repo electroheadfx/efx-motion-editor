@@ -4345,33 +4345,47 @@ describe('the --angle operand (261208-ize task 1)', () => {
 })
 
 // ============================================================
-//  quick 261225-hvk (Quick Prompt 03): the Blender probe scene.
+//  quick 261225-hvk (Quick Prompt 03): the Blender probe scene, rebuilt for
+//  the in-place border-blend law (quick 261225-o78, the 2026-12-25 artist
+//  ruling superseding the 261225-hvk / 261225-mwa motion-lag smear and the
+//  watercolor push).
 //
 //  Additive: a new scenario id (`blender`), a new baseline file, no
 //  existing baseline touched. Rows (order = the report's row map):
 //    blankInert      a blender stroke on a fresh engine — every lane stays
 //                    zero, hasPaint false, digest equal
-//    smearColour     colour trail moves down-stroke, the peak follows
-//    movedRelief     a relief bump smears down-stroke, never erased flat
-//    coupled         colour + relief move on one footprint and one offset;
-//                    where only one field exists, that field alone moves
-//    tipFootprint    the textured tip mask shapes the smear footprint
-//    watercolorPush  standing water moves with the stroke, the wet red/blue
-//                    seam blurs wider, a dry/blank patch adds nothing
+//    borderBlend     a seam stroke along the red/blue border at the app
+//                    defaults — the mixed-pigment overlap grows, the colour
+//                    total stays in the keep band, a control band away from
+//                    the stroke is byte-identical
+//    noDarkening     a full-strength sweep never raises the band's colour max
+//                    and never grows its total (convex blend)
+//    reliefMix       a white +Emboss bump: its peak drops, the bump is kept
+//                    (not erased flat), colour zero, control zero
+//    coupled         colour + relief blend together on one blob (same kernel,
+//                    same mask) in the keep band; single-lane arms leave the
+//                    other lane zero
+//    tipFootprint    the rim stroke's change map: the round tip is smooth,
+//                    the textured tip mask leaves holes (the core is an
+//                    identity under the border-blend law)
+//    wetMix          the wet red/blue seam mixes (overlap gain), the standing
+//                    water is conserved and does not shift (no push), a
+//                    dry/blank patch adds nothing
 //    replay          configure()/toEngineParams replays to identical digests
 //    screen          live/committed screen digests (evidence only, no pass)
 // ============================================================
 
-describe('the blender scene registration (quick 261225-hvk)', () => {
+describe('the blender scene registration (quick 261225-hvk, law 261225-o78)', () => {
   const BASELINES = resolve(HERE, 'baselines')
   const BLENDER = JSON.parse(readFileSync(resolve(BASELINES, 'blender.json'), 'utf8'))
   const BLENDER_ROWS = [
     'blankInert',
-    'smearColour',
-    'movedRelief',
+    'borderBlend',
+    'noDarkening',
+    'reliefMix',
     'coupled',
     'tipFootprint',
-    'watercolorPush',
+    'wetMix',
     'replay',
     'screen',
   ]
@@ -4399,35 +4413,44 @@ describe('the blender scene registration (quick 261225-hvk)', () => {
     )
     for (const name of [
       'BLENDER_DILUTE_SPREAD,',
-      'BLENDER_DWELL_PUSH,',
-      'BLENDER_LAG_FRAC,',
+      'BLENDER_MIX_RADIUS,',
+      'BLENDER_MIX_TAPS,',
       'BLENDER_PRESS_MIN,',
-      'BLENDER_PUSH,',
       'BLENDER_STAMP_EXTENT,',
-      'BLENDER_WATER_MAX,',
       'blenderCarry,',
-      'blenderLag,',
-      'blenderWet,',
+      'blenderSpread,',
       'blenderWeight,',
     ]) {
       expectContains(blenderLawImport, name)
     }
+    // The superseded motion-lag / wet-push symbols are gone from the import.
+    for (const name of [
+      'BLENDER_DWELL_PUSH',
+      'BLENDER_LAG_FRAC',
+      'BLENDER_PUSH',
+      'BLENDER_WATER_MAX',
+      'blenderLag',
+      'blenderWet',
+    ]) {
+      expect(blenderLawImport).not.toContain(name)
+    }
   })
 
-  it('carries the scene helpers and all eight rows in the baseline', () => {
+  it('carries the scene helpers and all nine rows in the baseline', () => {
     for (const helper of [
       'function blenderEntry(',
       'function blenderRun(',
+      'function blenderRunVertical(',
       'function blenderTap(',
       'function blenderBandRead(',
       'function blenderWetBandRead(',
       'function blenderFieldDigest(',
+      'function blenderRectDigest(',
       'function blenderLaneSnapshot(',
       'function blenderLaneDiff(',
       'function blenderChangeMap(',
       'function blenderMixCensus(',
       'function blenderMixColumnSplit(',
-      'function blenderTransitionWidth(',
       'function blenderMixOverlap(',
     ]) {
       expectContains(PROBE, helper)
@@ -4442,7 +4465,7 @@ describe('the blender scene registration (quick 261225-hvk)', () => {
     expect(BLENDER.verdict).toBe('MEDIUM-ENGINE CAPTURED')
     expect(BLENDER.visibleAlphaSamples).toBeGreaterThan(0)
     expect(BLENDER.visibleAlphaMaxDelta).toBe(0)
-    for (const row of BLENDER_ROWS.slice(0, 7)) {
+    for (const row of BLENDER_ROWS.slice(0, 8)) {
       expect(BLENDER.rows[row].pass, `${row} must pass in the baseline`).toBe(true)
     }
     // Row (h) is evidence only — its digest pair differs by construction
@@ -4454,30 +4477,28 @@ describe('the blender scene registration (quick 261225-hvk)', () => {
 
   it('echoes the probe-calibrated constants and thresholds in the baseline', () => {
     expect(BLENDER.constants).toEqual({
-      lagFrac: 0.35,
       pressMin: 0.35,
       diluteSpread: 0.5,
-      waterMax: 0.45,
-      push: 0.25,
-      dwellPush: 0.5,
-      stampExtent: 2,
+      mixRadius: 0.75,
+      mixTaps: 12,
+      stampExtent: 3.3,
     })
     expect(BLENDER.thresholds).toEqual({
-      smearShiftMin: 0.015,
-      peakShiftMin: 0.005,
-      smearDefaultShiftMin: 0.01,
-      smearDefaultPeakShiftMin: 0.008,
       keepFracMin: 0.85,
       keepFracMax: 1.02,
       fieldZeroMax: 0.000001,
-      coupledShiftRatioMax: 1.8,
-      tipRoundHoleMax: 0.15,
+      mixOverlapGainMin: 0.08,
+      noDarkenTol: 0.01,
+      reliefPeakDropMin: 0.32,
+      reliefPeakKeepMin: 0.75,
+      coupledChangeRatioMax: 1.5,
+      tipRoundHoleMax: 0.13,
       tipTexturedHoleMin: 0.2,
       tipHoleRatioMin: 2,
       tipCovRatioMin: 1.2,
-      wetShiftMin: 0.005,
       wetKeepMin: 0.8,
-      mixOverlapGainMin: 0.08,
+      wetKeepMax: 1.02,
+      wetShiftMax: 0.005,
       dryMaxSum: 0.000001,
     })
   })
@@ -4496,64 +4517,85 @@ describe('the blender scene registration (quick 261225-hvk)', () => {
     expect(row.before.digest).toBe(row.after.digest)
   })
 
-  it('records the row evidence the plan asks for (smear, relief, coupled, tip, push, replay)', () => {
-    // smear-colour: both directions shift forward/backward and keep volume —
-    // the mass-conserving smear never erases, so the kept fraction is capped
-    // just above 1 (the re-deposit may overshoot slightly) and floored at 0.85.
-    for (const dir of ['lr', 'rl']) {
-      expect(BLENDER.rows.smearColour[dir].shiftCentroid).toBeGreaterThanOrEqual(0.015)
-      expect(BLENDER.rows.smearColour[dir].shiftPeak).toBeGreaterThanOrEqual(0.005)
-      expect(BLENDER.rows.smearColour[dir].keepFrac).toBeGreaterThanOrEqual(0.85)
-      expect(BLENDER.rows.smearColour[dir].keepFrac).toBeLessThanOrEqual(1.02)
-    }
-    // smear-colour default arm (Blend strength 50 / Dilution 50): the stroke
-    // still moves the paint down-stroke and keeps its volume.
-    const smearDefault = BLENDER.rows.smearColour.default
-    expect(smearDefault.direction).toBe('lr')
-    expect(smearDefault.blendStrength).toBe(50)
-    expect(smearDefault.dilution).toBe(50)
-    expect(smearDefault.shiftCentroid).toBeGreaterThanOrEqual(0.01)
-    expect(smearDefault.shiftPeak).toBeGreaterThanOrEqual(0.008)
-    expect(smearDefault.keepFrac).toBeGreaterThanOrEqual(0.85)
-    expect(smearDefault.keepFrac).toBeLessThanOrEqual(1.02)
-    // moved-relief: the bump moves down-stroke and is not erased flat; the
-    // colour lane stays zero (a white bump carries no pigment).
-    const relief = BLENDER.rows.movedRelief
-    expect(relief.shiftCentroid).toBeGreaterThanOrEqual(0.015)
-    expect(relief.shiftPeak).toBeGreaterThanOrEqual(0.005)
-    expect(relief.keepFrac).toBeGreaterThanOrEqual(0.85)
-    expect(relief.keepFrac).toBeLessThanOrEqual(1.02)
-    expect(Math.abs(relief.colourPreTotal)).toBeLessThanOrEqual(0.000001)
-    expect(Math.abs(relief.colourPostTotal)).toBeLessThanOrEqual(0.000001)
-    // coupled: both fields shift by nearly the same offset; a colour-only /
-    // relief-only patch leaves the other lane zero.
+  it('records the row evidence the plan asks for (border blend, relief, coupled, tip, wet, replay)', () => {
+    const T = BLENDER.thresholds
+    // border-blend: the seam stroke blends the two dry bars in place — the
+    // mixed-pigment overlap grows, the colour total stays in the keep band
+    // and a control band away from the stroke is byte-identical.
+    const border = BLENDER.rows.borderBlend
+    expect(border.keepFrac).toBeGreaterThanOrEqual(T.keepFracMin)
+    expect(border.keepFrac).toBeLessThanOrEqual(T.keepFracMax)
+    expect(border.mixOverlapGain).toBeGreaterThanOrEqual(T.mixOverlapGainMin)
+    expect(border.mixOverlapPost).toBeGreaterThan(border.mixOverlapPre)
+    expect(border.control.before).toBe(border.control.after)
+    expect(border.pass).toBe(true)
+    // no-darkening: the convex blend never raises the band's colour max and
+    // never grows its total.
+    const dark = BLENDER.rows.noDarkening
+    expect(dark.preMax).toBeGreaterThan(0)
+    expect(dark.postMax).toBeLessThanOrEqual(dark.preMax + T.noDarkenTol)
+    expect(dark.totalKeepFrac).toBeLessThanOrEqual(T.keepFracMax)
+    expect(dark.pass).toBe(true)
+    // relief-mix: the bump's peak drops yet stays kept (blended, not erased
+    // flat); the colour lane stays zero and the control band stays clear.
+    const relief = BLENDER.rows.reliefMix
+    expect(relief.peakDrop).toBeGreaterThanOrEqual(T.reliefPeakDropMin)
+    expect(relief.peakKeepFrac).toBeGreaterThanOrEqual(T.reliefPeakKeepMin)
+    expect(relief.peakKeepFrac).toBeLessThan(1)
+    expect(relief.keepFrac).toBeGreaterThanOrEqual(T.keepFracMin)
+    expect(relief.keepFrac).toBeLessThanOrEqual(T.keepFracMax)
+    expect(Math.abs(relief.colourPreTotal)).toBeLessThanOrEqual(T.fieldZeroMax)
+    expect(Math.abs(relief.colourPostTotal)).toBeLessThanOrEqual(T.fieldZeroMax)
+    expect(relief.control.before).toEqual({ colour: 0, relief: 0, cover: 0, wet: 0 })
+    expect(relief.control.after).toEqual({ colour: 0, relief: 0, cover: 0, wet: 0 })
+    expect(relief.control.digestBefore).toBe(relief.control.digestAfter)
+    expect(relief.pass).toBe(true)
+    // coupled: both lanes change together by the same order of magnitude;
+    // each lane's change fraction is 1 - keepFrac on its band total, both
+    // peak keeps are below 1, and the single-lane arms leave the other lane
+    // zero.
     const coupled = BLENDER.rows.coupled
-    expect(coupled.both.shiftColour).toBeGreaterThanOrEqual(0.015)
-    expect(coupled.both.shiftRelief).toBeGreaterThanOrEqual(0.015)
-    expect(coupled.both.peakShiftColour).toBeGreaterThanOrEqual(0.005)
-    expect(coupled.both.peakShiftRelief).toBeGreaterThanOrEqual(0.005)
-    expect(coupled.both.shiftColour / coupled.both.shiftRelief).toBeLessThanOrEqual(1.8)
-    expect(coupled.both.shiftRelief / coupled.both.shiftColour).toBeLessThanOrEqual(1.8)
+    expect(coupled.both.colourChangeFrac).toBeCloseTo(1 - coupled.both.colourKeepFrac, 4)
+    expect(coupled.both.reliefChangeFrac).toBeCloseTo(1 - coupled.both.reliefKeepFrac, 4)
+    expect(coupled.both.colourPeakKeep).toBeLessThan(1)
+    expect(coupled.both.reliefPeakKeep).toBeLessThan(1)
+    expect(coupled.both.colourKeepFrac).toBeGreaterThanOrEqual(T.keepFracMin)
+    expect(coupled.both.colourKeepFrac).toBeLessThanOrEqual(T.keepFracMax)
+    expect(coupled.both.reliefKeepFrac).toBeGreaterThanOrEqual(T.keepFracMin)
+    expect(coupled.both.reliefKeepFrac).toBeLessThanOrEqual(T.keepFracMax)
+    const larger = Math.max(coupled.both.colourChangeFrac, coupled.both.reliefChangeFrac)
+    const smaller = Math.min(coupled.both.colourChangeFrac, coupled.both.reliefChangeFrac)
+    expect(smaller).toBeGreaterThan(0)
+    expect(larger / smaller).toBeLessThanOrEqual(T.coupledChangeRatioMax)
+    expect(coupled.changeRatio).toBeLessThanOrEqual(T.coupledChangeRatioMax)
+    expect(coupled.bothPass).toBe(true)
     expect(coupled.colourOnlyPass).toBe(true)
     expect(coupled.reliefOnlyPass).toBe(true)
-    // tip-footprint: the moving-stroke change map — the round disc has no
-    // holes; the textured tip mask does; the textured change is less uniform.
+    expect(coupled.colourOnly.reliefKeepFrac).toBe(0)
+    expect(coupled.reliefOnly.colourKeepFrac).toBe(0)
+    // tip-footprint: the rim stroke's change map — the round tip is smooth,
+    // the textured tip mask leaves holes (the core is an identity under the
+    // border-blend law).
     const tip = BLENDER.rows.tipFootprint
-    expect(tip.round.change.coreTexels).toBeGreaterThan(0)
-    expect(tip.textured.change.coreTexels).toBeGreaterThan(0)
-    expect(tip.round.change.holeFraction).toBeLessThanOrEqual(0.15)
-    expect(tip.textured.change.holeFraction).toBeGreaterThanOrEqual(0.2)
-    expect(tip.holeRatio).toBeGreaterThanOrEqual(2)
-    expect(tip.covRatio).toBeGreaterThanOrEqual(1.2)
-    // watercolor-push: the standing water moves, the red/blue seam's mixed
-    // overlap grows (the mass-conserving sweep drags the seam; the width
-    // count stays as recorded evidence), and the dry patch adds nothing.
-    const push = BLENDER.rows.watercolorPush
-    expect(push.wetShift).toBeGreaterThanOrEqual(0.005)
-    expect(push.wetKeepFrac).toBeGreaterThanOrEqual(0.8)
-    expect(push.mixOverlapGain).toBeGreaterThanOrEqual(0.08)
-    expect(push.mixOverlapPost).toBeGreaterThan(push.mixOverlapPre)
-    expect(push.dryPatch.after).toEqual({ colour: 0, relief: 0, cover: 0, wet: 0 })
+    expect(tip.round.change.texels).toBeGreaterThan(0)
+    expect(tip.textured.change.texels).toBeGreaterThan(0)
+    expect(tip.round.change.holeFraction).toBeLessThanOrEqual(T.tipRoundHoleMax)
+    expect(tip.textured.change.holeFraction).toBeGreaterThanOrEqual(T.tipTexturedHoleMin)
+    expect(tip.holeRatio).toBeGreaterThanOrEqual(T.tipHoleRatioMin)
+    expect(tip.covRatio).toBeGreaterThanOrEqual(T.tipCovRatioMin)
+    expect(tip.pass).toBe(true)
+    // wet-mix: the wet red/blue seam mixes (overlap gain), the standing
+    // water is conserved in the keep band and does not shift (no push), and
+    // the dry control adds nothing.
+    const wet = BLENDER.rows.wetMix
+    expect(wet.wetKeepFrac).toBeGreaterThanOrEqual(T.wetKeepMin)
+    expect(wet.wetKeepFrac).toBeLessThanOrEqual(T.wetKeepMax)
+    expect(Math.abs(wet.wetShift)).toBeLessThanOrEqual(T.wetShiftMax)
+    expect(wet.mixOverlapGain).toBeGreaterThanOrEqual(T.mixOverlapGainMin)
+    expect(wet.mixOverlapPost).toBeGreaterThan(wet.mixOverlapPre)
+    expect(wet.dryPatch.before).toEqual({ colour: 0, relief: 0, cover: 0, wet: 0 })
+    expect(wet.dryPatch.after).toEqual({ colour: 0, relief: 0, cover: 0, wet: 0 })
+    expect(wet.pass).toBe(true)
     // replay: identical digests on every gate and per-lane byte diff 0.
     const replay = BLENDER.rows.replay
     expect(replay.a).toEqual(replay.b)

@@ -6,46 +6,44 @@
   "body": null,
   "light": null,
   "wetMode": 1,
-  "bakeMs": 2846,
-  "renderMs": 23,
+  "bakeMs": 2834,
+  "renderMs": 28,
   "width": 512,
   "height": 512,
-  "digestPaper": "952f017f",
-  "digestTransparent": "63e03a21",
-  "digestWhite": "f1ff918a",
-  "digestPigment": "419cb1b0",
+  "digestPaper": "633267f8",
+  "digestTransparent": "34c30713",
+  "digestWhite": "002e3cab",
+  "digestPigment": "f8ec45e0",
   "digestRelief": "6abc9dc5",
   "byteLength": 1048576,
   "opaqueExportMinAlpha": 255,
   "opaqueExportMinAlphaSurface": "paper",
   "visibleAlphaMaxDelta": 0,
-  "visibleAlphaSamples": 1444,
-  "visibleAlphaWorstAt": "x=252,y=240",
+  "visibleAlphaSamples": 1573,
+  "visibleAlphaWorstAt": "x=241,y=240",
   "constants": {
-    "lagFrac": 0.35,
     "pressMin": 0.35,
     "diluteSpread": 0.5,
-    "waterMax": 0.45,
-    "push": 0.25,
-    "dwellPush": 0.5,
-    "stampExtent": 2
+    "mixRadius": 0.75,
+    "mixTaps": 12,
+    "stampExtent": 3.3
   },
   "thresholds": {
-    "smearShiftMin": 0.015,
-    "peakShiftMin": 0.005,
-    "smearDefaultShiftMin": 0.01,
-    "smearDefaultPeakShiftMin": 0.008,
     "keepFracMin": 0.85,
     "keepFracMax": 1.02,
     "fieldZeroMax": 0.000001,
-    "coupledShiftRatioMax": 1.8,
-    "tipRoundHoleMax": 0.15,
+    "mixOverlapGainMin": 0.08,
+    "noDarkenTol": 0.01,
+    "reliefPeakDropMin": 0.32,
+    "reliefPeakKeepMin": 0.75,
+    "coupledChangeRatioMax": 1.5,
+    "tipRoundHoleMax": 0.13,
     "tipTexturedHoleMin": 0.2,
     "tipHoleRatioMin": 2,
     "tipCovRatioMin": 1.2,
-    "wetShiftMin": 0.005,
     "wetKeepMin": 0.8,
-    "mixOverlapGainMin": 0.08,
+    "wetKeepMax": 1.02,
+    "wetShiftMax": 0.005,
     "dryMaxSum": 0.000001
   },
   "rows": {
@@ -80,79 +78,45 @@
       "digestEqual": true,
       "pass": true
     },
-    "smearColour": {
-      "lr": {
-        "direction": "lr",
-        "blendStrength": 100,
-        "dilution": 0,
-        "pre": {
-          "centroid": 0.5,
-          "peak": 0.5,
-          "peakValue": 50.208291,
-          "total": 908.54019,
-          "width": 512
-        },
-        "post": {
-          "centroid": 0.5682,
-          "peak": 0.583,
-          "peakValue": 59.409219,
-          "total": 871.927591,
-          "width": 512
-        },
-        "shiftCentroid": 0.0682,
-        "shiftPeak": 0.083,
-        "keepFrac": 0.9597,
-        "pass": true
+    "borderBlend": {
+      "pre": {
+        "centroid": 0.6475,
+        "peak": 0.9512,
+        "peakValue": 156.443245,
+        "total": 6140.142262,
+        "width": 82
       },
-      "rl": {
-        "direction": "rl",
-        "blendStrength": 100,
-        "dilution": 0,
-        "pre": {
-          "centroid": 0.5,
-          "peak": 0.5,
-          "peakValue": 50.208291,
-          "total": 908.54019,
-          "width": 512
-        },
-        "post": {
-          "centroid": 0.4321,
-          "peak": 0.417,
-          "peakValue": 59.137273,
-          "total": 872.930935,
-          "width": 512
-        },
-        "shiftCentroid": 0.0679,
-        "shiftPeak": 0.083,
-        "keepFrac": 0.9608,
-        "pass": true
+      "post": {
+        "centroid": 0.651,
+        "peak": 0.9512,
+        "peakValue": 156.062834,
+        "total": 5992.977124,
+        "width": 82
       },
-      "default": {
-        "direction": "lr",
-        "blendStrength": 50,
-        "dilution": 50,
-        "pre": {
-          "centroid": 0.5,
-          "peak": 0.5,
-          "peakValue": 50.208291,
-          "total": 908.54019,
-          "width": 512
+      "keepFrac": 0.976,
+      "mixOverlapPre": 36.38,
+      "mixOverlapPost": 44.31,
+      "mixOverlapGain": 0.218,
+      "control": {
+        "rect": {
+          "x0": 102,
+          "x1": 143,
+          "y0": 225,
+          "y1": 287
         },
-        "post": {
-          "centroid": 0.5233,
-          "peak": 0.5166,
-          "peakValue": 28.557479,
-          "total": 856.170894,
-          "width": 512
-        },
-        "shiftCentroid": 0.0233,
-        "shiftPeak": 0.0166,
-        "keepFrac": 0.9424,
-        "pass": true
+        "before": "38972f10",
+        "after": "38972f10"
       },
       "pass": true
     },
-    "movedRelief": {
+    "noDarkening": {
+      "preMax": 2.65267,
+      "postMax": 0.701039,
+      "worstTexelDelta": 0.426614,
+      "totalKeepFrac": 0.6012,
+      "pass": true
+    },
+    "reliefMix": {
       "pre": {
         "centroid": 0.5,
         "peak": 0.5,
@@ -161,17 +125,39 @@
         "width": 512
       },
       "post": {
-        "centroid": 0.5698,
-        "peak": 0.583,
-        "peakValue": 3.630815,
-        "total": 51.715614,
+        "centroid": 0.4998,
+        "peak": 0.5,
+        "peakValue": 2.319215,
+        "total": 46.542344,
         "width": 512
       },
-      "shiftCentroid": 0.0698,
-      "shiftPeak": 0.083,
-      "keepFrac": 0.9837,
+      "peakDrop": 0.656463,
+      "peakKeepFrac": 0.7794,
+      "keepFrac": 0.8853,
       "colourPreTotal": 0,
       "colourPostTotal": 0,
+      "control": {
+        "rect": {
+          "x0": 0,
+          "y0": 379,
+          "x1": 512,
+          "y1": 440
+        },
+        "before": {
+          "colour": 0,
+          "relief": 0,
+          "cover": 0,
+          "wet": 0
+        },
+        "after": {
+          "colour": 0,
+          "relief": 0,
+          "cover": 0,
+          "wet": 0
+        },
+        "digestBefore": "99764dc5",
+        "digestAfter": "99764dc5"
+      },
       "pass": true
     },
     "coupled": {
@@ -184,10 +170,10 @@
           "width": 512
         },
         "postColour": {
-          "centroid": 0.5682,
-          "peak": 0.583,
-          "peakValue": 59.409219,
-          "total": 871.927591,
+          "centroid": 0.4998,
+          "peak": 0.5,
+          "peakValue": 38.697943,
+          "total": 790.529882,
           "width": 512
         },
         "preRelief": {
@@ -198,16 +184,18 @@
           "width": 512
         },
         "postRelief": {
-          "centroid": 0.5698,
-          "peak": 0.583,
-          "peakValue": 3.630815,
-          "total": 51.715614,
+          "centroid": 0.4998,
+          "peak": 0.5,
+          "peakValue": 2.319215,
+          "total": 46.542344,
           "width": 512
         },
-        "shiftColour": 0.0682,
-        "shiftRelief": 0.0698,
-        "peakShiftColour": 0.083,
-        "peakShiftRelief": 0.083
+        "colourKeepFrac": 0.8701,
+        "reliefKeepFrac": 0.8853,
+        "colourPeakKeep": 0.7707,
+        "reliefPeakKeep": 0.7794,
+        "colourChangeFrac": 0.1299,
+        "reliefChangeFrac": 0.1147
       },
       "colourOnly": {
         "preColour": {
@@ -218,10 +206,10 @@
           "width": 512
         },
         "postColour": {
-          "centroid": 0.5682,
-          "peak": 0.583,
-          "peakValue": 59.409219,
-          "total": 871.927591,
+          "centroid": 0.4998,
+          "peak": 0.5,
+          "peakValue": 38.697943,
+          "total": 790.529882,
           "width": 512
         },
         "preRelief": {
@@ -238,10 +226,12 @@
           "total": 0,
           "width": 512
         },
-        "shiftColour": 0.0682,
-        "shiftRelief": 0,
-        "peakShiftColour": 0.083,
-        "peakShiftRelief": 0
+        "colourKeepFrac": 0.8701,
+        "reliefKeepFrac": 0,
+        "colourPeakKeep": 0.7707,
+        "reliefPeakKeep": 0,
+        "colourChangeFrac": 0.1299,
+        "reliefChangeFrac": 1
       },
       "reliefOnly": {
         "preColour": {
@@ -266,17 +256,20 @@
           "width": 512
         },
         "postRelief": {
-          "centroid": 0.5698,
-          "peak": 0.583,
-          "peakValue": 3.630815,
-          "total": 51.715614,
+          "centroid": 0.4998,
+          "peak": 0.5,
+          "peakValue": 2.319215,
+          "total": 46.542344,
           "width": 512
         },
-        "shiftColour": 0,
-        "shiftRelief": 0.0698,
-        "peakShiftColour": 0,
-        "peakShiftRelief": 0.083
+        "colourKeepFrac": 0,
+        "reliefKeepFrac": 0.8853,
+        "colourPeakKeep": 0,
+        "reliefPeakKeep": 0.7794,
+        "colourChangeFrac": 1,
+        "reliefChangeFrac": 0.1147
       },
+      "changeRatio": 1.1325,
       "bothPass": true,
       "colourOnlyPass": true,
       "reliefOnlyPass": true,
@@ -285,44 +278,46 @@
     "tipFootprint": {
       "round": {
         "radius": 0.12,
+        "rimY": 0.59,
         "rect": {
-          "x0": 157,
-          "x1": 355,
-          "y0": 157,
-          "y1": 355
+          "x0": 209,
+          "x1": 303,
+          "y0": 292,
+          "y1": 336
         },
         "change": {
-          "coreTexels": 5808,
-          "meanChange": 0.6689,
-          "minChange": 0.0002,
-          "maxChange": 0.9964,
-          "changeStdev": 0.2615,
-          "holeFraction": 0.078
+          "texels": 4136,
+          "meanChange": 0.1609,
+          "minChange": 0.0004,
+          "maxChange": 0.4611,
+          "changeStdev": 0.0774,
+          "holeFraction": 0.1035
         }
       },
       "textured": {
         "radius": 0.12,
+        "rimY": 0.59,
         "rect": {
-          "x0": 157,
-          "x1": 355,
-          "y0": 157,
-          "y1": 355
+          "x0": 209,
+          "x1": 303,
+          "y0": 292,
+          "y1": 336
         },
         "change": {
-          "coreTexels": 5808,
-          "meanChange": 0.2562,
+          "texels": 4101,
+          "meanChange": 0.0588,
           "minChange": 0,
-          "maxChange": 1.7573,
-          "changeStdev": 0.2449,
-          "holeFraction": 0.3364
+          "maxChange": 0.2908,
+          "changeStdev": 0.0622,
+          "holeFraction": 0.3889
         }
       },
-      "holeRatio": 4.3128,
-      "stdevRatio": 0.9365,
-      "covRatio": 2.4451,
+      "holeRatio": 3.7575,
+      "stdevRatio": 0.8036,
+      "covRatio": 2.199,
       "pass": true
     },
-    "watercolorPush": {
+    "wetMix": {
       "preWet": {
         "centroid": 0.5158,
         "peak": 0.633,
@@ -331,13 +326,13 @@
         "width": 512
       },
       "postWet": {
-        "centroid": 0.5244,
+        "centroid": 0.5204,
         "peak": 0.6895,
-        "peakValue": 16.248536,
-        "total": 2660.464739,
+        "peakValue": 16.150229,
+        "total": 2666.792744,
         "width": 512
       },
-      "wetShift": 0.0086,
+      "wetShift": 0.0046,
       "wetPreSums": {
         "colour": 24275.792177,
         "relief": 0,
@@ -345,12 +340,12 @@
         "wet": 2823.887117
       },
       "wetPostSums": {
-        "colour": 20190.916237,
+        "colour": 23073.096781,
         "relief": 0,
         "cover": 0,
-        "wet": 2660.464739
+        "wet": 2666.792744
       },
-      "wetKeepFrac": 0.9421,
+      "wetKeepFrac": 0.9444,
       "mixPre": {
         "redMax": 0.604961,
         "blueMax": 0.63634,
@@ -359,18 +354,15 @@
         "mixed": 581
       },
       "mixPost": {
-        "redMax": 1.188061,
-        "blueMax": 0.730561,
-        "redPainted": 3538,
-        "bluePainted": 2025,
-        "mixed": 432
+        "redMax": 0.50993,
+        "blueMax": 0.602286,
+        "redPainted": 4107,
+        "bluePainted": 2735,
+        "mixed": 786
       },
-      "mixWidthPre": 31,
-      "mixWidthPost": 31,
-      "mixWidthGain": 0,
       "mixOverlapPre": 136.78,
-      "mixOverlapPost": 160.31,
-      "mixOverlapGain": 0.172,
+      "mixOverlapPost": 159.55,
+      "mixOverlapGain": 0.1665,
       "dryPatch": {
         "rect": {
           "x0": 0,
@@ -395,38 +387,38 @@
     },
     "replay": {
       "a": {
-        "transparent": "b032e10a",
-        "pigment": "9442ab0b",
-        "white": "ffd2ee0a",
-        "paper": "1bcfd042",
-        "relief": "ec871995",
-        "fields": "bf298d8b"
+        "transparent": "2bd05e96",
+        "pigment": "d28ddfe9",
+        "white": "f0f1adb6",
+        "paper": "42f3d083",
+        "relief": "1830e6fa",
+        "fields": "e85faf66"
       },
       "b": {
-        "transparent": "b032e10a",
-        "pigment": "9442ab0b",
-        "white": "ffd2ee0a",
-        "paper": "1bcfd042",
-        "relief": "ec871995",
-        "fields": "bf298d8b"
+        "transparent": "2bd05e96",
+        "pigment": "d28ddfe9",
+        "white": "f0f1adb6",
+        "paper": "42f3d083",
+        "relief": "1830e6fa",
+        "fields": "e85faf66"
       },
       "laneDigestsA": {
-        "inkA": "2c67c717",
-        "inkB": "92a07fd0",
-        "fixA": "a5a5fc58",
-        "fixB": "c1924ac1",
+        "inkA": "00da21e3",
+        "inkB": "6dca9628",
+        "fixA": "932a4203",
+        "fixB": "1e8295dd",
         "cover": "6abc9dc5",
-        "relief": "ec871995",
-        "wet": "8550e649"
+        "relief": "1830e6fa",
+        "wet": "30085a2c"
       },
       "laneDigestsB": {
-        "inkA": "2c67c717",
-        "inkB": "92a07fd0",
-        "fixA": "a5a5fc58",
-        "fixB": "c1924ac1",
+        "inkA": "00da21e3",
+        "inkB": "6dca9628",
+        "fixA": "932a4203",
+        "fixB": "1e8295dd",
         "cover": "6abc9dc5",
-        "relief": "ec871995",
-        "wet": "8550e649"
+        "relief": "1830e6fa",
+        "wet": "30085a2c"
       },
       "laneDiff": {
         "inkA": 0,
@@ -440,12 +432,12 @@
       "pass": true
     },
     "screen": {
-      "liveDigest": "742cb5d7",
-      "committedDigest": "b1e7d8d7",
+      "liveDigest": "ea891140",
+      "committedDigest": "25324361",
       "diff": {
-        "differingBytes": 1537,
-        "maxAbsDelta": 43,
-        "p95AbsDelta": 23
+        "differingBytes": 39,
+        "maxAbsDelta": 1,
+        "p95AbsDelta": 1
       }
     }
   },
