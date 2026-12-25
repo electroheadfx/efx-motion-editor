@@ -131,12 +131,13 @@ export interface AquarelleGlobalParams {
    */
   reliefPressure: number;
   /**
-   * Quick 261225-hvk: the Blender tool's two canonical keys, 0..100 (default
-   * 50). `blendStrength` is the attenuation weight the dab leaves in the
-   * underlay (0 = no mix, 100 = full strength); `dilution` thins what the
-   * blender carries (0 = the raw mix, 100 = 0.4x carry plus the watercolor
-   * mode's wet push). Both ride the record loop and the selection write
-   * allowlist; the blender context alone renders them.
+   * Quick 261225-hvk, repaired by 261225-mwa: the Blender tool's two
+   * canonical keys, 0..100 (default 50). `blendStrength` is the attenuation
+   * weight the dab leaves in the underlay (0 = no mix, 100 = full strength);
+   * `dilution` widens the shared footprint uniformly (0 = the tip footprint
+   * 1:1, 100 = 1.5x spread with the per-area strength scaled by 1/spread^2)
+   * alongside the watercolor mode's wet push. Both ride the record loop and
+   * the selection write allowlist; the blender context alone renders them.
    */
   blendStrength: number;
   dilution: number;

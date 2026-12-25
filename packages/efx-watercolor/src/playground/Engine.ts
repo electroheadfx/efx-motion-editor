@@ -68,8 +68,9 @@ import { burialThickFor } from './toothGate';
 // 261222-vo7 revision (UAT 2026-12-23): ridgeBasePress = the base deposit's
 // pressure taper with the ridge split (identity at reliefEdge 0).
 import { LEVEL_BASE, REPLACE_KEEP_BASE, levelRadiusPx, reliefDilute, reliefTaper, ridgeBasePress, thicknessGain, tiltAcross } from './toothGate';
-// 261225-hvk (Quick Prompt 03): the Blender dab law — the smear weight, the
-// dilution-scaled carry, the watercolor wet amount and the motion lag.
+// 261225-hvk (Quick Prompt 03), repaired by 261225-mwa: the Blender dab law —
+// the mass-conserving carry (strength on BOTH sides), the dilution spread, the
+// watercolor wet amount and the motion lag.
 import {
   BLENDER_DWELL_PUSH,
   BLENDER_LAG_FRAC,
@@ -77,7 +78,7 @@ import {
   BLENDER_STAMP_EXTENT,
   blenderCarry,
   blenderLag,
-  blenderWeight,
+  blenderSpread,
   blenderWet,
 } from './blenderLaw';
 // HOLD-WET (261123-vkb): the ONE visible settle formula (zero-import module)
@@ -5491,23 +5492,28 @@ export class WatercolorEngine {
         break;
       }
       case 'blender': {
-        // 261225-hvk (Quick Prompt 03): the Blender — a brush-stroke mixer.
-        // Each dab carries a share of the local sheet (pigment AND thickness
-        // together) and re-deposits it one motion lag back along the stroke:
-        // snapshot the local ink.read + fixed pair into blenderSnap (the
-        // relief snapshot is this case's own blit into reliefRead), attenuate
-        // the sheet by w x the tip mask, then add back the snapshot sampled
-        // uOffset behind, scaled by carry x the same mask. The moved load is
-        // exactly what the sheet holds — never a new pigment. A dwell has
-        // offset 0. On a blank, dry sheet the stamp is inert: the gate returns
+        // 261225-hvk (Quick Prompt 03), repaired by 261225-mwa: the Blender —
+        // a brush-stroke mixer on the mass-conserving dab law. Each dab
+        // snapshots the local sheet (pigment AND thickness together) into
+        // blenderSnap (the relief snapshot is this case's own blit into
+        // reliefRead), attenuates the sheet by carry x the footprint mask at
+        // vUv, then re-deposits the snapshot sampled at suv = vUv - uOffset
+        // scaled by the SAME carry x the SAME mask evaluated at suv (mask at
+        // source: the mask that attenuated a source texel deposits it, so
+        // per-dab mass is conserved and a dwell — offset 0 — is an exact
+        // identity). carry = blenderWeight / blenderSpread(dilution)^2 — the
+        // dilution widens the ONE shared footprint uniformly (uSpread) and
+        // thins the per-area weight so the same load moves over a wider swath.
+        // The moved load is exactly what the sheet holds — never a new
+        // pigment. On a blank, dry sheet the stamp is inert: the gate returns
         // before any touch, snapshot or fluid push. No Motion-blur arm: the
         // motion mirror is the surface-bristle stroke-layer pass, and the
         // blender draws directly.
         const canWake = this.hasPaint || this.wetPeak > 0;
         if (!canWake) break;
         const b = this.brush;
-        const w = blenderWeight(P.blendStrength, pr);
         const carry = blenderCarry(P.blendStrength, P.dilution, pr);
+        const spread = blenderSpread(P.dilution);
         const wetAmt = blenderWet(P.dilution);
         const dryness = b.grain * 0.7;
         const grainThr = 0.55 - 0.3 * pr;
@@ -5549,19 +5555,19 @@ export class WatercolorEngine {
           gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_COLOR);
           const atten = this.programs.blenderAtten;
           atten.bind();
-          this.bindBlenderFootprint(atten, dx, dy, dr, angle, dryness, grainThr);
-          gl.uniform1f(atten.u.uAmount!, w);
+          this.bindBlenderFootprint(atten, dx, dy, dr, angle, dryness, grainThr, spread);
+          gl.uniform1f(atten.u.uAmount!, carry);
           g.draw(this.ink.read, rect);
           g.draw(this.fixed, rect);
           const reliefAtten = this.programs.blenderReliefAtten;
           reliefAtten.bind();
-          this.bindBlenderFootprint(reliefAtten, dx, dy, dr, angle, dryness, grainThr);
-          gl.uniform1f(reliefAtten.u.uAmount!, w);
+          this.bindBlenderFootprint(reliefAtten, dx, dy, dr, angle, dryness, grainThr, spread);
+          gl.uniform1f(reliefAtten.u.uAmount!, carry);
           g.draw(this.relief, rect);
           gl.blendFunc(gl.ONE, gl.ONE);
           const dep = this.programs.blenderDeposit;
           dep.bind();
-          this.bindBlenderFootprint(dep, dx, dy, dr, angle, dryness, grainThr);
+          this.bindBlenderFootprint(dep, dx, dy, dr, angle, dryness, grainThr, spread);
           gl.uniform2f(dep.u.uOffset!, offX, offY);
           gl.uniform1f(dep.u.uStrength!, carry);
           gl.uniform1i(dep.u.uSnapA!, g.bindTex(2, this.blenderSnap.tex[0]!));
@@ -5569,7 +5575,7 @@ export class WatercolorEngine {
           g.draw(this.ink.read, rect);
           const reliefDep = this.programs.blenderRelief;
           reliefDep.bind();
-          this.bindBlenderFootprint(reliefDep, dx, dy, dr, angle, dryness, grainThr);
+          this.bindBlenderFootprint(reliefDep, dx, dy, dr, angle, dryness, grainThr, spread);
           gl.uniform2f(reliefDep.u.uOffset!, offX, offY);
           gl.uniform1f(reliefDep.u.uAmount!, carry);
           gl.uniform1i(reliefDep.u.uReliefSnap!, g.bindTex(2, this.reliefRead.tex[0]!));
@@ -5672,15 +5678,18 @@ export class WatercolorEngine {
 
   /**
    * 261225-hvk (Quick Prompt 03): the Blender's footprint binder — the shared
-   * bindFootprint rows plus the SolidTuning tip-sampler rows (Tip blur /
-   * Sampling), which every blender footprint shader reads through its
-   * blenderFootprint helper. Round 0: the blender never softens the round
-   * profile. Used by the colour attenuation, relief attenuation and both
-   * deposit draws so the read mask and the re-deposit mask are one mask.
+   * bindFootprint rows plus the dilution spread (uSpread, 261225-mwa: the
+   * uniform widening of the ONE shared footprint) and the SolidTuning
+   * tip-sampler rows (Tip blur / Sampling), which every blender footprint
+   * shader reads through its blenderFootprint helper. Round 0: the blender
+   * never softens the round profile. Used by the colour attenuation, relief
+   * attenuation and both deposit draws so the read mask and the re-deposit
+   * mask are one mask.
    */
-  private bindBlenderFootprint(p: Program, x: number, y: number, r: number, angle: number, grain: number, grainThr: number) {
+  private bindBlenderFootprint(p: Program, x: number, y: number, r: number, angle: number, grain: number, grainThr: number, spread: number) {
     this.bindFootprint(p, x, y, r, angle, 0, grain, grainThr);
     const { gl } = this;
+    gl.uniform1f(p.u.uSpread!, spread);
     gl.uniform1f(p.u.uTipBlur!, this.solidTuning.tipBlur);
     gl.uniform1f(p.u.uTipSample!, this.solidTuning.tipSample);
   }

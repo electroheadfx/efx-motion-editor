@@ -89,10 +89,13 @@ export interface AquarelleCanonicalParams {
    */
   blendStrength: number
   /**
-   * Quick 261225-hvk (Quick Prompt 03): the Blender's dilution, 0..100. 0
-   * re-deposits the moved load in full; 100 carries 0.4x the weight — the
-   * moved load is thinned, never a new pigment. The engine maps it to the
-   * 0..1 dilution (blenderCarry / blenderWet).
+   * Quick 261225-hvk (Quick Prompt 03), repaired by 261225-mwa: the Blender's
+   * dilution, 0..100. 0 re-deposits the moved load in full at the tip
+   * footprint 1:1; 100 widens the ONE shared footprint uniformly to 1.5x
+   * (blenderSpread = 1 + 0.5 x dilution) with the per-area strength scaled by
+   * 1/spread^2 — a wider, thinner, watery smear over the same moved load,
+   * never a new pigment. The engine maps it to the 0..1 dilution
+   * (blenderSpread / blenderCarry / blenderWet).
    */
   dilution: number
   /**

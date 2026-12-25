@@ -251,19 +251,27 @@ void main(){
 // re-deposit mask can never diverge. `texture(uTip, uv, blurBias)` is the
 // fragment-shader mip-bias form: bias 0 / sample 0 reproduce stampFS's own
 // `texture(uTip, uv)` read.
+// 261225-mwa: the helper takes the dilution spread and scales q by
+// 1 / max(spread, 0.001) right after the tip aspect and before the tip-space
+// rotation — dilution widens the ONE shared footprint uniformly (the tip
+// mask, rotation, roughness and paper grain still govern it; spread 1 keeps
+// the tip footprint 1:1). Blender moves the mask ONLY by scaling its sampling
+// coordinates: the mask itself (the tip read) is unchanged.
 export const BLENDER_FOOTPRINT = `uniform sampler2D uTip, uPaper;
 uniform float uAspect, uRadius, uTipAspect, uRound, uGrain, uGrainThr;
 uniform float uRough, uJitter;
 uniform float uTipRotation;
 uniform vec2 uPoint, uAxis;
 uniform float uTipBlur, uTipSample;
+uniform float uSpread;
 float blenderTap(vec2 uv, float shift, float blurBias){
   return texture(uTip, vec2(uv.x, fract(uv.y + shift)), blurBias).r;
 }
-float blenderFootprint(vec2 vUv){
+float blenderFootprint(vec2 vUv, float spread){
   vec2 p = vUv - uPoint; p.x *= uAspect;
   vec2 q = vec2(dot(p, uAxis), dot(p, vec2(-uAxis.y, uAxis.x))) / uRadius;
   q.y /= uTipAspect;
+  q /= max(spread, 0.001);
   // Rotate the TIP-SPACE sampling coordinates only. The discard test and every
   // footprint value below keep using the UNROTATED q.
   float a = uTipRotation;
@@ -310,29 +318,34 @@ void main(){
 }`;
 // 261225-hvk: the colour attenuation — the MRT mask (uAmount x footprint) drawn
 // into ink.read and fixed under ZERO / ONE_MINUS_SRC_COLOR (dst' = dst - src).
+// 261225-mwa: the footprint is evaluated at vUv with the dilution spread — the
+// mask that attenuates a source texel is the mask the deposit re-uses at suv.
 export const blenderAttenFS = `${HEADER}
 layout(location=0) out vec4 o0;
 layout(location=1) out vec4 o1;
 ${BLENDER_FOOTPRINT}
 uniform float uAmount;
 void main(){
-  float f = blenderFootprint(vUv);
+  float f = blenderFootprint(vUv, uSpread);
   o0 = vec4(uAmount * f);
   o1 = vec4(uAmount * f);
 }`;
 // 261225-hvk: the relief attenuation — the same footprint mask on the single
-// R16F thickness target.
+// R16F thickness target. 261225-mwa: evaluated at vUv with uSpread.
 export const blenderReliefAttenFS = `${HEADER}
 layout(location=0) out vec4 o0;
 ${BLENDER_FOOTPRINT}
 uniform float uAmount;
 void main(){
-  float f = blenderFootprint(vUv);
+  float f = blenderFootprint(vUv, uSpread);
   o0 = vec4(uAmount * f);
 }`;
 // 261225-hvk: the colour re-deposit — the snapshot sampled one motion lag back
-// (vUv - uOffset), scaled by uStrength x the SAME footprint mask (uSnapA/B =
+// (suv = vUv - uOffset), scaled by uStrength x the SAME footprint mask (uSnapA/B =
 // blenderSnap.tex[0]/[1]), added into ink.read under ONE / ONE.
+// 261225-mwa (mask at source): suv is computed FIRST and the footprint mask is
+// evaluated at suv — the mask that attenuated a source texel deposits it, so
+// per-dab mass is conserved and a dwell (offset 0) is an exact identity.
 export const blenderDepositFS = `${HEADER}
 layout(location=0) out vec4 o0;
 layout(location=1) out vec4 o1;
@@ -341,13 +354,14 @@ uniform vec2 uOffset;
 uniform float uStrength;
 uniform sampler2D uSnapA, uSnapB;
 void main(){
-  float f = blenderFootprint(vUv);
   vec2 suv = vUv - uOffset;
+  float f = blenderFootprint(suv, uSpread);
   o0 = texture(uSnapA, suv) * (uStrength * f);
   o1 = texture(uSnapB, suv) * (uStrength * f);
 }`;
 // 261225-hvk: the relief re-deposit — the relief snapshot sampled one motion
 // lag back x uAmount x the same footprint mask, added into relief.
+// 261225-mwa: suv first, then the mask at suv (mask at source, as above).
 export const blenderReliefFS = `${HEADER}
 layout(location=0) out vec4 o0;
 ${BLENDER_FOOTPRINT}
@@ -355,8 +369,9 @@ uniform vec2 uOffset;
 uniform float uAmount;
 uniform sampler2D uReliefSnap;
 void main(){
-  float f = blenderFootprint(vUv);
-  o0 = vec4(texture(uReliefSnap, vUv - uOffset).r * uAmount * f);
+  vec2 suv = vUv - uOffset;
+  float f = blenderFootprint(suv, uSpread);
+  o0 = vec4(texture(uReliefSnap, suv).r * uAmount * f);
 }`;
 
 // Phase 67 (PROJ-13, D-04, D-05, D-07, D-09, PROJ-15): the decal relief
