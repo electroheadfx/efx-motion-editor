@@ -158,17 +158,19 @@ coverage:
     requirement: gdd-06
     verification: []
     human_judgment: true
-    rationale: "The thickness response, grain burial and live/committed parity on the real canvas are artist live-UAT judgments — automation cannot sign off the live look. All eleven rows PENDING (no done before live artist UAT)."
+    rationale: "The thickness response, grain burial and live/committed parity on the real canvas are artist live-UAT judgments — automation cannot sign off the live look. All eleven rows APPROVED (artist) 2026-12-25."
 
 # Metrics
 duration: 18min
 completed: 2026-12-25
 status: complete
+uat: approved
+uat_approved: 2026-12-25
 ---
 
 # Quick 261225-gdd Plan 01: Medium pressure-thickness parameter — Summary
 
-**A new canonical Medium parameter `reliefPressure` (0..100, default 50) owns how pen pressure adds paint thickness: `thicknessGain(t, r)` in `toothGate.ts` wraps the ONE deposit pressure authority at both Engine `reliefAmount` sites (0 = no thickness whatever the pressure, 50 = today's look bit-for-bit, 100 = max thickness whatever the pressure), the SOLID_HEIGHT gather burial ramp rides the same gain through the surface-only `uReliefPressure`, the edge-thickness ridge is exempt via `uRidgeAmount` (still drawn at 0 through the widened positive gate), the Paint tab Relief group shows the 'Pressure thickness' row after Edge thickness, play-script record/replay covers the key, all gates are green and the eleven live UAT rows are PENDING.**
+**A new canonical Medium parameter `reliefPressure` (0..100, default 50) owns how pen pressure adds paint thickness: `thicknessGain(t, r)` in `toothGate.ts` wraps the ONE deposit pressure authority at both Engine `reliefAmount` sites (0 = no thickness whatever the pressure, 50 = today's look bit-for-bit, 100 = max thickness whatever the pressure), the SOLID_HEIGHT gather burial ramp rides the same gain through the surface-only `uReliefPressure`, the edge-thickness ridge is exempt via `uRidgeAmount` (still drawn at 0 through the widened positive gate), the Paint tab Relief group shows the 'Pressure thickness' row after Edge thickness, play-script record/replay covers the key, all gates are green and the eleven live UAT rows ALL APPROVED (artist) 2026-12-25.**
 
 ## Performance
 
@@ -322,23 +324,30 @@ None - plan executed exactly as written.
 - Task 1 is `type="tracer"`: its automated `<verify>` was re-run after the GREEN commit and passed (package check + the 9 targeted package files); with auto mode off and `HUMAN_VERIFY_MODE=end-of-phase` the run continued to Task 2 without a checkpoint (#3299).
 - The plan-head ledger for this plan was created at session start with the pre-plan HEAD (`da8796563`), before any task commit.
 
-## Live UAT — ELEVEN rows PENDING
+## Live UAT — ELEVEN rows APPROVED (artist live UAT 2026-12-25)
 
 | # | Row | Status |
 | --- | --- | --- |
-| 1 | Pressure thickness 0 = flat thickness whatever the pressure, the edge-thickness ridge still visible | PENDING |
-| 2 | Pressure thickness 0 = paper grain stays visible at full contact pressure on a surface response with Emboss > 0 and Replace > 0 (the gather burial ramp gain 0) | PENDING |
-| 3 | Pressure thickness 50 = today's look exactly (reference stroke unchanged; the grain burial identical) | PENDING |
-| 4 | Pressure thickness 100 = full thickness at light pressure, and the gather burial ramp buries the paper grain across the stroke interior even at light contact pressure | PENDING |
-| 5 | Pressure thickness 25 and 75 = half / 0.5 + 0.5·ramp intermediates | PENDING |
-| 6 | Edge thickness ridge unchanged at the new slider's 0 / 50 / 100 | PENDING |
-| 7 | Light vs hard pressure sweep at 75 and 100 | PENDING |
-| 8 | Grain burial vs contact pressure at 0 / 50 / 100 (surface response, Emboss > 0, Replace > 0) | PENDING |
-| 9 | Live = committed on a surface stroke, and a layer stroke (Edge blur / Opacity) | PENDING |
-| 10 | Play Script: bake replays the stroke's thickness with the recorded reliefPressure; an old project without the key replays at 50 | PENDING |
-| 11 | Undo | PENDING |
+| 1 | Pressure thickness 0 = flat thickness whatever the pressure, the edge-thickness ridge still visible | APPROVED |
+| 2 | Pressure thickness 0 = paper grain stays visible at full contact pressure on a surface response with Emboss > 0 and Replace > 0 (the gather burial ramp gain 0) | APPROVED |
+| 3 | Pressure thickness 50 = today's look exactly (reference stroke unchanged; the grain burial identical) | APPROVED |
+| 4 | Pressure thickness 100 = full thickness at light pressure, and the gather burial ramp buries the paper grain across the stroke interior even at light contact pressure | APPROVED |
+| 5 | Pressure thickness 25 and 75 = half / 0.5 + 0.5·ramp intermediates | APPROVED |
+| 6 | Edge thickness ridge unchanged at the new slider's 0 / 50 / 100 | APPROVED |
+| 7 | Light vs hard pressure sweep at 75 and 100 | APPROVED |
+| 8 | Grain burial vs contact pressure at 0 / 50 / 100 (surface response, Emboss > 0, Replace > 0) | APPROVED |
+| 9 | Live = committed on a surface stroke, and a layer stroke (Edge blur / Opacity) | APPROVED |
+| 10 | Play Script: bake replays the stroke's thickness with the recorded reliefPressure; an old project without the key replays at 50 | APPROVED |
+| 11 | Undo | APPROVED |
 
-_No row is done until the artist approves live (no done before live UAT)._
+## Live UAT — artist APPROVED (2026-12-25)
+
+_All 11 rows above: artist APPROVED live in the Studio on 2026-12-25._
+
+- Shipped law accepted as-is: `reliefPressure` 0..100 (default 50), `thicknessGain` wrapping `reliefTaper` / `ridgeBasePress` at both `reliefAmount` sites, the SOLID_HEIGHT burial-ramp twin (`uReliefPressure`), ridge exemption (`uRidgeAmount`), Paint tab 'Pressure thickness' row, play-script record/replay — no retune.
+- Top-bar follow-up (same day, commit `adb021ac5`): Edge thickness + Pressure thickness cloned beside Emboss in the Studio top bar through the shared row law (Medium/acrylic only, same keys, 0..100; `physics-paint-topbar-optional-relief` hide tiers 1050 / 890) — artist APPROVED 2026-12-25.
+- Dual-band slider (Brush/Max size style) considered for the two thickness knobs and DECLINED by the artist — two plain sliders kept (the additive Brush+Max track does not fit independent 0..100 values).
+- Commits: `d1f216cff`, `b1af02294`, `9e2fd22d8`, `f5d348895` (code + skill docs); docs `0101a63f0`; follow-up `adb021ac5`.
 
 ## User Setup Required
 
@@ -347,11 +356,11 @@ None - no external service configuration required.
 ## Next Phase Readiness
 
 - Automated-ready: all gates green (3 pre-existing unrelated app failing files named above).
-- Live UAT: artist to verify the eleven rows above on the real canvas; the SUMMARY status stays complete at the automated-ready level, UAT PENDING.
+- Live UAT: artist APPROVED all 11 rows on 2026-12-25 (see the "Live UAT — artist APPROVED" section); top-bar clone follow-up `adb021ac5` also APPROVED.
 
 ---
 *Phase: 261225-gdd-feature-a-new-medium-parameter-that-owns*
-*Completed: 2026-12-25 (automated-ready — live UAT PENDING)*
+*Completed: 2026-12-25 (UAT APPROVED — artist)*
 
 ## Self-Check: PASSED
 
