@@ -263,13 +263,15 @@ describe('engineToolForAquarelleTool (quick 261121-mtu)', () => {
     expect(engineToolForAquarelleTool('watercolor')).toBe('brush')
     expect(engineToolForAquarelleTool('brush')).toBe('brush')
     expect(engineToolForAquarelleTool('water')).toBe('water')
-    expect(engineToolForAquarelleTool('pen')).toBe('pen')
+    expect(engineToolForAquarelleTool('blender')).toBe('blender')
     expect(engineToolForAquarelleTool('lift')).toBe('lift')
   })
 
   it("falls back to 'brush' for a genuinely unknown string (fail-closed, separate from the table)", () => {
     expect(engineToolForAquarelleTool('fill')).toBe('brush')
     expect(engineToolForAquarelleTool('')).toBe('brush')
+    // Quick 261225-hvk: the removed pen tool no longer resolves through the table.
+    expect(engineToolForAquarelleTool('pen')).toBe('brush')
   })
 })
 

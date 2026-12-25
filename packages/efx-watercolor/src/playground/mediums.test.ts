@@ -1,7 +1,7 @@
 // ============================================================
 //  Medium records (Phase 64, MED-07 / MED-08 / MED-09).
 //
-//  The two built-ins are plain frozen data over exactly the twenty-three
+//  The two built-ins are plain frozen data over exactly the twenty-five
 //  medium keys. Everything here is restated as literals — the
 //  amendment table, the key list, the display names — so a dropped
 //  key or a drifted number fails the pin instead of moving it.
@@ -12,11 +12,11 @@ import { DEFAULT_CANONICAL_PARAMS } from './params'
 import { DEFAULT_MEDIUM_ID, MEDIUM_IDS, MEDIUMS, mediumById } from './mediums'
 import { bodyCurve } from './scattering'
 
-// The twenty-three medium keys: the amendment table's column order, then
+// The twenty-five medium keys: the amendment table's column order, then
 // 64-22's four (D-22 / §3.1 / §6), Spec 10's pair, quick 261128-r9p's
 // edge-blur pair, Spec 11's pair, quick 261220-owk's progressive Replace,
-// quick 261222-vo7's Medium edge-thickness ridge and quick 261225-gdd's
-// pressure→thickness gain.
+// quick 261222-vo7's Medium edge-thickness ridge, quick 261225-gdd's
+// pressure→thickness gain and quick 261225-hvk's Blender pair.
 const MEDIUM_KEYS = [
   'water',
   'load',
@@ -31,6 +31,8 @@ const MEDIUM_KEYS = [
   'reliefReplace',
   'reliefEdge',
   'reliefPressure',
+  'blendStrength',
+  'dilution',
   'feather',
   'pickup',
   'refill',
@@ -70,7 +72,7 @@ describe('medium records', () => {
     expect(mediumById('graphite')).toBeNull()
   })
 
-  it('carries exactly the twenty-three medium keys and never size or lift', () => {
+  it('carries exactly the twenty-five medium keys and never size or lift', () => {
     expect(MEDIUMS).toHaveLength(2)
     for (const medium of MEDIUMS) {
       expect(Object.keys(medium.params).sort(), `${medium.id} keys`).toEqual(
@@ -100,6 +102,9 @@ describe('medium records', () => {
       reliefReplace: 0,
       reliefEdge: 0,
       reliefPressure: 50,
+      // Quick 261225-hvk (Quick Prompt 03): half strength, half dilution.
+      blendStrength: 50,
+      dilution: 50,
       feather: 0,
       // 261119-pod (D-A): the watercolor record derives the canonical
       // default, which now opens Pickup at 100.
@@ -136,6 +141,8 @@ describe('medium records', () => {
       reliefReplace: 0,
       reliefEdge: 0,
       reliefPressure: 50,
+      blendStrength: 50,
+      dilution: 50,
       feather: 85,
       pickup: 100,
       refill: 0,
@@ -218,6 +225,8 @@ describe('medium records', () => {
     expect(recordOf('watercolor').params.reliefReplace).toBe(DEFAULT_CANONICAL_PARAMS.reliefReplace)
     expect(recordOf('watercolor').params.reliefEdge).toBe(DEFAULT_CANONICAL_PARAMS.reliefEdge)
     expect(recordOf('watercolor').params.reliefPressure).toBe(DEFAULT_CANONICAL_PARAMS.reliefPressure)
+    expect(recordOf('watercolor').params.blendStrength).toBe(DEFAULT_CANONICAL_PARAMS.blendStrength)
+    expect(recordOf('watercolor').params.dilution).toBe(DEFAULT_CANONICAL_PARAMS.dilution)
     // 64-22: the four new keys derive from the canonical defaults too.
     expect(recordOf('watercolor').params.feather).toBe(DEFAULT_CANONICAL_PARAMS.feather)
     expect(recordOf('watercolor').params.pickup).toBe(DEFAULT_CANONICAL_PARAMS.pickup)

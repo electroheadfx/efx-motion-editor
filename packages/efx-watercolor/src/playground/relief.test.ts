@@ -562,7 +562,7 @@ describe('relief deposit (MED-14)', () => {
     expect(brushDiluteAt, 'the watercolor dilute erode is missing').toBeGreaterThan(wetAt)
     // The Water tool: the case itself is the gate; same footprint as its
     // brushWet line (round Math.max(b.wetRound, 0.3)).
-    const water = sliceBetween(ENGINE_SOURCE, "case 'water': {", "case 'pen': {")
+    const water = sliceBetween(ENGINE_SOURCE, "case 'water': {", "case 'blender': {")
     expect(water).toContain('const dilute = reliefDilute(amp);')
     expect(water).toContain(
       'this.reliefErode(dx, dy, dr, angle, dilute, dryness, grainThr, Math.max(b.wetRound, 0.3));',
@@ -598,13 +598,11 @@ describe('relief deposit (MED-14)', () => {
 // ---------------------------------------------------------------------------
 
 describe('thickness never flows (MED-14 prohibitions)', () => {
-  it('no step, fill or pen path reads or writes the thickness target', () => {
+  it('no step, fill or vector path reads or writes the thickness target', () => {
     const step = sliceBetween(ENGINE_SOURCE, 'private step(dt: number) {', 'private drawDisplay(')
     expect(step, 'the fluid step must not touch thickness').not.toContain('this.relief')
     const fill = sliceBetween(ENGINE_SOURCE, 'fillStep(from: number', 'fillEnd()')
     expect(fill, 'the bucket fill must not touch thickness').not.toContain('this.relief')
-    const pen = sliceBetween(ENGINE_SOURCE, "case 'pen': {", "case 'lift': {")
-    expect(pen.toLowerCase(), 'a pen stroke deposits no thickness').not.toContain('relief')
     const vector = collectFiles(join(REPO_ROOT, 'packages', 'efx-watercolor', 'src', 'vector'), ['.ts'])
       .filter((file) => !file.endsWith('.test.ts'))
       .map((file) => readFileSync(file, 'utf8'))
@@ -621,10 +619,11 @@ describe('thickness never flows (MED-14 prohibitions)', () => {
     // coverage, called once from the same guarded slot.
     expect(ENGINE_SOURCE.match(/this\.bristleReliefPass\(/g) ?? []).toHaveLength(1)
     expect(brush.match(/this\.bristleReliefPass\(/g) ?? []).toHaveLength(1)
-    // Quick 261123-hr5 + quick 261220-owk + 261223-nih: the erode pair, called
-    // from the signed negative half, the progressive Replace pre-deposit pair
-    // and the water dilution (the brush watercolor gate + the Water tool).
-    expect(ENGINE_SOURCE.match(/this\.reliefErode\(/g) ?? []).toHaveLength(4)
+    // Quick 261123-hr5 + quick 261220-owk + 261223-nih + 261225-hvk: the erode
+    // pair, called from the signed negative half, the progressive Replace
+    // pre-deposit pair, the water dilution (the brush watercolor gate + the
+    // Water tool) and the Blender's watercolor arm.
+    expect(ENGINE_SOURCE.match(/this\.reliefErode\(/g) ?? []).toHaveLength(5)
     expect(ENGINE_SOURCE.match(/this\.bristleReliefErode\(/g) ?? []).toHaveLength(2)
     expect(brush.match(/this\.reliefErode\(/g) ?? []).toHaveLength(3)
     expect(brush.match(/this\.bristleReliefErode\(/g) ?? []).toHaveLength(2)

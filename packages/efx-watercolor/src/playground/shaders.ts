@@ -242,6 +242,123 @@ void main(){
   o0 = vec4(uAmount * f);
 }`;
 
+// 261225-hvk (Quick Prompt 03): the shared blender footprint prelude. It is
+// the stampFS footprint body (same silhouette, rotation, dry re-threshold and
+// paper-tooth gate) plus the document SolidTuning tip-sampler rows: Tip blur
+// -> uTipBlur (the mip bias) and Sampling -> uTipSample (the six shifted taps
+// along the tip's V axis — the STUDY_TIP_MASK tipTap law). Every blender
+// footprint program interpolates this ONE prelude, so the read mask and the
+// re-deposit mask can never diverge. `texture(uTip, uv, blurBias)` is the
+// fragment-shader mip-bias form: bias 0 / sample 0 reproduce stampFS's own
+// `texture(uTip, uv)` read.
+export const BLENDER_FOOTPRINT = `uniform sampler2D uTip, uPaper;
+uniform float uAspect, uRadius, uTipAspect, uRound, uGrain, uGrainThr;
+uniform float uRough, uJitter;
+uniform float uTipRotation;
+uniform vec2 uPoint, uAxis;
+uniform float uTipBlur, uTipSample;
+float blenderTap(vec2 uv, float shift, float blurBias){
+  return texture(uTip, vec2(uv.x, fract(uv.y + shift)), blurBias).r;
+}
+float blenderFootprint(vec2 vUv){
+  vec2 p = vUv - uPoint; p.x *= uAspect;
+  vec2 q = vec2(dot(p, uAxis), dot(p, vec2(-uAxis.y, uAxis.x))) / uRadius;
+  q.y /= uTipAspect;
+  // Rotate the TIP-SPACE sampling coordinates only. The discard test and every
+  // footprint value below keep using the UNROTATED q.
+  float a = uTipRotation;
+  vec2 tq = vec2(q.x * cos(a) - q.y * sin(a), q.x * sin(a) + q.y * cos(a));
+  if (abs(q.x) > 1.0 || abs(q.y) > 1.0) discard;
+  float e0 = fract(sin(dot(uPoint, vec2(12.9898, 78.233))) * 43758.5453);
+  float e1 = fract(e0 * 63.7264 + 0.37);
+  vec2 uv = clamp(tq * 0.5 + 0.5 + (vec2(e0, e1) - 0.5) * uJitter, 0.0, 1.0);
+  // SolidTuning Tip blur -> the tip mip bias; Sampling -> the shifted-tap union
+  // along the tip's V axis, gated by step(1e-4, uTipSample).
+  float blurBias = clamp(uTipBlur, 0.0, 1000.0) * 0.0072;
+  float t = texture(uTip, uv, blurBias).r;
+  float sDose = clamp(uTipSample, 0.0, 5000.0) * 0.0002;
+  float sMax = max(blenderTap(uv, sDose * 0.1667, blurBias),
+    max(blenderTap(uv, sDose * 0.3333, blurBias),
+      max(blenderTap(uv, sDose * 0.5, blurBias),
+        max(blenderTap(uv, sDose * 0.6667, blurBias),
+          max(blenderTap(uv, sDose * 0.8333, blurBias),
+            blenderTap(uv, sDose, blurBias))))));
+  t = mix(t, max(t, sMax), step(1e-4, uTipSample));
+  // Re-threshold the tip into a hard, crumbly mask (uRough 0 keeps the smooth
+  // alpha every wet brush expects) — the stampFS law verbatim.
+  float th = uRough * 0.45;
+  float dry = smoothstep(th, th + 0.02, t);
+  float sharp = mix(t, dry, step(0.0001, uRough));
+  float d = dot(q, q);
+  float round = 1.0 - smoothstep(0.15, 1.0, d);
+  float f = mix(sharp, round, uRound);
+  float h = texture(uPaper, vUv).g;
+  f *= mix(1.0, smoothstep(uGrainThr - 0.08, uGrainThr + 0.08, h), uGrain);
+  return f;
+}`;
+// 261225-hvk: the blender snapshot — ink.read + fixed on BOTH attachments. The
+// full 4-lane RGBA16F views survive (the S lane included), unlike the bristle
+// snapshot which packs cover into .a. Drawn once per dab over the union of the
+// dab rect and its motion-lag source rect.
+export const blenderSnapFS = `${HEADER}
+layout(location=0) out vec4 o0;
+layout(location=1) out vec4 o1;
+uniform sampler2D uInkA, uInkB, uFixedA, uFixedB;
+void main(){
+  o0 = texture(uInkA, vUv) + texture(uFixedA, vUv);
+  o1 = texture(uInkB, vUv) + texture(uFixedB, vUv);
+}`;
+// 261225-hvk: the colour attenuation — the MRT mask (uAmount x footprint) drawn
+// into ink.read and fixed under ZERO / ONE_MINUS_SRC_COLOR (dst' = dst - src).
+export const blenderAttenFS = `${HEADER}
+layout(location=0) out vec4 o0;
+layout(location=1) out vec4 o1;
+${BLENDER_FOOTPRINT}
+uniform float uAmount;
+void main(){
+  float f = blenderFootprint(vUv);
+  o0 = vec4(uAmount * f);
+  o1 = vec4(uAmount * f);
+}`;
+// 261225-hvk: the relief attenuation — the same footprint mask on the single
+// R16F thickness target.
+export const blenderReliefAttenFS = `${HEADER}
+layout(location=0) out vec4 o0;
+${BLENDER_FOOTPRINT}
+uniform float uAmount;
+void main(){
+  float f = blenderFootprint(vUv);
+  o0 = vec4(uAmount * f);
+}`;
+// 261225-hvk: the colour re-deposit — the snapshot sampled one motion lag back
+// (vUv - uOffset), scaled by uStrength x the SAME footprint mask (uSnapA/B =
+// blenderSnap.tex[0]/[1]), added into ink.read under ONE / ONE.
+export const blenderDepositFS = `${HEADER}
+layout(location=0) out vec4 o0;
+layout(location=1) out vec4 o1;
+${BLENDER_FOOTPRINT}
+uniform vec2 uOffset;
+uniform float uStrength;
+uniform sampler2D uSnapA, uSnapB;
+void main(){
+  float f = blenderFootprint(vUv);
+  vec2 suv = vUv - uOffset;
+  o0 = texture(uSnapA, suv) * (uStrength * f);
+  o1 = texture(uSnapB, suv) * (uStrength * f);
+}`;
+// 261225-hvk: the relief re-deposit — the relief snapshot sampled one motion
+// lag back x uAmount x the same footprint mask, added into relief.
+export const blenderReliefFS = `${HEADER}
+layout(location=0) out vec4 o0;
+${BLENDER_FOOTPRINT}
+uniform vec2 uOffset;
+uniform float uAmount;
+uniform sampler2D uReliefSnap;
+void main(){
+  float f = blenderFootprint(vUv);
+  o0 = vec4(texture(uReliefSnap, vUv - uOffset).r * uAmount * f);
+}`;
+
 // Phase 67 (PROJ-13, D-04, D-05, D-07, D-09, PROJ-15): the decal relief
 // deposit — the GPU mirror of decalReliefDeposit in decalRelief.ts. The
 // document-uv placement raster is RGBA8 canvas-order: R = the Height byte

@@ -9,7 +9,7 @@
 //       path (D-20). Unpainted pixels stay untouched (alpha 0).
 //    2. sheet deposit (56-03): stampTool / depositStrokeOnSheet
 //       drive the FluidSheet via the four tools
-//       (brush | water | pen | lift) — the fluid-core path the
+//       (brush | water | blender | lift) — the fluid-core path the
 //       look laws pin. All randomness from seededRng(traceSeed,
 //       streamKey) with distinct stream keys per role
 //       ('water' | 'pigment' | 'granulation', D-20).
@@ -50,7 +50,7 @@ export { AQUARELLE_TOOLS } from '../payload/toStudioStroke'
 export const ENGINE_TOOLS: readonly AquarelleTool[] = Object.freeze([
   'brush',
   'water',
-  'pen',
+  'blender',
   'lift',
 ] as const)
 
@@ -59,7 +59,7 @@ const TOOL_SET: ReadonlySet<string> = new Set<string>(ENGINE_TOOLS)
 /** Fail-closed tool guard — throws on any kind outside the ENGINE union. */
 export function assertAquarelleTool(tool: string): asserts tool is AquarelleTool {
   if (!TOOL_SET.has(tool)) {
-    throw new RangeError(`Unknown aquarelle tool: ${tool} (expected brush | water | pen | lift)`)
+    throw new RangeError(`Unknown aquarelle tool: ${tool} (expected brush | water | blender | lift)`)
   }
 }
 
@@ -142,23 +142,15 @@ export interface ToolStampOptions {
   reservoir?: number
 }
 
-/** Pen marks are thinner and harder than brush at equal size (AQUA-02). */
-const PEN_RADIUS_SCALE = 0.42
-/** Pen lays a denser, drier mark. */
-const PEN_STRENGTH_SCALE = 1.35
-const PEN_WATER_SCALE = 0.35
 /** Flat-top body of the brush stamp (fraction of radius at full coverage). */
 const BRUSH_BODY = 0.0
-/** Flat-top body of the pen stamp — still a soft core so consecutive stamps merge. */
-const PEN_BODY = 0.3
 /**
  * Per-stamp pigment load at full coverage. Brush is a translucent
  * wash so overlapping stamps build a glaze instead of a plastic
- * tube; pen is denser (AQUA-02). These are per-TICK deposits (the
- * live surface stamps once per host tick).
+ * tube. These are per-TICK deposits (the live surface stamps once
+ * per host tick).
  */
 const BRUSH_LOAD = 0.2
-const PEN_LOAD = 0.34
 /** Hard ceiling on the resolved load multiplier (load × capacity). */
 const MAX_LOAD_SCALE = 1.6
 /** Water reactivation: fraction of fixed pigment a water stamp lifts back into suspension. */
@@ -310,7 +302,7 @@ function stampLift(
   }
 }
 
-/** Pigment stamp (tools 'brush' / 'pen') — pigment + wetness. */
+/** Pigment stamp (tool 'brush') — pigment + wetness. */
 function stampPigment(
   sheet: FluidSheet,
   cx: number,
@@ -338,7 +330,7 @@ function stampPigment(
   const wobble = 1 + (rng() - 0.5) * 0.06 * Math.max(0, grain)
   const re = r * wobble
   // Grain scales with the mark: a wash carries paper tooth, a thin
-  // pen line stays clean (fixed-pixel noise aliases into beads).
+  // line stays clean (fixed-pixel noise aliases into beads).
   const grainScale = Math.min(1, re / 10)
   const mottleScale = Math.max(1.8, re * 0.45)
   const edgeScale = Math.max(1.5, re * 0.3)
@@ -353,7 +345,7 @@ function stampPigment(
       const rEff = re * (1 + (edgeNoise - 0.5) * 0.05 * Math.max(0, grain) * grainScale)
       if (dist > rEff) continue
       // Soft radial falloff. body=0 is a smooth wash (brush);
-      // body>0 keeps a denser core and a harder rim (pen).
+      // body>0 keeps a denser core and a harder rim.
       const inner = rEff * body
       const t = dist <= inner ? 1 : clamp01((rEff - dist) / Math.max(1e-6, rEff - inner))
       const coverage = smoothstep(t) * strength
@@ -430,20 +422,15 @@ export function stampTool(
         splatVelocity(sheet, cx, cy, radius * 1.2, vx / mag, vy / mag, flow * 1.8)
       }
       return
-    case 'pen':
-      stampPigment(
-        sheet,
-        cx,
-        cy,
-        radius * PEN_RADIUS_SCALE,
-        strength * PEN_STRENGTH_SCALE,
-        water * PEN_WATER_SCALE,
-        color,
-        PEN_BODY,
-        rng,
-        PEN_LOAD * loadScale,
-        grain,
-      )
+    case 'blender':
+      // 261225-hvk (Quick Prompt 03): water push only on the CPU oracle — the
+      // live-sheet smear is an engine-render law; the blender probe rows run
+      // against the engine.
+      stampWet(sheet, cx, cy, radius, water > 0 ? water : 1, rng)
+      if (flow > 0) {
+        const mag = Math.hypot(vx, vy)
+        if (mag > 1e-4) splatVelocity(sheet, cx, cy, radius * 1.15, vx / mag, vy / mag, flow * 3.5)
+      }
       return
     default:
       // Unreachable — assertAquarelleTool already threw.
@@ -522,16 +509,19 @@ export function resolveAquarelleResponse(
 
 /**
  * Effective on-sheet radius for a tool at the given base radius.
- * Pen is thinner than brush at equal Size (AQUA-02). Gap-bridging
- * MUST use this or a pen stroke beads into separate discs.
+ * 261225-hvk (Quick Prompt 03): the Blender shares the brush radius, so
+ * this is the base radius for every engine tool. Gap-bridging MUST use
+ * this so a stroke never beads into separate discs.
  */
 export function toolEffectiveRadius(tool: AquarelleTool, baseRadius: number): number {
-  return tool === 'pen' ? baseRadius * PEN_RADIUS_SCALE : baseRadius
+  void tool
+  return baseRadius
 }
 
 /** Gap-bridge spacing as a fraction of the tool-effective radius. */
 export function toolBridgeFraction(tool: AquarelleTool): number {
-  return tool === 'pen' ? 0.28 : 0.35
+  void tool
+  return 0.35
 }
 
 /**
@@ -666,10 +656,9 @@ export function depositStroke(
   const overrides = stroke.engine.toolOverrides ?? toolOverridesFromTip(tip)
   const sizeParam = stroke.engine.params['size']
   const baseRadius = Math.max(1, (Number.isFinite(sizeParam) ? Number(sizeParam) : 12) / 2)
-  // Pen is thinner than brush at equal size (AQUA-02) — same law as the sheet path.
-  const tool = stroke.engine.tool
-  const toolScale = tool === 'pen' ? PEN_RADIUS_SCALE : 1
-  const radius = Math.max(1, baseRadius * (overrides.tip ?? 1) * toolScale)
+  // 261225-hvk (Quick Prompt 03): the Blender shares the brush radius — same
+  // law as the sheet path, no per-tool scale.
+  const radius = Math.max(1, baseRadius * (overrides.tip ?? 1))
 
   // Deterministic scatter — per-stroke stream, never an unseeded RNG (D-20).
   const rng = seededRng(stroke.traceSeed, 'deposit')

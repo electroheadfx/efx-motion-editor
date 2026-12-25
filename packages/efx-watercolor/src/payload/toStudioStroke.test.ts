@@ -434,7 +434,7 @@ describe('toStudioStroke raw pointer ticks (quick 261116-rp)', () => {
 
 describe('AquarelleTool payload union (quick 261121-mtu)', () => {
   it("lists exactly five payload tools, in tool-row order — 'watercolor' second", () => {
-    expect([...AQUARELLE_TOOLS]).toEqual(['brush', 'watercolor', 'water', 'pen', 'lift'])
+    expect([...AQUARELLE_TOOLS]).toEqual(['brush', 'watercolor', 'water', 'blender', 'lift'])
   })
 
   it('isAquarellePaintTool is true for brush and watercolor only', () => {
@@ -450,10 +450,11 @@ describe('AquarelleTool payload union (quick 261121-mtu)', () => {
     expect(decoded.engine.tool).toBe('watercolor')
   })
 
-  it('keeps the four legacy payloads byte-identical through a JSON round trip', () => {
-    // Additive contract: widening the union must not touch what a stored
-    // brush/water/pen/lift stroke serialises to — no migration, no new keys.
-    for (const tool of ['brush', 'water', 'pen', 'lift'] as const) {
+  it('keeps the four payloads byte-identical through a JSON round trip', () => {
+    // Additive contract: quick 261225-hvk swaps the rail pen slot for the
+    // blender — the stored brush/water/blender/lift shapes carry no migration
+    // and no new keys.
+    for (const tool of ['brush', 'water', 'blender', 'lift'] as const) {
       const projected = toStudioStroke(makeRuntimeStroke({ tool }))
       const json = JSON.stringify(projected.engine)
       const reparsed = JSON.parse(json) as { tool: string }

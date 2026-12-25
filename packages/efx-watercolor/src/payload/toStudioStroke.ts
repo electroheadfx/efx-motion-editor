@@ -52,24 +52,28 @@ import type { AquarelleAnchor, AquarelleCurveMode } from './vectorPath'
 export type { AquarelleDryEvent, AquarellePayloadEvent } from './dryEvent'
 
 /**
- * The PAYLOAD tool union — five members (261121-mtu).
+ * The PAYLOAD tool union — five members (261121-mtu, quick 261225-hvk).
  *
  * The ENGINE union (`Engine.Tool`, `engine/deposit.ts`'s local
- * `ENGINE_TOOLS`) stays four (brush | water | pen | lift). `'watercolor'`
+ * `ENGINE_TOOLS`) stays four (brush | water | blender | lift). `'watercolor'`
  * is a PAYLOAD-ONLY paint tool: it adds no deposit law and maps to the
  * engine's `brush` at the adapter seam. The distinction it carries is the
  * brush/medium family the tool exposes (the watercolor group and its
  * medium), not a fifth engine mode. Dry is a recorded timeline event, not
  * a paint tool (D-15).
+ *
+ * Quick 261225-hvk (Quick Prompt 03): the rail's once-pen slot now carries
+ * the Blender — a real engine mode, not a payload alias — so the fourth
+ * payload member is `blender`, not a renamed `pen`.
  */
-export type AquarelleTool = 'brush' | 'watercolor' | 'water' | 'pen' | 'lift'
+export type AquarelleTool = 'brush' | 'watercolor' | 'water' | 'blender' | 'lift'
 
 /** Exhaustive payload tool list, in tool-row order (`'watercolor'` appended). */
 export const AQUARELLE_TOOLS: readonly AquarelleTool[] = Object.freeze([
   'brush',
   'watercolor',
   'water',
-  'pen',
+  'blender',
   'lift',
 ] as const)
 

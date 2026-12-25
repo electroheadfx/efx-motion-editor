@@ -282,14 +282,14 @@ describe('the deleted rev-4 seam', () => {
 })
 
 describe('the untouched branches', () => {
-  it('has no coverageDeposit call in the water, pen or lift branches', () => {
-    const water = sliceBetween(ENGINE, "case 'water': {", "case 'pen': {")
-    const pen = sliceBetween(ENGINE, "case 'pen': {", "case 'lift': {")
+  it('has no coverageDeposit call in the water, blender or lift branches', () => {
+    const water = sliceBetween(ENGINE, "case 'water': {", "case 'blender': {")
+    const blender = sliceBetween(ENGINE, "case 'blender': {", "case 'lift': {")
     // Comment-stripped anchors: the section banners are comments, so the
     // slices end on the next code declaration instead.
     const liftCase = sliceBetween(ENGINE, "case 'lift': {", 'private eachDab(s: Stroke')
     expectNotContains(water, 'coverageDeposit')
-    expectNotContains(pen, 'coverageDeposit')
+    expectNotContains(blender, 'coverageDeposit')
     expectNotContains(liftCase, 'coverageDeposit')
     const liftBody = sliceBetween(
       ENGINE,

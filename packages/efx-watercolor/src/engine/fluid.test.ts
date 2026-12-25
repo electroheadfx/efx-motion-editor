@@ -7,8 +7,8 @@
 //    4. conservation (pigment never seeps onto dry pixels)
 //    5. tool 'water' wets without pigment
 //    6. tool 'lift' removes wet AND dried pigment, deposits nothing
-//    7. tool 'pen' thinner mark than 'brush' at equal size
-//    8. tool union exhaustiveness: brush | water | pen | lift
+//    7. tool 'blender' pushes water only — never deposits pigment
+//    8. tool union exhaustiveness: brush | water | blender | lift
 //    9. determinism (same stroke + traceSeed ⇒ same bytes)
 //  plus the flagged idle/no-op assumptions (empty sheet, dt=0).
 //
@@ -368,35 +368,16 @@ describe("tool 'lift'", () => {
 })
 
 // ---------------------------------------------------------------------------
-// 7. Tool 'pen' (AQUA-02)
+// 7. Tool 'blender' (quick 261225-hvk — Quick Prompt 03)
 // ---------------------------------------------------------------------------
 
-describe("tool 'pen'", () => {
-  it('deposits a thinner mark than brush at equal size parameter', () => {
-    const brushSheet = createSheet(W, H)
-    const penSheet = createSheet(W, H)
-    const size = 10
-
-    stampTool(brushSheet, 'brush', 16, 16, {
-      radius: size / 2,
-      strength: 1,
-      water: 0.5,
-      color: '#2244aa',
-    })
-    stampTool(penSheet, 'pen', 16, 16, {
-      radius: size / 2,
-      strength: 1,
-      water: 0.2,
-      color: '#2244aa',
-    })
-
-    const brushPixels = countPigmented(brushSheet)
-    const penPixels = countPigmented(penSheet)
-
-    expect(brushPixels).toBeGreaterThan(0)
-    expect(penPixels).toBeGreaterThan(0)
-    // Thinner: fewer pigmented pixels at the same size parameter.
-    expect(penPixels).toBeLessThan(brushPixels)
+describe("tool 'blender'", () => {
+  it('pushes water only — never deposits pigment (the live smear is an engine law)', () => {
+    const sheet = createSheet(W, H)
+    stampTool(sheet, 'blender', 16, 16, { radius: 5, water: 1 })
+    expect(wetPixelCount(sheet)).toBeGreaterThan(0)
+    expect(totalPigment(sheet)).toBe(0)
+    expect(countPigmented(sheet)).toBe(0)
   })
 })
 
@@ -405,8 +386,8 @@ describe("tool 'pen'", () => {
 // ---------------------------------------------------------------------------
 
 describe('tool union exhaustiveness', () => {
-  it("the ENGINE exposes exactly 'brush' | 'water' | 'pen' | 'lift' — no fifth tool kind", () => {
-    expect([...ENGINE_TOOLS].sort()).toEqual(['brush', 'lift', 'pen', 'water'])
+  it("the ENGINE exposes exactly 'brush' | 'water' | 'blender' | 'lift' — no fifth tool kind", () => {
+    expect([...ENGINE_TOOLS].sort()).toEqual(['blender', 'brush', 'lift', 'water'])
   })
 
   it("rejects the payload-only 'watercolor' — it is not an engine mode", () => {

@@ -83,6 +83,19 @@ export interface AquarelleCanonicalParams {
    */
   reliefPressure: number
   /**
+   * Quick 261225-hvk (Quick Prompt 03): the Blender's attenuation weight,
+   * 0..100. 0 smears nothing; 100 is full strength. The engine maps it to the
+   * 0..1 blendStrength (blenderWeight).
+   */
+  blendStrength: number
+  /**
+   * Quick 261225-hvk (Quick Prompt 03): the Blender's dilution, 0..100. 0
+   * re-deposits the moved load in full; 100 carries 0.4x the weight — the
+   * moved load is thinned, never a new pigment. The engine maps it to the
+   * 0..1 dilution (blenderCarry / blenderWet).
+   */
+  dilution: number
+  /**
    * 64-22 (D-22, §6): the gather's coverage-band width, 0..100. Widens the
    * §4.4 softness band on a bristle response; non-bristle responses never
    * read it. 0 is the §6 `paint.softness` band (0.09).
@@ -186,6 +199,10 @@ export const DEFAULT_CANONICAL_PARAMS: Readonly<AquarelleCanonicalParams> = Obje
   reliefReplace: 0,
   reliefEdge: 0,
   reliefPressure: 50,
+  // Quick 261225-hvk (Quick Prompt 03): the Blender defaults — half strength,
+  // half dilution.
+  blendStrength: 50,
+  dilution: 50,
   feather: 0,
   pickup: 100,
   refill: 60,
@@ -309,6 +326,10 @@ export function toEngineParams(
     reliefEdge: clamp01(num(p.reliefEdge, d.reliefEdge) / 100),
     // Quick 261225-gdd: the pressure→thickness gain on the same 0..100 → 0..1 table (50 = neutral).
     reliefPressure: clamp01(num(p.reliefPressure, d.reliefPressure) / 100),
+    // Quick 261225-hvk (Quick Prompt 03): the Blender's Blender strength and
+    // Dilution rows on the same 0..100 → 0..1 table.
+    blendStrength: clamp01(num(p.blendStrength, d.blendStrength) / 100),
+    dilution: clamp01(num(p.dilution, d.dilution) / 100),
     feather: clamp01(num(p.feather, d.feather) / 100),
     pickup: clamp01(num(p.pickup, d.pickup) / 100),
     refill: clamp01(num(p.refill, d.refill) / 100),

@@ -208,12 +208,15 @@ export function strokeRandomForMutationId(mutationId: number): () => number {
  * intent: `watercolor` is a paint stroke and deposits through the engine's
  * `brush` mode — the distinction it carries (watercolor brush family and
  * medium) is exposure, not a new deposit law.
+ *
+ * Quick 261225-hvk (Quick Prompt 03): the once-pen slot carries `blender` —
+ * a real engine mode of its own (`blender: 'blender'`).
  */
 const PAYLOAD_TOOL_TO_ENGINE: Readonly<Record<AquarelleTool, Tool>> = Object.freeze({
   brush: 'brush',
   watercolor: 'brush',
   water: 'water',
-  pen: 'pen',
+  blender: 'blender',
   lift: 'lift',
 })
 
