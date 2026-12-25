@@ -483,15 +483,15 @@ describe('relief deposit (MED-14)', () => {
     // 0.60 (the T_bury anchor); full pressure reaches the delivered depth
     // (reliefTaper(1) === 1, the old full-press factor). The taper lives
     // ONCE in toothGate.ts and is imported — never a private copy here.
-    // 261222-vo7 revision (UAT 2026-12-23): the brush deposit's press goes
-    // through ridgeBasePress (identity at reliefEdge 0); the smoothRelief
-    // dig keeps the plain reliefTaper (1 occurrence left in Engine.ts).
-    expect(ENGINE_SOURCE).toContain('const reliefPress = reliefTaper(pr);')
+    // 261225-gdd: the pressure→thickness gain wraps the effective base press
+    // in both deposit sites; ridgeBasePress / reliefTaper remain the ONE base
+    // press authority (dig keeps the plain taper, brush the ridge base).
+    expect(ENGINE_SOURCE).toContain('const reliefPress = thicknessGain(P.reliefPressure, solidDig ? 1 : reliefTaper(pr));')
     expect(ENGINE_SOURCE).not.toContain('EMBOSS_PRESS_FLOOR')
     expect(ENGINE_SOURCE).not.toContain('embossPress')
-    expect(ENGINE_SOURCE.match(/const reliefPress = reliefTaper\(pr\);/g) ?? []).toHaveLength(1)
-    expect(brush).toContain('const reliefPress = reliefTaper(pr);')
-    expect(brush).toContain('const reliefPress = bristle ? ridgeBasePress(pr, P.reliefEdge) : reliefTaper(pr);')
+    expect(ENGINE_SOURCE.match(/const reliefPress = thicknessGain\(P\.reliefPressure, solidDig \? 1 : reliefTaper\(pr\)\);/g) ?? []).toHaveLength(1)
+    expect(brush).toContain('const basePress = bristle ? ridgeBasePress(pr, P.reliefEdge) : reliefTaper(pr);')
+    expect(brush).toContain('const reliefPress = thicknessGain(P.reliefPressure, solidFilm ? 1 : basePress);')
     // Solid Bristle corrective (261206-gjh) / quick 261206-q3u: the solid
     // response deposits its film at a FIXED reference (the UI row 2); since
     // q3u the dab amount is itself pressure-free (the conc gate), so the
@@ -514,7 +514,7 @@ describe('relief deposit (MED-14)', () => {
     // Post-UAT 2026-11-21: a bristle response deposits through the gather's
     // real coverage; every other response keeps reliefFS's footprint.
     expect(brush).toContain(
-      'if (bristle) this.bristleReliefPass(dx, dy, dr, angle, reliefAmount, contactPr, alongPx, this.bristleEndCap, P.reliefEdge, clamp(pr, 0, 1));',
+      'if (bristle) this.bristleReliefPass(dx, dy, dr, angle, reliefAmount, contactPr, alongPx, this.bristleEndCap, P.reliefEdge, clamp(pr, 0, 1), ridgeAmount);',
     )
     expect(brush).toContain(
       'else this.brushRelief(dx, dy, dr, angle, reliefAmount, dryness, grainThr);',
@@ -585,7 +585,7 @@ describe('relief deposit (MED-14)', () => {
     // The import wiring: the './toothGate' import carries reliefDilute and the
     // './brushes' import carries brushGroupOf.
     expect(ENGINE_SOURCE).toContain(
-      "import { LEVEL_BASE, REPLACE_KEEP_BASE, levelRadiusPx, reliefDilute, reliefTaper, ridgeBasePress, tiltAcross } from './toothGate';",
+      "import { LEVEL_BASE, REPLACE_KEEP_BASE, levelRadiusPx, reliefDilute, reliefTaper, ridgeBasePress, thicknessGain, tiltAcross } from './toothGate';",
     )
     expect(ENGINE_SOURCE).toContain(
       "import { BRUSH_PRESETS, brushGroupOf, brushTipCacheKey, buildBrush, isBristleResponse, isStudyTipTexture, isSurfaceBristleResponse, tipRowsForUpload, type Brush } from './brushes';",
@@ -686,7 +686,7 @@ describe('signed emboss (quick 261123-hr5)', () => {
 
   it('branches on the sign after the untouched positive deposit, before the wet pass', () => {
     const brush = sliceBetween(ENGINE_SOURCE, "case 'brush': {", "case 'water': {")
-    const positiveAt = brush.indexOf('if (reliefAmount > 0) {')
+    const positiveAt = brush.indexOf('} else if (reliefAmount > 0 || (bristle && ridgeAmount > 0)) {')
     const erodeAt = brush.indexOf('else if (reliefAmount < 0) {')
     const wetAt = brush.indexOf('if (wet > 0) this.brushWet(')
     expect(positiveAt, 'positive deposit gate missing').toBeGreaterThanOrEqual(0)
@@ -756,7 +756,7 @@ describe('progressive Replace (quick 261220-owk)', () => {
     expect(brush).toContain(
       'else this.reliefErode(dx, dy, dr, angle, replace, dryness, grainThr);',
     )
-    const positiveAt = brush.indexOf('if (reliefAmount > 0) {')
+    const positiveAt = brush.indexOf('} else if (reliefAmount > 0 || (bristle && ridgeAmount > 0)) {')
     const replaceGateAt = brush.indexOf('if (replace > 0) {')
     const depositAt = brush.indexOf('this.bristleReliefPass(dx, dy, dr, angle, reliefAmount')
     expect(positiveAt, 'positive deposit gate missing').toBeGreaterThanOrEqual(0)
@@ -864,7 +864,7 @@ describe('Cmd-held relief erosion (PROJ-16)', () => {
     expect(branch).toContain('const norm = clamp(Math.sqrt(0.5 / b.tipMean), 0.7, 2.2);')
     expect(branch).toContain('let amount = conc * Math.min(b.spacing, 1) / 1.8 * norm * dwell / this.samplingScale();')
     expect(branch).toContain('if (amountScale !== 1) amount *= amountScale;')
-    expect(branch).toContain('const reliefPress = reliefTaper(pr);')
+    expect(branch).toContain('const reliefPress = thicknessGain(P.reliefPressure, solidDig ? 1 : reliefTaper(pr));')
     expect(branch).toContain('const reliefAmount = solidDig')
     expect(branch).toContain('? SOLID_EMBOSS_REFERENCE * amount * RELIEF_GAIN')
     expect(branch).toContain(': P.emboss * amount * RELIEF_GAIN * reliefPress;')
@@ -1127,7 +1127,7 @@ describe('relief grain leveling — Law 2 layer path (261222-fhh)', () => {
     const level = sliceBetween(ENGINE_SOURCE, 'private beginLevel(', 'private mergeStrokeLayer(')
     expect(level).toContain('if (this.burialOn()) s.levelRadiusPx = levelRadiusPx(this.radius(s.tool, 0, 0, 1) * this.dh);')
     expect(level).toContain('this.g.blit(this.relief.views[0]!, 0, 0, this.liveReliefEq!.views[0]!, 0, 0, this.dw, this.dh);')
-    expect(ENGINE_SOURCE).toContain("import { LEVEL_BASE, REPLACE_KEEP_BASE, levelRadiusPx, reliefDilute, reliefTaper, ridgeBasePress, tiltAcross } from './toothGate';")
+    expect(ENGINE_SOURCE).toContain("import { LEVEL_BASE, REPLACE_KEEP_BASE, levelRadiusPx, reliefDilute, reliefTaper, ridgeBasePress, thicknessGain, tiltAcross } from './toothGate';")
     expect(ENGINE_SOURCE).toContain('levelRadiusPx: number;')
     expect(ENGINE_SOURCE).toContain('directLevel: boolean;')
     expect(ENGINE_SOURCE.match(/levelRadiusPx: 0, directLevel: false,/g) ?? []).toHaveLength(2)
@@ -1139,7 +1139,7 @@ describe('relief grain leveling — Law 2 layer path (261222-fhh)', () => {
     expect(brush).toContain('if (!(levelActive && this.layerOpen)) {')
     const skipAt = brush.indexOf('if (!(levelActive && this.layerOpen)) {')
     const erodeAt = brush.indexOf('if (bristle) this.bristleReliefErode(dx, dy, dr, angle, replace, contactPr, alongPx, this.bristleEndCap);')
-    const depositAt = brush.indexOf('if (bristle) this.bristleReliefPass(dx, dy, dr, angle, reliefAmount, contactPr, alongPx, this.bristleEndCap, P.reliefEdge, clamp(pr, 0, 1));')
+    const depositAt = brush.indexOf('if (bristle) this.bristleReliefPass(dx, dy, dr, angle, reliefAmount, contactPr, alongPx, this.bristleEndCap, P.reliefEdge, clamp(pr, 0, 1), ridgeAmount);')
     expect(erodeAt).toBeGreaterThan(skipAt)
     expect(depositAt).toBeGreaterThan(erodeAt)
     expect(brush).toContain('if (replace > 0) {')
@@ -1317,7 +1317,7 @@ describe('relief grain leveling — Law 2 direct path (261222-fhh)', () => {
     // historical reliefAmount > 0 arm.
     expect(brush).toContain('if (directLevel) {')
     const unifiedAt = brush.indexOf('if (directLevel) {')
-    const histAt = brush.indexOf('} else if (reliefAmount > 0) {', unifiedAt)
+    const histAt = brush.indexOf('} else if (reliefAmount > 0 || (bristle && ridgeAmount > 0)) {', unifiedAt)
     expect(histAt).toBeGreaterThan(unifiedAt)
     const unified = brush.slice(unifiedAt, histAt)
     expect(unified).toContain('const p = this.reliefUnifiedProgram();')

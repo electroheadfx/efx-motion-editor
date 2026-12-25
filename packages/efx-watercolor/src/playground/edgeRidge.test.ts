@@ -15,9 +15,11 @@
 //   2. RIDGE_GLSL defines ridgeEdge(across, a, tiltAcross) and the
 //      revision's ridgePress(p) = pow(clamp(p,0,1), RIDGE_PRESS_POW);
 //      both bristleReliefFS and bristleReliefUnifiedSource interpolate
-//      it, declare uReliefEdge + uEdgePress + uTiltAcross and add edgeTerm
-//      on top of the coverage a: edgeTerm = uAmount * uReliefEdge *
-//      RIDGE_GAIN * ridgePress(uEdgePress) * e. uEdgePress is the
+//      it, declare uReliefEdge + uEdgePress + uTiltAcross + uRidgeAmount
+//      and add edgeTerm on top of the coverage a: edgeTerm = uRidgeAmount *
+//      uReliefEdge * RIDGE_GAIN * ridgePress(uEdgePress) * e (261225-gdd:
+//      uRidgeAmount is the pre-gain deposit — the ridge is exempt from the
+//      pressure thickness gain). uEdgePress is the
 //      AUTHORED stroke pressure (uPressure is the contact pressure, which
 //      Medium's pressureLink 0 pins at 1).
 //   3. The surface permutations inherit the ridge text via the
@@ -216,7 +218,8 @@ describe('the ridge in bristleReliefFS and bristleReliefUnifiedSource (261222-vo
     expect(bristleReliefFS).toContain('uniform float uEdgePress;')
     expect(bristleReliefFS).toContain('uniform float uTiltAcross;')
     expect(bristleReliefFS).toContain('float e = ridgeEdge(q.x, a, uTiltAcross);')
-    expect(bristleReliefFS).toContain('float edgeTerm = uAmount * uReliefEdge * RIDGE_GAIN * ridgePress(uEdgePress) * e;')
+    expect(bristleReliefFS).toContain('uniform float uRidgeAmount;')
+    expect(bristleReliefFS).toContain('float edgeTerm = uRidgeAmount * uReliefEdge * RIDGE_GAIN * ridgePress(uEdgePress) * e;')
     // The ridge pressure curve never reads the gather's contact pressure.
     expect(bristleReliefFS).not.toContain('ridgePress(uPressure)')
     expect(bristleReliefFS).toContain('o0 = vec4(uAmount * a + edgeTerm);')
@@ -236,7 +239,8 @@ describe('the ridge in bristleReliefFS and bristleReliefUnifiedSource (261222-vo
     expect(bristleReliefUnifiedFS).toContain('uniform float uTiltAcross;')
     expect(bristleReliefUnifiedFS).toContain('float across = dot(rp, uAxis) / uRadius;')
     expect(bristleReliefUnifiedFS).toContain('float e = ridgeEdge(across, a, uTiltAcross);')
-    expect(bristleReliefUnifiedFS).toContain('float edgeTerm = uAmount * uReliefEdge * RIDGE_GAIN * ridgePress(uEdgePress) * e;')
+    expect(bristleReliefUnifiedFS).toContain('uniform float uRidgeAmount;')
+    expect(bristleReliefUnifiedFS).toContain('float edgeTerm = uRidgeAmount * uReliefEdge * RIDGE_GAIN * ridgePress(uEdgePress) * e;')
     expect(bristleReliefUnifiedFS).not.toContain('ridgePress(uPressure)')
     expect(bristleReliefUnifiedFS).toContain(
       'oRelief = vec4(max(0.0, tCur + dBase + uAmount * a + edgeTerm), 0.0, 0.0, 1.0);',
@@ -272,7 +276,7 @@ describe('surface permutations inherit the ridge (261222-vo7)', () => {
       'export const bristleReliefSurfaceFS = bristleReliefFS.replace(\n  BRISTLE_GATHER,',
     )
     expect(bristleReliefSurfaceFS).toContain('float ridgeEdge(float across, float a, float tiltAcross){')
-    expect(bristleReliefSurfaceFS).toContain('float edgeTerm = uAmount * uReliefEdge * RIDGE_GAIN * ridgePress(uEdgePress) * e;')
+    expect(bristleReliefSurfaceFS).toContain('float edgeTerm = uRidgeAmount * uReliefEdge * RIDGE_GAIN * ridgePress(uEdgePress) * e;')
     expect(bristleReliefSurfaceFS).toContain('o0 = vec4(uAmount * a + edgeTerm);')
   })
 
@@ -293,7 +297,7 @@ describe('Engine reliefEdge plumbing and tilt binding (261222-vo7)', () => {
     expect(ENGINE_SOURCE).toContain('reliefEdge: number;')
     expect(ENGINE_SOURCE).toContain('reliefReplace: 0,\n  reliefEdge: 0,')
     expect(ENGINE_SOURCE).toContain(
-      "import { LEVEL_BASE, REPLACE_KEEP_BASE, levelRadiusPx, reliefDilute, reliefTaper, ridgeBasePress, tiltAcross } from './toothGate';",
+      "import { LEVEL_BASE, REPLACE_KEEP_BASE, levelRadiusPx, reliefDilute, reliefTaper, ridgeBasePress, thicknessGain, tiltAcross } from './toothGate';",
     )
   })
 
@@ -336,14 +340,14 @@ describe('Engine reliefEdge plumbing and tilt binding (261222-vo7)', () => {
   })
 
   it('binds uReliefEdge = P.reliefEdge at the direct unified + bristleReliefPass sites and 0 at bristleReliefErode', () => {
-    const direct = sliceBetween(ENGINE_SOURCE, 'if (directLevel) {', '} else if (reliefAmount > 0) {')
+    const direct = sliceBetween(ENGINE_SOURCE, 'if (directLevel) {', '} else if (reliefAmount > 0 || (bristle && ridgeAmount > 0)) {')
     expect(direct).toContain('gl.uniform1f(p.u.uReliefEdge!, P.reliefEdge);')
     expect(direct).toContain('gl.uniform1f(p.u.uEdgePress!, clamp(pr, 0, 1));')
     expect(ENGINE_SOURCE).toContain(
-      'if (bristle) this.bristleReliefPass(dx, dy, dr, angle, reliefAmount, contactPr, alongPx, this.bristleEndCap, P.reliefEdge, clamp(pr, 0, 1));',
+      'if (bristle) this.bristleReliefPass(dx, dy, dr, angle, reliefAmount, contactPr, alongPx, this.bristleEndCap, P.reliefEdge, clamp(pr, 0, 1), ridgeAmount);',
     )
     const pass = sliceBetween(ENGINE_SOURCE, 'private bristleReliefPass(', 'private reliefErode(')
-    expect(pass).toContain('alongPx: number, endCap = false, reliefEdge = 0, edgePress = 0): void {')
+    expect(pass).toContain('alongPx: number, endCap = false, reliefEdge = 0, edgePress = 0, ridgeAmount = 0): void {')
     expect(pass).toContain('gl.uniform1f(p.u.uReliefEdge!, reliefEdge);')
     expect(pass).toContain('gl.uniform1f(p.u.uEdgePress!, edgePress);')
     const erode = sliceBetween(ENGINE_SOURCE, 'private bristleReliefErode(', 'private reliefDig(')
@@ -359,11 +363,12 @@ describe('Engine reliefEdge plumbing and tilt binding (261222-vo7)', () => {
 
   it('the revision pressure split: ridgeBasePress feeds the brush reliefAmount only (dig keeps reliefTaper)', () => {
     const brush = sliceBetween(ENGINE_SOURCE, "case 'brush': {", "case 'water': {")
-    expect(brush).toContain('const reliefPress = bristle ? ridgeBasePress(pr, P.reliefEdge) : reliefTaper(pr);')
+    expect(brush).toContain('const basePress = bristle ? ridgeBasePress(pr, P.reliefEdge) : reliefTaper(pr);')
+    expect(brush).toContain('const reliefPress = thicknessGain(P.reliefPressure, solidFilm ? 1 : basePress);')
     expect(brush).toContain(': P.emboss * amount * RELIEF_GAIN * reliefPress;')
-    // The smoothRelief dig branch keeps the legacy taper (no split there).
+    // The smoothRelief dig branch keeps the legacy taper (wrapped in thicknessGain; no split there).
     const digPress = sliceBetween(ENGINE_SOURCE, 'if (s.smoothRelief) {', 'const bristle = isBristleResponse(b);')
-    expect(digPress).toContain('const reliefPress = reliefTaper(pr);')
+    expect(digPress).toContain('const reliefPress = thicknessGain(P.reliefPressure, solidDig ? 1 : reliefTaper(pr));')
     expect(digPress).not.toContain('ridgeBasePress')
   })
 

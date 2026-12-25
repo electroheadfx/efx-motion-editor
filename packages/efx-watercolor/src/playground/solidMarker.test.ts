@@ -962,7 +962,9 @@ const SOLID_GATHER_HEIGHT = `  float paperH = clamp((texture(uPaper, css / uShee
     float buryFromFilm  = smoothstep(0.05 * uSolidBurialThick, uSolidBurialThick, tPrev);
     float edgeMask      = 1.0 - smoothstep(0.40, 0.78, lateral);
     float interiorMask  = smoothstep(0.35, 0.75, body) * edgeMask;
-    float buryFromPress = smoothstep(0.25, 0.60, uPressure) * interiorMask;
+    float buryPress     = smoothstep(0.25, 0.60, uPressure);
+    float buryGain      = clamp(uReliefPressure, 0.0, 1.0);
+    float buryFromPress = (buryGain <= 0.5 ? 2.0 * buryGain * buryPress : buryPress + (2.0 * buryGain - 1.0) * (1.0 - buryPress)) * interiorMask;
     bury = max(buryFromFilm, buryFromPress);
   }
   float height = mix(paperH, 0.5, max(rimClean, bury));`
@@ -1266,12 +1268,14 @@ describe('Law 1 paper-grain burial (261222-fhh)', () => {
       'if (uBurialOn > 0.5) {',
       'float tPrev         = (uHasReliefRead > 0.5) ? texture(uReliefRead, uv).r : 0.0;',
       'float buryFromFilm  = smoothstep(0.05 * uSolidBurialThick, uSolidBurialThick, tPrev);',
-      'float buryFromPress = smoothstep(0.25, 0.60, uPressure) * interiorMask;',
+      'float buryPress     = smoothstep(0.25, 0.60, uPressure);',
+      'float buryGain      = clamp(uReliefPressure, 0.0, 1.0);',
+      'float buryFromPress = (buryGain <= 0.5 ? 2.0 * buryGain * buryPress : buryPress + (2.0 * buryGain - 1.0) * (1.0 - buryPress)) * interiorMask;',
       'bury = max(buryFromFilm, buryFromPress);',
       'float height = mix(paperH, 0.5, max(rimClean, bury));',
     ]) expectContains(surface, token)
-    // The burial block declares its four surface uniforms once.
-    for (const name of ['uReliefRead', 'uHasReliefRead', 'uBurialOn', 'uSolidBurialThick']) {
+    // The burial block declares its five surface uniforms once.
+    for (const name of ['uReliefRead', 'uHasReliefRead', 'uBurialOn', 'uSolidBurialThick', 'uReliefPressure']) {
       expect(
         (surface.match(new RegExp(`uniform (?:sampler2D|float) ${name};`, 'g')) ?? []).length,
         `${name} is declared once`,
@@ -1282,15 +1286,21 @@ describe('Law 1 paper-grain burial (261222-fhh)', () => {
       expectNotContains(source, 'uBurialOn')
       expectNotContains(source, 'uReliefRead')
       expectNotContains(source, 'uSolidBurialThick')
+      expectNotContains(source, 'uReliefPressure')
+      expectNotContains(source, 'buryGain')
     }
   })
 
-  it('261222-sdc: the gather burial ramp shares the 0.25 / 0.60 taper anchors (old 0.65 / 0.95 ramp gone)', () => {
+  it('261222-sdc: the gather burial ramp shares the 0.25 / 0.60 taper anchors and rides thicknessGain (261225-gdd; old 0.65 / 0.95 ramp gone)', () => {
     // The deposit taper (reliefTaper) and the gather burial ramp share the
     // same 0.25 / 0.60 pressure anchors; the old 0.65 / 0.95 ramp is gone.
+    // 261225-gdd: the ramp rides the thicknessGain twin through uReliefPressure
+    // with interiorMask outside the gain.
     expect(SHADERS).not.toMatch(/smoothstep\(0\.65, 0\.95, uPressure\)/)
     expect(RAW_SHADERS).not.toMatch(/smoothstep\(0\.65, 0\.95, uPressure\)/)
-    expect(SHADERS).toMatch(/float buryFromPress = smoothstep\(0\.25, 0\.60, uPressure\) \* interiorMask;/)
+    expect(SHADERS).toMatch(
+      /float buryFromPress = \(buryGain <= 0\.5 \? 2\.0 \* buryGain \* buryPress : buryPress \+ \(2\.0 \* buryGain - 1\.0\) \* \(1\.0 - buryPress\)\) \* interiorMask;/,
+    )
   })
 
   it('surfaceWeight decodes the B lane into solidBury on both arms', () => {
@@ -1395,6 +1405,7 @@ describe('Law 1 paper-grain burial (261222-fhh)', () => {
     expectContains(bind, 'gl.uniform1f(p.u.uHasReliefRead!, 1.0);')
     expectContains(bind, 'gl.uniform1f(p.u.uBurialOn!, this.burialOn() ? 1 : 0);')
     expectContains(bind, 'gl.uniform1f(p.u.uSolidBurialThick!, burialThickFor(this.brush.id));')
+    expectContains(bind, 'gl.uniform1f(p.u.uReliefPressure!, clamp(this.params.reliefPressure, 0, 1));')
     expectContains(ENGINE, 'private burialOn(): boolean {')
     const gate = sliceBetween(ENGINE, 'private burialOn(): boolean', '}')
     expectContains(gate, 'isSurfaceBristleResponse(this.brush) && this.params.emboss > 0 && this.params.reliefReplace > 0')

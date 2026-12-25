@@ -66,7 +66,7 @@ describe('toEngineParams', () => {
     expect(toEngineParams({ water: 50, load: 25, flow: 100, bleed: 0, dry: 75, edge: 60, granulation: 40 }))
       // 2026-11-28 (Fibers): fiberWarp 100 gives the shipped displacement
       // (1.0); the three fiber arms default 0.
-      .toEqual({ size: 12 / 32, water: 0.5, load: 0.25, flow: 1, bleed: 0, dry: 0.75, edge: 0.6, granulation: 0.4, lift: 0.22, viscosity: 0, body: 0, emboss: 0, reliefReplace: 0, reliefEdge: 0, feather: 0, pickup: 1, refill: 0.6, edgeFade: 0, edgeFalloff: 0.5, edgeBlur: 0, edgeBlurFalloff: 0.5, featherNoise: 0.2, featherFalloff: 0.5, fiberWarp: 1, fiberLine: 0, fiberCell: 0, fiberValue: 0, wetSeconds: 7 });
+      .toEqual({ size: 12 / 32, water: 0.5, load: 0.25, flow: 1, bleed: 0, dry: 0.75, edge: 0.6, granulation: 0.4, lift: 0.22, viscosity: 0, body: 0, emboss: 0, reliefReplace: 0, reliefEdge: 0, reliefPressure: 0.5, feather: 0, pickup: 1, refill: 0.6, edgeFade: 0, edgeFalloff: 0.5, edgeBlur: 0, edgeBlurFalloff: 0.5, featherNoise: 0.2, featherFalloff: 0.5, fiberWarp: 1, fiberLine: 0, fiberCell: 0, fiberValue: 0, wetSeconds: 7 });
   });
 
   // Phase 64 (v2.2.0): Body and Emboss join the medium bag. 0 is neutral —
@@ -111,6 +111,17 @@ describe('toEngineParams', () => {
     expect(toEngineParams({}).reliefEdge).toBe(0);
     expect(toEngineParams({ reliefEdge: Number.NaN }).reliefEdge).toBe(0);
     expect(toEngineParams({ reliefEdge: Number.NEGATIVE_INFINITY }).reliefEdge).toBe(0);
+    // Quick 261225-gdd: the pressure→thickness gain rides the same 0..100 →
+    // 0..1 clamp01 table (0 no thickness, 0.5 the neutral ramp, 1 max), and
+    // the absent/non-finite fallback is the neutral 0.5, never 0.
+    expect(toEngineParams({ reliefPressure: 0 }).reliefPressure).toBe(0);
+    expect(toEngineParams({ reliefPressure: 50 }).reliefPressure).toBe(0.5);
+    expect(toEngineParams({ reliefPressure: 100 }).reliefPressure).toBe(1);
+    expect(toEngineParams({ reliefPressure: 250 }).reliefPressure).toBe(1);
+    expect(toEngineParams({ reliefPressure: -40 }).reliefPressure).toBe(0);
+    expect(toEngineParams({}).reliefPressure).toBe(0.5);
+    expect(toEngineParams({ reliefPressure: Number.NaN }).reliefPressure).toBe(0.5);
+    expect(toEngineParams({ reliefPressure: Number.NEGATIVE_INFINITY }).reliefPressure).toBe(0.5);
   });
 
   it('replays a stroke without the Body, Emboss or Replace key at the neutral default', () => {
@@ -127,6 +138,9 @@ describe('toEngineParams', () => {
     expect(toEngineParams({}).reliefEdge).toBe(0);
     expect(toEngineParams({ reliefEdge: Number.NaN }).reliefEdge).toBe(0);
     expect(toEngineParams({ reliefEdge: Number.NEGATIVE_INFINITY }).reliefEdge).toBe(0);
+    expect(toEngineParams({}).reliefPressure).toBe(0.5);
+    expect(toEngineParams({ reliefPressure: Number.NaN }).reliefPressure).toBe(0.5);
+    expect(toEngineParams({ reliefPressure: Number.NEGATIVE_INFINITY }).reliefPressure).toBe(0.5);
   });
 
   it('declares Body, Emboss and Replace at 0 in the canonical and engine bags', () => {
@@ -134,10 +148,13 @@ describe('toEngineParams', () => {
     expect(DEFAULT_CANONICAL_PARAMS.emboss).toBe(0);
     expect(DEFAULT_CANONICAL_PARAMS.reliefReplace).toBe(0);
     expect(DEFAULT_CANONICAL_PARAMS.reliefEdge).toBe(0);
+    // Quick 261225-gdd: canonical 50 (the neutral ramp) onto engine 0.5.
+    expect(DEFAULT_CANONICAL_PARAMS.reliefPressure).toBe(50);
     expect(DEFAULT_PARAMS.body).toBe(0);
     expect(DEFAULT_PARAMS.emboss).toBe(0);
     expect(DEFAULT_PARAMS.reliefReplace).toBe(0);
     expect(DEFAULT_PARAMS.reliefEdge).toBe(0);
+    expect(DEFAULT_PARAMS.reliefPressure).toBe(0.5);
   });
 
   // Phase 64 / 64-22 (D-22, §3.1, §6): Feather, Pickup and Refill are the

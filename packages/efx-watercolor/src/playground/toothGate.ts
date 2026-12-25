@@ -338,3 +338,34 @@ export function reliefDilute(wetAmount: number): number {
   if (!Number.isFinite(wetAmount)) return 0
   return Math.min(RELIEF_DILUTE_MAX, Math.max(0, RELIEF_DILUTE_GAIN * wetAmount))
 }
+
+// ============================================================
+//  261225-gdd — the pressure→thickness gain: the ONE curve
+//  wrapped around the deposit pressure authority (reliefTaper /
+//  ridgeBasePress) at both reliefAmount sites, and around the
+//  SOLID_HEIGHT gather burial ramp's own smoothstep (the GLSL
+//  twin reads uReliefPressure). t = canonical reliefPressure / 100,
+//  r = the effective base press (1 for a pressure-invariant solid
+//  response).
+//    t <= 0.5: gain = 2t * r
+//    t >= 0.5: gain = r + (2t - 1) * (1 - r)
+//  Anchors: 0 -> 0 whatever the pressure; 0.25 -> 0.5 * r;
+//  0.5 -> r bit-for-bit (the default, today's look); 0.75 ->
+//  0.5 + 0.5 * r; 1 -> exactly 1 whatever the pressure.
+//  Non-finite t falls back to r. The edge-thickness ridge's
+//  ridgePress(uEdgePress) is the ONLY exempt pressure curve.
+// ============================================================
+
+/** 261225-gdd: the neutral pressure→thickness gain (canonical 50 / engine 0.5). */
+export const RELIEF_PRESSURE_DEFAULT = 0.5
+
+/**
+ * 261225-gdd pressure→thickness gain: 2t*r below the midpoint, then the
+ * remaining share (1 - r) ramps in above it. At 0.5 bit-exact r; at 1
+ * exactly 1; at 0 zero; non-finite t returns r.
+ */
+export function thicknessGain(t: number, r: number): number {
+  if (!Number.isFinite(t)) return r
+  const q = clamp01(t)
+  return q <= 0.5 ? 2 * q * r : r + (2 * q - 1) * (1 - r)
+}

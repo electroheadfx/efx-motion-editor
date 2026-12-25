@@ -67,7 +67,7 @@ import { burialThickFor } from './toothGate';
 // 261222-vo7: the tilt across-axis twin feeds uTiltAcross from the recorded sample tilt.
 // 261222-vo7 revision (UAT 2026-12-23): ridgeBasePress = the base deposit's
 // pressure taper with the ridge split (identity at reliefEdge 0).
-import { LEVEL_BASE, REPLACE_KEEP_BASE, levelRadiusPx, reliefDilute, reliefTaper, ridgeBasePress, tiltAcross } from './toothGate';
+import { LEVEL_BASE, REPLACE_KEEP_BASE, levelRadiusPx, reliefDilute, reliefTaper, ridgeBasePress, thicknessGain, tiltAcross } from './toothGate';
 // HOLD-WET (261123-vkb): the ONE visible settle formula (zero-import module)
 // bounds the held awake window — never a second copy of the constants here.
 import { aquarelleVisibleSettleTicks, SETTLE_TICK_MS } from './settleCap';
@@ -165,6 +165,7 @@ export interface Params {
   emboss: number;      // Phase 64: relief — SIGNED (-1..1): above 0 deposits thickness, below 0 erodes it
   reliefReplace: number; // quick 261220-owk: progressive Replace — the share of under-relief a deposit planes away (0..1, 0 additive)
   reliefEdge: number;    // quick 261222-vo7: edge-thickness ridge — raised lip at the stroke border (0..1, 0 = no rim; tilt-asymmetric)
+  reliefPressure: number; // quick 261225-gdd: the pressure→thickness gain (0..1, 0.5 = today's ramp; reliefTaper stays the ONE deposit pressure authority)
   feather: number;     // 64-22: gather coverage-band width — widens §4.4 softness on a bristle response (0..1)
   pickup: number;      // 64-22: §3.1 carrier pickup rate — how much sheet paint a bristle lifts (0..1)
   refill: number;      // 64-22: §3.1 carrier refill rate — how fast a bristle refills from the load (0..1)
@@ -194,6 +195,7 @@ export const DEFAULT_PARAMS: Params = {
   emboss: 0,
   reliefReplace: 0,
   reliefEdge: 0,
+  reliefPressure: 0.5,
   feather: 0,
   // 261119-pod (D-A): the reference's §6 `mixing.pickup` default — 100
   // canonical, 1.0 here. ONE knob feeds the §3.1 carrier pickup (clamped
@@ -5112,9 +5114,9 @@ export class WatercolorEngine {
           const norm = clamp(Math.sqrt(0.5 / b.tipMean), 0.7, 2.2);
           let amount = conc * Math.min(b.spacing, 1) / 1.8 * norm * dwell / this.samplingScale();
           if (amountScale !== 1) amount *= amountScale;
-          const reliefPress = reliefTaper(pr);
+          const reliefPress = thicknessGain(P.reliefPressure, solidDig ? 1 : reliefTaper(pr));
           const reliefAmount = solidDig
-            ? SOLID_EMBOSS_REFERENCE * amount * RELIEF_GAIN
+            ? SOLID_EMBOSS_REFERENCE * amount * RELIEF_GAIN * reliefPress
             : P.emboss * amount * RELIEF_GAIN * reliefPress;
           const digAmount = Math.abs(reliefAmount);
           if (digAmount > 0) this.eachDab(s, x, y, r, (dx, dy, dr, angle) => this.reliefDig(dx, dy, dr, angle, digAmount, dryness, grainThr));
@@ -5186,9 +5188,16 @@ export class WatercolorEngine {
         // above the 0.60 anchor a ridge-active stroke damps the base by
         // RIDGE_BASE_SPLIT * reliefEdge so the rim contrast stops collapsing
         // at full pressure. The smoothRelief dig keeps reliefTaper (above).
-        const reliefPress = bristle ? ridgeBasePress(pr, P.reliefEdge) : reliefTaper(pr);
-        const reliefAmount = solidFilm
+        // 261225-gdd: the pressure→thickness gain wraps the effective base
+        // press; ridgeAmount is the pre-gain deposit the edge ridge rides
+        // (exempt from the gain). At 0.5 reliefPress === basePress bit-for-bit.
+        const basePress = bristle ? ridgeBasePress(pr, P.reliefEdge) : reliefTaper(pr);
+        const reliefPress = thicknessGain(P.reliefPressure, solidFilm ? 1 : basePress);
+        const ridgeAmount = solidFilm
           ? SOLID_EMBOSS_REFERENCE * amount * RELIEF_GAIN
+          : P.emboss * amount * RELIEF_GAIN * basePress;
+        const reliefAmount = solidFilm
+          ? SOLID_EMBOSS_REFERENCE * amount * RELIEF_GAIN * reliefPress
           : P.emboss * amount * RELIEF_GAIN * reliefPress;
         // quick 261221-fte: the per-dab Replace level = the brush's canonical
         // ceiling × the sample's lightness drive (pen: inverted real pressure,
@@ -5357,6 +5366,8 @@ export class WatercolorEngine {
             gl.uniform1i(p.u.uMarker!, g.bindTex(7, this.marker.read.tex[0]!));
             gl.uniform2f(p.u.uDocSize!, this.dw, this.dh);
             gl.uniform1f(p.u.uAmount!, reliefAmount);
+            // 261225-gdd: the ridge rides the pre-gain deposit (exempt from the gain).
+            gl.uniform1f(p.u.uRidgeAmount!, ridgeAmount);
             gl.uniform1f(p.u.uReplace!, replace);
             // 261222-vo7: the edge-thickness ridge (0 = identity, no rim).
             gl.uniform1f(p.u.uReliefEdge!, P.reliefEdge);
@@ -5371,7 +5382,7 @@ export class WatercolorEngine {
             gl.uniform1f(p.u.uBurialThick!, burialThickFor(this.brush.id));
             g.draw({ w: this.dw, h: this.dh, fbo: this.unifiedFBO!, tex: [], views: [] }, dabRect!);
             this.directStrokeRect = this.directStrokeRect === null ? dabRect! : union(this.directStrokeRect, dabRect!);
-          } else if (reliefAmount > 0) {
+          } else if (reliefAmount > 0 || (bristle && ridgeAmount > 0)) {
             // quick 261220-owk (progressive Replace): before the dab deposits
             // its own thickness it suppresses the relief under itself through
             // the same gather/brush coverage — c' = c·(1 − λ·a) + a·reliefAmount.
@@ -5383,7 +5394,7 @@ export class WatercolorEngine {
                 else this.reliefErode(dx, dy, dr, angle, replace, dryness, grainThr);
               }
             }
-            if (bristle) this.bristleReliefPass(dx, dy, dr, angle, reliefAmount, contactPr, alongPx, this.bristleEndCap, P.reliefEdge, clamp(pr, 0, 1));
+            if (bristle) this.bristleReliefPass(dx, dy, dr, angle, reliefAmount, contactPr, alongPx, this.bristleEndCap, P.reliefEdge, clamp(pr, 0, 1), ridgeAmount);
             else this.brushRelief(dx, dy, dr, angle, reliefAmount, dryness, grainThr);
           } else if (reliefAmount < 0) {
             // GAP-1: gated by the recorded emboss SIGN only — the paint's own
@@ -5575,12 +5586,14 @@ export class WatercolorEngine {
    * dark/white seam. Additive, like brushRelief; Emboss 0 still draws
    * nothing at all. Undo/protection is the caller's, exactly as brushRelief.
    */
-  private bristleReliefPass(x: number, y: number, r: number, angle: number, amount: number, pr: number, alongPx: number, endCap = false, reliefEdge = 0, edgePress = 0): void {
+  private bristleReliefPass(x: number, y: number, r: number, angle: number, amount: number, pr: number, alongPx: number, endCap = false, reliefEdge = 0, edgePress = 0, ridgeAmount = 0): void {
     const { gl, g } = this;
     const p = this.gatherProgram('bristleRelief');
     p.bind();
     this.bindGather(p, x, y, r, angle, pr, alongPx, endCap);
     gl.uniform1f(p.u.uAmount!, amount);
+    // 261225-gdd: the ridge rides the pre-gain deposit (exempt from the gain).
+    gl.uniform1f(p.u.uRidgeAmount!, ridgeAmount);
     // 261222-vo7: the edge-thickness ridge rides the same gather; 0 = no rim.
     gl.uniform1f(p.u.uReliefEdge!, reliefEdge);
     // 261222-vo7 revision: the ridge pressure curve takes the AUTHORED stroke
@@ -5634,6 +5647,7 @@ export class WatercolorEngine {
     // 261222-vo7: an erode never carries the ridge (identity: edgeTerm 0).
     gl.uniform1f(p.u.uReliefEdge!, 0);
     gl.uniform1f(p.u.uEdgePress!, 0);
+    gl.uniform1f(p.u.uRidgeAmount!, 0);
     gl.enable(gl.BLEND);
     gl.blendEquation(gl.FUNC_ADD);
     gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_COLOR);
@@ -6465,6 +6479,9 @@ export class WatercolorEngine {
     gl.uniform1f(p.u.uHasReliefRead!, 1.0);
     gl.uniform1f(p.u.uBurialOn!, this.burialOn() ? 1 : 0);
     gl.uniform1f(p.u.uSolidBurialThick!, burialThickFor(this.brush.id));
+    // 261225-gdd: the gather burial ramp gain (surface gather only — missing
+    // locations are null on the neutral / extended gathers).
+    gl.uniform1f(p.u.uReliefPressure!, clamp(this.params.reliefPressure, 0, 1));
     // Solid Bristle corrective (261206-gjh): the study stamp's contact
     // threshold. Every bundled and imported mask is a full 512² square, so the
     // sampler reads the whole U/V square; no geometry uniform is needed. The

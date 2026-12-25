@@ -76,6 +76,13 @@ export interface AquarelleCanonicalParams {
    */
   reliefEdge: number
   /**
+   * Quick 261225-gdd: how pen pressure adds paint thickness, 0..100. 0 lays
+   * no thickness whatever the pressure; 50 is neutral (today's ramp — the
+   * eight Medium presets' default); 100 is max thickness whatever the
+   * pressure. The engine maps it to the 0..1 reliefPressure (thicknessGain).
+   */
+  reliefPressure: number
+  /**
    * 64-22 (D-22, §6): the gather's coverage-band width, 0..100. Widens the
    * §4.4 softness band on a bristle response; non-bristle responses never
    * read it. 0 is the §6 `paint.softness` band (0.09).
@@ -178,6 +185,7 @@ export const DEFAULT_CANONICAL_PARAMS: Readonly<AquarelleCanonicalParams> = Obje
   emboss: 0,
   reliefReplace: 0,
   reliefEdge: 0,
+  reliefPressure: 50,
   feather: 0,
   pickup: 100,
   refill: 60,
@@ -299,6 +307,8 @@ export function toEngineParams(
     reliefReplace: clamp01(num(p.reliefReplace, d.reliefReplace) / 100),
     // Quick 261222-vo7: the edge-thickness ridge on the same 0..100 → 0..1 table.
     reliefEdge: clamp01(num(p.reliefEdge, d.reliefEdge) / 100),
+    // Quick 261225-gdd: the pressure→thickness gain on the same 0..100 → 0..1 table (50 = neutral).
+    reliefPressure: clamp01(num(p.reliefPressure, d.reliefPressure) / 100),
     feather: clamp01(num(p.feather, d.feather) / 100),
     pickup: clamp01(num(p.pickup, d.pickup) / 100),
     refill: clamp01(num(p.refill, d.refill) / 100),

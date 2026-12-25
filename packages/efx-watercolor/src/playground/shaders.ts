@@ -1299,7 +1299,9 @@ uniform float uFeatherEdgeClean;     // the shipped edge raggedness scale (0 at 
     float buryFromFilm  = smoothstep(0.05 * uSolidBurialThick, uSolidBurialThick, tPrev);
     float edgeMask      = 1.0 - smoothstep(0.40, 0.78, lateral);
     float interiorMask  = smoothstep(0.35, 0.75, body) * edgeMask;
-    float buryFromPress = smoothstep(0.25, 0.60, uPressure) * interiorMask;
+    float buryPress     = smoothstep(0.25, 0.60, uPressure);
+    float buryGain      = clamp(uReliefPressure, 0.0, 1.0);
+    float buryFromPress = (buryGain <= 0.5 ? 2.0 * buryGain * buryPress : buryPress + (2.0 * buryGain - 1.0) * (1.0 - buryPress)) * interiorMask;
     bury = max(buryFromFilm, buryFromPress);
   }
   float height = mix(paperH, 0.5, max(rimClean, bury));`;
@@ -1318,6 +1320,7 @@ uniform sampler2D uReliefRead; // unit 13: previous relief thickness (R)
 uniform float uHasReliefRead;  // 1 when uReliefRead holds a valid sheet
 uniform float uBurialOn;       // 1 = surface response && Emboss > 0 && Replace > 0
 uniform float uSolidBurialThick; // the current Medium response's T_bury
+uniform float uReliefPressure; // 261225-gdd: the burial ramp's pressure→thickness gain (engine-clamped 0..1)
 // Solid Bristle corrective (261206-gjh): the study stamp's contact threshold.
 // The bundled and imported masks are full 512² squares, so the sampler reads
 // the whole U/V square; alpha is culled <= 0.004 and deposited through
@@ -2454,6 +2457,7 @@ uniform float uAmount;       // the delivered per-dab thickness
 uniform float uReliefEdge;   // 261222-vo7: the edge-thickness ridge 0..1 (0 = no rim)
 uniform float uEdgePress;    // 261222-vo7 revision: authored stroke pressure 0..1 (ridgePress input)
 uniform float uTiltAcross;   // 261222-vo7: per-dab tilt projection on uAxis
+uniform float uRidgeAmount;  // 261225-gdd: the pre-gain deposit the ridge rides (exempt from the pressure gain)
 void main(){
   // The deposit's own square cull — an early-out only: coverage can be 0
   // inside it and is then written as a zero addition.
@@ -2469,7 +2473,7 @@ void main(){
   // stroke pressure uEdgePress (never uPressure — the contact pressure that
   // Medium's pressureLink 0 pins at 1).
   float e = ridgeEdge(q.x, a, uTiltAcross);
-  float edgeTerm = uAmount * uReliefEdge * RIDGE_GAIN * ridgePress(uEdgePress) * e;
+  float edgeTerm = uRidgeAmount * uReliefEdge * RIDGE_GAIN * ridgePress(uEdgePress) * e;
   o0 = vec4(uAmount * a + edgeTerm);
 }`;
 
@@ -2499,6 +2503,7 @@ uniform sampler2D uReliefStart;
 uniform sampler2D uMarker;
 uniform vec2 uDocSize;
 uniform float uAmount;
+uniform float uRidgeAmount; // 261225-gdd: the pre-gain deposit the ridge rides (exempt from the pressure gain)
 uniform float uReliefEdge;
 uniform float uEdgePress;
 uniform float uTiltAcross;
@@ -2519,7 +2524,7 @@ void main(){
   rp.x *= uSheetAspect;
   float across = dot(rp, uAxis) / uRadius;
   float e = ridgeEdge(across, a, uTiltAcross);
-  float edgeTerm = uAmount * uReliefEdge * RIDGE_GAIN * ridgePress(uEdgePress) * e;
+  float edgeTerm = uRidgeAmount * uReliefEdge * RIDGE_GAIN * ridgePress(uEdgePress) * e;
   vec2 docUv = gl_FragCoord.xy / uDocSize;
   float tCur = texture(uReliefRead, docUv).r;
   vec2 prevFilm = texture(uStrokeFilmRead, docUv).rg;
