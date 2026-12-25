@@ -5,10 +5,10 @@ current_phase: 67
 current_phase_name: Relief, Grain & Light Response
 status: verifying
 stopped_at: Completed quick task 261220-egc — Studio stroke settings filter; UAT APPROVED (artist) 2026-12-20
-last_updated: "2026-12-25T16:06:44.645Z"
+last_updated: "2026-12-25T17:32:25.981Z"
 last_activity: 2026-12-25
 last_activity_desc: "Quick 261225-gdd (Medium pressure-thickness gain — reliefPressure 0..100, thicknessGain wraps reliefTaper + SOLID_HEIGHT burial ramp, ridge exempt via uRidgeAmount, Paint tab 'Pressure thickness' row, play-script record/replay) UAT APPROVED (artist) 2026-12-25 — 11/11 live UAT rows approved; top-bar clone of Edge thickness + Pressure thickness after Emboss UAT APPROVED (adb021ac5), dual-band slider declined (two plain sliders kept). Previous: quick 261224-j3y UAT APPROVED (2026-12-24)"
-state_head: 085a42f8f7459214ce49b6dca1d4eaeb95f733f2
+state_head: 2f045914a8f331c723a8bc8bdb75696c738ad7ee
 progress:
   total_phases: 3
   completed_phases: 2
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-12-17 after Phase 66 completed)
 Phase: 67 (Relief, Grain & Light Response) — EXECUTING
 Plan: 11 of 11
 Status: Phase complete — ready for verification
-Last activity: 2026-12-25 - Completed quick task 261225-mwa: Blender dab law repaired — UAT saw an eraser (mask/sample misaligned + per-dab carry loss + 14× overlap); mask-at-source deposits, mass-conserving dilution spread (blenderCarry = w/spread²); probe keepFrac 0.94–0.98, baseline re-recorded; automated verification human_needed (6/6 must-haves), 12 live UAT rows PENDING
+Last activity: 2026-12-25 - Completed quick task 261225-o78: Blender border blend — in-place convex neighbourhood mix (BLENDER_MIX_RADIUS 0.75, BLENDER_MIX_TAPS 12), no lag/push/wet arms; probe 9 rows re-baselined; automated verification human_needed (5/5 must-haves), live UAT rows PENDING
 
 
 ## Performance Metrics
@@ -894,6 +894,7 @@ Items acknowledged and carried forward from previous milestone close:
 | 26 | Top bar: Edge thickness + Pressure thickness cloned from the Paint tab Relief group after Emboss (same keys, shared row law, 0..100; hide tiers 1050 / 890); dual-band declined — two plain sliders kept; UAT APPROVED (artist) 2026-12-25 | 2026-12-25 | adb021ac5 | — |
 | 261225-hvk | Blender tool — brush-stroke mixer after Water replacing the rail Pen (coupled colour + relief smear, dilution, brush-carried tip, watercolor push/mix, own visibility context); automated verification done, UAT PENDING | 2026-12-25 | be6f1b009 | [261225-hvk-read-specs-v2-2-1-gsd-quick-prompt-03-re](./quick/261225-hvk-read-specs-v2-2-1-gsd-quick-prompt-03-re/) |
 | 261225-mwa | Blender dab law repaired — mask-at-source deposits (colour + relief), mass-conserving dilution spread (BLENDER_DILUTE_SPREAD 0.5, blenderCarry = w/spread²), probe keepFrac 0.94–0.98 re-baselined; UAT PENDING | 2026-12-25 | 085a42f8f | [261225-mwa-fix-the-blender-dab-law-the-stroke-erase](./quick/261225-mwa-fix-the-blender-dab-law-the-stroke-erase/) |
+| 261225-o78 | Blender border blend — in-place convex neighbourhood mix (BLENDER_MIX_RADIUS 0.75, BLENDER_MIX_TAPS 12), no lag/push/wet arms, probe 9 rows re-baselined; UAT PENDING | 2026-12-25 | 2f045914a | [261225-o78-blender-border-blend-replace-the-motion-](./quick/261225-o78-blender-border-blend-replace-the-motion-/) |
 
 ## Roadmap Evolution
 
