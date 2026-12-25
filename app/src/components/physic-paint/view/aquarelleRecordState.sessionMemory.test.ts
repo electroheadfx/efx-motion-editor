@@ -415,7 +415,7 @@ describe('resetAquarellePaintSettings (quick 261202-m70)', () => {
     const result = resetAquarellePaintSettings();
 
     for (const [key, value] of Object.entries(ACRYLIC_RECORD)) {
-      if (['granulation', 'load', 'pickup', 'edgeFade', 'dry', 'emboss', 'reliefReplace', 'reliefEdge', 'edgeBlur', 'edgeBlurFalloff', 'featherNoise', 'featherFalloff'].includes(key)) continue;
+      if (['granulation', 'load', 'pickup', 'edgeFade', 'dry', 'emboss', 'reliefReplace', 'reliefEdge', 'reliefPressure', 'edgeBlur', 'edgeBlurFalloff', 'featherNoise', 'featherFalloff'].includes(key)) continue;
       expect(result.params[key], `record.${key}`).toBe(value);
     }
     // The four fiber defaults always ride the batch.
@@ -434,6 +434,7 @@ describe('resetAquarellePaintSettings (quick 261202-m70)', () => {
     expect(result.params.emboss).toBe(1);
     expect(result.params.reliefReplace).toBe(100);
     expect(result.params.reliefEdge).toBe(20);
+    expect(result.params.reliefPressure).toBe(50);
     expect(result.params.size).toBeCloseTo(bagSizeCanonical, 10);
     // Reset never writes the eraser strength.
     expect(result.params.lift).toBeUndefined();

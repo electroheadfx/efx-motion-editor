@@ -19,7 +19,7 @@
  *   a second press of the active paint tool writes no signal at all
  *   quick 261124-tje / quick 261202-m70: every bag-carrying pick lands the
  *     brush's own landing bag LAST — the record's unnamed keys survive, the
- *     bag's mapped keys win (the Gouache bag names ten of the twenty-two)
+ *     bag's mapped keys win (the Gouache bag names eleven of the twenty-three)
  *   the Water tool is a plain tool write (no family or medium change)
  *
  * Assertion style: scalar predicates so TAP diagnostics stay one-line.
@@ -60,11 +60,12 @@ function expectRecordApplied(group: MediumId): void {
 }
 
 // quick 261124-tje / quick 261202-m70: the acrylic family's landing bags. The
-// Gouache bag names ten of the record's twenty-two keys, so a bag-carrying
+// Gouache bag names eleven of the record's twenty-three keys, so a bag-carrying
 // pick is pinned as record-minus-bag PLUS the bag — the record's other twelve
 // keys survive, proving the medium landed first and the bag last. The bag
 // lands `grain` on `granulation` and `opacity` 98 inverted on `edgeFade` 2;
-// quick 261222-vo7 adds `reliefEdge` at 20.
+// quick 261222-vo7 adds `reliefEdge` at 20; quick 261225-gdd adds
+// `reliefPressure` at 50.
 const ACRYLIC_BAG_KEYS: readonly string[] = [
   'granulation',
   'load',
@@ -76,6 +77,7 @@ const ACRYLIC_BAG_KEYS: readonly string[] = [
   'emboss',
   'reliefReplace',
   'reliefEdge',
+  'reliefPressure',
 ];
 const ACRYLIC_RECORD_ONLY_KEYS = Object.keys(mediumById('acrylic')!.params).filter(
   (key) => !ACRYLIC_BAG_KEYS.includes(key),
@@ -92,7 +94,7 @@ function expectAcrylicRecordMinusBag(): void {
   }
 }
 
-/** The ten Gouache bag keys (they land LAST, after the record). */
+/** The eleven Gouache bag keys (they land LAST, after the record). */
 function expectBrushBagApplied(): void {
   expect(aquarelleParams.value.granulation, 'Gouache bag grain').toBe(30);
   expect(aquarelleParams.value.load, 'Gouache bag load').toBe(100);
@@ -104,6 +106,7 @@ function expectBrushBagApplied(): void {
   expect(aquarelleParams.value.emboss, 'Gouache bag emboss').toBe(1);
   expect(aquarelleParams.value.reliefReplace, 'Gouache bag reliefReplace').toBe(100);
   expect(aquarelleParams.value.reliefEdge, 'Gouache bag reliefEdge').toBe(20);
+  expect(aquarelleParams.value.reliefPressure, 'Gouache bag reliefPressure').toBe(50);
 }
 
 describe('the opening tool follows the default brush (2026-11-22)', () => {

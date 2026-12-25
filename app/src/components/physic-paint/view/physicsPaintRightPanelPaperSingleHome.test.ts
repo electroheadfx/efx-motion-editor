@@ -370,6 +370,9 @@ describe('64-09 / 2026-12-07 Light tab', () => {
     expect(body).not.toContain('ariaLabel="Edge thickness"');
     expect(body).not.toContain('reliefEdge');
     expect(body).not.toContain("setAquarelleParam('reliefEdge'");
+    // quick 261225-gdd: the Pressure thickness row lives in the Paint tab too.
+    expect(body).not.toContain('reliefPressure');
+    expect(body).not.toContain("setAquarelleParam('reliefPressure'");
     expect(
       (body.match(/\{replaceRowVisible && \(/g) ?? []).length,
       'Replace alone mounts under the Medium/acrylic gate',

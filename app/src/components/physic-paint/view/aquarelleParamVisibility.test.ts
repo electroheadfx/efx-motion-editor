@@ -58,7 +58,9 @@ const MEDIA = ['watercolor', 'acrylic'] as const;
 // quick 261221-fte: the Replace strength row left this table for the Render tab.
 // quick 261222-vo7 revision (artist UAT 2026-12-23): the Edge thickness row
 // (reliefEdge) joins the Medium (acrylic) context's Relief group beside Emboss.
-const P_A = 'load|pickup|edgeFade|edgeBlur|edgeBlurFalloff|fiberWarp|fiberLine|fiberCell|fiberValue|dry|featherNoise|featherFalloff|emboss|reliefEdge';
+// quick 261225-gdd: the Pressure thickness row (reliefPressure) joins it after
+// Edge thickness, still Medium (acrylic) paint context only.
+const P_A = 'load|pickup|edgeFade|edgeBlur|edgeBlurFalloff|fiberWarp|fiberLine|fiberCell|fiberValue|dry|featherNoise|featherFalloff|emboss|reliefEdge|reliefPressure';
 // rev 3: Pickup joins Refill as bristle-only — `uPickupRate` (carrier) and
 // `uSmear` (gather) are the only bindings, so the fluid row is dead and the
 // watercolor context hides it. 2026-11-27: Grain is a fixed Paint-tab row.
@@ -123,8 +125,8 @@ describe('Matrix 2 — the row set per (tool, medium) context', () => {
     }
   });
 
-  it('reproduces the gated row counts: P-A 14, P-W 7, W 6, L 1', () => {
-    expect(visibleAquarelleParamRows('brush', 'acrylic'), 'P-A').toHaveLength(14);
+  it('reproduces the gated row counts: P-A 15, P-W 7, W 6, L 1', () => {
+    expect(visibleAquarelleParamRows('brush', 'acrylic'), 'P-A').toHaveLength(15);
     expect(visibleAquarelleParamRows('brush', 'watercolor'), 'P-W').toHaveLength(7);
     expect(visibleAquarelleParamRows('water', 'watercolor'), 'W').toHaveLength(6);
     expect(visibleAquarelleParamRows('water', 'acrylic'), 'W (acrylic)').toHaveLength(6);
@@ -201,8 +203,8 @@ describe('groups — fixed order, empty groups dropped', () => {
     expect(ids.join('|'), 'brush + acrylic').toBe('paint|drying|noise|fibers|relief');
     const reliefRows = visibleAquarelleParamGroups('brush', 'acrylic')
       .find((group) => group.id === 'relief')!.rows;
-    expect(keys(reliefRows), 'Emboss + Edge thickness are the Relief section').toBe(
-      'emboss|reliefEdge',
+    expect(keys(reliefRows), 'Emboss + Edge thickness + Pressure thickness are the Relief section').toBe(
+      'emboss|reliefEdge|reliefPressure',
     );
   });
 
@@ -229,7 +231,7 @@ describe('groups — fixed order, empty groups dropped', () => {
 });
 
 describe('the row table itself', () => {
-  it('holds exactly the twenty-three Matrix 2 rows in order', () => {
+  it('holds exactly the twenty-four Matrix 2 rows in order', () => {
     expect(keys(AQUARELLE_PARAM_ROWS)).toBe(
       [
         'viscosity',
@@ -254,6 +256,7 @@ describe('the row table itself', () => {
         'granulation',
         'emboss',
         'reliefEdge',
+        'reliefPressure',
         'lift',
       ].join('|'),
     );
@@ -277,7 +280,7 @@ describe('the row table itself', () => {
       expect(
         relief.rows.map((r) => r.key).join('|'),
         `${tool}/acrylic Relief group`,
-      ).toBe('emboss|reliefEdge');
+      ).toBe('emboss|reliefEdge|reliefPressure');
       expect(
         visibleAquarelleParamRows(tool, 'watercolor').some((r) => r.key === 'reliefEdge'),
         `${tool}/watercolor hides Edge thickness`,
@@ -285,6 +288,34 @@ describe('the row table itself', () => {
     }
     expect(isAquarelleParamRowVisible('water', 'acrylic', 'reliefEdge')).toBe(false);
     expect(isAquarelleParamRowVisible('lift', 'acrylic', 'reliefEdge')).toBe(false);
+  });
+
+  // quick 261225-gdd: the Pressure thickness row is the Medium's pressure→
+  // thickness gain — Relief group, after Edge thickness, acrylic paint only,
+  // the default 0..100 band.
+  it('puts Pressure thickness in the Relief group after Edge thickness (acrylic paint only)', () => {
+    const row = AQUARELLE_PARAM_ROWS.find((candidate) => candidate.key === 'reliefPressure')!;
+    expect(row.label, 'mixed-case label').toBe('Pressure thickness');
+    expect(row.group, 'joins the Relief section').toBe('relief');
+    expect(row.paint, 'Medium-only row').toEqual(['acrylic']);
+    expect(row.min, 'default floor (0)').toBeUndefined();
+    expect(row.max, 'default ceiling (100)').toBeUndefined();
+    expect(row.hidden, 'not hidden').toBeUndefined();
+    expect(row.invert, 'never inverted').toBeUndefined();
+    for (const tool of PAINT_TOOLS) {
+      const grouped = visibleAquarelleParamGroups(tool, 'acrylic');
+      const relief = grouped.find((group) => group.id === 'relief')!;
+      expect(
+        relief.rows.map((r) => r.key).join('|'),
+        `${tool}/acrylic Relief group`,
+      ).toBe('emboss|reliefEdge|reliefPressure');
+      expect(
+        visibleAquarelleParamRows(tool, 'watercolor').some((r) => r.key === 'reliefPressure'),
+        `${tool}/watercolor hides Pressure thickness`,
+      ).toBe(false);
+    }
+    expect(isAquarelleParamRowVisible('water', 'acrylic', 'reliefPressure')).toBe(false);
+    expect(isAquarelleParamRowVisible('lift', 'acrylic', 'reliefPressure')).toBe(false);
   });
 
   it('never gives body, wetSeconds or size a row', () => {

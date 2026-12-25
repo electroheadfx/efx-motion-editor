@@ -104,6 +104,7 @@ interface ExpectedBag {
   emboss: number;
   reliefReplace: number;
   reliefEdge: number;
+  reliefPressure: number;
   textureId: string | null;
   tipMode?: 'projection' | 'brush' | 'spray';
   tipStep?: number;
@@ -128,6 +129,7 @@ const SIX_BAGS: Record<string, ExpectedBag> = {
     emboss: 1,
     reliefReplace: 100,
     reliefEdge: 20,
+    reliefPressure: 50,
     textureId: null,
   },
   'bristle-acrylic': {
@@ -148,6 +150,7 @@ const SIX_BAGS: Record<string, ExpectedBag> = {
     emboss: 2,
     reliefReplace: 100,
     reliefEdge: 20,
+    reliefPressure: 50,
     textureId: null,
   },
   'bristle-impasto-soft': {
@@ -168,6 +171,7 @@ const SIX_BAGS: Record<string, ExpectedBag> = {
     emboss: 2,
     reliefReplace: 100,
     reliefEdge: 20,
+    reliefPressure: 50,
     textureId: 'wc/default-wootha-charcoal-017',
     tipMode: 'spray',
     tipStep: 40,
@@ -190,6 +194,7 @@ const SIX_BAGS: Record<string, ExpectedBag> = {
     emboss: 2,
     reliefReplace: 100,
     reliefEdge: 20,
+    reliefPressure: 50,
     textureId: 'wc/default-knife-paint-001',
     tipMode: 'brush',
   },
@@ -211,6 +216,7 @@ const SIX_BAGS: Record<string, ExpectedBag> = {
     emboss: 1,
     reliefReplace: 100,
     reliefEdge: 20,
+    reliefPressure: 50,
     textureId: 'wc/default-knife-paint-001',
   },
   'bristle-fiber-soft': {
@@ -231,6 +237,7 @@ const SIX_BAGS: Record<string, ExpectedBag> = {
     emboss: 0,
     reliefReplace: 100,
     reliefEdge: 20,
+    reliefPressure: 50,
     textureId: 'wc/default-brush-018',
   },
   // quick 261206-bz1: the MAGENTA_BRISTLES study panel mapped onto the
@@ -253,6 +260,7 @@ const SIX_BAGS: Record<string, ExpectedBag> = {
     emboss: 1,
     reliefReplace: 100,
     reliefEdge: 20,
+    reliefPressure: 50,
     textureId: 'wc/default-brush-011',
   },
   // quick 261214: Solid Bristle duplicated with the Knife-paint-001 tip.
@@ -274,6 +282,7 @@ const SIX_BAGS: Record<string, ExpectedBag> = {
     emboss: 1,
     reliefReplace: 100,
     reliefEdge: 20,
+    reliefPressure: 50,
     textureId: 'wc/default-knife-paint-001',
   },
 };
@@ -375,6 +384,7 @@ describe('applyAquarelleBrushDefaults — the Gouache bag', () => {
     expect(aquarelleParams.value.emboss).toBe(1);
     expect(aquarelleParams.value.reliefReplace).toBe(100);
     expect(aquarelleParams.value.reliefEdge).toBe(20);
+    expect(aquarelleParams.value.reliefPressure).toBe(50);
     expect(aquarelleParams.value.feather, 'the bag names no feather').toBe(
       DEFAULT_AQUARELLE_PARAMS.feather,
     );
@@ -421,6 +431,7 @@ describe('the eight response bags (quick 261202-m70)', () => {
       expect(aquarelleParams.value.emboss).toBe(bag.emboss);
       expect(aquarelleParams.value.reliefReplace).toBe(bag.reliefReplace);
       expect(aquarelleParams.value.reliefEdge).toBe(bag.reliefEdge);
+      expect(aquarelleParams.value.reliefPressure).toBe(bag.reliefPressure);
       expect(aquarelleSelectedTextureId.value, `${id} texture`).toBe(bag.textureId);
       // quick 261214: the bag lands its Tip-spacing default (Brush / 1 unless
       // the response names otherwise).
@@ -477,6 +488,7 @@ describe('applyAquarelleBrushDefaults — the Pen bag', () => {
     expect(aquarelleParams.value.emboss).toBe(0);
     expect(aquarelleParams.value.reliefReplace).toBe(0);
     expect(aquarelleParams.value.reliefEdge).toBe(0);
+    expect(aquarelleParams.value.reliefPressure).toBe(50);
     expect(aquarelleSelectedTextureId.value, 'the Pen tip is Brush-018').toBe(
       'wc/default-brush-018',
     );

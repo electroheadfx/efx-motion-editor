@@ -275,6 +275,7 @@ const RESET_EXPECTED = {
   emboss: 0,
   reliefReplace: 0,
   reliefEdge: 0,
+  reliefPressure: 50,
   feather: 0,
 
   // 261119-pod (D-A): the record opens Pickup at 100.
@@ -320,6 +321,7 @@ const ACRYLIC_RESET_EXPECTED = {
   emboss: 0,
   reliefReplace: 0,
   reliefEdge: 0,
+  reliefPressure: 50,
   feather: 85,
   pickup: 100,
   refill: 0,
@@ -506,6 +508,7 @@ describe('AquarelleGlobalsPanel Reset (I-02 / T-261017-WMW-01)', () => {
     setAquarelleParam('emboss', 55);
     setAquarelleParam('reliefReplace', 55);
     setAquarelleParam('reliefEdge', 55);
+    setAquarelleParam('reliefPressure', 55);
     setAquarelleParam('wetSeconds', 21);
     setAquarelleParam('edgeFade', 55);
     setAquarelleParam('edgeFalloff', 5);
@@ -542,6 +545,7 @@ describe('AquarelleGlobalsPanel Reset (I-02 / T-261017-WMW-01)', () => {
     expect(params.emboss, 'emboss → the record').toBe(RESET_EXPECTED.emboss);
     expect(params.reliefReplace, 'reliefReplace → the record').toBe(RESET_EXPECTED.reliefReplace);
     expect(params.reliefEdge, 'reliefEdge → the record').toBe(RESET_EXPECTED.reliefEdge);
+    expect(params.reliefPressure, 'reliefPressure → the record').toBe(RESET_EXPECTED.reliefPressure);
     // T-261017-WMW-01: Reset must never write size (top-bar Brush size owns it)
     // and never touches the eraser strength. quick 261122-gys: `wetSeconds`
     // has no row but IS part of the record — Reset restores it (7 here; the
@@ -1186,6 +1190,7 @@ describe('quick 261111-ucf globals release commits + Reset batch', () => {
     setScriptStrokeSelection([10722]);
     applyAquarelleMedium('acrylic');
     setAquarelleParam('refill', 55);
+    setAquarelleParam('reliefPressure', 55);
     // 2026-11-28 (Fibers): a tuned fiber value must come back to its default
     // through the SAME Reset batch, not survive it.
     setAquarelleParam('fiberWarp', 0);
@@ -1204,6 +1209,9 @@ describe('quick 261111-ucf globals release commits + Reset batch', () => {
     // case — the active record IS the acrylic record, Refill 0 included.
     expect(aquarelleParams.value.refill, 'live bag refill → the record').toBe(
       ACRYLIC_RESET_EXPECTED.refill,
+    );
+    expect(aquarelleParams.value.reliefPressure, 'reliefPressure → the acrylic record').toBe(
+      ACRYLIC_RESET_EXPECTED.reliefPressure,
     );
     expect(calls, 'one batch').toHaveLength(1);
     expect(
@@ -1442,6 +1450,7 @@ describe('tool x medium context rows (quick 261121-mtu)', () => {
       'Fiber value',
       'Emboss',
       'Edge thickness',
+      'Pressure thickness',
     ]);
     // quick 261124-iq9: Viscosity and Water are hidden for the Gouache paint
     // context; Refill and every fluid-only row stay off the bristle path too.

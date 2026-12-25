@@ -103,16 +103,20 @@ describe('the medium keys in the live bag', () => {
     expect(AQUARELLE_GLOBAL_KEYS).toContain('reliefReplace');
     // quick 261222-vo7: the edge-thickness ridge rides the same list.
     expect(AQUARELLE_GLOBAL_KEYS).toContain('reliefEdge');
+    // quick 261225-gdd: the pressure→thickness gain rides the same list.
+    expect(AQUARELLE_GLOBAL_KEYS).toContain('reliefPressure');
     expect(DEFAULT_AQUARELLE_PARAMS.viscosity).toBe(0);
     expect(DEFAULT_AQUARELLE_PARAMS.body).toBe(0);
     expect(DEFAULT_AQUARELLE_PARAMS.emboss).toBe(0);
     expect(DEFAULT_AQUARELLE_PARAMS.reliefReplace).toBe(0);
     expect(DEFAULT_AQUARELLE_PARAMS.reliefEdge).toBe(0);
+    expect(DEFAULT_AQUARELLE_PARAMS.reliefPressure).toBe(50);
     expect(aquarelleParams.value.viscosity).toBe(0);
     expect(aquarelleParams.value.body).toBe(0);
     expect(aquarelleParams.value.emboss).toBe(0);
     expect(aquarelleParams.value.reliefReplace).toBe(0);
     expect(aquarelleParams.value.reliefEdge).toBe(0);
+    expect(aquarelleParams.value.reliefPressure).toBe(50);
   });
 
   // 64-22 (D-22, §3.1, §6): Feather, Pickup and Refill are canonical globals
@@ -128,7 +132,8 @@ describe('the medium keys in the live bag', () => {
     // quick 261128-r9p: the Edge-blur pair adds two more — 24 + 2 = 26.
     // quick 261220-owk: the progressive Replace adds one more — 27.
     // quick 261222-vo7: the edge-thickness ridge adds one more — 28.
-    expect(AQUARELLE_GLOBAL_KEYS).toHaveLength(28);
+    // quick 261225-gdd: the pressure→thickness gain adds one more — 29.
+    expect(AQUARELLE_GLOBAL_KEYS).toHaveLength(29);
     expect(DEFAULT_AQUARELLE_PARAMS.feather).toBe(0);
     // 261119-pod (D-A): Pickup opens at 100 — the reference's §6 default.
     expect(DEFAULT_AQUARELLE_PARAMS.pickup).toBe(100);
@@ -189,7 +194,7 @@ describe('the medium keys in the live bag', () => {
     expect(snapped.params.featherFalloff).toBe(20);
   });
 
-  it('keeps the bag at exactly the twenty-six canonical keys', () => {
+  it('keeps the bag at exactly the twenty-nine canonical keys', () => {
     // 2026-11-28 (Fibers): the four Fiber keys.
     // quick 261128-r9p: the Edge-blur pair, sorted beside the edge keys.
     expect(Object.keys(aquarelleParams.value).sort()).toEqual([
@@ -216,6 +221,7 @@ describe('the medium keys in the live bag', () => {
       'pickup',
       'refill',
       'reliefEdge',
+      'reliefPressure',
       'reliefReplace',
       'size',
       'viscosity',
@@ -249,17 +255,21 @@ describe('the medium keys in the live bag', () => {
     expect(fresh.params.emboss).toBe(0);
     expect(fresh.params.reliefReplace).toBe(0);
     expect(fresh.params.reliefEdge).toBe(0);
+    // quick 261225-gdd: the pressure→thickness gain opens at the neutral 50.
+    expect(fresh.params.reliefPressure).toBe(50);
     setAquarelleParam('viscosity', 40);
     setAquarelleParam('body', 60);
     setAquarelleParam('emboss', 20);
     setAquarelleParam('reliefReplace', 60);
     setAquarelleParam('reliefEdge', 75);
+    setAquarelleParam('reliefPressure', 75);
     const snapped = snapshotAquarelleRecord();
     expect(snapped.params.viscosity).toBe(40);
     expect(snapped.params.body).toBe(60);
     expect(snapped.params.emboss).toBe(20);
     expect(snapped.params.reliefReplace).toBe(60);
     expect(snapped.params.reliefEdge).toBe(75);
+    expect(snapped.params.reliefPressure).toBe(75);
   });
 
   it('maps a pre-milestone recorded bag to the neutral defaults', () => {
@@ -279,6 +289,8 @@ describe('the medium keys in the live bag', () => {
     expect(toEngineParams(legacy).emboss).toBe(0);
     // quick 261222-vo7: the edge ridge falls back to the neutral 0 (no rim).
     expect(toEngineParams(legacy).reliefEdge).toBe(0);
+    // quick 261225-gdd: the pressure→thickness gain falls back to the neutral 0.5.
+    expect(toEngineParams(legacy).reliefPressure).toBe(0.5);
     // 64-22: the reference's three controls replay at their §6 defaults and
     // wetSeconds at its 7-second fallback — never undefined, never NaN.
     expect(toEngineParams(legacy).feather).toBe(0);

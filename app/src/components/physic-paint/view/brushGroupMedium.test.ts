@@ -16,7 +16,7 @@
 //      the live surface, and returns the record door's refusal
 //      instead of throwing.
 //   5. The Paint tab agrees after a cross-group pick — the selected
-//      medium id and the twenty-two globals — and a texture selection
+//      medium id and the twenty-three globals — and a texture selection
 //      changes neither.
 //   6. One seam: every response surface calls pickAquarelleBrush, and
 //      only the pick seam and the store's own `pickAquarelleMedium`
@@ -79,7 +79,7 @@ import type { ScriptStrokeAppearancePatch } from './strokeSettingsModel';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
-/** The twenty-two keys a medium may set — never size, never lift (D-02). */
+/** The twenty-three keys a medium may set — never size, never lift (D-02). */
 const MEDIUM_KEYS: readonly MediumParamKey[] = [
   'water',
   'load',
@@ -93,6 +93,7 @@ const MEDIUM_KEYS: readonly MediumParamKey[] = [
   'emboss',
   'reliefReplace',
   'reliefEdge',
+  'reliefPressure',
   'feather',
   'pickup',
   'refill',
@@ -109,9 +110,10 @@ const MEDIUM_KEYS: readonly MediumParamKey[] = [
 ];
 
 /** quick 261124-tje / quick 261202-m70: the Gouache (acrylic) landing bag —
- *  the ten medium keys the bag overwrites last, on the record's own 0..100
+ *  the eleven medium keys the bag overwrites last, on the record's own 0..100
  *  scale. The bag lands `grain` on `granulation` and `opacity` 98 inverted on
- *  `edgeFade` 2; quick 261222-vo7 adds `reliefEdge` at 20. */
+ *  `edgeFade` 2; quick 261222-vo7 adds `reliefEdge` at 20; quick 261225-gdd
+ *  adds `reliefPressure` at 50. */
 const ACRYLIC_BAG_KEYS: readonly MediumParamKey[] = [
   'granulation',
   'load',
@@ -123,6 +125,7 @@ const ACRYLIC_BAG_KEYS: readonly MediumParamKey[] = [
   'emboss',
   'reliefReplace',
   'reliefEdge',
+  'reliefPressure',
 ];
 const ACRYLIC_BAG: Readonly<Partial<Record<MediumParamKey, number>>> = {
   granulation: 30,
@@ -135,8 +138,9 @@ const ACRYLIC_BAG: Readonly<Partial<Record<MediumParamKey, number>>> = {
   emboss: 1,
   reliefReplace: 100,
   reliefEdge: 20,
+  reliefPressure: 50,
 };
-/** The record keys the bag never touches (twelve of the twenty-two). */
+/** The record keys the bag never touches (twelve of the twenty-three). */
 const RECORD_ONLY_KEYS = MEDIUM_KEYS.filter((key) => !ACRYLIC_BAG_KEYS.includes(key));
 
 /** The twelve record-only keys still equal the acrylic record. */
@@ -147,15 +151,15 @@ function expectAcrylicRecordMinusBag(): void {
   }
 }
 
-/** The ten bag keys carry the Gouache bag (they land LAST). */
+/** The eleven bag keys carry the Gouache bag (they land LAST). */
 function expectAcrylicBag(): void {
   for (const key of ACRYLIC_BAG_KEYS) {
     expect(aquarelleParams.value[key], `bag.${key}`).toBe(ACRYLIC_BAG[key]);
   }
 }
 
-/** quick 261128-owa: the Pen (Pen 1B) landing bag names ELEVEN of the
- *  twenty-two medium keys, so a Pen pick gets its own stricter partition.
+/** quick 261128-owa: the Pen (Pen 1B) landing bag names TWELVE of the
+ *  twenty-three medium keys, so a Pen pick gets its own stricter partition.
  *
  *  The store's two mappings (`applyAquarelleBrushDefaults`): the preset's
  *  `grain` lands on the Granulation row (`granulation`) and its displayed
@@ -175,6 +179,7 @@ const PEN_BAG_KEYS: readonly MediumParamKey[] = [
   'emboss',
   'reliefReplace',
   'reliefEdge',
+  'reliefPressure',
 ];
 const PEN_BAG: Readonly<Partial<Record<MediumParamKey, number>>> = {
   granulation: 25,
@@ -188,8 +193,9 @@ const PEN_BAG: Readonly<Partial<Record<MediumParamKey, number>>> = {
   emboss: 0,
   reliefReplace: 0,
   reliefEdge: 0,
+  reliefPressure: 50,
 };
-/** The record keys the Pen bag never touches (eleven of the twenty-two). */
+/** The record keys the Pen bag never touches (eleven of the twenty-three). */
 const PEN_RECORD_ONLY_KEYS = MEDIUM_KEYS.filter((key) => !PEN_BAG_KEYS.includes(key));
 
 /** The eleven record-only keys still equal the acrylic record. */
@@ -203,7 +209,7 @@ function expectPenRecordMinusBag(): void {
   }
 }
 
-/** The eleven bag keys carry the Pen bag (they land LAST). */
+/** The twelve bag keys carry the Pen bag (they land LAST). */
 function expectPenBag(): void {
   for (const key of PEN_BAG_KEYS) {
     expect(aquarelleParams.value[key], `pen bag.${key}`).toBe(PEN_BAG[key]);
@@ -322,7 +328,7 @@ describe('a cross-group pick applies the group medium (64-12 MED-28)', () => {
     ids.stop();
     expect(aquarelleSelectedMediumId.value).toBe('acrylic');
     // quick 261124-tje: the record lands FIRST, the Gouache bag LAST — so the
-    // twelve non-bag medium keys equal the record and the four bag keys the bag.
+    // twelve non-bag medium keys equal the record and the eleven bag keys the bag.
     expectAcrylicRecordMinusBag();
     expectAcrylicBag();
     expect(calls, 'exactly one selection patch').toHaveLength(1);
@@ -506,12 +512,12 @@ describe('the Paint tab agrees after a cross-group pick (64-12 MED-28)', () => {
 
     expect(aquarelleSelectedMediumId.value, 'the dropdown renders this id').toBe(group);
     // quick 261124-tje: the record lands first, the Gouache bag last — the
-    // record-only keys equal the record, the four bag keys equal the bag.
+    // record-only keys equal the record, the eleven bag keys equal the bag.
     expectAcrylicRecordMinusBag();
     expectAcrylicBag();
     // 2026-11-28 (Fibers): the four Fiber keys ride the bag beside the
-    // twenty-two medium keys.
-    expect(Object.keys(aquarelleParams.value).sort(), 'the bag keeps its twenty-eight keys').toEqual(
+    // twenty-three medium keys.
+    expect(Object.keys(aquarelleParams.value).sort(), 'the bag keeps its twenty-nine keys').toEqual(
       [...MEDIUM_KEYS, 'size', 'lift', 'fiberWarp', 'fiberLine', 'fiberCell', 'fiberValue'].sort(),
     );
     expect(aquarelleParams.value.size, 'the brush bag owns size').toBe(

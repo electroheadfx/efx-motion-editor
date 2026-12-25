@@ -57,7 +57,8 @@ const DERIVED_PX = 65.64980324029762;
 
 /** The fixed Grain row plus the acrylic Paint tab's visible rows, sorted.
  *  quick 261222-vo7 revision (artist UAT 2026-12-23): `reliefEdge` (Edge
- *  thickness) now joins the acrylic Paint tab's Relief group. */
+ *  thickness) now joins the acrylic Paint tab's Relief group.
+ *  quick 261225-gdd: `reliefPressure` (Pressure thickness) joins it after. */
 const ACRYLIC_SAVE_KEYS = [
   'dry',
   'edgeBlur',
@@ -74,6 +75,7 @@ const ACRYLIC_SAVE_KEYS = [
   'load',
   'pickup',
   'reliefEdge',
+  'reliefPressure',
 ];
 
 /** The Water tool's fluid set plus the fixed Grain row, sorted. */

@@ -858,6 +858,8 @@ describe('261018-f15 watercolor top-bar aquarelle globals', () => {
     // quick 261222-vo7 revision (artist UAT 2026-12-23): the Edge thickness
     // row lives in the Paint tab's Relief group — never the top bar.
     expect(body).not.toContain("setAquarelleParam('reliefEdge'");
+    // quick 261225-gdd: Pressure thickness lives in the Paint tab too.
+    expect(body).not.toContain("setAquarelleParam('reliefPressure'");
     // Opacity writes the stored transparency key inverted (100 = opaque).
     expect(body).toContain("setAquarelleParam('edgeFade', 100 - value)");
     // Grain has no top-bar control.
