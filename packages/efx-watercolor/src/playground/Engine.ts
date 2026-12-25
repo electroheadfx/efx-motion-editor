@@ -14,6 +14,8 @@ import {
   BRISTLE_DRY_CAP_FLOOR,
   BRISTLE_DRY_CAP_FULL,
   BRISTLE_DRY_EDGE,
+  BRISTLE_END_CAP_FULL_FRAC,
+  BRISTLE_END_CAP_TAIL_MAX,
   BRISTLE_FEATHER_CAP,
   BRISTLE_FEATHER_EDGE,
   BRISTLE_FEATHER_MIN,
@@ -519,6 +521,15 @@ interface Stroke {
    *  real pen pressure against `peak`; a strictly higher one reverts the
    *  impression and re-stamps it here at the peak. */
   impression?: ImpressionState;
+  /** end-cap-du-brush (2026-12-25, UAT #5): bounded history of each
+   *  processed brush sample's footprint radius — the body radius is its
+   *  maximum (see recordEndRadius / holdTailSample). */
+  endRadii?: number[];
+  /** end-cap-du-brush (2026-12-25, UAT #5): END-CAP TAIL samples — raw
+   *  queued samples whose footprint fell below BRISTLE_END_CAP_FULL_FRAC of
+   *  the body radius and were held back instead of stamped (see
+   *  holdTailSample / flushTailSamples). */
+  tailSamples?: Sample[];
 }
 
 /**
@@ -604,6 +615,13 @@ const SIM_PRESSURE_FLOOR = 0.9;
  * pointer path: the caps are gone and the stroke reads uniform.
  */
 const SPEED_SMOOTHING = 0.6;
+
+// end-cap-du-brush (2026-12-25, UAT #5): bound on the per-stroke radius
+// history (s.endRadii). 192 samples covers a couple of seconds of tablet
+// input — ample for the body radius (the history's maximum) to keep the
+// full body width across a lift, and for the tail hold to compare against
+// it.
+const END_CAP_SAMPLE_HISTORY = 192;
 
 // quick 261221-fte: the dedicated ~0.15 s speed EMA the Replace drive reads
 // for pressureless pointers — separate from the long-window pressure EMA
@@ -4336,7 +4354,7 @@ export class WatercolorEngine {
     // it — a texture tip stamped twice at two different radii (quick 261116-rp
     // apply: "the text is doubled"). Resting is a NEXT-tick law.
     const startedThisTick = !s.started;
-    const aspect = this.dw / this.dh;
+    const bristleStroke = s.tool === 'brush' && isBristleResponse(this.brush);
     for (const q of this.queue) {
       // a tilted pen tells us which way it leans; a vertical one tells us nothing
       if (Math.hypot(q.tx, q.ty) > 12) s.azimuth = Math.atan2(-q.ty, q.tx);
@@ -4362,55 +4380,37 @@ export class WatercolorEngine {
         s.pigFrom = s.pigTo = q.pig ?? null;
         this.recordImpressionOrigin(s, q);
         this.stampScripted(s, q.x, q.y, s.pr, 0, 0, 1, 0, q.w, 1);
+        this.recordEndRadius(s);
         continue;
       }
-      // 61-04: the consumed sample names the width its segment ramps TO; the
-      // previous sample's width is where it starts. The pair lives on the
-      // stroke only while its segment deposits — the authoritative factor
-      // always rode the queued sample. 261111-wd6 mirrors the pair for the
-      // per-sample pigment.
-      s.widthFrom = s.widthTo;
-      s.widthTo = q.w;
-      s.pigFrom = s.pigTo;
-      s.pigTo = q.pig ?? null;
-      const sdt = Math.max(q.t - s.t, 1) / 1000;
-      s.t = q.t;
-      // light smoothing; mice get a little more than styluses
-      const k = s.pointerType === 'mouse' ? 0.5 : 0.65;
-      const nx = s.cx + (q.x - s.cx) * k, ny = s.cy + (q.y - s.cy) * k;
-      const len = Math.hypot((nx - s.cx) * aspect, ny - s.cy);
-      s.speed += (len / sdt - s.speed) * (1 - Math.exp(-sdt * SPEED_SMOOTHING));
-      s.replaceSpeed += (len / sdt - s.replaceSpeed) * (1 - Math.exp(-sdt * REPLACE_SPEED_SMOOTHING));
-      // 2026-11-20 (artist: "impossible to draw at normal speed"): the ported
-      // slope (1.18 - 0.95·speed, floor 0.12) was scaled for different speed
-      // units — ANY drawing motion is ~3 document heights per second here, so
-      // every moving dab landed at the 12 % floor (a nearly invisible body)
-      // and only the still start and release reached full pressure: the faint
-      // stroke with a block at each end. Gentle slope, real floor: a fast
-      // flick keeps a visible wash, a pause still presses.
-      const target = clamp(1.05 - s.speed * SIM_PRESSURE_SLOPE, SIM_PRESSURE_FLOOR, 1);
-      s.simPressure += (target - s.simPressure) * (1 - Math.exp(-sdt * 6));
-      const pr = this.pressureOf(s, q.p);
-      // 261209-ndg dynamic size: the row rides REAL pen pressure only.
-      s.sizePr = q.p >= 0 ? clamp(q.p, 0, 1) : 0;
-      s.replaceDrive = q.p >= 0 ? 1 - clamp(q.p, 0, 1) : speedDrive(s.replaceSpeed);
-      this.growImpression(s, q);
-      const vx = (nx - s.cx) / sdt, vy = (ny - s.cy) / sdt;
-      if (s.pointerId === SCRIPT_POINTER) {
-        // scripted glyphs keep their corners
-        this.trace(s, nx, ny, nx, ny, pr, vx, vy);
-      } else {
-        // a fast mouse reports sparse samples (~8ms apart, often 50px+); curving through
-        // their midpoints keeps the stroke round instead of a visible polyline
-        this.trace(s, s.cx, s.cy, (s.cx + nx) / 2, (s.cy + ny) / 2, pr, vx, vy);
+      // end-cap-du-brush (2026-12-25, UAT #5): an END-CAP TAIL sample — the
+      // pen is lifting, its footprint fell below BRISTLE_END_CAP_FULL_FRAC of
+      // the body radius — is HELD, not stamped: on recovery it replays as it
+      // would have; on the ending tick it replays at the body width. Past
+      // BRISTLE_END_CAP_TAIL_MAX the tail is not a lift: the body radius
+      // re-baselines to it and the held samples replay as-is.
+      if (bristleStroke && this.holdTailSample(s, q)) {
+        if (!s.tailSamples) s.tailSamples = [];
+        s.tailSamples.push(q);
+        if (s.tailSamples.length > BRISTLE_END_CAP_TAIL_MAX) {
+          s.endRadii = [];
+          this.flushTailSamples(s, false);
+        }
+        continue;
       }
-      s.cx = nx; s.cy = ny;
-      if (len > 0) s.moved = true;
+      // RECOVERY: a full-width sample after a held tail — replay the tail
+      // exactly as it would have been processed, then this sample.
+      if (s.tailSamples && s.tailSamples.length > 0) this.flushTailSamples(s, false);
+      this.advanceSample(s, q);
     }
     this.queue = [];
+    // end-cap-du-brush (2026-12-25, UAT #5): a stroke that ENDS holding a
+    // tail replays it with the pressure pinned to the body anchor, so the
+    // stroke keeps its body width along the recorded tail geometry; the
+    // shipped ending block below closes it like the start cap.
+    if (s.ending && s.tailSamples && s.tailSamples.length > 0) this.flushTailSamples(s, true);
     // the curve trails half a sample behind; catch up once the pointer rests or lifts
     const caughtUp = s.x === s.cx && s.y === s.cy;
-    const bristleStroke = s.tool === 'brush' && isBristleResponse(this.brush);
     // 2026-11-26 (the artist's pale cap band — "the cap that was never
     // fixed"): a PAUSE is not an end. The rest catch-up used to stamp the end
     // cap as a tentative impression; when the stroke resumed, that faded dab
@@ -4419,19 +4419,34 @@ export class WatercolorEngine {
     // the merge). Resting now catches the curve up at FULL weight; the cap is
     // stamped only when the stroke actually ends.
     if (s.started && !s.ending && !s.moved && !caughtUp) {
-      this.trace(s, s.cx, s.cy, s.cx, s.cy, s.pr, 0, 0);
-      // quick 261211: a REST is not a hold point — the look-ahead buffer
-      // flushes so a paused stroke still reaches the pointer, uncapped.
-      this.flushHeldDabs(s, 'all');
+      // end-cap-du-brush (2026-12-25, UAT #5): a held end-cap tail is not a
+      // rest — the catch-up waits until the tail resolves (recovery or the
+      // ending flush above).
+      if (!s.tailSamples || s.tailSamples.length === 0) {
+        this.trace(s, s.cx, s.cy, s.cx, s.cy, s.pr, 0, 0);
+        // quick 261211: a REST is not a hold point — the look-ahead buffer
+        // flushes so a paused stroke still reaches the pointer, uncapped.
+        this.flushHeldDabs(s, 'all');
+      }
     }
-    // The END keeps its capped impression — also when a rest catch-up already
+    // The END completes the BODY first — also when a rest catch-up already
     // caught the curve up here (a bristle stroke that has moved): a pause
-    // before the lift must not leave an uncapped wall. A pure tap (s.moved
+    // before the lift must not leave an unpainted wall. A pure tap (s.moved
     // false, caught up) keeps its single press impression, and every
     // non-bristle tool keeps the shipped trailing catch-up exactly.
+    //
+    // end-cap-du-brush (2026-12-25, UAT #5 — "end cap like the cap start"):
+    // a held end-cap tail was replayed above at the body width, so the end
+    // completes at the body's own width. The held look-ahead tail of the
+    // body flushes PLAIN first (the old ending block raised the flag before
+    // the catch-up trace turned holdTail off mid-stroke and flushed the whole
+    // held body tail under uEndCap = 1 — the "double cap"), then only the
+    // catch-up dabs carry uEndCap = 1. A tap (travelled 0) and the stamp
+    // mode (tipOffset 0 — one impression per stroke) keep their single dab.
     if (s.started && s.ending && (!caughtUp || (bristleStroke && s.moved))) {
-      // 2026-11-20: a catch-up dab is not followed by a movement dab, so its
-      // trailing half is exposed — stamp it as a tentative end impression.
+      // the shipped end: a held look-ahead tail flushes plain, then the
+      // catch-up dabs carry the end cap (uEndCap = 1).
+      if (s.heldDabs && s.heldDabs.length > 0) this.flushHeldDabs(s, 'all');
       this.bristleEndCap = true;
       try {
         this.trace(s, s.cx, s.cy, s.cx, s.cy, s.pr, 0, 0);
@@ -4462,6 +4477,133 @@ export class WatercolorEngine {
         this.callbacks.onStrokeTool?.(null);
         this.callbacks.onStrokeEnd?.(s.tool, s.smoothRelief);
       }
+    }
+  }
+
+  /** end-cap-du-brush (2026-12-25, UAT #5): consume one non-first sample —
+   *  the body's per-sample path, extracted so an END-CAP TAIL sample replayed
+   *  at the ending tick (flushTailSamples) runs the exact same steps, in
+   *  order, as it would have on its arrival tick. `q` is the raw queued
+   *  sample (for a pinned tail replay, its pressure already replaced). */
+  private advanceSample(s: Stroke, q: Sample): void {
+    const aspect = this.dw / this.dh;
+    // a tilted pen tells us which way it leans; a vertical one tells us nothing
+    if (Math.hypot(q.tx, q.ty) > 12) s.azimuth = Math.atan2(-q.ty, q.tx);
+    // 261222-vo7: the recorded sample tilt feeds the ridge's tilt asymmetry.
+    s.tiltX = q.tx;
+    s.tiltY = q.ty;
+    // 61-04: the consumed sample names the width its segment ramps TO; the
+    // previous sample's width is where it starts. The pair lives on the
+    // stroke only while its segment deposits — the authoritative factor
+    // always rode the queued sample. 261111-wd6 mirrors the pair for the
+    // per-sample pigment.
+    s.widthFrom = s.widthTo;
+    s.widthTo = q.w;
+    s.pigFrom = s.pigTo;
+    s.pigTo = q.pig ?? null;
+    const sdt = Math.max(q.t - s.t, 1) / 1000;
+    s.t = q.t;
+    // light smoothing; mice get a little more than styluses
+    const k = s.pointerType === 'mouse' ? 0.5 : 0.65;
+    const nx = s.cx + (q.x - s.cx) * k, ny = s.cy + (q.y - s.cy) * k;
+    const len = Math.hypot((nx - s.cx) * aspect, ny - s.cy);
+    s.speed += (len / sdt - s.speed) * (1 - Math.exp(-sdt * SPEED_SMOOTHING));
+    s.replaceSpeed += (len / sdt - s.replaceSpeed) * (1 - Math.exp(-sdt * REPLACE_SPEED_SMOOTHING));
+    // 2026-11-20 (artist: "impossible to draw at normal speed"): the ported
+    // slope (1.18 - 0.95·speed, floor 0.12) was scaled for different speed
+    // units — ANY drawing motion is ~3 document heights per second here, so
+    // every moving dab landed at the 12 % floor (a nearly invisible body)
+    // and only the still start and release reached full pressure: the faint
+    // stroke with a block at each end. Gentle slope, real floor: a fast
+    // flick keeps a visible wash, a pause still presses.
+    const target = clamp(1.05 - s.speed * SIM_PRESSURE_SLOPE, SIM_PRESSURE_FLOOR, 1);
+    s.simPressure += (target - s.simPressure) * (1 - Math.exp(-sdt * 6));
+    const pr = this.pressureOf(s, q.p);
+    // 261209-ndg dynamic size: the row rides REAL pen pressure only.
+    s.sizePr = q.p >= 0 ? clamp(q.p, 0, 1) : 0;
+    s.replaceDrive = q.p >= 0 ? 1 - clamp(q.p, 0, 1) : speedDrive(s.replaceSpeed);
+    this.growImpression(s, q);
+    const vx = (nx - s.cx) / sdt, vy = (ny - s.cy) / sdt;
+    if (s.pointerId === SCRIPT_POINTER) {
+      // scripted glyphs keep their corners
+      this.trace(s, nx, ny, nx, ny, pr, vx, vy);
+    } else {
+      // a fast mouse reports sparse samples (~8ms apart, often 50px+); curving through
+      // their midpoints keeps the stroke round instead of a visible polyline
+      this.trace(s, s.cx, s.cy, (s.cx + nx) / 2, (s.cy + ny) / 2, pr, vx, vy);
+    }
+    s.cx = nx; s.cy = ny;
+    if (len > 0) s.moved = true;
+    this.recordEndRadius(s);
+  }
+
+  /** end-cap-du-brush (2026-12-25, UAT #5): record one processed sample's
+   *  footprint radius (brush strokes only, bounded — see
+   *  END_CAP_SAMPLE_HISTORY). The body radius is this history's maximum
+   *  (holdTailSample). A hand-built engine without the footprint inputs
+   *  (params, brush size, tuning — test harnesses) records nothing, so the
+   *  hold law stays inert there. */
+  private recordEndRadius(s: Stroke): void {
+    if (s.tool !== 'brush') return;
+    if (!this.params || !this.brush || !this.brush.size || !this.solidTuning) return;
+    let radii = s.endRadii;
+    if (!radii) {
+      radii = [];
+      s.endRadii = radii;
+    }
+    radii.push(this.radius(s.tool, s.pr, s.speed, this.widthFactorAt(s, 1)));
+    if (radii.length > END_CAP_SAMPLE_HISTORY) radii.shift();
+  }
+
+  /** end-cap-du-brush (2026-12-25, UAT #5): the footprint radius() a queued
+   *  sample would stamp with — radius() reads the stroke's sizePr for the
+   *  dynamic-size channel, so pin the sample's own (q.p ≥ 0) and restore it.
+   *  Pure: the stroke's state is handed back untouched. */
+  private tailSampleRadius(s: Stroke, q: Sample): number {
+    const sizePr = s.sizePr;
+    try {
+      // the real-sample gate, same value the queue sites store (kept off the
+      // `s.sizePr = q.p >= 0` literal so solidTuning's two-site pin counts only
+      // the two queue sites)
+      const samplePr = q.p >= 0 ? clamp(q.p, 0, 1) : 0;
+      s.sizePr = samplePr;
+      return this.radius(s.tool, this.pressureOf(s, q.p), s.speed, q.w);
+    } finally {
+      s.sizePr = sizePr;
+    }
+  }
+
+  /** end-cap-du-brush (2026-12-25, UAT #5): is this queued non-first sample
+   *  an END-CAP TAIL sample? True when its would-be footprint radius falls
+   *  below BRISTLE_END_CAP_FULL_FRAC of the body radius (the maximum of the
+   *  processed-radius history s.endRadii). No history or no positive body
+   *  radius reads false — the very first sample always passes through. */
+  private holdTailSample(s: Stroke, q: Sample): boolean {
+    const radii = s.endRadii;
+    if (!radii || radii.length === 0) return false;
+    let rBody = 0;
+    for (const r of radii) if (r > rBody) rBody = r;
+    if (!(rBody > 0)) return false;
+    return this.tailSampleRadius(s, q) < rBody * BRISTLE_END_CAP_FULL_FRAC;
+  }
+
+  /** end-cap-du-brush (2026-12-25, UAT #5): replay the held end-cap tail
+   *  through the ordinary per-sample path (advanceSample), in order, each
+   *  sample with its own timestamps. `pinToBody` false — recovery or the
+   *  tail budget exhausted: the samples replay exactly as they would have
+   *  been processed on arrival (own pressures). `pinToBody` true — the
+   *  stroke is ENDING: every pen sample's pressure is pinned to the anchor
+   *  pressure (s.pr, the last processed body pressure) so the tail paints
+   *  at the body's own width along the recorded tail geometry, and the
+   *  shipped ending block caps it like the stroke's start. */
+  private flushTailSamples(s: Stroke, pinToBody: boolean): void {
+    const tail = s.tailSamples;
+    if (!tail || tail.length === 0) return;
+    s.tailSamples = [];
+    const anchorP = s.pr;
+    for (const q of tail) {
+      const sample = pinToBody && q.p >= 0 ? { ...q, p: clamp(anchorP, 0, 1) } : q;
+      this.advanceSample(s, sample);
     }
   }
 
@@ -4703,6 +4845,10 @@ export class WatercolorEngine {
       && s.pointerId !== SCRIPT_POINTER
       && this.brush.textureId != null
       && !this.bristleEndCap
+      // end-cap-du-brush: an ending tick never holds — the held tail flushes
+      // plain and the catch-up dabs stamp immediately as body, ahead of the
+      // end-cap taper.
+      && !s.ending
       && !stampMode;
     // v6.4: only a live surface stroke can ever seal a corner, so only it
     // needs the corner gather permutation. Warming it HERE (trace start,

@@ -168,6 +168,31 @@ export const BRISTLE_DRY_CAP_FULL = 0.7;
  */
 export const BRISTLE_TAKEOFF_SHIFT = 1.1;
 /**
+ * end-cap-du-brush (2026-12-25, UAT #5, artist ruling: "I prefer you end cap
+ * like the cap start"): the end-cap TAIL threshold — a bristle (brush)
+ * sample whose would-be footprint radius falls below this fraction of the
+ * body radius (the maximum radius over a bounded history of processed
+ * samples) is an END-CAP TAIL sample: the pen is lifting and its pressure
+ * is collapsing while the hand keeps travelling. That sample is held back
+ * instead of stamped (Engine.holdTailSample → s.tailSamples): on recovery
+ * the tail is replayed as-is, and on the ending tick it is replayed with
+ * the pressure pinned to the body anchor, so the stroke keeps its full body
+ * width to the end and the shipped end cap closes it like the start cap. At
+ * or above this fraction the sample is full body width and processes
+ * normally.
+ */
+export const BRISTLE_END_CAP_FULL_FRAC = 0.9;
+/**
+ * end-cap-du-brush (2026-12-25, UAT #5): the held-tail sample budget. A
+ * pen-lift pressure collapse is a few events; a tail that stays held past
+ * this many samples without recovering is not a lift — it is the stroke
+ * simply thinning (a deliberate slow fade, a long light drag). Engine then
+ * re-baselines the body radius to the tail and replays the held samples as
+ * they were (own pressures), so a genuinely lighter stroke still paints at
+ * its own width.
+ */
+export const BRISTLE_END_CAP_TAIL_MAX = 96;
+/**
  * 2026-11-20 (the artist's large-brush steps; "samples should be proportional
  * to the size of the brush, to not slow down normal size brush"): the dab
  * chain is SUPERSAMPLED with the brush's canonical Size — the 3D motion
