@@ -1,0 +1,422 @@
+{
+  "gate": "blender",
+  "scenario": "blender",
+  "brush": "round",
+  "emboss": null,
+  "body": null,
+  "light": null,
+  "wetMode": 1,
+  "bakeMs": 2717,
+  "renderMs": 29,
+  "width": 512,
+  "height": 512,
+  "digestPaper": "87e3dd06",
+  "digestTransparent": "79811592",
+  "digestWhite": "fc248a20",
+  "digestPigment": "7257bf3b",
+  "digestRelief": "6abc9dc5",
+  "byteLength": 1048576,
+  "opaqueExportMinAlpha": 255,
+  "opaqueExportMinAlphaSurface": "paper",
+  "visibleAlphaMaxDelta": 0,
+  "visibleAlphaSamples": 718,
+  "visibleAlphaWorstAt": "x=252,y=240",
+  "constants": {
+    "lagFrac": 0.35,
+    "pressMin": 0.35,
+    "diluteGain": 0.6,
+    "waterMax": 0.45,
+    "push": 0.25,
+    "dwellPush": 0.5,
+    "stampExtent": 1.6
+  },
+  "thresholds": {
+    "smearShiftMin": 0.015,
+    "peakShiftMin": 0.005,
+    "keepFracMin": 0.15,
+    "fieldZeroMax": 0.000001,
+    "coupledShiftRatioMax": 1.8,
+    "tipRoundHoleMax": 0.02,
+    "tipTexturedHoleMin": 0.25,
+    "tipHoleRatioMin": 2,
+    "tipCovRatioMin": 3,
+    "wetShiftMin": 0.005,
+    "wetKeepMin": 0.8,
+    "mixWidthGainMin": 12,
+    "dryMaxSum": 0.000001
+  },
+  "rows": {
+    "blankInert": {
+      "before": {
+        "state": {
+          "hasPaint": false,
+          "wetPeak": 0
+        },
+        "sums": {
+          "colour": 0,
+          "relief": 0,
+          "cover": 0,
+          "wet": 0
+        },
+        "digest": "d7fc9dc5"
+      },
+      "after": {
+        "state": {
+          "hasPaint": false,
+          "wetPeak": 0
+        },
+        "sums": {
+          "colour": 0,
+          "relief": 0,
+          "cover": 0,
+          "wet": 0
+        },
+        "digest": "d7fc9dc5"
+      },
+      "allZero": true,
+      "digestEqual": true,
+      "pass": true
+    },
+    "smearColour": {
+      "lr": {
+        "direction": "lr",
+        "pre": {
+          "centroid": 0.5,
+          "peak": 0.5,
+          "peakValue": 50.208291,
+          "total": 908.54019,
+          "width": 512
+        },
+        "post": {
+          "centroid": 0.5267,
+          "peak": 0.5098,
+          "peakValue": 7.111028,
+          "total": 222.183762,
+          "width": 512
+        },
+        "shiftCentroid": 0.0267,
+        "shiftPeak": 0.0098,
+        "keepFrac": 0.2446,
+        "pass": true
+      },
+      "rl": {
+        "direction": "rl",
+        "pre": {
+          "centroid": 0.5,
+          "peak": 0.5,
+          "peakValue": 50.208291,
+          "total": 908.54019,
+          "width": 512
+        },
+        "post": {
+          "centroid": 0.4731,
+          "peak": 0.4902,
+          "peakValue": 7.172849,
+          "total": 223.467521,
+          "width": 512
+        },
+        "shiftCentroid": 0.0269,
+        "shiftPeak": 0.0098,
+        "keepFrac": 0.246,
+        "pass": true
+      },
+      "pass": true
+    },
+    "movedRelief": {
+      "pre": {
+        "centroid": 0.5,
+        "peak": 0.5,
+        "peakValue": 2.975678,
+        "total": 52.572631,
+        "width": 512
+      },
+      "post": {
+        "centroid": 0.5282,
+        "peak": 0.5117,
+        "peakValue": 0.367406,
+        "total": 12.061363,
+        "width": 512
+      },
+      "shiftCentroid": 0.0282,
+      "shiftPeak": 0.0117,
+      "keepFrac": 0.2294,
+      "colourPreTotal": 0,
+      "colourPostTotal": 0,
+      "pass": true
+    },
+    "coupled": {
+      "both": {
+        "preColour": {
+          "centroid": 0.5,
+          "peak": 0.5,
+          "peakValue": 50.208291,
+          "total": 908.54019,
+          "width": 512
+        },
+        "postColour": {
+          "centroid": 0.5267,
+          "peak": 0.5098,
+          "peakValue": 7.111028,
+          "total": 222.183762,
+          "width": 512
+        },
+        "preRelief": {
+          "centroid": 0.5,
+          "peak": 0.5,
+          "peakValue": 2.975678,
+          "total": 52.572631,
+          "width": 512
+        },
+        "postRelief": {
+          "centroid": 0.5282,
+          "peak": 0.5117,
+          "peakValue": 0.367406,
+          "total": 12.061363,
+          "width": 512
+        },
+        "shiftColour": 0.0267,
+        "shiftRelief": 0.0282,
+        "peakShiftColour": 0.0098,
+        "peakShiftRelief": 0.0117
+      },
+      "colourOnly": {
+        "preColour": {
+          "centroid": 0.5,
+          "peak": 0.5,
+          "peakValue": 50.208291,
+          "total": 908.54019,
+          "width": 512
+        },
+        "postColour": {
+          "centroid": 0.5267,
+          "peak": 0.5098,
+          "peakValue": 7.111028,
+          "total": 222.183762,
+          "width": 512
+        },
+        "preRelief": {
+          "centroid": 0,
+          "peak": 0,
+          "peakValue": 0,
+          "total": 0,
+          "width": 512
+        },
+        "postRelief": {
+          "centroid": 0,
+          "peak": 0,
+          "peakValue": 0,
+          "total": 0,
+          "width": 512
+        },
+        "shiftColour": 0.0267,
+        "shiftRelief": 0,
+        "peakShiftColour": 0.0098,
+        "peakShiftRelief": 0
+      },
+      "reliefOnly": {
+        "preColour": {
+          "centroid": 0,
+          "peak": 0,
+          "peakValue": 0,
+          "total": 0,
+          "width": 512
+        },
+        "postColour": {
+          "centroid": 0,
+          "peak": 0,
+          "peakValue": 0,
+          "total": 0,
+          "width": 512
+        },
+        "preRelief": {
+          "centroid": 0.5,
+          "peak": 0.5,
+          "peakValue": 2.975678,
+          "total": 52.572631,
+          "width": 512
+        },
+        "postRelief": {
+          "centroid": 0.5282,
+          "peak": 0.5117,
+          "peakValue": 0.367406,
+          "total": 12.061363,
+          "width": 512
+        },
+        "shiftColour": 0,
+        "shiftRelief": 0.0282,
+        "peakShiftColour": 0,
+        "peakShiftRelief": 0.0117
+      },
+      "bothPass": true,
+      "colourOnlyPass": true,
+      "reliefOnlyPass": true,
+      "pass": true
+    },
+    "tipFootprint": {
+      "round": {
+        "radius": 0.12,
+        "rect": {
+          "x0": 157,
+          "x1": 355,
+          "y0": 157,
+          "y1": 355
+        },
+        "loss": {
+          "coreTexels": 5808,
+          "meanLoss": 0.4395,
+          "minLoss": 0.2114,
+          "maxLoss": 0.5944,
+          "lossStdev": 0.1131,
+          "holeFraction": 0
+        }
+      },
+      "textured": {
+        "radius": 0.12,
+        "rect": {
+          "x0": 157,
+          "x1": 355,
+          "y0": 157,
+          "y1": 355
+        },
+        "loss": {
+          "coreTexels": 5808,
+          "meanLoss": 0.0524,
+          "minLoss": -0.113,
+          "maxLoss": 0.7732,
+          "lossStdev": 0.1362,
+          "holeFraction": 0.7719
+        }
+      },
+      "holeRatio": null,
+      "stdevRatio": 1.2042,
+      "covRatio": 10.1005,
+      "pass": true
+    },
+    "watercolorPush": {
+      "preWet": {
+        "centroid": 0.5158,
+        "peak": 0.633,
+        "peakValue": 15.820874,
+        "total": 2823.887117,
+        "width": 512
+      },
+      "postWet": {
+        "centroid": 0.5244,
+        "peak": 0.6895,
+        "peakValue": 16.248536,
+        "total": 2660.464739,
+        "width": 512
+      },
+      "wetShift": 0.0086,
+      "wetPreSums": {
+        "colour": 24275.792177,
+        "relief": 0,
+        "cover": 0,
+        "wet": 2823.887117
+      },
+      "wetPostSums": {
+        "colour": 17222.324438,
+        "relief": 0,
+        "cover": 0,
+        "wet": 2660.464739
+      },
+      "wetKeepFrac": 0.9421,
+      "mixPre": {
+        "redMax": 0.604961,
+        "blueMax": 0.63634,
+        "redPainted": 3612,
+        "bluePainted": 2639,
+        "mixed": 581
+      },
+      "mixPost": {
+        "redMax": 0.443139,
+        "blueMax": 0.602502,
+        "redPainted": 3193,
+        "bluePainted": 1940,
+        "mixed": 266
+      },
+      "mixWidthPre": 31,
+      "mixWidthPost": 51,
+      "mixWidthGain": 20,
+      "dryPatch": {
+        "rect": {
+          "x0": 0,
+          "y0": 379,
+          "x1": 512,
+          "y1": 440
+        },
+        "before": {
+          "colour": 0,
+          "relief": 0,
+          "cover": 0,
+          "wet": 0
+        },
+        "after": {
+          "colour": 0,
+          "relief": 0,
+          "cover": 0,
+          "wet": 0
+        }
+      },
+      "pass": true
+    },
+    "replay": {
+      "a": {
+        "transparent": "f0d41fd7",
+        "pigment": "f704f131",
+        "white": "b9404bbe",
+        "paper": "9d338803",
+        "relief": "68d4a786",
+        "fields": "74340be2"
+      },
+      "b": {
+        "transparent": "f0d41fd7",
+        "pigment": "f704f131",
+        "white": "b9404bbe",
+        "paper": "9d338803",
+        "relief": "68d4a786",
+        "fields": "74340be2"
+      },
+      "laneDigestsA": {
+        "inkA": "3a89e43c",
+        "inkB": "8d1fd62e",
+        "fixA": "8ce189dd",
+        "fixB": "60fb4c96",
+        "cover": "6abc9dc5",
+        "relief": "68d4a786",
+        "wet": "951f1fc0"
+      },
+      "laneDigestsB": {
+        "inkA": "3a89e43c",
+        "inkB": "8d1fd62e",
+        "fixA": "8ce189dd",
+        "fixB": "60fb4c96",
+        "cover": "6abc9dc5",
+        "relief": "68d4a786",
+        "wet": "951f1fc0"
+      },
+      "laneDiff": {
+        "inkA": 0,
+        "inkB": 0,
+        "fixA": 0,
+        "fixB": 0,
+        "cover": 0,
+        "relief": 0,
+        "wet": 0
+      },
+      "pass": true
+    },
+    "screen": {
+      "liveDigest": "ce8c76a5",
+      "committedDigest": "384065c1",
+      "diff": {
+        "differingBytes": 357,
+        "maxAbsDelta": 2,
+        "p95AbsDelta": 1
+      }
+    }
+  },
+  "pass": true,
+  "renderer": "WebKit WebGL",
+  "verdict": "MEDIUM-ENGINE CAPTURED"
+}

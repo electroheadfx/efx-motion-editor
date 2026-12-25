@@ -111,6 +111,8 @@ vi.mock('lucide-preact', () => {
     Paintbrush: Icon,
     Droplet: Icon,
     Droplets: Icon,
+    // quick 261225-hvk: the Blender tool row (AquarelleToolRow) wears Blend.
+    Blend: Icon,
     Pen: Icon,
     Eraser: Icon,
     Plus: Icon,

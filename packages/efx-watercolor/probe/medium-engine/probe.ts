@@ -201,7 +201,7 @@
 //
 //  Scenarios: neutral | cover | cover-over-wet | watercolor-50 | white-over-blue
 //           | cover-advect | cover-lift | cover-textured | red-over-blue-50
-//           | bristle-edge | bristle-wet.
+//           | bristle-edge | bristle-wet | ... | blender (quick 261225-hvk).
 // ============================================================
 
 import {
@@ -340,6 +340,20 @@ import {
   visColorFn,
   visRelief,
 } from '../../src/playground/toothGate'
+
+import {
+  BLENDER_DILUTE_GAIN,
+  BLENDER_DWELL_PUSH,
+  BLENDER_LAG_FRAC,
+  BLENDER_PRESS_MIN,
+  BLENDER_PUSH,
+  BLENDER_STAMP_EXTENT,
+  BLENDER_WATER_MAX,
+  blenderCarry,
+  blenderLag,
+  blenderWet,
+  blenderWeight,
+} from '../../src/playground/blenderLaw'
 
 // The sheet the gate renders unless `--size` says otherwise. Small enough
 // for a fast headless run, large enough that one stroke of the fixed script
@@ -806,7 +820,7 @@ interface ScriptEntry {
    *  standard bag already carries the lift strength). Omitted stays 'brush'.
    *  64-24 adds `water`: the wetness acceptance's re-wetting swash, which
    *  writes only the wet channel — never coverage, never the last touch. */
-  readonly tool?: 'lift' | 'water'
+  readonly tool?: 'lift' | 'water' | 'blender'
   /** 64-24: advance the VIRTUAL clock by this many ms BEFORE the entry is
    *  driven — no simulation tick, no render, so the sheet's age moves while
    *  its fluid state does not. The only deterministic way to age one band of
@@ -10113,6 +10127,524 @@ function speedSweepLine(y: number, speed: number): readonly AquarellePoint[] {
 }
 
 // ============================================================
+//  quick 261225-hvk: Blender probe helpers (Quick Prompt 03 — the
+//  relief blender's smear-law evidence scene). Every law constant
+//  and TS twin comes from the SHIPPED blenderLaw.ts — never a
+//  private copy here.
+// ============================================================
+
+const BLENDER_SCENE_BRUSH = 'round'
+const BLENDER_MUTATION_BASE = 0x6d65b2
+const BLENDER_ROW_Y = 0.5
+const BLENDER_DRY_ROW_Y = 0.8
+const BLENDER_SOURCE_X = 0.5
+const BLENDER_SWEEP_X0 = 0.42
+const BLENDER_SWEEP_X1 = 0.58
+const BLENDER_PEAK_HALF = 4
+const BLENDER_BAND_HALF = 0.12
+const BLENDER_DRY_BAND_HALF = 0.06
+const BLENDER_PUSH_BAND_HALF = 0.14
+const BLENDER_MIX_RED = '#cc2222'
+const BLENDER_MIX_BLUE = '#2244aa'
+
+interface BlenderStrokeOpts {
+  readonly size?: number
+  readonly emboss?: number
+  readonly blendStrength?: number
+  readonly dilution?: number
+  readonly params?: Readonly<Record<string, number>>
+}
+
+/** The canonical bag with the blender rows folded in (0..100, like the app). */
+function blenderStrokeParams(opts: BlenderStrokeOpts = {}): Record<string, number> {
+  const bag: Record<string, number> = { ...(opts.params ?? STROKE_PARAMS) }
+  if (opts.size !== undefined) bag['size'] = opts.size
+  if (opts.emboss !== undefined) bag['emboss'] = opts.emboss
+  if (opts.blendStrength !== undefined) bag['blendStrength'] = opts.blendStrength
+  if (opts.dilution !== undefined) bag['dilution'] = opts.dilution
+  return bag
+}
+
+/** One blender scene entry — goes through the SAME toStudioStroke projection
+ *  the app records (tool 'blender', round brush group = the watercolor branch). */
+function blenderEntry(entry: {
+  readonly points: readonly AquarellePoint[]
+  readonly color: string
+  readonly params: Readonly<Record<string, number>>
+  readonly mutationId: number
+  readonly tool?: 'brush' | 'blender' | 'water'
+  readonly textureId?: string
+}): ScriptEntry {
+  return {
+    color: entry.color,
+    points: entry.points,
+    mutationId: entry.mutationId,
+    tool: entry.tool ?? 'blender',
+    params: entry.params,
+    brushId: BLENDER_SCENE_BRUSH,
+    ...(entry.textureId !== undefined ? { textureId: entry.textureId } : {}),
+  }
+}
+
+/** A straight pen-pressure run from x0 to x1 at row y (doc uv). */
+function blenderRun(y: number, x0: number, x1: number, p = 1, count = 17): readonly AquarellePoint[] {
+  const points: AquarellePoint[] = []
+  for (let i = 0; i < count; i += 1) {
+    const t = i / (count - 1)
+    points.push({ x: x0 + (x1 - x0) * t, y, p, tx: 0, ty: 0, tw: 0 })
+  }
+  return points
+}
+
+/** A single-point tap — one localized dab (the source blob / offset-0 dab). */
+function blenderTap(x: number, y: number, p = 1): readonly AquarellePoint[] {
+  return [{ x, y, p, tx: 0, ty: 0, tw: 0 }]
+}
+
+/** quick 261225-hvk: the private Blender seams the scene taps (read-only). */
+interface BlenderSceneInternals {
+  g: LineEngineInternals['g']
+  ink: { read: { views: WebGLFramebuffer[] } }
+  fixed: { views: WebGLFramebuffer[] }
+  cover: { read: { views: WebGLFramebuffer[] } }
+  relief: { views: WebGLFramebuffer[] }
+  wet: { read: { views: WebGLFramebuffer[] } }
+  dw: number
+  dh: number
+  hasPaint?: boolean
+  wetPeak?: number
+  radius?: (tool: string, pr: number, speed: number, widthFactor?: number) => number
+}
+
+function blenderInternals(engine: WatercolorEngine): BlenderSceneInternals {
+  return engine as unknown as BlenderSceneInternals
+}
+
+/** The standing-water lane over `rect` (or the whole sheet), decoded. */
+function blenderWetField(engine: WatercolorEngine, sheet: number, rect?: EdgeRect): Float32Array {
+  const it = blenderInternals(engine)
+  return edgeDecodeHalf(it.g.readHalf(it.wet.read.views[0]!, sheet, sheet, 1, rect))
+}
+
+/** The engine's awake state facts (the blank-inert gate reads hasPaint). */
+function blenderState(engine: WatercolorEngine): { hasPaint: boolean; wetPeak: number } {
+  const it = blenderInternals(engine)
+  return { hasPaint: it.hasPaint === true, wetPeak: round6(it.wetPeak ?? 0) }
+}
+
+/** A full-width horizontal band around row y (doc uv) in document pixels. */
+function blenderBandRect(sheet: number, y: number, half: number): EdgeRect {
+  return {
+    x0: 0,
+    y0: Math.max(0, Math.round((y - half) * sheet)),
+    x1: sheet,
+    y1: Math.min(sheet, Math.round((y + half) * sheet)),
+  }
+}
+
+/** Per-column mass over a band: `colour` is the seven absorbance coefficients
+ *  summed per texel (the pigment load); `relief` is the thickness lane. */
+function blenderColumnMass(fields: EdgeDocFields, key: 'colour' | 'relief'): Float64Array {
+  const cols = new Float64Array(fields.width)
+  for (let row = 0; row < fields.height; row += 1) {
+    for (let col = 0; col < fields.width; col += 1) {
+      const i = row * fields.width + col
+      if (key === 'relief') {
+        cols[col] += fields.relief[i]!
+        continue
+      }
+      const o = i * 4
+      cols[col] +=
+        fields.a[o]! + fields.a[o + 1]! + fields.a[o + 2]! + fields.a[o + 3]! +
+        fields.b[o]! + fields.b[o + 1]! + fields.b[o + 2]!
+    }
+  }
+  return cols
+}
+
+interface BlenderColumnProfile {
+  /** Mass-weighted centroid, doc x. */
+  readonly centroid: number
+  /** Centre of the box-smoothed plateau (columns ≥ 90% of the peak), doc x. */
+  readonly peak: number
+  /** The smoothed peak column value. */
+  readonly peakValue: number
+  /** Signed column mass total. */
+  readonly total: number
+  readonly width: number
+}
+
+function blenderColumnProfile(cols: Float64Array, peakHalf = BLENDER_PEAK_HALF): BlenderColumnProfile {
+  const width = cols.length
+  let mass = 0
+  let weighted = 0
+  let total = 0
+  for (let c = 0; c < width; c += 1) {
+    const v = cols[c]!
+    const w = Math.abs(v)
+    mass += w
+    weighted += w * (c + 0.5)
+    total += v
+  }
+  const centroid = mass > 0 ? weighted / mass / width : 0
+  const smooth = new Float64Array(width)
+  for (let c = 0; c < width; c += 1) {
+    let sum = 0
+    let n = 0
+    for (let k = c - peakHalf; k <= c + peakHalf; k += 1) {
+      if (k < 0 || k >= width) continue
+      sum += cols[k]!
+      n += 1
+    }
+    smooth[c] = sum / n
+  }
+  let peakValue = 0
+  for (let c = 0; c < width; c += 1) if (smooth[c]! > peakValue) peakValue = smooth[c]!
+  let plateau = 0
+  let plateauN = 0
+  if (peakValue > 0) {
+    for (let c = 0; c < width; c += 1) {
+      if (smooth[c]! >= peakValue * 0.9) {
+        plateau += c + 0.5
+        plateauN += 1
+      }
+    }
+  }
+  const peak = plateauN > 0 ? plateau / plateauN / width : 0
+  return { centroid: round4(centroid), peak: round4(peak), peakValue: round6(peakValue), total: round6(total), width }
+}
+
+/** The column profile of one band: colour load or thickness. */
+function blenderBandRead(
+  engine: WatercolorEngine,
+  sheet: number,
+  key: 'colour' | 'relief',
+  y = BLENDER_ROW_Y,
+  half = BLENDER_BAND_HALF,
+): BlenderColumnProfile {
+  const rect = blenderBandRect(sheet, y, half)
+  const fields = readEdgeDocFields(engine, sheet, rect)
+  return blenderColumnProfile(blenderColumnMass(fields, key))
+}
+
+/** The standing-water band profile (wet lane column sums). */
+function blenderWetBandRead(
+  engine: WatercolorEngine,
+  sheet: number,
+  y = BLENDER_ROW_Y,
+  half = BLENDER_BAND_HALF,
+): BlenderColumnProfile {
+  const rect = blenderBandRect(sheet, y, half)
+  const wet = blenderWetField(engine, sheet, rect)
+  const width = rect.x1 - rect.x0
+  const height = rect.y1 - rect.y0
+  const cols = new Float64Array(width)
+  for (let row = 0; row < height; row += 1) {
+    for (let col = 0; col < width; col += 1) cols[col] += wet[row * width + col]!
+  }
+  return blenderColumnProfile(cols)
+}
+
+/** Whole-sheet (or rect) sums of the four document lanes, as evidence rows. */
+function blenderRectSums(
+  engine: WatercolorEngine,
+  sheet: number,
+  rect?: EdgeRect,
+): { colour: number; relief: number; cover: number; wet: number } {
+  const r: EdgeRect = rect ?? { x0: 0, y0: 0, x1: sheet, y1: sheet }
+  const fields = readEdgeDocFields(engine, sheet, r)
+  let colour = 0
+  for (let i = 0; i < fields.a.length; i += 4) {
+    colour +=
+      fields.a[i]! + fields.a[i + 1]! + fields.a[i + 2]! + fields.a[i + 3]! +
+      fields.b[i]! + fields.b[i + 1]! + fields.b[i + 2]!
+  }
+  let relief = 0
+  for (let i = 0; i < fields.relief.length; i += 1) relief += fields.relief[i]!
+  let cover = 0
+  for (let i = 0; i < fields.cover.length; i += 1) cover += fields.cover[i]!
+  const wetField = blenderWetField(engine, sheet, r)
+  let wet = 0
+  for (let i = 0; i < wetField.length; i += 1) wet += wetField[i]!
+  return { colour: round6(colour), relief: round6(relief), cover: round6(cover), wet: round6(wet) }
+}
+
+/** FNV-1a over every document lane's raw half bytes (the inert/replay identity). */
+function blenderFieldDigest(engine: WatercolorEngine, sheet: number): string {
+  const it = blenderInternals(engine)
+  let hash = 0x811c9dc5
+  const feed = (fb: WebGLFramebuffer, channels: 1 | 2 | 4) => {
+    const raw = it.g.readHalf(fb, sheet, sheet, channels)
+    hash = fnvBytes(hash, new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength), 0, raw.byteLength)
+  }
+  feed(it.ink.read.views[0]!, 4)
+  feed(it.ink.read.views[1]!, 4)
+  feed(it.fixed.views[0]!, 4)
+  feed(it.fixed.views[1]!, 4)
+  feed(it.cover.read.views[0]!, 1)
+  feed(it.relief.views[0]!, 1)
+  feed(it.wet.read.views[0]!, 1)
+  return (hash >>> 0).toString(16).padStart(8, '0')
+}
+
+/** Per-lane raw half bytes + digests (the replay identity evidence: which lane
+ *  differs, if any, when the sheet-level digest disagrees). */
+function blenderLaneSnapshot(
+  engine: WatercolorEngine,
+  sheet: number,
+): { lanes: Record<string, Uint8Array>; digests: Record<string, string> } {
+  const it = blenderInternals(engine)
+  const lane = (fb: WebGLFramebuffer, channels: 1 | 4): Uint8Array => {
+    const raw = it.g.readHalf(fb, sheet, sheet, channels)
+    return new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength).slice()
+  }
+  const lanes: Record<string, Uint8Array> = {
+    inkA: lane(it.ink.read.views[0]!, 4),
+    inkB: lane(it.ink.read.views[1]!, 4),
+    fixA: lane(it.fixed.views[0]!, 4),
+    fixB: lane(it.fixed.views[1]!, 4),
+    cover: lane(it.cover.read.views[0]!, 1),
+    relief: lane(it.relief.views[0]!, 1),
+    wet: lane(it.wet.read.views[0]!, 1),
+  }
+  const digests: Record<string, string> = {}
+  for (const [key, bytes] of Object.entries(lanes)) {
+    digests[key] = fnvBytes(0x811c9dc5, bytes, 0, bytes.length).toString(16).padStart(8, '0')
+  }
+  return { lanes, digests }
+}
+
+/** Differing byte count between two equal-length lane snapshots. */
+function blenderLaneDiff(a: Uint8Array, b: Uint8Array): number {
+  let n = Math.abs(a.length - b.length)
+  const len = Math.min(a.length, b.length)
+  for (let i = 0; i < len; i += 1) if (a[i] !== b[i]) n += 1
+  return n
+}
+
+/** Per-texel colour load (the seven absorbance coefficients summed). */
+function blenderColourMagnitude(engine: WatercolorEngine, sheet: number, rect: EdgeRect): Float32Array {
+  const fields = readEdgeDocFields(engine, sheet, rect)
+  const out = new Float32Array(fields.width * fields.height)
+  for (let i = 0; i < out.length; i += 1) {
+    const o = i * 4
+    out[i] =
+      fields.a[o]! + fields.a[o + 1]! + fields.a[o + 2]! + fields.a[o + 3]! +
+      fields.b[o]! + fields.b[o + 1]! + fields.b[o + 2]!
+  }
+  return out
+}
+
+interface BlenderLossMap {
+  readonly coreTexels: number
+  readonly meanLoss: number
+  readonly minLoss: number
+  readonly maxLoss: number
+  readonly lossStdev: number
+  /** Share of core texels whose loss is below `holeShare` × mean — the tip
+   *  mask's dark cells. A round disc has none. */
+  readonly holeFraction: number
+}
+
+/** quick 261225-hvk: the single-dab blender loss map over the core of the dab
+ *  disc — loss = 1 − post/pre per texel (only texels that held paint). */
+function blenderLossMap(
+  pre: Float32Array,
+  post: Float32Array,
+  width: number,
+  height: number,
+  cx: number,
+  cy: number,
+  coreRadius: number,
+  holeShare = 0.35,
+): BlenderLossMap {
+  let maxPre = 0
+  for (let i = 0; i < pre.length; i += 1) if (pre[i]! > maxPre) maxPre = pre[i]!
+  const losses: number[] = []
+  for (let row = 0; row < height; row += 1) {
+    for (let col = 0; col < width; col += 1) {
+      const dx = col + 0.5 - cx
+      const dy = row + 0.5 - cy
+      if (dx * dx + dy * dy > coreRadius * coreRadius) continue
+      const i = row * width + col
+      const p = pre[i]!
+      if (maxPre <= 0 || p < maxPre * 0.05) continue
+      losses.push(1 - post[i]! / p)
+    }
+  }
+  const n = losses.length
+  if (n === 0) {
+    return { coreTexels: 0, meanLoss: 0, minLoss: 0, maxLoss: 0, lossStdev: 0, holeFraction: 0 }
+  }
+  let sum = 0
+  let minLoss = Infinity
+  let maxLoss = -Infinity
+  for (const v of losses) {
+    sum += v
+    if (v < minLoss) minLoss = v
+    if (v > maxLoss) maxLoss = v
+  }
+  const mean = sum / n
+  let varSum = 0
+  for (const v of losses) varSum += (v - mean) * (v - mean)
+  const stdev = Math.sqrt(varSum / n)
+  let holes = 0
+  for (const v of losses) if (v < mean * holeShare) holes += 1
+  return {
+    coreTexels: n,
+    meanLoss: round4(mean),
+    minLoss: round4(minLoss),
+    maxLoss: round4(maxLoss),
+    lossStdev: round4(stdev),
+    holeFraction: round4(holes / n),
+  }
+}
+
+/** quick 261225-hvk: how many band texels carry BOTH colours. Each texel's
+ *  seven absorbance coefficients are least-squares decomposed on the two
+ *  pigments' own coefficient vectors (the 2×2 Gram solve): the two pigments
+ *  are NOT orthogonal (cos ≈ 0.56 for red/blue), so a bare dot projection
+ *  would call pure red "blue" too. The fitted amounts are relative to the
+ *  band's own max per pigment so the count is independent of the absolute
+ *  load. */
+function blenderMixCensus(
+  engine: WatercolorEngine,
+  sheet: number,
+  rect: EdgeRect,
+  redColor: string,
+  blueColor: string,
+  share = 0.12,
+): { redMax: number; blueMax: number; redPainted: number; bluePainted: number; mixed: number } {
+  const fields = readEdgeDocFields(engine, sheet, rect)
+  const rc = pigmentFromHex(redColor).coeffs
+  const bc = pigmentFromHex(blueColor).coeffs
+  let rr = 0
+  let bb = 0
+  let rb = 0
+  for (let k = 0; k < rc.length; k += 1) {
+    rr += rc[k]! * rc[k]!
+    bb += bc[k]! * bc[k]!
+    rb += rc[k]! * bc[k]!
+  }
+  const det = rr * bb - rb * rb || 1
+  const n = fields.width * fields.height
+  const rAmt = new Float32Array(n)
+  const bAmt = new Float32Array(n)
+  let redMax = 0
+  let blueMax = 0
+  for (let i = 0; i < n; i += 1) {
+    const o = i * 4
+    let sr = 0
+    let sb = 0
+    for (let k = 0; k < 4; k += 1) {
+      sr += rc[k]! * fields.a[o + k]!
+      sb += bc[k]! * fields.a[o + k]!
+    }
+    for (let k = 0; k < 3; k += 1) {
+      sr += rc[4 + k]! * fields.b[o + k]!
+      sb += bc[4 + k]! * fields.b[o + k]!
+    }
+    const cr = (bb * sr - rb * sb) / det
+    const cb = (rr * sb - rb * sr) / det
+    rAmt[i] = cr
+    bAmt[i] = cb
+    if (cr > redMax) redMax = cr
+    if (cb > blueMax) blueMax = cb
+  }
+  const rMin = redMax * share
+  const bMin = blueMax * share
+  let redPainted = 0
+  let bluePainted = 0
+  let mixed = 0
+  for (let i = 0; i < n; i += 1) {
+    const hasR = redMax > 0 && rAmt[i]! >= rMin
+    const hasB = blueMax > 0 && bAmt[i]! >= bMin
+    if (hasR) redPainted += 1
+    if (hasB) bluePainted += 1
+    if (hasR && hasB) mixed += 1
+  }
+  return {
+    redMax: round6(redMax),
+    blueMax: round6(blueMax),
+    redPainted,
+    bluePainted,
+    mixed,
+  }
+}
+
+/** quick 261225-hvk: per-column least-squares split of a band into the two
+ *  pigment amounts (the same 2×2 Gram solve as blenderMixCensus). */
+function blenderMixColumnSplit(
+  engine: WatercolorEngine,
+  sheet: number,
+  rect: EdgeRect,
+  redColor: string,
+  blueColor: string,
+): { red: Float64Array; blue: Float64Array } {
+  const fields = readEdgeDocFields(engine, sheet, rect)
+  const rc = pigmentFromHex(redColor).coeffs
+  const bc = pigmentFromHex(blueColor).coeffs
+  let rr = 0
+  let bb = 0
+  let rb = 0
+  for (let k = 0; k < rc.length; k += 1) {
+    rr += rc[k]! * rc[k]!
+    bb += bc[k]! * bc[k]!
+    rb += rc[k]! * bc[k]!
+  }
+  const det = rr * bb - rb * rb || 1
+  const red = new Float64Array(fields.width)
+  const blue = new Float64Array(fields.width)
+  for (let i = 0; i < fields.width * fields.height; i += 1) {
+    const o = i * 4
+    let sr = 0
+    let sb = 0
+    for (let k = 0; k < 4; k += 1) {
+      sr += rc[k]! * fields.a[o + k]!
+      sb += bc[k]! * fields.a[o + k]!
+    }
+    for (let k = 0; k < 3; k += 1) {
+      sr += rc[4 + k]! * fields.b[o + k]!
+      sb += bc[4 + k]! * fields.b[o + k]!
+    }
+    const col = i % fields.width
+    red[col] += Math.max(0, (bb * sr - rb * sb) / det)
+    blue[col] += Math.max(0, (rr * sb - rb * sr) / det)
+  }
+  return { red, blue }
+}
+
+/** quick 261225-hvk: the width of the red↔blue transition — how many band
+ *  columns carry BOTH pigments (red share strictly between `lo` and `hi`),
+ *  counted over a column-total floor (a share of the band's own peak column
+ *  load). A rigid drag moves a sharp seam; wet-pigment mixing blurs it wider. */
+function blenderTransitionWidth(
+  split: { red: Float64Array; blue: Float64Array },
+  lo = 0.15,
+  hi = 0.85,
+  floorShare = 0.05,
+): number {
+  const width = split.red.length
+  let maxTotal = 0
+  const totals = new Float64Array(width)
+  for (let c = 0; c < width; c += 1) {
+    const t = split.red[c]! + split.blue[c]!
+    totals[c] = t
+    if (t > maxTotal) maxTotal = t
+  }
+  if (maxTotal <= 0) return 0
+  const floor = maxTotal * floorShare
+  let count = 0
+  for (let c = 0; c < width; c += 1) {
+    const t = totals[c]!
+    if (t < floor) continue
+    const share = split.red[c]! / t
+    if (share > lo && share < hi) count += 1
+  }
+  return count
+}
+
+// ============================================================
 //  quick 261222-fhh: tooth-burial v3 probe helpers (relief grain
 //  leveling — Law 1 per-response burial table + Law 2 evalBase).
 //  Every law constant and TS twin comes from the SHIPPED
@@ -11920,7 +12452,7 @@ function run(
   // the adapter resolves the tip once per stroke, not per frame. A refused
   // registration throws out of run(), so a capture can never photograph the
   // fallback and call it the mask.
-  if (scenario === 'bristle-tip') registerProbeTip()
+  if (scenario === 'bristle-tip' || scenario === 'blender') registerProbeTip()
   // quick 261206-bz1: the bundled-mask arm rides the same pre-stroke window;
   // no bundle travelled means no call, so the 64-29 path stays byte-identical.
   registerBundledProbeTip()
@@ -11934,7 +12466,7 @@ function run(
   // canvas off-screen for the solid scenes only (headless dpr 1), so every
   // existing scenario's construction stays byte-identical.
   const solidScene =
-    scenario === 'solid-mixed' || scenario === 'solid-twin' || scenario === 'solid-parity' || scenario === 'solid-emboss-pair' || scenario === 'relief-replace-pair' || scenario === 'tooth-burial'
+    scenario === 'solid-mixed' || scenario === 'solid-twin' || scenario === 'solid-parity' || scenario === 'solid-emboss-pair' || scenario === 'relief-replace-pair' || scenario === 'tooth-burial' || scenario === 'blender'
   let solidCanvas: HTMLCanvasElement | null = null
   if (solidScene) {
     solidCanvas = document.createElement('canvas')
@@ -12539,6 +13071,9 @@ function run(
     // the pass/fail judgement rides the quick's verification tables, never a
     // probe verdict).
     let toothBurialCapture: Record<string, unknown> | null = null
+    // quick 261225-hvk: the Blender scene's rows (raw measured numbers; the
+    // pass flags carry the acceptance bar and the thresholds are echoed).
+    let blenderCapture: Record<string, unknown> | null = null
     if (scenario === 'solid-mixed' || scenario === 'solid-twin') {
       pinStrokeStart(engine)
       for (const entry of solidPairScript()) {
@@ -15572,6 +16107,469 @@ function run(
         row8,
       }
     }
+    // quick 261225-hvk (Quick Prompt 03): the Blender evidence scene — the
+    // additive acceptance sheet for the relief blender's smear law. Every row
+    // is raw measured evidence; the pass flags carry the acceptance bar and
+    // the thresholds are echoed so a retune moves one object.
+    if (scenario === 'blender') {
+      const bi = blenderInternals(engine)
+      const settleAll = () => {
+        for (let tick = 0; tick <= SETTLE_TICKS; tick += 1) adapter.stepTick(tick)
+        adapter.fix()
+        let settleDrain = 0
+        while (adapter.isAwake() && settleDrain < 1200) {
+          adapter.stepTick(0)
+          settleDrain += 1
+        }
+        adapter.stepTick(0)
+      }
+      const freshSheet = () => {
+        adapter.resetSheet()
+        pinStrokeStart(engine)
+        // Pre-existing engine fact (pinned, NOT fixed here, like pinStrokeStart):
+        // resetSheet() leaves the previous row's sim residue — its awake window,
+        // active-rect growth carry, trim counter and last brush stamp. A fresh
+        // engine starts all four at zero; pinning them makes every blender row
+        // (and, above all, the replay pair) start from the same canvas state.
+        const internals = engine as unknown as Record<string, unknown>
+        internals['minAwakeUntil'] = 0
+        internals['growCarry'] = 0
+        internals['maskCounter'] = 0
+        internals['brushNow'] = { x: 0, y: 0, r: 0 }
+      }
+      const paint = (entry: ScriptEntry) => {
+        adapter.applyStroke(makeStroke(entry))
+        settleAll()
+      }
+      let mutation = BLENDER_MUTATION_BASE
+      const nextMutation = () => {
+        mutation += 1
+        return mutation
+      }
+      const brushSrc = (color: string, opts: BlenderStrokeOpts): ScriptEntry =>
+        blenderEntry({
+          points: blenderTap(BLENDER_SOURCE_X, BLENDER_ROW_Y, 1),
+          color,
+          tool: 'brush',
+          params: blenderStrokeParams(opts),
+          mutationId: nextMutation(),
+        })
+      const sweepEntry = (
+        direction: 'lr' | 'rl',
+        opts: BlenderStrokeOpts,
+        y = BLENDER_ROW_Y,
+        textureId?: string,
+      ): ScriptEntry =>
+        blenderEntry({
+          points:
+            direction === 'lr'
+              ? blenderRun(y, BLENDER_SWEEP_X0, BLENDER_SWEEP_X1, 1)
+              : blenderRun(y, BLENDER_SWEEP_X1, BLENDER_SWEEP_X0, 1),
+          color: STROKE_COLOR,
+          params: blenderStrokeParams(opts),
+          mutationId: nextMutation(),
+          ...(textureId !== undefined ? { textureId } : {}),
+        })
+
+      const thresholds = {
+        smearShiftMin: 0.015,
+        peakShiftMin: 0.005,
+        keepFracMin: 0.15,
+        fieldZeroMax: 0.000001,
+        coupledShiftRatioMax: 1.8,
+        tipRoundHoleMax: 0.02,
+        tipTexturedHoleMin: 0.25,
+        tipHoleRatioMin: 2,
+        tipCovRatioMin: 3,
+        wetShiftMin: 0.005,
+        wetKeepMin: 0.8,
+        mixWidthGainMin: 12,
+        dryMaxSum: 0.000001,
+      }
+
+      // Row (f) — blank-inert FIRST, on the pristine engine: the gate returns
+      // before any touch, snapshot or fluid push, so every lane stays zero.
+      freshSheet()
+      const blankBefore = {
+        state: blenderState(engine),
+        sums: blenderRectSums(engine, sheet),
+        digest: blenderFieldDigest(engine, sheet),
+      }
+      paint(sweepEntry('lr', { blendStrength: 100, dilution: 100 }))
+      const blankAfter = {
+        state: blenderState(engine),
+        sums: blenderRectSums(engine, sheet),
+        digest: blenderFieldDigest(engine, sheet),
+      }
+      const blankAllZero = (s: { colour: number; relief: number; cover: number; wet: number }) =>
+        Math.abs(s.colour) <= thresholds.fieldZeroMax &&
+        Math.abs(s.relief) <= thresholds.fieldZeroMax &&
+        Math.abs(s.cover) <= thresholds.fieldZeroMax &&
+        Math.abs(s.wet) <= thresholds.fieldZeroMax
+      const rowBlankInert = {
+        before: blankBefore,
+        after: blankAfter,
+        allZero: blankAllZero(blankAfter.sums),
+        digestEqual: blankBefore.digest === blankAfter.digest,
+        pass:
+          !blankBefore.state.hasPaint &&
+          blankAllZero(blankBefore.sums) &&
+          blankAllZero(blankAfter.sums) &&
+          blankBefore.digest === blankAfter.digest &&
+          !blankAfter.state.hasPaint,
+      }
+
+      // Row (a) — smear-colour: a painted blob, then a blender sweep across it.
+      // The LR sweep must move the band profile forward and the RL sweep
+      // backward; the moved mass stays near the pre total (not erased).
+      const smearColour = (direction: 'lr' | 'rl') => {
+        freshSheet()
+        paint(brushSrc(STROKE_COLOR, { size: 12, emboss: 0 }))
+        const pre = blenderBandRead(engine, sheet, 'colour')
+        adapter.applyStroke(makeStroke(sweepEntry(direction, { blendStrength: 100, dilution: 0 })))
+        settleAll()
+        const post = blenderBandRead(engine, sheet, 'colour')
+        const dirSign = direction === 'lr' ? 1 : -1
+        const shiftCentroid = round4((post.centroid - pre.centroid) * dirSign)
+        const shiftPeak = round4((post.peak - pre.peak) * dirSign)
+        const keepFrac = pre.total > 0 ? round4(post.total / pre.total) : 0
+        return {
+          direction,
+          pre,
+          post,
+          shiftCentroid,
+          shiftPeak,
+          keepFrac,
+          pass:
+            pre.total > 0 &&
+            shiftCentroid >= thresholds.smearShiftMin &&
+            shiftPeak >= thresholds.peakShiftMin &&
+            keepFrac >= thresholds.keepFracMin,
+        }
+      }
+      const smearLr = smearColour('lr')
+      const smearRl = smearColour('rl')
+      const rowSmearColour = { lr: smearLr, rl: smearRl, pass: smearLr.pass && smearRl.pass }
+
+      // Row (b) — moved-relief: a white (+Emboss 100) bump; colour is zero so
+      // the band profile reads pure thickness. The relief moves down-stroke and
+      // is NOT erased flat.
+      freshSheet()
+      paint(brushSrc('#ffffff', { size: 12, emboss: 100 }))
+      const reliefPre = blenderBandRead(engine, sheet, 'relief')
+      const reliefColourPre = blenderBandRead(engine, sheet, 'colour')
+      paint(sweepEntry('lr', { blendStrength: 100, dilution: 0 }))
+      const reliefPost = blenderBandRead(engine, sheet, 'relief')
+      const reliefColourPost = blenderBandRead(engine, sheet, 'colour')
+      const rowMovedRelief = {
+        pre: reliefPre,
+        post: reliefPost,
+        shiftCentroid: round4(reliefPost.centroid - reliefPre.centroid),
+        shiftPeak: round4(reliefPost.peak - reliefPre.peak),
+        keepFrac: reliefPre.total > 0 ? round4(reliefPost.total / reliefPre.total) : 0,
+        colourPreTotal: reliefColourPre.total,
+        colourPostTotal: reliefColourPost.total,
+        pass:
+          reliefPre.total > 0 &&
+          reliefPost.centroid - reliefPre.centroid >= thresholds.smearShiftMin &&
+          reliefPost.peak - reliefPre.peak >= thresholds.peakShiftMin &&
+          reliefPost.total / reliefPre.total >= thresholds.keepFracMin &&
+          Math.abs(reliefColourPre.total) <= thresholds.fieldZeroMax &&
+          Math.abs(reliefColourPost.total) <= thresholds.fieldZeroMax,
+      }
+
+      // Row (c) — coupled: pigment and thickness on one blob move on the same
+      // footprint and the same offset; where only one exists, that field alone
+      // moves.
+      const coupledRun = (color: string, emboss: number) => {
+        freshSheet()
+        paint(brushSrc(color, { size: 12, emboss }))
+        const preColour = blenderBandRead(engine, sheet, 'colour')
+        const preRelief = blenderBandRead(engine, sheet, 'relief')
+        paint(sweepEntry('lr', { blendStrength: 100, dilution: 0 }))
+        const postColour = blenderBandRead(engine, sheet, 'colour')
+        const postRelief = blenderBandRead(engine, sheet, 'relief')
+        return {
+          preColour,
+          postColour,
+          preRelief,
+          postRelief,
+          shiftColour: round4(postColour.centroid - preColour.centroid),
+          shiftRelief: round4(postRelief.centroid - preRelief.centroid),
+          peakShiftColour: round4(postColour.peak - preColour.peak),
+          peakShiftRelief: round4(postRelief.peak - preRelief.peak),
+        }
+      }
+      const coupledBoth = coupledRun(STROKE_COLOR, 100)
+      const coupledColourOnly = coupledRun(STROKE_COLOR, 0)
+      const coupledReliefOnly = coupledRun('#ffffff', 100)
+      const coupledBothPass =
+        coupledBoth.shiftColour >= thresholds.smearShiftMin &&
+        coupledBoth.shiftRelief >= thresholds.smearShiftMin &&
+        coupledBoth.peakShiftColour >= thresholds.peakShiftMin &&
+        coupledBoth.peakShiftRelief >= thresholds.peakShiftMin &&
+        coupledBoth.shiftColour / coupledBoth.shiftRelief <= thresholds.coupledShiftRatioMax &&
+        coupledBoth.shiftRelief / coupledBoth.shiftColour <= thresholds.coupledShiftRatioMax
+      const coupledColourOnlyPass =
+        coupledColourOnly.shiftColour >= thresholds.smearShiftMin &&
+        Math.abs(coupledColourOnly.preRelief.total) <= thresholds.fieldZeroMax &&
+        Math.abs(coupledColourOnly.postRelief.total) <= thresholds.fieldZeroMax
+      const coupledReliefOnlyPass =
+        coupledReliefOnly.shiftRelief >= thresholds.smearShiftMin &&
+        Math.abs(coupledReliefOnly.preColour.total) <= thresholds.fieldZeroMax &&
+        Math.abs(coupledReliefOnly.postColour.total) <= thresholds.fieldZeroMax
+      const rowCoupled = {
+        both: coupledBoth,
+        colourOnly: coupledColourOnly,
+        reliefOnly: coupledReliefOnly,
+        bothPass: coupledBothPass,
+        colourOnlyPass: coupledColourOnlyPass,
+        reliefOnlyPass: coupledReliefOnlyPass,
+        pass: coupledBothPass && coupledColourOnlyPass && coupledReliefOnlyPass,
+      }
+
+      // Row (d) — tip-footprint: a single offset-0 blender dab over a size-32
+      // blob with the same settings, once untextured and once through the
+      // tips-library probe mask. The loss map is shaped by the tip mask: holes
+      // appear only on the textured arm.
+      const tipArm = (textureId?: string) => {
+        freshSheet()
+        paint(brushSrc(STROKE_COLOR, { size: 32, emboss: 0 }))
+        const r = typeof bi.radius === 'function' ? bi.radius('blender', 1, 0, 1) : 0.12
+        const half = Math.min(0.5, r * 1.6)
+        const rect: EdgeRect = {
+          x0: Math.max(0, Math.floor((BLENDER_SOURCE_X - half) * sheet)),
+          x1: Math.min(sheet, Math.ceil((BLENDER_SOURCE_X + half) * sheet)),
+          y0: Math.max(0, Math.floor((BLENDER_ROW_Y - half) * sheet)),
+          y1: Math.min(sheet, Math.ceil((BLENDER_ROW_Y + half) * sheet)),
+        }
+        const pre = blenderColourMagnitude(engine, sheet, rect)
+        adapter.applyStroke(
+          makeStroke(
+            blenderEntry({
+              points: blenderTap(BLENDER_SOURCE_X, BLENDER_ROW_Y, 1),
+              color: STROKE_COLOR,
+              params: blenderStrokeParams({ size: 32, blendStrength: 100, dilution: 100 }),
+              mutationId: nextMutation(),
+              ...(textureId !== undefined ? { textureId } : {}),
+            }),
+          ),
+        )
+        const post = blenderColourMagnitude(engine, sheet, rect)
+        const width = rect.x1 - rect.x0
+        const height = rect.y1 - rect.y0
+        const cx = BLENDER_SOURCE_X * sheet - rect.x0
+        const cy = BLENDER_ROW_Y * sheet - rect.y0
+        const loss = blenderLossMap(pre, post, width, height, cx, cy, r * sheet * 0.7)
+        return { radius: round6(r), rect, loss }
+      }
+      const tipRound = tipArm()
+      const tipTextured = tipArm(TIP_PROBE_ID)
+      const tipHoleRatio =
+        tipRound.loss.holeFraction > 0
+          ? round4(tipTextured.loss.holeFraction / tipRound.loss.holeFraction)
+          : null
+      const tipStdevRatio =
+        tipRound.loss.lossStdev > 0
+          ? round4(tipTextured.loss.lossStdev / tipRound.loss.lossStdev)
+          : null
+      const tipCov = (loss: BlenderLossMap) => (loss.meanLoss > 0 ? loss.lossStdev / loss.meanLoss : 0)
+      const tipCovRatio = tipCov(tipRound.loss) > 0 ? round4(tipCov(tipTextured.loss) / tipCov(tipRound.loss)) : null
+      const rowTipFootprint = {
+        round: tipRound,
+        textured: tipTextured,
+        holeRatio: tipHoleRatio,
+        stdevRatio: tipStdevRatio,
+        covRatio: tipCovRatio,
+        pass:
+          tipRound.loss.coreTexels > 0 &&
+          tipTextured.loss.coreTexels > 0 &&
+          tipRound.loss.holeFraction <= thresholds.tipRoundHoleMax &&
+          tipTextured.loss.holeFraction >= thresholds.tipTexturedHoleMin &&
+          (tipHoleRatio === null || tipHoleRatio >= thresholds.tipHoleRatioMin) &&
+          (tipCovRatio === null || tipCovRatio >= thresholds.tipCovRatioMin),
+      }
+
+      // Row (e) — watercolor-push: under the watercolor medium (the round
+      // brush group) over a wet sheet, standing water moves with the stroke
+      // and wet pigment mixes; a dry/blank patch adds nothing.
+      freshSheet()
+      const wetBar = (color: string, x0: number, x1: number, y: number) => {
+        adapter.applyStroke(
+          makeStroke(
+            blenderEntry({
+              points: blenderRun(y, x0, x1, 1),
+              color,
+              tool: 'brush',
+              params: blenderStrokeParams({ size: 12, emboss: 0 }),
+              mutationId: nextMutation(),
+            }),
+          ),
+        )
+        for (let tick = 0; tick <= SETTLE_TICKS; tick += 1) adapter.stepTick(tick)
+      }
+      // Two bars meeting at the seam x=0.5 (red left, blue right), left mobile;
+      // the blender sweep crosses the seam and drags each colour into the other.
+      wetBar(BLENDER_MIX_RED, 0.3, 0.5, BLENDER_ROW_Y)
+      wetBar(BLENDER_MIX_BLUE, 0.5, 0.7, BLENDER_ROW_Y)
+      const pushRect = blenderBandRect(sheet, BLENDER_ROW_Y, BLENDER_PUSH_BAND_HALF)
+      const wetPre = blenderWetBandRead(engine, sheet, BLENDER_ROW_Y, BLENDER_PUSH_BAND_HALF)
+      const wetPreSums = blenderRectSums(engine, sheet, pushRect)
+      const mixPre = blenderMixCensus(engine, sheet, pushRect, BLENDER_MIX_RED, BLENDER_MIX_BLUE)
+      const splitPre = blenderMixColumnSplit(engine, sheet, pushRect, BLENDER_MIX_RED, BLENDER_MIX_BLUE)
+      adapter.applyStroke(makeStroke(sweepEntry('lr', { blendStrength: 100, dilution: 100 })))
+      for (let tick = 0; tick <= SETTLE_TICKS; tick += 1) adapter.stepTick(tick)
+      const wetPost = blenderWetBandRead(engine, sheet, BLENDER_ROW_Y, BLENDER_PUSH_BAND_HALF)
+      const wetPostSums = blenderRectSums(engine, sheet, pushRect)
+      const mixPost = blenderMixCensus(engine, sheet, pushRect, BLENDER_MIX_RED, BLENDER_MIX_BLUE)
+      const splitPost = blenderMixColumnSplit(engine, sheet, pushRect, BLENDER_MIX_RED, BLENDER_MIX_BLUE)
+      const mixWidthPre = blenderTransitionWidth(splitPre)
+      const mixWidthPost = blenderTransitionWidth(splitPost)
+      const mixWidthGain = mixWidthPost - mixWidthPre
+      // Dry/blank control on the same sheet, away from the wet band: no wet
+      // deposit (dilution 0) and nothing under the footprint — adds nothing.
+      const dryRect = blenderBandRect(sheet, BLENDER_DRY_ROW_Y, BLENDER_DRY_BAND_HALF)
+      const dryBefore = blenderRectSums(engine, sheet, dryRect)
+      adapter.applyStroke(
+        makeStroke(sweepEntry('lr', { blendStrength: 100, dilution: 0 }, BLENDER_DRY_ROW_Y)),
+      )
+      for (let tick = 0; tick <= SETTLE_TICKS; tick += 1) adapter.stepTick(tick)
+      const dryAfter = blenderRectSums(engine, sheet, dryRect)
+      const wetShift = round4(wetPost.centroid - wetPre.centroid)
+      const wetKeepFrac = wetPreSums.wet > 0 ? round4(wetPostSums.wet / wetPreSums.wet) : 0
+      const rowWatercolorPush = {
+        preWet: wetPre,
+        postWet: wetPost,
+        wetShift,
+        wetPreSums,
+        wetPostSums,
+        wetKeepFrac,
+        mixPre,
+        mixPost,
+        mixWidthPre,
+        mixWidthPost,
+        mixWidthGain,
+        dryPatch: { rect: dryRect, before: dryBefore, after: dryAfter },
+        pass:
+          wetPre.total > 0 &&
+          wetShift >= thresholds.wetShiftMin &&
+          wetKeepFrac >= thresholds.wetKeepMin &&
+          mixWidthGain >= thresholds.mixWidthGainMin &&
+          blankAllZero(dryBefore) &&
+          blankAllZero(dryAfter) &&
+          Math.abs(dryAfter.colour) <= thresholds.dryMaxSum &&
+          Math.abs(dryAfter.relief) <= thresholds.dryMaxSum &&
+          Math.abs(dryAfter.wet) <= thresholds.dryMaxSum,
+      }
+
+      // Row (g) — replay: the same recorded source + blender sequence driven
+      // twice (fresh sheet each) through configure()/toEngineParams — every
+      // digest must be identical.
+      const replaySource = blenderEntry({
+        points: blenderTap(BLENDER_SOURCE_X, BLENDER_ROW_Y, 1),
+        color: STROKE_COLOR,
+        tool: 'brush',
+        params: blenderStrokeParams({ size: 12, emboss: 100 }),
+        mutationId: BLENDER_MUTATION_BASE + 0x40,
+      })
+      const replayBlender = blenderEntry({
+        points: blenderRun(BLENDER_ROW_Y, BLENDER_SWEEP_X0, BLENDER_SWEEP_X1, 1),
+        color: STROKE_COLOR,
+        params: blenderStrokeParams({ blendStrength: 100, dilution: 50 }),
+        mutationId: BLENDER_MUTATION_BASE + 0x41,
+      })
+      const replaySeq = () => {
+        freshSheet()
+        paint(replaySource)
+        paint(replayBlender)
+        const snap = blenderLaneSnapshot(engine, sheet)
+        return {
+          digests: {
+            transparent: digestCanvas(engine.exportCanvas('transparent')).digest,
+            pigment: digestCanvas(engine.exportCanvas('pigment')).digest,
+            white: digestCanvas(engine.exportCanvas('white')).digest,
+            paper: digestCanvas(engine.exportCanvas('paper')).digest,
+            relief: digestReliefTarget(engine, sheet),
+            fields: blenderFieldDigest(engine, sheet),
+          },
+          lanes: snap.lanes,
+          laneDigests: snap.digests,
+        }
+      }
+      const replayA = replaySeq()
+      const replayB = replaySeq()
+      const replayLaneDiff: Record<string, number> = {}
+      for (const key of Object.keys(replayA.lanes)) {
+        replayLaneDiff[key] = blenderLaneDiff(replayA.lanes[key]!, replayB.lanes[key]!)
+      }
+      const rowReplay = {
+        a: replayA.digests,
+        b: replayB.digests,
+        laneDigestsA: replayA.laneDigests,
+        laneDigestsB: replayB.laneDigests,
+        laneDiff: replayLaneDiff,
+        pass:
+          replayA.digests.transparent === replayB.digests.transparent &&
+          replayA.digests.pigment === replayB.digests.pigment &&
+          replayA.digests.white === replayB.digests.white &&
+          replayA.digests.paper === replayB.digests.paper &&
+          replayA.digests.relief === replayB.digests.relief &&
+          replayA.digests.fields === replayB.digests.fields,
+      }
+
+      // Row (h) — live/committed screen digests: an open blender stroke on the
+      // solid canvas, read live (before the last sample + scriptEnd) and
+      // committed, with their per-byte diff. Leaves the sheet painted for the
+      // report's own exports (a non-bristle capture must carry visible ink).
+      freshSheet()
+      paint(brushSrc(STROKE_COLOR, { size: 12, emboss: 0 }))
+      const screenStroke = makeStroke(sweepEntry('lr', { blendStrength: 100, dilution: 25 }))
+      adapter.renderPartialStrokes([
+        { stroke: screenStroke, pointCount: screenStroke.pts.length - 1 },
+      ])
+      const livePixels = screenPixels(engine)
+      adapter.renderPartialStrokes([{ stroke: screenStroke, pointCount: screenStroke.pts.length }])
+      adapter.stepTick(0)
+      const committedPixels = screenPixels(engine)
+      const rowScreen = {
+        liveDigest: digestScreenPixels(livePixels),
+        committedDigest: digestScreenPixels(committedPixels),
+        diff: screenPairDiff(livePixels, committedPixels),
+      }
+
+      const rows = {
+        blankInert: rowBlankInert,
+        smearColour: rowSmearColour,
+        movedRelief: rowMovedRelief,
+        coupled: rowCoupled,
+        tipFootprint: rowTipFootprint,
+        watercolorPush: rowWatercolorPush,
+        replay: rowReplay,
+        screen: rowScreen,
+      }
+      blenderCapture = {
+        brush: BLENDER_SCENE_BRUSH,
+        constants: {
+          lagFrac: BLENDER_LAG_FRAC,
+          pressMin: BLENDER_PRESS_MIN,
+          diluteGain: BLENDER_DILUTE_GAIN,
+          waterMax: BLENDER_WATER_MAX,
+          push: BLENDER_PUSH,
+          dwellPush: BLENDER_DWELL_PUSH,
+          stampExtent: BLENDER_STAMP_EXTENT,
+        },
+        thresholds,
+        rows,
+        pass:
+          rowBlankInert.pass &&
+          rowSmearColour.pass &&
+          rowMovedRelief.pass &&
+          rowCoupled.pass &&
+          rowTipFootprint.pass &&
+          rowWatercolorPush.pass &&
+          rowReplay.pass,
+      }
+    }
     // 2026-12-07: the Render tab's sampler rows, applied BEFORE the paint so
     // the gather binds them. Absent operands write nothing (shipped look).
     if (scenario === 'bristle-tip') {
@@ -15602,6 +16600,8 @@ function run(
       if (scenario === 'relief-replace-pair') return
       // quick 261222-fhh: the tooth-burial v3 scene drives its own rows above.
       if (scenario === 'tooth-burial') return
+      // quick 261225-hvk: the Blender scene drives its own rows above.
+      if (scenario === 'blender') return
       // 64-24: the acceptance's clock-only age — the virtual clock moves, the
       // fluid does not, so "thirty seconds old" and "just re-wetted" are
       // independent facts. Applied BEFORE the entry, so the entry's own dabs
@@ -16086,6 +17086,7 @@ function run(
       scenario === 'relief-replace-pair' && reliefReplacePairCapture !== null ? reliefReplacePairCapture : {}
     const toothBurialReport =
       scenario === 'tooth-burial' && toothBurialCapture !== null ? toothBurialCapture : {}
+    const blenderReport = scenario === 'blender' && blenderCapture !== null ? blenderCapture : {}
 
     writeResult({
       gate,
@@ -16130,6 +17131,7 @@ function run(
       ...solidEmbossPairReport,
       ...reliefReplacePairReport,
       ...toothBurialReport,
+      ...blenderReport,
       ...solidCostBlock,
       ...embossSmoothReport,
       ...reliefBlurReport,
@@ -16233,13 +17235,14 @@ function readScenario(): string {
   // quick 261128-r9p: `edge-blur` is APPENDED LAST so every earlier adjacency
   // pin (bristle-line / bristle-blend / bristle-tip included) survives as a
   // prefix — the khp precedent.
-  if (raw !== 'cover' && raw !== 'cover-over-wet' && raw !== 'watercolor-50' && raw !== 'white-over-blue' && raw !== 'cover-advect' && raw !== 'cover-lift' && raw !== 'cover-textured' && raw !== 'red-over-blue-50' && raw !== 'bristle-edge' && raw !== 'bristle-wet' && raw !== 'bristle-line' && raw !== 'bristle-blend' && raw !== 'bristle-tip' && raw !== 'bristle-end' && raw !== 'emboss-smooth' && raw !== 'edge-layer' && raw !== 'edge-rim' && raw !== 'feather-noise' && raw !== 'pickup-under' && raw !== 'relief-blur' && raw !== 'edge-blur' && raw !== 'solid-mixed' && raw !== 'solid-twin' && raw !== 'solid-parity' && raw !== 'solid-emboss-pair' && raw !== 'relief-replace-pair' && raw !== 'tooth-burial') {
+  if (raw !== 'cover' && raw !== 'cover-over-wet' && raw !== 'watercolor-50' && raw !== 'white-over-blue' && raw !== 'cover-advect' && raw !== 'cover-lift' && raw !== 'cover-textured' && raw !== 'red-over-blue-50' && raw !== 'bristle-edge' && raw !== 'bristle-wet' && raw !== 'bristle-line' && raw !== 'bristle-blend' && raw !== 'bristle-tip' && raw !== 'bristle-end' && raw !== 'emboss-smooth' && raw !== 'edge-layer' && raw !== 'edge-rim' && raw !== 'feather-noise' && raw !== 'pickup-under' && raw !== 'relief-blur' && raw !== 'edge-blur' && raw !== 'solid-mixed' && raw !== 'solid-twin' && raw !== 'solid-parity' && raw !== 'solid-emboss-pair' && raw !== 'relief-replace-pair' && raw !== 'tooth-burial' && raw !== 'blender') {
     throw new Error(
       // quick 261206-gjh (Q2b): the three solid scenes are APPENDED to the
       // chain tail and named BEFORE the pinned `"edge-rim", "pickup-under" or
       // "bristle-tip"` clause, so every existing message pin survives
-      // verbatim (the r9p placement rule).
-      `invalid scenario "${raw}" (expected "cover", "cover-over-wet", "watercolor-50", "white-over-blue", "cover-advect", "cover-lift", "cover-textured", "red-over-blue-50", "bristle-edge", "bristle-wet", "bristle-line", "bristle-blend", "feather-noise", "bristle-end", "emboss-smooth", "relief-blur", "edge-blur", "edge-layer", "solid-mixed", "solid-twin", "solid-parity", "solid-emboss-pair", "relief-replace-pair", "tooth-burial", "edge-rim", "pickup-under" or "bristle-tip")`,
+      // verbatim (the r9p placement rule). quick 261225-hvk appends `blender`
+      // the same way.
+      `invalid scenario "${raw}" (expected "cover", "cover-over-wet", "watercolor-50", "white-over-blue", "cover-advect", "cover-lift", "cover-textured", "red-over-blue-50", "bristle-edge", "bristle-wet", "bristle-line", "bristle-blend", "feather-noise", "bristle-end", "emboss-smooth", "relief-blur", "edge-blur", "edge-layer", "solid-mixed", "solid-twin", "solid-parity", "solid-emboss-pair", "relief-replace-pair", "tooth-burial", "blender", "edge-rim", "pickup-under" or "bristle-tip")`,
     )
   }
   return raw

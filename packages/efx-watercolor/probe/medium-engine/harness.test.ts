@@ -30,7 +30,7 @@
 // ============================================================
 
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, describe, expect, it } from 'vitest'
@@ -1845,7 +1845,9 @@ describe('the texture-tip A/B (64-29 task 3)', () => {
       expectContains(PROBE, 'function registerProbeTip(): void {')
       expectContains(PROBE, 'registerMask(TIP_PROBE_ID, probeTipMask())')
       expectContains(PROBE, 'bristle-tip: registerMask refused')
-      expectContains(PROBE, 'if (scenario === \'bristle-tip\') registerProbeTip()')
+      // quick 261225-hvk: the blender scene's tip-footprint row stamps the same
+      // probe mask, so the registry arm joins the blender scene (new truth).
+      expectContains(PROBE, 'if (scenario === \'bristle-tip\' || scenario === \'blender\') registerProbeTip()')
     })
 
     it('carries textureId and pickup only when an entry sets them', () => {
@@ -3553,8 +3555,8 @@ describe('the edge-blur scene registration (261128-r9p)', () => {
     // relaxed).
     expectContains(PROBE, "raw !== 'relief-blur' && raw !== 'edge-blur' && raw !== 'solid-mixed'")
     expectContains(RUN, "scenarioRaw !== 'relief-blur' && scenarioRaw !== 'edge-blur' && scenarioRaw !== 'solid-mixed'")
-    expectContains(PROBE, "raw !== 'edge-blur' && raw !== 'solid-mixed' && raw !== 'solid-twin' && raw !== 'solid-parity' && raw !== 'solid-emboss-pair' && raw !== 'relief-replace-pair' && raw !== 'tooth-burial')")
-    expectContains(RUN, "scenarioRaw !== 'edge-blur' && scenarioRaw !== 'solid-mixed' && scenarioRaw !== 'solid-twin' && scenarioRaw !== 'solid-parity' && scenarioRaw !== 'solid-emboss-pair' && scenarioRaw !== 'relief-replace-pair' && scenarioRaw !== 'tooth-burial')")
+    expectContains(PROBE, "raw !== 'edge-blur' && raw !== 'solid-mixed' && raw !== 'solid-twin' && raw !== 'solid-parity' && raw !== 'solid-emboss-pair' && raw !== 'relief-replace-pair' && raw !== 'tooth-burial' && raw !== 'blender')")
+    expectContains(RUN, "scenarioRaw !== 'edge-blur' && scenarioRaw !== 'solid-mixed' && scenarioRaw !== 'solid-twin' && scenarioRaw !== 'solid-parity' && scenarioRaw !== 'solid-emboss-pair' && scenarioRaw !== 'relief-replace-pair' && scenarioRaw !== 'tooth-burial' && scenarioRaw !== 'blender')")
     // The message name sits BEFORE the pinned tail: the khp adjacency
     // `"edge-rim", "pickup-under" or "bristle-tip"` and the terminal
     // `or "bristle-tip")` clause both survive untouched.
@@ -3932,7 +3934,7 @@ describe('the solid scenes registration (261206-gjh Q2b)', () => {
     expectContains(PROBE, "if (scenario === 'solid-parity') {")
     expectContains(
       RUN,
-      'relief-blur|edge-blur|solid-mixed|solid-twin|solid-parity|solid-emboss-pair|relief-replace-pair|tooth-burial]',
+      'relief-blur|edge-blur|solid-mixed|solid-twin|solid-parity|solid-emboss-pair|relief-replace-pair|tooth-burial|blender]',
     )
     // The shared stroke loop is a no-op for the scenes that drive themselves.
     expectContains(
@@ -4134,8 +4136,11 @@ describe('the relief-replace-pair scene registration (quick 261220-owk)', () => 
     expectContains(COMPARE, "data.scenario === 'relief-replace-pair'")
     expectContains(RUN, '"relief-replace-pair", ')
     expectContains(PROBE, '"relief-replace-pair", ')
-    expectContains(RUN, 'solid-emboss-pair|relief-replace-pair|tooth-burial]')
+    expectContains(RUN, 'solid-emboss-pair|relief-replace-pair|tooth-burial|blender]')
     expectContains(RUN, "scenarioRaw === 'relief-replace-pair' && sizeRaw === undefined")
+    // quick 261225-hvk: the blender scene's tail follows tooth-burial; the
+    // tooth-burial pins above keep their boundary and the blender block below
+    // pins the new tail.
   })
   // quick 261221-fte: the pen-pressure ramp and the pointer-speed sweep
   // (0.5 / 1 / 3 / 5 doc-heights/s) drive the per-dab Replace law.
@@ -4172,7 +4177,7 @@ describe('the tooth-burial v3 scene registration (quick 261222-fhh)', () => {
     expectContains(COMPARE, "data.scenario === 'tooth-burial'")
     expectContains(RUN, '"tooth-burial", ')
     expectContains(PROBE, '"tooth-burial", ')
-    expectContains(RUN, 'relief-replace-pair|tooth-burial]')
+    expectContains(RUN, 'relief-replace-pair|tooth-burial|blender]')
     expectContains(RUN, "scenarioRaw === 'tooth-burial' && sizeRaw === undefined")
     // The probe reads the SHIPPED Law 1 / Law 2 constants, never a private copy.
     expectContains(PROBE, "from '../../src/playground/toothGate'")
@@ -4336,5 +4341,233 @@ describe('the --angle operand (261208-ize task 1)', () => {
     // quick 261213-tpo: offset 0 switches the scene to the one-impression
     // stamp line; every other arm keeps the shipped tip line.
     expectContains(PROBE, 'points: tipOffset === 0 ? stampLinePoints() : tipLinePoints(),')
+  })
+})
+
+// ============================================================
+//  quick 261225-hvk (Quick Prompt 03): the Blender probe scene.
+//
+//  Additive: a new scenario id (`blender`), a new baseline file, no
+//  existing baseline touched. Rows (order = the report's row map):
+//    blankInert      a blender stroke on a fresh engine — every lane stays
+//                    zero, hasPaint false, digest equal
+//    smearColour     colour trail moves down-stroke, the peak follows
+//    movedRelief     a relief bump smears down-stroke, never erased flat
+//    coupled         colour + relief move on one footprint and one offset;
+//                    where only one field exists, that field alone moves
+//    tipFootprint    the textured tip mask shapes the smear footprint
+//    watercolorPush  standing water moves with the stroke, the wet red/blue
+//                    seam blurs wider, a dry/blank patch adds nothing
+//    replay          configure()/toEngineParams replays to identical digests
+//    screen          live/committed screen digests (evidence only, no pass)
+// ============================================================
+
+describe('the blender scene registration (quick 261225-hvk)', () => {
+  const BASELINES = resolve(HERE, 'baselines')
+  const BLENDER = JSON.parse(readFileSync(resolve(BASELINES, 'blender.json'), 'utf8'))
+  const BLENDER_ROWS = [
+    'blankInert',
+    'smearColour',
+    'movedRelief',
+    'coupled',
+    'tipFootprint',
+    'watercolorPush',
+    'replay',
+    'screen',
+  ]
+
+  it('registers the additive blender scene in both closed lists and the usage', () => {
+    expectContains(PROBE, "if (scenario === 'blender') {")
+    expectContains(PROBE, "if (scenario === 'blender') return")
+    expectContains(PROBE, 'let blenderCapture')
+    expectContains(
+      PROBE,
+      "const blenderReport = scenario === 'blender' && blenderCapture !== null ? blenderCapture : {}",
+    )
+    expectContains(RUN, "scenarioRaw !== 'blender'")
+    expectContains(PROBE, "raw !== 'blender'")
+    expectContains(RUN, '"blender", ')
+    expectContains(PROBE, '"blender", ')
+    expectContains(RUN, '|tooth-burial|blender]')
+    expectContains(RUN, "scenarioRaw === 'blender' && sizeRaw === undefined")
+    // The tip-footprint row stamps the probe mask — the registry arm joins.
+    expectContains(PROBE, "if (scenario === 'bristle-tip' || scenario === 'blender') registerProbeTip()")
+    // The scene reads the SHIPPED blender law, never a private copy.
+    const blenderLawImport = PROBE.slice(
+      PROBE.indexOf('import {\n  BLENDER_DILUTE_GAIN,'),
+      PROBE.indexOf("from '../../src/playground/blenderLaw'"),
+    )
+    for (const name of [
+      'BLENDER_DILUTE_GAIN,',
+      'BLENDER_DWELL_PUSH,',
+      'BLENDER_LAG_FRAC,',
+      'BLENDER_PRESS_MIN,',
+      'BLENDER_PUSH,',
+      'BLENDER_STAMP_EXTENT,',
+      'BLENDER_WATER_MAX,',
+      'blenderCarry,',
+      'blenderLag,',
+      'blenderWet,',
+      'blenderWeight,',
+    ]) {
+      expectContains(blenderLawImport, name)
+    }
+  })
+
+  it('carries the scene helpers and all eight rows in the baseline', () => {
+    for (const helper of [
+      'function blenderEntry(',
+      'function blenderRun(',
+      'function blenderTap(',
+      'function blenderBandRead(',
+      'function blenderWetBandRead(',
+      'function blenderFieldDigest(',
+      'function blenderLaneSnapshot(',
+      'function blenderLaneDiff(',
+      'function blenderLossMap(',
+      'function blenderMixCensus(',
+      'function blenderMixColumnSplit(',
+      'function blenderTransitionWidth(',
+    ]) {
+      expectContains(PROBE, helper)
+    }
+    expect(Object.keys(BLENDER.rows)).toEqual(BLENDER_ROWS)
+    expect(BLENDER.gate).toBe('blender')
+    expect(BLENDER.scenario).toBe('blender')
+    expect(BLENDER.brush).toBe('round')
+    expect(BLENDER.width).toBe(512)
+    expect(BLENDER.height).toBe(512)
+    expect(BLENDER.pass).toBe(true)
+    expect(BLENDER.verdict).toBe('MEDIUM-ENGINE CAPTURED')
+    expect(BLENDER.visibleAlphaSamples).toBeGreaterThan(0)
+    expect(BLENDER.visibleAlphaMaxDelta).toBe(0)
+    for (const row of BLENDER_ROWS.slice(0, 7)) {
+      expect(BLENDER.rows[row].pass, `${row} must pass in the baseline`).toBe(true)
+    }
+    // Row (h) is evidence only — its digest pair differs by construction
+    // (live layer vs the committed sheet) and carries no pass flag.
+    expect(typeof BLENDER.rows.screen.liveDigest).toBe('string')
+    expect(typeof BLENDER.rows.screen.committedDigest).toBe('string')
+    expect(BLENDER.rows.screen.diff.differingBytes).toBeGreaterThan(0)
+  })
+
+  it('echoes the probe-calibrated constants and thresholds in the baseline', () => {
+    expect(BLENDER.constants).toEqual({
+      lagFrac: 0.35,
+      pressMin: 0.35,
+      diluteGain: 0.6,
+      waterMax: 0.45,
+      push: 0.25,
+      dwellPush: 0.5,
+      stampExtent: 1.6,
+    })
+    expect(BLENDER.thresholds).toEqual({
+      smearShiftMin: 0.015,
+      peakShiftMin: 0.005,
+      keepFracMin: 0.15,
+      fieldZeroMax: 0.000001,
+      coupledShiftRatioMax: 1.8,
+      tipRoundHoleMax: 0.02,
+      tipTexturedHoleMin: 0.25,
+      tipHoleRatioMin: 2,
+      tipCovRatioMin: 3,
+      wetShiftMin: 0.005,
+      wetKeepMin: 0.8,
+      mixWidthGainMin: 12,
+      dryMaxSum: 0.000001,
+    })
+  })
+
+  it('keeps the blank-inert row all zero and hasPaint false', () => {
+    const row = BLENDER.rows.blankInert
+    expect(row.allZero).toBe(true)
+    expect(row.digestEqual).toBe(true)
+    expect(row.before.state.hasPaint).toBe(false)
+    expect(row.after.state.hasPaint).toBe(false)
+    expect(row.before.state.wetPeak).toBe(0)
+    expect(row.after.state.wetPeak).toBe(0)
+    for (const sums of [row.before.sums, row.after.sums]) {
+      expect(sums).toEqual({ colour: 0, relief: 0, cover: 0, wet: 0 })
+    }
+    expect(row.before.digest).toBe(row.after.digest)
+  })
+
+  it('records the row evidence the plan asks for (smear, relief, coupled, tip, push, replay)', () => {
+    // smear-colour: both directions shift forward/backward and keep volume.
+    for (const dir of ['lr', 'rl']) {
+      expect(BLENDER.rows.smearColour[dir].shiftCentroid).toBeGreaterThanOrEqual(0.015)
+      expect(BLENDER.rows.smearColour[dir].shiftPeak).toBeGreaterThanOrEqual(0.005)
+      expect(BLENDER.rows.smearColour[dir].keepFrac).toBeGreaterThanOrEqual(0.15)
+    }
+    // moved-relief: the bump moves down-stroke and is not erased flat; the
+    // colour lane stays zero (a white bump carries no pigment).
+    const relief = BLENDER.rows.movedRelief
+    expect(relief.shiftCentroid).toBeGreaterThanOrEqual(0.015)
+    expect(relief.shiftPeak).toBeGreaterThanOrEqual(0.005)
+    expect(relief.keepFrac).toBeGreaterThanOrEqual(0.15)
+    expect(Math.abs(relief.colourPreTotal)).toBeLessThanOrEqual(0.000001)
+    expect(Math.abs(relief.colourPostTotal)).toBeLessThanOrEqual(0.000001)
+    // coupled: both fields shift by nearly the same offset; a colour-only /
+    // relief-only patch leaves the other lane zero.
+    const coupled = BLENDER.rows.coupled
+    expect(coupled.both.shiftColour).toBeGreaterThanOrEqual(0.015)
+    expect(coupled.both.shiftRelief).toBeGreaterThanOrEqual(0.015)
+    expect(coupled.both.peakShiftColour).toBeGreaterThanOrEqual(0.005)
+    expect(coupled.both.peakShiftRelief).toBeGreaterThanOrEqual(0.005)
+    expect(coupled.both.shiftColour / coupled.both.shiftRelief).toBeLessThanOrEqual(1.8)
+    expect(coupled.both.shiftRelief / coupled.both.shiftColour).toBeLessThanOrEqual(1.8)
+    expect(coupled.colourOnlyPass).toBe(true)
+    expect(coupled.reliefOnlyPass).toBe(true)
+    // tip-footprint: the round disc has no holes; the textured tip mask does.
+    const tip = BLENDER.rows.tipFootprint
+    expect(tip.round.loss.holeFraction).toBeLessThanOrEqual(0.02)
+    expect(tip.textured.loss.holeFraction).toBeGreaterThanOrEqual(0.25)
+    expect(tip.covRatio).toBeGreaterThanOrEqual(3)
+    // watercolor-push: the standing water moves, the red/blue seam blurs
+    // wider (transition width gain), and the dry patch adds nothing.
+    const push = BLENDER.rows.watercolorPush
+    expect(push.wetShift).toBeGreaterThanOrEqual(0.005)
+    expect(push.wetKeepFrac).toBeGreaterThanOrEqual(0.8)
+    expect(push.mixWidthGain).toBeGreaterThanOrEqual(12)
+    expect(push.mixWidthPost).toBeGreaterThan(push.mixWidthPre)
+    expect(push.dryPatch.after).toEqual({ colour: 0, relief: 0, cover: 0, wet: 0 })
+    // replay: identical digests on every gate and per-lane byte diff 0.
+    const replay = BLENDER.rows.replay
+    expect(replay.a).toEqual(replay.b)
+    for (const lane of Object.values(replay.laneDiff) as number[]) {
+      expect(lane).toBe(0)
+    }
+  })
+
+  it('adds baselines/blender.json without touching any existing baseline file', () => {
+    expect(readdirSync(BASELINES).sort()).toEqual([
+      'blender.json',
+      'bristle-body0-1080.json',
+      'bristle-body100-1080.json',
+      'bristle-body100-2048.json',
+      'bristle-edge-1080.json',
+      'bristle-round-body0-1080.json',
+      'bristle-wet-1080.json',
+      'cover-advect.json',
+      'cover-lift.json',
+      'cover-over-wet-prefix.json',
+      'cover-over-wet-subtract.json',
+      'cover-over-wet.json',
+      'cover-textured.json',
+      'edge-layer-neutral.json',
+      'neutral-identity.json',
+      'neutral-pigment.json',
+      'red-over-blue-50.json',
+      'tip-law-off-plain.json',
+      'tip-law-off-textured.json',
+      'watercolor-50.json',
+      'white-over-blue.json',
+    ])
+    // The identity anchor's recorded digests are the pre-change literals.
+    const neutral = JSON.parse(readFileSync(resolve(BASELINES, 'neutral-identity.json'), 'utf8'))
+    expect(neutral.digestPaper).toBe('d2bd637a')
+    expect(neutral.digestTransparent).toBe('291d4a11')
+    expect(neutral.digestWhite).toBe('6ba88334')
+    expect(neutral.digestPigment).toBe('13b8af1d')
   })
 })
