@@ -261,6 +261,19 @@
   fibre texture; repaint over a stroke that showed bands → no band appears;
   bristle-streak look unchanged (no flat plastic stroke); replay / re-render
   identical.
+- Bristle stroke end-cap law (end-cap-du-brush, UAT APPROVED 2026-12-25):
+  `pnpm --dir packages/efx-watercolor exec vitest run
+  src/playground/endCapTail.test.ts` (11 tests) — live ending: held look-ahead
+  flushed plain, the held tail replayed at the anchor radius (~99 px), the
+  capped catch-up dab at the body radius, nothing below 0.9× body radius after
+  the anchor; the body before the ending tick equals a stream truncated at the
+  anchor; recovery toEqual the hold-disabled baseline; a gentle fade pins to
+  the anchor; constant pressure byte-identical; the 96/97 tail-budget
+  re-baseline; UAT #3 tiny geometry (1 px / 50 px) straight / curved / abrupt:
+  every dab 20.5 px on the smoothed path; scripted/replay parity. Live UAT row
+  (APPROVED 2026-12-25): Solid Bristle, Brush size 1 px, Pressure size 50, pen
+  fast-move + release — the end keeps the body width and closes with the
+  normal cap like the start; constant-pressure strokes unchanged.
 - Surface routing counts stay pinned (six `isSurfaceBristleResponse` sites,
   three `isBristleResponse` sites; `pen` excluded)
 - A probe scene for the touched surface through the real engine, plus a live
