@@ -173,13 +173,14 @@ const PICKUP_HIDDEN: readonly MediumId[] = Object.freeze(['watercolor']);
 const ACRYLIC_HIDDEN: readonly MediumId[] = Object.freeze(['acrylic']);
 
 /**
- * The twenty-three rows in Matrix 2's order (twenty-two canvas rows — the four
+ * The twenty-four rows in Matrix 2's order (twenty-three canvas rows — the four
  * Fibers rows and the Edge-blur pair among them — plus the Eraser-context Lift
  * row). The Replace strength row left this table for the Render tab (quick
  * 261221-fte); quick 261222-vo7 revision (artist UAT 2026-12-23) brings the
- * Relief group's Edge thickness row (`reliefEdge`) in beside Emboss. Reset
- * restores the active medium record and then the four Fibers defaults (the
- * fiber keys are NOT medium-record keys), in ONE batch.
+ * Relief group's Edge thickness row (`reliefEdge`) in beside Emboss; quick
+ * 261225-gdd appends the Medium's Pressure thickness row (`reliefPressure`)
+ * after it. Reset restores the active medium record and then the four Fibers
+ * defaults (the fiber keys are NOT medium-record keys), in ONE batch.
  */
 export const AQUARELLE_PARAM_ROWS: readonly AquarelleParamRow[] = Object.freeze([
   Object.freeze({
@@ -316,6 +317,15 @@ export const AQUARELLE_PARAM_ROWS: readonly AquarelleParamRow[] = Object.freeze(
   Object.freeze({
     key: 'reliefEdge',
     label: 'Edge thickness',
+    group: 'relief',
+    paint: BRISTLE_MEDIA,
+  }),
+  // quick 261225-gdd: the Medium's pressure→thickness gain row — the Relief
+  // group of the Medium (acrylic) paint context only, after Edge thickness,
+  // default 0..100 band (50 is the neutral ramp).
+  Object.freeze({
+    key: 'reliefPressure',
+    label: 'Pressure thickness',
     group: 'relief',
     paint: BRISTLE_MEDIA,
   }),

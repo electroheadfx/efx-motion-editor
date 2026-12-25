@@ -133,19 +133,31 @@
   live; Emboss 0 Replace inert → live.
 - Relief grain leveling (quick 261222-fhh, live UAT rows 1-13 approved
   2026-12-22) + thickness pressure taper (quick 261222-sdc, 4 live UAT rows
-  approved 2026-12-22):
+  approved 2026-12-22) + pressure-thickness gain (quick 261225-gdd, live UAT
+  rows PENDING):
   `pnpm --dir packages/efx-watercolor exec vitest run
   src/playground/toothGate.test.ts src/playground/relief.test.ts
   src/playground/solidMarker.test.ts src/playground/solidMotif.test.ts
   src/playground/scattering.test.ts
-  src/playground/coverageLifecycle.test.ts src/playground/underlayPickup.test.ts`
+  src/playground/coverageLifecycle.test.ts src/playground/underlayPickup.test.ts
+  src/playground/pressureThickness.test.ts`
   — MEDIUM_BURIAL_THICKNESS 8 ids + burialThickFor, LEVEL_BASE / REPLACE_KEEP_BASE
   / levelRadiusPx clamp, visRelief / visColorFn / paintedWeight / evalBase
   literals + TS twins, SOLID_HEIGHT burial under ONE `uBurialOn > 0.5` gate
-  (`buryFromPress` smoothstep(0.25, 0.60, uPressure)), `reliefTaper` numerics +
-  `RELIEF_TAPER_LOW` 0.28 / `RELIEF_TAPER_P_LO` 0.25 / `RELIEF_TAPER_P_HI` 0.60
-  / `RELIEF_TAPER_HIGH`, `reliefPress = reliefTaper(pr)` at both `reliefAmount`
-  sites, `uPaperFond` + `fondComp` + `paperFondAligned`, the RGBA16F marker B
+  (`buryPress` smoothstep(0.25, 0.60, uPressure), `buryGain` = `clamp(uReliefPressure,
+  0, 1)`, `buryFromPress` through the `thicknessGain` twin · `interiorMask`;
+  `uReliefPressure` declared once in `SOLID_GATHER_UNIFORMS` (surface gather
+  only) and bound in `bindGather` from `clamp(this.params.reliefPressure, 0,
+  1)`; neutral / extended gathers carry none), `reliefTaper` numerics +
+  `thicknessGain` numerics (0 → 0, 25 → 0.5 R, 50 → R bit-for-bit, 75 →
+  0.5 + 0.5 R, 100 → exactly 1, non-finite t → r) + `RELIEF_PRESSURE_DEFAULT`
+  0.5, `RELIEF_TAPER_LOW` 0.28 / `RELIEF_TAPER_P_LO` 0.25 / `RELIEF_TAPER_P_HI`
+  0.60 / `RELIEF_TAPER_HIGH`, `reliefPress = thicknessGain(P.reliefPressure,
+  solidFilm ? 1 : basePress)` at both `reliefAmount` sites (`basePress =
+  bristle ? ridgeBasePress(pr, P.reliefEdge) : reliefTaper(pr)`; dig
+  `thicknessGain(P.reliefPressure, solidDig ? 1 : reliefTaper(pr))`),
+  `ridgeAmount` pre-gain + `uRidgeAmount` + the widened positive gate
+  `reliefAmount > 0 || (bristle && ridgeAmount > 0)`, `uPaperFond` + `fondComp` + `paperFondAligned`, the RGBA16F marker B
   lane (`uMarkerBurial` ×3, `uSolidLiveBurial`, pool-0
   sixth slot `HALF_FLOAT_RGBA`, `captureWhole` 4 channels, `uploadWhole`
   gl.RGBA), Law 2 layer (`uLevelActive`, `uLevelBase` / `uKeepBase` /
@@ -161,6 +173,51 @@
   `emboss-paper-invariance`, row 11 `edge-ridge`, row 12 `water-dilute`) +
   `node packages/efx-watercolor/probe/medium-engine/compare.mjs
   neutral-identity` PASS.
+- Medium pressure-thickness gain (quick 261225-gdd; live UAT rows PENDING):
+  `pnpm --dir packages/efx-watercolor exec vitest run
+  src/playground/pressureThickness.test.ts src/playground/toothGate.test.ts
+  src/playground/edgeRidge.test.ts src/playground/solidMarker.test.ts
+  src/playground/relief.test.ts src/playground/params.test.ts
+  src/playground/mediums.test.ts src/playground/brushes.test.ts` — `thicknessGain`
+  numerics + `RELIEF_PRESSURE_DEFAULT` 0.5, `Params.reliefPressure` default 0.5
+  + `DEFAULT_PARAMS` order, params `clamp01(/ 100)` canonical mapping,
+  `MediumParamKey` `'reliefPressure'`, 8 Medium presets + Pen 1B 50, both
+  `reliefAmount` sites (`basePress` → `reliefPress = thicknessGain(P.reliefPressure,
+  solidFilm ? 1 : basePress)`; dig `thicknessGain(P.reliefPressure, solidDig ?
+  1 : reliefTaper(pr))`), `ridgeAmount` pre-gain, `uRidgeAmount` in both relief
+  mains + four surface permutations (`edgeTerm = uRidgeAmount * uReliefEdge *
+  RIDGE_GAIN * ridgePress(uEdgePress) * e`), `uRidgeAmount` binds (direct
+  unified + `bristleReliefPass` trailing param + `bristleReliefErode` 0), the
+  widened gate `reliefAmount > 0 || (bristle && ridgeAmount > 0)`,
+  `uReliefPressure` declared once in `SOLID_GATHER_UNIFORMS` after
+  `uSolidBurialThick` and bound unconditionally in `bindGather`
+  (`clamp(this.params.reliefPressure, 0, 1)`), the burial twin `buryPress` /
+  `buryGain` / `buryFromPress` with `interiorMask` outside the gain; app pins:
+  `pnpm --dir app exec vitest run
+  src/components/physic-paint/view/aquarelleParamVisibility.test.ts
+  src/components/physic-paint/view/AquarelleGlobalsPanel.test.ts
+  src/components/physic-paint/view/mediumSelection.test.ts
+  src/components/physic-paint/view/aquarelleBrushDefaults.test.ts
+  src/components/physic-paint/view/brushGroupMedium.test.ts
+  src/components/physic-paint/view/aquarelleToolFamily.test.ts
+  src/components/physic-paint/view/aquarelleRecordState.sessionMemory.test.ts
+  src/components/physic-paint/view/physicsPaintRightPanelPaperSingleHome.test.ts
+  src/components/physic-paint/view/PhysicsPaintTopBar.test.ts
+  src/stores/aquarelleBrushResponses.test.ts` — the Paint tab Relief group
+  `Pressure thickness` row after Edge thickness (Relief group order Emboss →
+  Edge thickness → Pressure thickness, `BRISTLE_MEDIA` acrylic paint context
+  only, 0..100 step 1 via GlobalSlider defaults), no top-bar / Render-tab
+  slider, `reliefPressure` record + bags + preset defaults (50), play-script
+  snapshot 50 / 75, legacy bag fallback 0.5. Live UAT rows PENDING (see the
+  261225-gdd SUMMARY): Pressure thickness 0 = flat thickness whatever the
+  pressure, the ridge still visible; 0 = paper grain stays visible at full
+  contact pressure (Emboss > 0, Replace > 0); 50 = today's look exactly; 100 =
+  full thickness at light pressure and the gather burial buries the paper grain
+  across the stroke interior; 25 / 75 intermediates; Edge thickness ridge
+  unchanged at 0 / 50 / 100; light vs hard pressure sweep at 75 and 100; grain
+  burial vs contact pressure at 0 / 50 / 100; live = committed on surface and
+  layer strokes; Play Script replay with recorded reliefPressure and an old
+  project at 50; Undo.
 - Medium edge-thickness ridge (quick 261222-vo7; pressure split + Paint-tab
   Relief row artist UAT revision 2026-12-23; ridge height revision 2
   2026-12-23 `RIDGE_GAIN` 128.0, live UAT rows approved 2026-12-23):
@@ -170,13 +227,16 @@
   `TILT_THRESHOLD_DEG` 12, `TILT_MAG_REFERENCE` 60, `RIDGE_PRESS_POW` 2,
   `RIDGE_BASE_SPLIT` 0.25, the `RIDGE_GLSL` `ridgeEdge` + `ridgePress`
   literals, `ridgePress` / `ridgeBasePress` TS twins, `uReliefEdge` /
-  `uEdgePress` / `uTiltAcross` / `edgeTerm` with `ridgePress(uEdgePress)` in
+  `uEdgePress` / `uRidgeAmount` / `uTiltAcross` / `edgeTerm` with
+  `ridgePress(uEdgePress)` in
   the direct unified path (`bristleReliefUnifiedFS`), the historical relief
   (`bristleReliefFS`) + four surface permutations, the layer path
   (`bristleReliefPass` + `strokeLayerReliefFS` + `liveReliefEq`),
-  `bristleReliefErode` binds `uReliefEdge` 0 / `uEdgePress` 0, the Engine
-  `uEdgePress = clamp(pr, 0, 1)` binds (direct unified + `bristleReliefPass`
-  forwarding) and tilt plumbing (`s.tiltX` / `s.tiltY`, `HeldDab.tiltX` /
+  `bristleReliefErode` binds `uReliefEdge` 0 / `uEdgePress` 0 / `uRidgeAmount`
+  0, the Engine
+  `uEdgePress = clamp(pr, 0, 1)` + `uRidgeAmount = ridgeAmount` binds (direct
+  unified + `bristleReliefPass` forwarding) and tilt plumbing (`s.tiltX` /
+  `s.tiltY`, `HeldDab.tiltX` /
   `.tiltY`, `dabTiltX` / `dabTiltY`, `bindGather` `uTiltAcross`),
   `Params.reliefEdge` default 0, params `clamp01(/ 100)` canonical mapping,
   `MediumParamKey` + record defaults, 8 Medium surface presets `reliefEdge: 20`

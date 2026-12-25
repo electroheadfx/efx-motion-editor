@@ -112,10 +112,17 @@ open stroke's live burial via `uSolidLiveBurial`,
 tooth reads `visRelief(T, solidBury)` / `visColorFn(T, solidBury)` (centre
 `visC` frozen across the 8 taps), the deposit burial lives in `SOLID_HEIGHT`
 under ONE `uBurialOn > 0.5` gate (`uHasReliefRead`, `uSolidBurialThick,
-uReliefRead`; `burialOn() = isSurfaceBristleResponse && emboss > 0 &&
-reliefReplace > 0`), `buryFromPress = smoothstep(0.25, 0.60, uPressure) ·
-interiorMask` (quick 261222-sdc — the contact pressure ramp shares the taper
-anchors). Law 2 (equalization): `evalBase(tS, tAvgS, cov, repW,
+uReliefRead`, `uReliefPressure`; `burialOn() = isSurfaceBristleResponse &&
+emboss > 0 && reliefReplace > 0`), `buryPress = smoothstep(0.25, 0.60,
+uPressure)`, `buryGain = clamp(uReliefPressure, 0, 1)`, `buryFromPress =
+(buryGain <= 0.5 ? 2·buryGain·buryPress : buryPress + (2·buryGain − 1)(1 −
+buryPress)) · interiorMask` (quick 261222-sdc — the contact pressure ramp
+shares the taper anchors; quick 261225-gdd — the ramp rides the thickness
+gain: `uReliefPressure` declared once in `SOLID_GATHER_UNIFORMS` (surface
+gather only), bound in `bindGather` from `clamp(this.params.reliefPressure,
+0, 1)`; gain 0 → 0 burial whatever the contact pressure, 0.5 → bit-identical
+to the ramp, 1 → `interiorMask`; `interiorMask` outside the gain). Law 2
+(equalization): `evalBase(tS, tAvgS, cov, repW,
 lvl, keep)` with `LEVEL_BASE` 0.85 / `REPLACE_KEEP_BASE` 0.92 and the frozen
 per-stroke `levelRadiusPx = clamp(rStart · 0.45, 4, 20)`. Layer path:
 `strokeLayerReliefFS` behind `uLevelActive` + `uBurialThick` / `uLevelBase` /
@@ -137,12 +144,29 @@ NEVER the relief draw target (Chrome's static feedback check drops the draw).
 smoothstep(0.25, 0.60, p) + 0.72 * smoothstep(0.60, 1.0, p)` (`toothGate.ts`;
 `RELIEF_TAPER_LOW` 0.28, `RELIEF_TAPER_P_LO` 0.25, `RELIEF_TAPER_P_HI` 0.60,
 `RELIEF_TAPER_HIGH` = 1 − LOW): 0 below p = 0.25, 0.28 at p = 0.60, 1 at
-p = 1. Engine `reliefPress = reliefTaper(pr)` replaces the old pressure floor
-at both `reliefAmount` sites (normal deposit + smoothRelief dig); the conc
-law and the pressure-free solid arms are untouched. Probe row 9 sweeps
-[0.05, 0.1, 0.25, 0.4, 0.6, 0.8, 1.0] on bristle-acrylic and
-bristle-impasto-hard plus a two-light-stroke stack (p = 0.2) on COLD paper
-before row 8.
+p = 1. Engine `reliefPress = thicknessGain(P.reliefPressure, solidFilm ? 1 :
+basePress)` replaces the old pressure floor at both `reliefAmount` sites
+(normal deposit + smoothRelief dig `thicknessGain(P.reliefPressure, solidDig ?
+1 : reliefTaper(pr))`), where `basePress = bristle ? ridgeBasePress(pr,
+P.reliefEdge) : reliefTaper(pr)`; the conc law and the pressure-free solid
+arms are untouched. Probe row 9 sweeps [0.05, 0.1, 0.25, 0.4, 0.6, 0.8, 1.0]
+on bristle-acrylic and bristle-impasto-hard plus a two-light-stroke stack
+(p = 0.2) on COLD paper before row 8.
+
+**The pressure-thickness gain (quick 261225-gdd).** Canonical `reliefPressure`
+0..100 (Paint tab Relief group `Pressure thickness` row after Edge thickness,
+acrylic paint context only, `{ key: 'reliefPressure', label: 'Pressure
+thickness', group: 'relief', paint: BRISTLE_MEDIA }`; the 8 Medium presets and
+Pen 1B default 50, legacy 50) → `Params.reliefPressure` 0..1 (`clamp01(canonical
+/ 100)`); `thicknessGain(t, r)` in `toothGate.ts` (`RELIEF_PRESSURE_DEFAULT`
+0.5): `t <= 0.5 → 2t·r`; `t >= 0.5 → r + (2t − 1)(1 − r)`; anchors 0 → 0,
+25 → 0.5 R, 50 → R bit-for-bit, 75 → 0.5 + 0.5 R, 100 → exactly 1; non-finite
+t → r. Solid responses read `r = 1`. The `SOLID_HEIGHT` gather burial ramp
+rides the gain through `uReliefPressure` (see Law 1 above). The edge-thickness
+ridge is exempt: `uRidgeAmount` carries the pre-gain `ridgeAmount` and
+replaces `uAmount` inside `edgeTerm`; the positive deposit gate widens to
+`reliefAmount > 0 || (bristle && ridgeAmount > 0)`. Tests:
+`pressureThickness.test.ts`, `toothGate.test.ts`, `solidMarker.test.ts`.
 
 **The UAT round-1 Studio-screen display law.** The Studio composites the DOM
 fond (the engine's own paperSheet at texture coefficient 1) × the tracks
@@ -157,7 +181,8 @@ only). Probe row 8 records `corrScreenPaperLuma` as diagnostics on TONED
 paper (NOT a gate).
 
 **The Medium edge-thickness ridge (quick 261222-vo7; pressure split + Paint-tab
-Relief row artist UAT revision 2026-12-23).** A raised relief lip at the stroke
+Relief row artist UAT revision 2026-12-23; ridge exemption quick 261225-gdd).**
+A raised relief lip at the stroke
 border, asymmetric with pen tilt — surface responses only. The canonical
 `reliefEdge` 0..100 key (Paint tab Relief group `Edge thickness` row beside
 Emboss — `aquarelleParamVisibility.ts` `AQUARELLE_PARAM_ROWS` `{ key:
@@ -179,7 +204,7 @@ carries Replace alone — `RightPanelLightTab.tsx` — and the top bar carries n
     ridgeEdge(across, a, tiltAcross)
       = smoothstep(1 − RIDGE_WIDTH, 1, |across|) * a * clamp(1 + TILT_ASYMMETRY * tiltAcross * sign(across), 0, 2)
     ridgePress(p) = pow(clamp(p, 0, 1), RIDGE_PRESS_POW)
-    edgeTerm = uAmount * uReliefEdge * RIDGE_GAIN * ridgePress(uEdgePress) * e
+    edgeTerm = uRidgeAmount * uReliefEdge * RIDGE_GAIN * ridgePress(uEdgePress) * e
 
 **Pressure split:** `ridgePress(p) = pow(clamp(p, 0, 1), 2)` (TS twin
 `ridgePress`, NaN → 0) scales ONLY the edge and is fed the AUTHORED stroke
@@ -190,9 +215,16 @@ would be inert). The base keeps `reliefTaper` with a gentle edge split above
 `RELIEF_TAPER_P_HI` (0.60): TS twin `ridgeBasePress(p, reliefEdge)` returns
 `reliefTaper(p)` bit-for-bit when `reliefEdge <= 0` or `p <= P_HI`, else
 `reliefTaper(p) * (1 − RIDGE_BASE_SPLIT * clamp01(reliefEdge) *
-smoothstep(P_HI, 1, clamp01(p)))`; Engine `reliefPress = bristle ?
-ridgeBasePress(pr, P.reliefEdge) : reliefTaper(pr)` — `reliefTaper` itself is
-untouched (the smoothRelief dig keeps it). `reliefEdge` 0 → `ridgePress` × 0
+smoothstep(P_HI, 1, clamp01(p)))`; Engine `basePress = bristle ?
+ridgeBasePress(pr, P.reliefEdge) : reliefTaper(pr)`, `reliefPress =
+thicknessGain(P.reliefPressure, solidFilm ? 1 : basePress)` — `reliefTaper`
+itself is untouched (the smoothRelief dig keeps it). `ridgeAmount = solidFilm ?
+SOLID_EMBOSS_REFERENCE * amount * RELIEF_GAIN : P.emboss * amount * RELIEF_GAIN
+* basePress` is the PRE-GAIN deposit the ridge rides through `uRidgeAmount`
+(exempt from the pressure gain — at the default `P.reliefPressure` 0.5
+`ridgeAmount === reliefAmount` bit-for-bit; the widened positive gate
+`reliefAmount > 0 || (bristle && ridgeAmount > 0)` keeps the ridge drawing at
+Pressure thickness 0). `reliefEdge` 0 → `ridgePress` × 0
 and `ridgeBasePress` = `reliefTaper` → the deposit is byte-identical
 (identity). `across = dot(rp, uAxis) / uRadius`; the band tracks the masked
 coverage `a` (tip-aware silhouette — the knife/imported tip's lip follows its
@@ -201,11 +233,14 @@ unified path (`bristleReliefUnifiedFS`: `oRelief = vec4(max(0, tCur + dBase +
 uAmount * a + edgeTerm), 0, 0, 1)`), the historical relief (`bristleReliefFS`:
 `o0 = vec4(uAmount * a + edgeTerm)`) + the four surface permutations (inherit
 via the `BRISTLE_GATHER` replace; `Gathered` is NOT widened), and the layer
-path (`bristleReliefPass(..., P.reliefEdge, clamp(pr, 0, 1))` → `layerRelief`
-→ merge pass 3 `strokeLayerReliefFS` + `liveReliefEq`; live = committed).
-Engine binds `uReliefEdge = P.reliefEdge` and `uEdgePress = clamp(pr, 0, 1)` at
-the direct unified path; `bristleReliefErode` binds `uReliefEdge` 0 and
-`uEdgePress` 0 and the `smoothRelief` dig (`reliefDig`) never carries it.
+path (`bristleReliefPass(..., P.reliefEdge, clamp(pr, 0, 1), ridgeAmount)` →
+`layerRelief` → merge pass 3 `strokeLayerReliefFS` + `liveReliefEq`;
+live = committed).
+Engine binds `uReliefEdge = P.reliefEdge`, `uEdgePress = clamp(pr, 0, 1)` and
+`uRidgeAmount = ridgeAmount` at the direct unified path; `bristleReliefPass`
+forwards both trailing params; `bristleReliefErode` binds `uReliefEdge` 0,
+`uEdgePress` 0 and `uRidgeAmount` 0 and the `smoothRelief` dig (`reliefDig`)
+never carries it.
 Tilt law: the recorded pen sample tilt `tx` / `ty` (`s.tiltX` / `s.tiltY`
 always recorded in `processInput`; `s.azimuth = atan2(−ty, tx)` updates above
 hypot 12; `HeldDab.tiltX` / `.tiltY`, snapshotted at `stamp` into `dabTiltX` /
