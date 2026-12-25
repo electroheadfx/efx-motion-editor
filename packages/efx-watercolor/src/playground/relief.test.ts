@@ -619,11 +619,12 @@ describe('thickness never flows (MED-14 prohibitions)', () => {
     // coverage, called once from the same guarded slot.
     expect(ENGINE_SOURCE.match(/this\.bristleReliefPass\(/g) ?? []).toHaveLength(1)
     expect(brush.match(/this\.bristleReliefPass\(/g) ?? []).toHaveLength(1)
-    // Quick 261123-hr5 + quick 261220-owk + 261223-nih + 261225-hvk: the erode
-    // pair, called from the signed negative half, the progressive Replace
-    // pre-deposit pair, the water dilution (the brush watercolor gate + the
-    // Water tool) and the Blender's watercolor arm.
-    expect(ENGINE_SOURCE.match(/this\.reliefErode\(/g) ?? []).toHaveLength(5)
+    // Quick 261123-hr5 + quick 261220-owk + 261223-nih: the erode pair,
+    // called from the signed negative half, the progressive Replace
+    // pre-deposit pair and the water dilution (the brush watercolor gate +
+    // the Water tool). Quick 261225-o78 deleted the Blender's watercolor arm
+    // (the blender is colour-medium only — no relief erode).
+    expect(ENGINE_SOURCE.match(/this\.reliefErode\(/g) ?? []).toHaveLength(4)
     expect(ENGINE_SOURCE.match(/this\.bristleReliefErode\(/g) ?? []).toHaveLength(2)
     expect(brush.match(/this\.reliefErode\(/g) ?? []).toHaveLength(3)
     expect(brush.match(/this\.bristleReliefErode\(/g) ?? []).toHaveLength(2)

@@ -1,6 +1,6 @@
 ---
 name: efx-studio-paint
-description: EFX Motion Studio paint engine — entry point and router for every paint/compositing change (Physic Paint, Studio watercolor washes, acrylic bristle media). Owns the one dab law (pigment replacement with coverage, the Body cliff) and routes to the focused paint skills: efx-paint-edge-layer (Opacity / Edge blur / Feather noise / stroke layer), efx-paint-fibers, efx-paint-emboss-light (emboss, light, relief, Replace), efx-paint-solid-bristle (Medium response, tips, SolidTuning, Pressure size), efx-paint-parity-cache (live = committed, bake, KEY = CACHE, capture merge), efx-paint-photo-placement, efx-paint-decal-relief (decal relief, tooth gate, relief grain leveling, pressure taper, pressure-thickness gain, paper emboss, edge-thickness ridge, water dilution, uPaperFond), efx-paint-auto-color, efx-paint-editor-composite (cache → editor flatten, paper pass, fond multiply). Keywords: paint, Studio, Physic Paint, watercolor, acrylic, bristle, compositing, relief depth, decal relief, paper tooth, paper grain, relief grain leveling, MEDIUM_BURIAL_THICKNESS, evalBase, reliefTaper, reliefPressure, thicknessGain, uReliefPressure, reliefEdge, uRidgeAmount, edge ridge, RIDGE_GLSL, RIDGE_GAIN, reliefDilute, uPaperFond, fondComp, live vs committed, capture merge, auto-color, photo placement, stroke end cap, end-cap tail, pen-lift collapse, uEndCap, Blender tool, blendStrength, dilution, blenderLaw, blenderSpread, BLENDER_LAG_FRAC, BLENDER_DILUTE_SPREAD, uSpread, blenderSnapFS, relief blender. Load FIRST before touching the aquarelle engine (@efxlab/efx-watercolor), its Studio layers, the key/sheet path, the capture merge, brush/mutation recording, medium records, or anything that changes what the paint looks like.
+description: EFX Motion Studio paint engine — entry point and router for every paint/compositing change (Physic Paint, Studio watercolor washes, acrylic bristle media). Owns the one dab law (pigment replacement with coverage, the Body cliff) and routes to the focused paint skills: efx-paint-edge-layer (Opacity / Edge blur / Feather noise / stroke layer), efx-paint-fibers, efx-paint-emboss-light (emboss, light, relief, Replace), efx-paint-solid-bristle (Medium response, tips, SolidTuning, Pressure size), efx-paint-parity-cache (live = committed, bake, KEY = CACHE, capture merge), efx-paint-photo-placement, efx-paint-decal-relief (decal relief, tooth gate, relief grain leveling, pressure taper, pressure-thickness gain, paper emboss, edge-thickness ridge, water dilution, uPaperFond), efx-paint-auto-color, efx-paint-editor-composite (cache → editor flatten, paper pass, fond multiply). Keywords: paint, Studio, Physic Paint, watercolor, acrylic, bristle, compositing, relief depth, decal relief, paper tooth, paper grain, relief grain leveling, MEDIUM_BURIAL_THICKNESS, evalBase, reliefTaper, reliefPressure, thicknessGain, uReliefPressure, reliefEdge, uRidgeAmount, edge ridge, RIDGE_GLSL, RIDGE_GAIN, reliefDilute, uPaperFond, fondComp, live vs committed, capture merge, auto-color, photo placement, stroke end cap, end-cap tail, pen-lift collapse, uEndCap, Blender tool, blendStrength, dilution, blenderLaw, blenderSpread, BLENDER_MIX_RADIUS, BLENDER_MIX_TAPS, uMixRadius, Vogel disk, border blend, in-place mix, BLENDER_DILUTE_SPREAD, uSpread, blenderSnapFS, relief blender. Load FIRST before touching the aquarelle engine (@efxlab/efx-watercolor), its Studio layers, the key/sheet path, the capture merge, brush/mutation recording, medium records, or anything that changes what the paint looks like.
 ---
 
 # EFX Studio Paint — core law and skill router
@@ -172,55 +172,64 @@ Consequences, and they are not negotiable:
   dilute 0 draws nothing (byte-identical). The layer path is not involved;
   replay/live parity rides `eachDab`. Probe row 12 `water-dilute` (COLD paper
   between row 11 and row 8). Detail: `Skill("efx-paint-decal-relief")`.
-- **Blender tool (quick 261225-hvk, Quick Prompt 03; repaired quick
-  261225-mwa) — the rail's seat after Water (shortcut M, `Blend` glyph; the
-  rail Pen tool is retired).** A brush-stroke mixer: each dab snapshots the
-  local sheet (pigment AND thickness together; `blenderSnap` = ink.read +
-  fixed, relief blit into reliefRead), attenuates it by strength × the
-  footprint mask at the dab's own uv, then re-deposits the snapshot sampled
-  at `suv = vUv - uOffset` (the motion lag `blenderLag(r) = r ×
-  BLENDER_LAG_FRAC`) scaled by strength × the SAME footprint mask evaluated
-  at `suv` (mask-at-source: the mask that attenuated a source texel
-  deposits it; per-dab mass conserved; a dwell — offset 0 — is an
-  identity). Colour and relief move on the same footprint and the same
-  offset (coupled carrier: the moved load is exactly what the sheet holds,
-  never a new pigment; hue untouched). One strength for BOTH attenuation
-  and deposit: `strength = blenderCarry(blendStrength, dilution, pressure)
-  = blenderWeight(blendStrength, pressure) /
-  blenderSpread(dilution)^2` (dilution 0 is bit-exact `blenderWeight`).
+- **Blender tool (quick 261225-hvk, Quick Prompt 03; the 261225-mwa
+  motion-lag smear law SUPERSEDED by the 2026-12-25 artist ruling, quick
+  261225-o78 — the in-place border blend; SPECS/v2.2.1 §4's "Watercolor
+  mode — pushes and mixes water + pigment" clause no longer applies to the
+  blender) — the rail's seat after Water (shortcut M, `Blend` glyph; the
+  rail Pen tool is retired).** A brush-stroke border mixer, colour-medium
+  ONLY: each dab snapshots the local sheet over ONE dab stamp rect
+  (pigment AND thickness together; `blenderSnap` = ink.read + fixed, relief
+  blit into reliefRead), attenuates ink.read / fixed / relief by
+  `a = carry × f(vUv)` under ZERO / ONE_MINUS_SRC_COLOR, and re-deposits
+  the neighbourhood average `A` of the SAME snapshot scaled by the SAME
+  `a = uStrength × f(vUv)` under ONE / ONE — `C' = C(1 − a) + A × a` is a
+  convex combination per texel (never darker than the source; blank stays
+  blank), `R' = R(1 − a) + RAvg × a` on the same mask, weights and kernel.
+  The write is gated ONLY by `f(vUv)` — no offset, no transport, no lag, no
+  push. `A` is a Vogel-disk kernel average: `BLENDER_MIX_TAPS` 12 taps,
+  golden angle 2.39996323, per-dab phase from the `uPoint` hash idiom
+  (`phase = fract(sin(dot(uPoint, vec2(12.9898, 78.233))) * 43758.5453) *
+  6.2831853`), `rho = uMixRadius × uRadius × uSpread × sqrt((i + 0.5) /
+  N)`, `tuv = vUv + vec2(cos(th) × rho / uAspect, sin(th) × rho)`;
+  `uniform float uMixRadius` is bound to `BLENDER_MIX_RADIUS` 0.75 on
+  `blenderDepositFS` and `blenderReliefFS` (the attenuation shaders do not
+  declare it). One carry for BOTH attenuation and deposit: `carry =
+  blenderCarry(blendStrength, dilution, pressure) =
+  blenderWeight(blendStrength, pressure) / blenderSpread(dilution)^2`
+  (unchanged; dilution 0 is bit-exact `blenderWeight`).
   `blenderSpread(dilution) = 1 + BLENDER_DILUTE_SPREAD ×
   clamp01(dilution)` widens the ONE shared footprint uniformly (1..1.5;
   `uSpread` in the `BLENDER_FOOTPRINT` prelude, `q /= max(spread, 0.001)`
   after the tip aspect, before rotation; the tip mask, rotation, roughness
-  and paper grain still govern it; dilution 0 keeps the tip footprint 1:1)
-  — dilution is a wider, thinner, watery smear over the same moved load
-  (watercolor water precedent: pigment conserved; K/S hue untouched; no
-  S-only veil). Canonical keys `blendStrength` and `dilution` 0..100
-  default 50 (Paint tab blender context rows `Blend strength` and
-  `Dilution`; top bar right after Brush size; the visibility context is
-  those two fixed rows alone — no groups, no Grain, no Opacity, no
-  response dropdown, no Save, no Tip spacing row, no Render Replace row).
-  `blenderLaw.ts` constants `BLENDER_LAG_FRAC` 0.35 / `BLENDER_PRESS_MIN`
-  0.35 / `BLENDER_DILUTE_SPREAD` 0.5 / `BLENDER_WATER_MAX` 0.45 /
-  `BLENDER_PUSH` 0.25 / `BLENDER_DWELL_PUSH` 0.5 / `BLENDER_STAMP_EXTENT`
-  2.0 — probe-calibrated initial values; live UAT steers the feel.
-  Brush-carried: tip mask + brush characteristics (SolidTuning Tip blur /
-  Sampling through the footprint uniforms `uTipBlur` / `uTipSample`,
-  `bindBlenderFootprint`); no Motion-blur arm (that mirror is the
-  surface-bristle stroke-layer pass — the blender draws directly). Inert
-  gate: a blank, dry sheet (`!hasPaint && wetPeak <= 0`) returns before any
-  touch, snapshot or fluid push. Undo: `touch(spanRect)` + fixed
-  `protectHistory`. Watercolor mode (`brushGroupOf(b) === 'watercolor'`):
-  `blenderWet(dilution)` = `BLENDER_WATER_MAX × dilution` pushes standing
-  water (`brushWet` + `splatVelocity`), then `reliefDilute(wet)` erodes
-  thickness on the same footprint. Five shaders (`blenderSnapFS` /
-  `blenderAttenFS` / `blenderReliefAttenFS` / `blenderDepositFS` /
-  `blenderReliefFS`); codec slot 2 is reused (a legacy rail-pen snapshot
-  decodes as the blender); probe `probe/medium-engine --scenario blender`
-  (smearColour lr/rl 100/0 + default 50/50 arms keepFrac inside
-  0.85..1.02 with a down-stroke shift; movedRelief the same keep band;
-  tipFootprint is a moving-stroke change map — mask-at-source makes a
-  dwell an identity).
+  and paper grain still govern it; dilution 0 keeps the tip footprint 1:1).
+  `BLENDER_STAMP_EXTENT` 3.3 covers the snapshot read reach `spread ×
+  (sqrt(2) + BLENDER_MIX_RADIUS) r = 3.25 r` at spread 1.5 (the snapshot
+  rect must cover the footprint AND the kernel read reach). No water, no
+  wet push, no relief erode — the blender case writes no wet-lane value
+  (the retained `touch` awake cue and the settle ticks stay). Canonical
+  keys `blendStrength` and `dilution` 0..100 default 50 (Paint tab blender
+  context rows `Blend strength` and `Dilution`; top bar right after Brush
+  size; the visibility context is those two fixed rows alone — no groups,
+  no Grain, no Opacity, no response dropdown, no Save, no Tip spacing row,
+  no Render Replace row). `blenderLaw.ts` constants `BLENDER_PRESS_MIN`
+  0.35 / `BLENDER_DILUTE_SPREAD` 0.5 / `BLENDER_MIX_RADIUS` 0.75 /
+  `BLENDER_MIX_TAPS` 12 / `BLENDER_STAMP_EXTENT` 3.3 — probe-calibrated
+  initial values; live UAT steers the feel. Brush-carried: tip mask +
+  brush characteristics (SolidTuning Tip blur / Sampling through the
+  footprint uniforms `uTipBlur` / `uTipSample`, `bindBlenderFootprint`); no
+  Motion-blur arm (that mirror is the surface-bristle stroke-layer pass —
+  the blender draws directly). Inert gate: a blank, dry sheet (`!hasPaint
+  && wetPeak <= 0`) returns before any touch, snapshot or draw. Undo:
+  `touch(spanRect)` + fixed `protectHistory`. Five shaders
+  (`blenderSnapFS` / `blenderAttenFS` / `blenderReliefAttenFS` /
+  `blenderDepositFS` / `blenderReliefFS`); codec slot 2 is reused (a legacy
+  rail-pen snapshot decodes as the blender); probe
+  `probe/medium-engine --scenario blender` — 9 rows: `borderBlend` (seam
+  overlap gain, keep band, byte-identical control band), `noDarkening`,
+  `reliefMix` (peak drop, kept, control zero), `coupled`, `tipFootprint`
+  (rim stroke — a core dab is an identity), `wetMix` (mix, no water, no
+  push), `replay` + `screen`.
 
 ## Paint skill family — load the focused skill(s) for the surface you touch
 
