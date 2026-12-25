@@ -5,10 +5,10 @@ current_phase: 67
 current_phase_name: Relief, Grain & Light Response
 status: verifying
 stopped_at: Completed quick task 261220-egc — Studio stroke settings filter; UAT APPROVED (artist) 2026-12-20
-last_updated: "2026-12-25T11:50:42.900Z"
+last_updated: "2026-12-25T14:50:32.933Z"
 last_activity: 2026-12-25
 last_activity_desc: "Quick 261225-gdd (Medium pressure-thickness gain — reliefPressure 0..100, thicknessGain wraps reliefTaper + SOLID_HEIGHT burial ramp, ridge exempt via uRidgeAmount, Paint tab 'Pressure thickness' row, play-script record/replay) UAT APPROVED (artist) 2026-12-25 — 11/11 live UAT rows approved; top-bar clone of Edge thickness + Pressure thickness after Emboss UAT APPROVED (adb021ac5), dual-band slider declined (two plain sliders kept). Previous: quick 261224-j3y UAT APPROVED (2026-12-24)"
-state_head: adb021ac5798d310581d8f333cdee52945f3f3cf
+state_head: be6f1b0097b83af116ba0fb0d5e669363e689e97
 progress:
   total_phases: 3
   completed_phases: 2
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-12-17 after Phase 66 completed)
 Phase: 67 (Relief, Grain & Light Response) — EXECUTING
 Plan: 11 of 11
 Status: Phase complete — ready for verification
-Last activity: 2026-12-25 - Quick task 261225-gdd UAT APPROVED (artist) — Medium pressure-thickness gain (reliefPressure 0..100, thicknessGain, SOLID_HEIGHT burial ramp, ridge exempt via uRidgeAmount, Paint tab 'Pressure thickness' row, play-script record/replay) + top-bar clone of Edge thickness + Pressure thickness after Emboss; 11/11 live UAT rows approved; dual-band declined (two plain sliders kept)
+Last activity: 2026-12-25 - Completed quick task 261225-hvk: Blender tool — brush-stroke mixer after Water replacing the rail Pen (coupled colour + relief smear, dilution, brush-carried tip, watercolor push/mix, own visibility context); automated verification human_needed (9/9 must-haves), 12 live UAT rows PENDING
 
 
 ## Performance Metrics
@@ -892,6 +892,7 @@ Items acknowledged and carried forward from previous milestone close:
 | 25 | dual-band Brush size / Max size labels select the draggable band — click brings that slider to top z-index (owns Max size 0 drags); only the selected label is white; UAT APPROVED (artist) 2026-12-24 | 2026-12-24 | bf6862e8a | — |
 | 261225-gdd | Medium pressure-thickness gain — reliefPressure 0..100 (Paint tab 'Pressure thickness' row, default 50), thicknessGain wraps reliefTaper + SOLID_HEIGHT burial ramp, ridge exempt via uRidgeAmount, play-script record/replay; UAT APPROVED (artist) 2026-12-25 (11/11 rows) | 2026-12-25 | f5d348895 | [261225-gdd-feature-a-new-medium-parameter-that-owns](./quick/261225-gdd-feature-a-new-medium-parameter-that-owns/) |
 | 26 | Top bar: Edge thickness + Pressure thickness cloned from the Paint tab Relief group after Emboss (same keys, shared row law, 0..100; hide tiers 1050 / 890); dual-band declined — two plain sliders kept; UAT APPROVED (artist) 2026-12-25 | 2026-12-25 | adb021ac5 | — |
+| 261225-hvk | Blender tool — brush-stroke mixer after Water replacing the rail Pen (coupled colour + relief smear, dilution, brush-carried tip, watercolor push/mix, own visibility context); automated verification done, UAT PENDING | 2026-12-25 | be6f1b009 | [261225-hvk-read-specs-v2-2-1-gsd-quick-prompt-03-re](./quick/261225-hvk-read-specs-v2-2-1-gsd-quick-prompt-03-re/) |
 
 ## Roadmap Evolution
 
