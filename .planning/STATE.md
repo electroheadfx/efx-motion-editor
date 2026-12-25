@@ -5,10 +5,10 @@ current_phase: 67
 current_phase_name: Relief, Grain & Light Response
 status: verifying
 stopped_at: Completed quick task 261220-egc — Studio stroke settings filter; UAT APPROVED (artist) 2026-12-20
-last_updated: "2026-12-24T17:00:58.190Z"
-last_activity: 2026-12-24
-last_activity_desc: "Quick 261224-j3y (Brush size ↔ Max size: pressure-invariant Medium surface base via pressureTaperFactor, linear diameter(p) = brushPx + maxPx·p, 'Max size' label, ONE 512 px dual-band track pinned/merged at 512) UAT APPROVED (artist) 2026-12-24 — 5/5 live UAT rows approved. Previous: quick 261223-pep UAT APPROVED (2026-12-23)"
-state_head: bf6862e8aa6fc69d24b907120c7b658d7013e5c2
+last_updated: "2026-12-25T11:26:04.261Z"
+last_activity: 2026-12-25
+last_activity_desc: "Quick 261225-gdd (Medium pressure-thickness gain — reliefPressure 0..100, thicknessGain wraps reliefTaper + SOLID_HEIGHT burial ramp, ridge exempt via uRidgeAmount, Paint tab 'Pressure thickness' row, play-script record/replay) automated-ready — 11 live UAT rows PENDING. Previous: quick 261224-j3y UAT APPROVED (2026-12-24)"
+state_head: f5d34889532c48a3e6f55f17fc6563839860b64c
 progress:
   total_phases: 3
   completed_phases: 2
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-12-17 after Phase 66 completed)
 Phase: 67 (Relief, Grain & Light Response) — EXECUTING
 Plan: 11 of 11
 Status: Phase complete — ready for verification
-Last activity: 2026-12-24 - Quick task 261224-j3y UAT APPROVED (artist) — Brush size ↔ Max size: pressure-invariant Medium surface base (pressureTaperFactor), linear diameter(p) = brushPx + maxPx·p, 'Max size' label, ONE 512 px dual-band track (pinned/merged); 5/5 live UAT rows approved
+Last activity: 2026-12-25 - Completed quick task 261225-gdd: Medium pressure-thickness gain — reliefPressure 0..100 (Paint tab 'Pressure thickness' row, default 50), thicknessGain wraps reliefTaper + SOLID_HEIGHT burial ramp, ridge exempt via uRidgeAmount, play-script record/replay; 11 live UAT rows PENDING
 
 
 ## Performance Metrics
@@ -890,6 +890,7 @@ Items acknowledged and carried forward from previous milestone close:
 | 261223-pep | Softened §4.2 bristle run value-jitter — dark runs 0.94–0.99 (was 0.80–0.92), light 1.02–1.06 (was 1.04–1.12), neutral unchanged; probe pigment digests re-baselined, skill docs; UAT APPROVED (artist) 2026-12-23 | 2026-12-23 | 0c3419a48 | [261223-pep-milestone-v2-2-1-quick-soften-the-4-2-br](./quick/261223-pep-milestone-v2-2-1-quick-soften-the-4-2-br/) |
 | 261224-j3y | Brush size ↔ Max size: pressure-invariant Medium surface base (pressureTaperFactor), linear diameter(p) = brushPx + maxPx·p, 'Max size' label, ONE 512 px dual-band track (pinned/merged); UAT APPROVED (artist) 2026-12-24 | 2026-12-24 | 5fa13bcf5 | [261224-j3y-brush-size-max-size-pressure-size-respon](./quick/261224-j3y-brush-size-max-size-pressure-size-respon/) |
 | 25 | dual-band Brush size / Max size labels select the draggable band — click brings that slider to top z-index (owns Max size 0 drags); only the selected label is white; UAT APPROVED (artist) 2026-12-24 | 2026-12-24 | bf6862e8a | — |
+| 261225-gdd | Medium pressure-thickness gain — reliefPressure 0..100 (Paint tab 'Pressure thickness' row, default 50), thicknessGain wraps reliefTaper + SOLID_HEIGHT burial ramp, ridge exempt via uRidgeAmount, play-script record/replay; 11 live UAT rows PENDING | 2026-12-25 | f5d348895 | [261225-gdd-feature-a-new-medium-parameter-that-owns](./quick/261225-gdd-feature-a-new-medium-parameter-that-owns/) |
 
 ## Roadmap Evolution
 
