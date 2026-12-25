@@ -588,7 +588,13 @@ button.destructive {
   /* 261127: the Medium (acrylic) knobs leave in their own order — Emboss
      first, then Feather noise — each tier measured against the minimum widths
      (5 controls ≈ 5 × 140 + 5 × 10 + 155 actions = 905). The watercolor tiers
-     below are inert here (those rows are not rendered for Medium). */
+     below are inert here (those rows are not rendered for Medium).
+     261225-gdd: the Relief thickness pair (Edge thickness + Pressure
+     thickness) joined the Medium bar — 7 controls ≈ 7 × 140 + 7 × 10 = 1050,
+     so the pair leaves first, above the Emboss tier. */
+  @container (max-width: 1050px) {
+    .physics-paint-topbar-primary .physics-paint-topbar-optional-relief { display: none; }
+  }
   @container (max-width: 900px) {
     .physics-paint-topbar-primary .physics-paint-topbar-optional-emboss { display: none; }
   }
@@ -604,6 +610,9 @@ button.destructive {
 }
 
 @media (max-width: 1180px) {
+  @container (max-width: 890px) {
+    .physics-paint-topbar-primary .physics-paint-topbar-optional-relief { display: none; }
+  }
   @container (max-width: 765px) {
     .physics-paint-topbar-primary .physics-paint-topbar-optional-emboss { display: none; }
   }

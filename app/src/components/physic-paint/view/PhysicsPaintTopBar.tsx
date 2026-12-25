@@ -550,6 +550,11 @@ export function PhysicsPaintTopBar({
   const opacityRowVisible = isAquarelleParamRowVisible(activeTool, selectedMediumId, 'edgeFade');
   const featherNoiseRowVisible = isAquarelleParamRowVisible(activeTool, selectedMediumId, 'featherNoise');
   const embossRowVisible = isAquarelleParamRowVisible(activeTool, selectedMediumId, 'emboss');
+  // 261225-gdd follow-up (artist): the Paint tab's two Relief thickness rows
+  // mirror beside Emboss in the bar — same shared row law (Medium / acrylic
+  // only), same 0..100 canonical keys.
+  const reliefEdgeRowVisible = isAquarelleParamRowVisible(activeTool, selectedMediumId, 'reliefEdge');
+  const reliefPressureRowVisible = isAquarelleParamRowVisible(activeTool, selectedMediumId, 'reliefPressure');
   const pigmentRowVisible =
     isAquarelleParamRowVisible(activeTool, selectedMediumId, 'load') &&
     (selectedMediumId ?? DEFAULT_MEDIUM_ID) === 'watercolor';
@@ -789,6 +794,39 @@ export function PhysicsPaintTopBar({
                 }}
                 disabled={disabled}
                 class="physics-paint-topbar-optional-emboss"
+              />
+            )}
+            {/* 261225-gdd follow-up (artist): the Paint tab's Relief group
+                thickness rows cloned beside Emboss, same order (Edge thickness
+                then Pressure thickness) and the same canonical keys. */}
+            {reliefEdgeRowVisible && (
+              <TopBarSlider
+                id="physics-aquarelle-relief-edge"
+                label="Edge thickness"
+                min={0}
+                max={100}
+                value={aquarelleParams.value.reliefEdge}
+                onChange={(value) => setAquarelleParam('reliefEdge', value)}
+                onCommit={(value) => {
+                  void commitAquarelleSelectionParam('reliefEdge', value);
+                }}
+                disabled={disabled}
+                class="physics-paint-topbar-optional-relief"
+              />
+            )}
+            {reliefPressureRowVisible && (
+              <TopBarSlider
+                id="physics-aquarelle-relief-pressure"
+                label="Pressure thickness"
+                min={0}
+                max={100}
+                value={aquarelleParams.value.reliefPressure}
+                onChange={(value) => setAquarelleParam('reliefPressure', value)}
+                onCommit={(value) => {
+                  void commitAquarelleSelectionParam('reliefPressure', value);
+                }}
+                disabled={disabled}
+                class="physics-paint-topbar-optional-relief"
               />
             )}
             {/* 2026-11-27 (artist's live ruling): Pigment on the top bar —
