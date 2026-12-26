@@ -83,19 +83,18 @@ export interface AquarelleCanonicalParams {
    */
   reliefPressure: number
   /**
-   * Quick 261225-hvk (Quick Prompt 03), revised by 261225-o78: the blend
-   * strength of the Blender's in-place border mix, 0..100. 0 = no mix,
-   * 100 = full strength. The engine maps it to the 0..1 blendStrength in
-   * blenderWeight.
+   * Quick 261226-qeu (the 2026-12-25 artist ruling): the Blend tool's blend
+   * weight, 0..100. 0 = inert stroke (no touch, no snapshot, no draw), 100 =
+   * full weight. The engine normalises it to 0..1, runs it through blendWeight
+   * and pickupResponse, and feeds the result to the carrier's uPickupRate and
+   * the gather's uSmear — the Blend stroke is the pigment-free Medium stroke.
    */
   blendStrength: number
   /**
-   * Quick 261225-hvk (Quick Prompt 03), revised by 261225-o78: the Blender's
-   * dilution, 0..100. Dilution widens the ONE shared footprint uniformly
-   * (blenderSpread = 1 + 0.5 x dilution; 0 keeps the tip footprint 1:1, 100
-   * widens it 1.5x) with the per-area carry scaled by 1/spread^2 — the
-   * strength of BOTH attenuation and the kernel-average deposit. The engine
-   * maps it to the 0..1 dilution via blenderSpread / blenderCarry.
+   * Quick 261226-qeu: the Blend tool's dilution, 0..100. Dilution widens the
+   * shared brush footprint: blendSpread(dilution) = 1 + 0.5 x dilution (0
+   * keeps the tip footprint 1:1, 100 widens it 1.5x), multiplying the brush
+   * radius in radius() case 'blender'. The engine normalises it to 0..1.
    */
   dilution: number
   /**
@@ -202,8 +201,7 @@ export const DEFAULT_CANONICAL_PARAMS: Readonly<AquarelleCanonicalParams> = Obje
   reliefReplace: 0,
   reliefEdge: 0,
   reliefPressure: 50,
-  // Quick 261225-hvk (Quick Prompt 03): the Blender defaults — half strength,
-  // half dilution.
+  // Quick 261226-qeu: the Blend defaults — half blend weight, half dilution.
   blendStrength: 50,
   dilution: 50,
   feather: 0,
@@ -329,8 +327,8 @@ export function toEngineParams(
     reliefEdge: clamp01(num(p.reliefEdge, d.reliefEdge) / 100),
     // Quick 261225-gdd: the pressure→thickness gain on the same 0..100 → 0..1 table (50 = neutral).
     reliefPressure: clamp01(num(p.reliefPressure, d.reliefPressure) / 100),
-    // Quick 261225-hvk (Quick Prompt 03): the Blender's Blender strength and
-    // Dilution rows on the same 0..100 → 0..1 table.
+    // Quick 261226-qeu: the Blend tool's blend weight and dilution rows on
+    // the same 0..100 → 0..1 table.
     blendStrength: clamp01(num(p.blendStrength, d.blendStrength) / 100),
     dilution: clamp01(num(p.dilution, d.dilution) / 100),
     feather: clamp01(num(p.feather, d.feather) / 100),

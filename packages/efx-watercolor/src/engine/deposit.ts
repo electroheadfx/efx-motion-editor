@@ -423,14 +423,8 @@ export function stampTool(
       }
       return
     case 'blender':
-      // 261225-hvk (Quick Prompt 03): water push only on the CPU oracle — the
-      // live-sheet smear is an engine-render law; the blender probe rows run
-      // against the engine.
-      stampWet(sheet, cx, cy, radius, water > 0 ? water : 1, rng)
-      if (flow > 0) {
-        const mag = Math.hypot(vx, vy)
-        if (mag > 1e-4) splatVelocity(sheet, cx, cy, radius * 1.15, vx / mag, vy / mag, flow * 3.5)
-      }
+      // 261226-qeu: the CPU oracle's Blend is a no-op — the Blend law (the
+      // pigment-free Medium stroke) is an engine-render law on the live sheet.
       return
     default:
       // Unreachable — assertAquarelleTool already threw.

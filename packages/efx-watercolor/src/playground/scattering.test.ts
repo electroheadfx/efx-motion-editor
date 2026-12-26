@@ -452,8 +452,8 @@ describe('the composition of order and opacity (MED-36)', () => {
     const alloc = sliceBetween(ENGINE_SOURCE, 'private allocateTargets()', 'private allocateHistory()')
     expect(
       (alloc.match(/this\.\w+ = g\.(?:double|target)\(/g) ?? []).length,
-      'twenty-two target allocations: the coverage pair is the eleventh (SPIKE 001); 64-21 adds the three-reservoir bristle pair and the shape texture (SPIKE 002); 64-24 adds the document-sized R32F last-touch pair (D-24, D-29); 261119-pod adds the smear snapshot target (D-28); 261206-gjh adds the R16F surface-marker pair; 261222-fhh adds the equalized live relief scratch and the direct path reliefStart, reliefRead, strokeFilm and strokeFilmRead; 261225-hvk adds the Blender pre-dab snapshot pair',
-    ).toBe(22)
+      'twenty-one target allocations: the coverage pair is the eleventh (SPIKE 001); 64-21 adds the three-reservoir bristle pair and the shape texture (SPIKE 002); 64-24 adds the document-sized R32F last-touch pair (D-24, D-29); 261119-pod adds the smear snapshot target (D-28); 261206-gjh adds the R16F surface-marker pair; 261222-fhh adds the equalized live relief scratch and the direct path reliefStart, reliefRead, strokeFilm and strokeFilmRead; 261226-qeu deletes the Blender pre-dab snapshot pair, so 21',
+    ).toBe(21)
     expectContains(alloc, 'this.relief = g.target(')
     // 64-21: the fixed 1 × 256 bristle set — three RGBA16F reservoir
     // attachments (ping-pong) and the static shape texture, NEAREST.
@@ -752,8 +752,8 @@ describe('64-22 — the bristle gather rides the one curve (T-64-72)', () => {
     const alloc = sliceBetween(ENGINE_SOURCE, 'private allocateTargets()', 'private allocateHistory()')
     expect(
       (alloc.match(/this\.\w+ = g\.(?:double|target)\(/g) ?? []).length,
-      'twenty-two allocations: 64-24 adds the documented R32F last-touch pair; 261119-pod adds the smear snapshot target; 261206-gjh adds the R16F surface-marker pair; 261222-fhh adds the equalized live relief scratch and the direct path reliefStart, reliefRead, strokeFilm and strokeFilmRead; 261225-hvk adds the Blender pre-dab snapshot pair; the gather adds no target of its own',
-    ).toBe(22)
+      'twenty-one allocations: 64-24 adds the documented R32F last-touch pair; 261119-pod adds the smear snapshot target; 261206-gjh adds the R16F surface-marker pair; 261222-fhh adds the equalized live relief scratch and the direct path reliefStart, reliefRead, strokeFilm and strokeFilmRead; 261226-qeu deletes the Blender pre-dab snapshot pair, so 21; the gather adds no target of its own',
+    ).toBe(21)
   })
 })
 
@@ -885,8 +885,8 @@ describe('post-UAT — the bristle Body mask is gone, Body is film opacity', () 
     const alloc = sliceBetween(ENGINE_SOURCE, 'private allocateTargets()', 'private allocateHistory()')
     expect(
       (alloc.match(/this\.\w+ = g\.(?:double|target)\(/g) ?? []).length,
-      'twenty-two allocations: removing the Body mask removes no render target; 64-24 keeps the documented R32F last-touch pair; 261119-pod adds the smear snapshot target; 261206-gjh adds the R16F surface-marker pair; 261222-fhh adds the equalized live relief scratch and the direct path reliefStart, reliefRead, strokeFilm and strokeFilmRead; 261225-hvk adds the Blender pre-dab snapshot pair',
-    ).toBe(22)
+      'twenty-one allocations: removing the Body mask removes no render target; 64-24 keeps the documented R32F last-touch pair; 261119-pod adds the smear snapshot target; 261206-gjh adds the R16F surface-marker pair; 261222-fhh adds the equalized live relief scratch and the direct path reliefStart, reliefRead, strokeFilm and strokeFilmRead; 261226-qeu deletes the Blender pre-dab snapshot pair, so 21',
+    ).toBe(21)
   })
 })
 
@@ -1074,8 +1074,8 @@ describe('64-23 — the traces in the gather and the carrier', () => {
     const alloc = sliceBetween(ENGINE_SOURCE, 'private allocateTargets()', 'private allocateHistory()')
     expect(
       (alloc.match(/this\.\w+ = g\.(?:double|target)\(/g) ?? []).length,
-      'twenty-two allocations: the traces add no render target; 64-24 adds the documented R32F last-touch pair; 261119-pod adds the smear snapshot target; 261206-gjh adds the R16F surface-marker pair; 261222-fhh adds the equalized live relief scratch and the direct path reliefStart, reliefRead, strokeFilm and strokeFilmRead; 261225-hvk adds the Blender pre-dab snapshot pair',
-    ).toBe(22)
+      'twenty-one allocations: the traces add no render target; 64-24 adds the documented R32F last-touch pair; 261119-pod adds the smear snapshot target; 261206-gjh adds the R16F surface-marker pair; 261222-fhh adds the equalized live relief scratch and the direct path reliefStart, reliefRead, strokeFilm and strokeFilmRead; 261226-qeu deletes the Blender pre-dab snapshot pair, so 21',
+    ).toBe(21)
   })
 })
 
@@ -1244,8 +1244,8 @@ describe('64-24 — the wetness gate and the touch refresh (D-24)', () => {
     const alloc = sliceBetween(ENGINE_SOURCE, 'private allocateTargets()', 'private allocateHistory()')
     expect(
       (alloc.match(/this\.\w+ = g\.(?:double|target)\(/g) ?? []).length,
-      'twenty-two allocations: the gate adds no target — the last-touch pair landed in Task 1; 261119-pod adds the smear snapshot target; 261206-gjh adds the R16F surface-marker pair; 261222-fhh adds the equalized live relief scratch and the direct path reliefStart, reliefRead, strokeFilm and strokeFilmRead; 261225-hvk adds the Blender pre-dab snapshot pair',
-    ).toBe(22)
+      'twenty-one allocations: the gate adds no target — the last-touch pair landed in Task 1; 261119-pod adds the smear snapshot target; 261206-gjh adds the R16F surface-marker pair; 261222-fhh adds the equalized live relief scratch and the direct path reliefStart, reliefRead, strokeFilm and strokeFilmRead; 261226-qeu deletes the Blender pre-dab snapshot pair, so 21',
+    ).toBe(21)
   })
 })
 
@@ -1436,7 +1436,8 @@ describe('261119-pod — the §3.3 smear, the snapshot and the four-side Feather
   it('mixes the deposit and the cover target through the SAME helper, inside the guard', () => {
     const d = deposit()
     expectContains(d, 'if (uSmear > 0.0) {')
-    expectContains(d, 'float smear = smearWeight(g.nearest, uAlongPx + q.y * uHalfWidthPx, wetAt(vUv));')
+    // 261226-qeu: the smear wet argument mixes in uBlend (a Blend dab reads wet 1).
+    expectContains(d, 'float smear = smearWeight(g.nearest, uAlongPx + q.y * uHalfWidthPx, mix(wetAt(vUv), 1.0, uBlend));')
     expectContains(d, 'vec4 cA = g.cA;')
     expectContains(d, 'vec3 cB = g.cB;')
     // 2026-11-20 (the artist's yellow-on-white report): lift ONLY solid
@@ -1506,7 +1507,8 @@ describe('261119-pod — the §3.3 smear, the snapshot and the four-side Feather
     }
     // One snapshot read per consumer: the law is never re-typed.
     expect((d.match(/texture\(uSnapA, vUv\)/g) ?? []).length).toBe(1)
-    expect((d.match(/texture\(uSnapB, vUv\)/g) ?? []).length).toBe(1)
+    // 261226-qeu: the Blend blank-paper gate reads uSnapB.a too (second read).
+    expect((d.match(/texture\(uSnapB, vUv\)/g) ?? []).length).toBe(2)
   })
 
   it('feathers by THINNING the carried film at the lateral rim — never by widening the band', () => {
@@ -1699,7 +1701,8 @@ describe('261119-pod — the §3.3 smear, the snapshot and the four-side Feather
   it('takes the snapshot after touch(rect), before the first deposit draw, only at Pickup > 0', () => {
     const ink = sliceBetween(ENGINE_SOURCE, 'private bristleInk(', 'private bristleSnapshot(')
     const touchAt = ink.indexOf('this.touch(rect);')
-    const snapAt = ink.indexOf('if (this.params.pickup > 0) this.bristleSnapshot(rect);')
+    // 261226-qeu: a Blend dab snapshots at blendStrength > 0 (dabBlend ternary).
+    const snapAt = ink.indexOf('if (this.dabBlend ? this.params.blendStrength > 0 : this.params.pickup > 0) this.bristleSnapshot(rect);')
     const depositAt = ink.indexOf('g.draw(this.ink.read, rect);')
     expect(touchAt, 'the rect bookkeeping runs first').toBeGreaterThan(-1)
     expect(snapAt, 'the snapshot is taken').toBeGreaterThan(touchAt)

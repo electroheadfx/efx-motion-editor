@@ -7,7 +7,7 @@
 //    4. conservation (pigment never seeps onto dry pixels)
 //    5. tool 'water' wets without pigment
 //    6. tool 'lift' removes wet AND dried pigment, deposits nothing
-//    7. tool 'blender' pushes water only — never deposits pigment
+//    7. tool 'blender' is a CPU-oracle no-op — no wet push, no pigment stamp
 //    8. tool union exhaustiveness: brush | water | blender | lift
 //    9. determinism (same stroke + traceSeed ⇒ same bytes)
 //  plus the flagged idle/no-op assumptions (empty sheet, dt=0).
@@ -368,14 +368,15 @@ describe("tool 'lift'", () => {
 })
 
 // ---------------------------------------------------------------------------
-// 7. Tool 'blender' (quick 261225-hvk — Quick Prompt 03)
+// 7. Tool 'blender' (quick 261226-qeu — CPU-oracle no-op; the Blend law is
+//    the pigment-free Medium stroke on the engine)
 // ---------------------------------------------------------------------------
 
 describe("tool 'blender'", () => {
-  it('pushes water only — never deposits pigment (the live smear is an engine law)', () => {
+  it('is a CPU-oracle no-op — nothing wetted, no pigment stamped', () => {
     const sheet = createSheet(W, H)
     stampTool(sheet, 'blender', 16, 16, { radius: 5, water: 1 })
-    expect(wetPixelCount(sheet)).toBeGreaterThan(0)
+    expect(wetPixelCount(sheet)).toBe(0)
     expect(totalPigment(sheet)).toBe(0)
     expect(countPigmented(sheet)).toBe(0)
   })

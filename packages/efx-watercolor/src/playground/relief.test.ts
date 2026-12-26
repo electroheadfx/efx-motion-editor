@@ -562,7 +562,9 @@ describe('relief deposit (MED-14)', () => {
     expect(brushDiluteAt, 'the watercolor dilute erode is missing').toBeGreaterThan(wetAt)
     // The Water tool: the case itself is the gate; same footprint as its
     // brushWet line (round Math.max(b.wetRound, 0.3)).
-    const water = sliceBetween(ENGINE_SOURCE, "case 'water': {", "case 'blender': {")
+    // 261226-qeu: case 'blender' falls through into case 'brush' — the water
+    // slice now runs straight to lift.
+    const water = sliceBetween(ENGINE_SOURCE, "case 'water': {", "case 'lift': {")
     expect(water).toContain('const dilute = reliefDilute(amp);')
     expect(water).toContain(
       'this.reliefErode(dx, dy, dr, angle, dilute, dryness, grainThr, Math.max(b.wetRound, 0.3));',
@@ -839,16 +841,26 @@ describe('progressive Replace (quick 261220-owk)', () => {
 // the deposit's own footprint, tooth gate and uniform-set lockstep apply
 // as-is. The 261128-pfd smoothing law is gone end-to-end.
 describe('Cmd-held relief erosion (PROJ-16)', () => {
-  it('routes a Cmd-held stroke into the dig branch as the first statement of case brush', () => {
+  it('routes a Cmd-held stroke into the dig branch as the first branch of case brush', () => {
     const brush = sliceBetween(ENGINE_SOURCE, "case 'brush': {", "case 'water': {")
     const branchAt = brush.indexOf('if (s.smoothRelief) {')
     expect(branchAt, 'the dig branch is missing').toBeGreaterThanOrEqual(0)
-    // FIRST statement of the case: before the brush read and before any bristle
+    // FIRST branch of the case: before the brush read and before any bristle
     // seeding, so a dig stroke reads no brush state beyond the active brush and
     // seeds no bristle set.
     expect(branchAt).toBeLessThan(brush.indexOf('const b = this.brush;'))
     expect(branchAt).toBeLessThan(brush.indexOf('isBristleResponse(b)'))
-    expect(brush.slice(0, branchAt), 'the branch must be the case first statement').not.toContain('const ')
+    // 261226-qeu: the case now opens with the Blend seam (the const blend line
+    // plus the blend guard) — the dig branch is still the first branch, with
+    // no brush read or state write ahead of it.
+    const prelude = brush.slice(0, branchAt)
+    expect(prelude).toContain("const blend = s.tool === 'blender';")
+    expect(prelude).toContain(
+      'if (blend && (!isSurfaceBristleResponse(this.brush) || P.blendStrength <= 0 || !(this.hasPaint || this.wetPeak > 0))) break;',
+    )
+    expect(prelude).not.toContain('const b = this.brush;')
+    expect(prelude).not.toContain('this.beginBristles(')
+    expect(prelude.match(/const /g) ?? [], 'the prelude carries only the const blend line').toHaveLength(1)
     // From the branch to its break: only the dig dab runs.
     const breakAt = brush.indexOf('break;', branchAt)
     expect(breakAt).toBeGreaterThan(branchAt)
@@ -1021,7 +1033,7 @@ describe('Cmd-held relief erosion (PROJ-16)', () => {
     // (Edge blur alone opens the layer); smoothRelief still wins outright.
     // quick 261208-ize: a live motion stroke opens the layer as well.
     expect(ENGINE_SOURCE).toContain(
-      "return !s.smoothRelief && (this.params.edgeFade > 0 || this.params.edgeBlur > 0 || this.motionLayerActive())\n      && s.tool === 'brush' && isBristleResponse(this.brush);",
+      "return !s.smoothRelief && (this.params.edgeFade > 0 || this.params.edgeBlur > 0 || this.motionLayerActive())\n      && (s.tool === 'brush' || s.tool === 'blender') && isBristleResponse(this.brush);",
     )
   })
 })

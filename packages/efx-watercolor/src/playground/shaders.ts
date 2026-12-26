@@ -20,9 +20,6 @@ import {
   DECAL_RELIEF_TOOTH_WEIGHT,
   DECAL_SHADE_GAIN,
 } from './decalRelief';
-// 261225-o78: the Vogel-disk tap count of the blender neighbourhood average is
-// interpolated into the two deposit shaders (the kernel loop bound and N).
-import { BLENDER_MIX_TAPS } from './blenderLaw';
 
 /** GLSL float literal for an interpolated constant: GLSL ES has no implicit
  *  int -> float conversion, so a whole number must carry its `.0`. */
@@ -243,162 +240,6 @@ void main(){
   float h = texture(uPaper, vUv).g;
   f *= mix(1.0, smoothstep(uGrainThr - 0.08, uGrainThr + 0.08, h), uGrain);
   o0 = vec4(uAmount * f);
-}`;
-
-// 261225-hvk (Quick Prompt 03): the shared blender footprint prelude. It is
-// the stampFS footprint body (same silhouette, rotation, dry re-threshold and
-// paper-tooth gate) plus the document SolidTuning tip-sampler rows: Tip blur
-// -> uTipBlur (the mip bias) and Sampling -> uTipSample (the six shifted taps
-// along the tip's V axis — the STUDY_TIP_MASK tipTap law). Every blender
-// footprint program interpolates this ONE prelude, so the read mask and the
-// re-deposit mask can never diverge. `texture(uTip, uv, blurBias)` is the
-// fragment-shader mip-bias form: bias 0 / sample 0 reproduce stampFS's own
-// `texture(uTip, uv)` read.
-// 261225-mwa: the helper takes the dilution spread and scales q by
-// 1 / max(spread, 0.001) right after the tip aspect and before the tip-space
-// rotation — dilution widens the ONE shared footprint uniformly (the tip
-// mask, rotation, roughness and paper grain still govern it; spread 1 keeps
-// the tip footprint 1:1). Blender moves the mask ONLY by scaling its sampling
-// coordinates: the mask itself (the tip read) is unchanged.
-export const BLENDER_FOOTPRINT = `uniform sampler2D uTip, uPaper;
-uniform float uAspect, uRadius, uTipAspect, uRound, uGrain, uGrainThr;
-uniform float uRough, uJitter;
-uniform float uTipRotation;
-uniform vec2 uPoint, uAxis;
-uniform float uTipBlur, uTipSample;
-uniform float uSpread;
-float blenderTap(vec2 uv, float shift, float blurBias){
-  return texture(uTip, vec2(uv.x, fract(uv.y + shift)), blurBias).r;
-}
-float blenderFootprint(vec2 vUv, float spread){
-  vec2 p = vUv - uPoint; p.x *= uAspect;
-  vec2 q = vec2(dot(p, uAxis), dot(p, vec2(-uAxis.y, uAxis.x))) / uRadius;
-  q.y /= uTipAspect;
-  q /= max(spread, 0.001);
-  // Rotate the TIP-SPACE sampling coordinates only. The discard test and every
-  // footprint value below keep using the UNROTATED q.
-  float a = uTipRotation;
-  vec2 tq = vec2(q.x * cos(a) - q.y * sin(a), q.x * sin(a) + q.y * cos(a));
-  if (abs(q.x) > 1.0 || abs(q.y) > 1.0) discard;
-  float e0 = fract(sin(dot(uPoint, vec2(12.9898, 78.233))) * 43758.5453);
-  float e1 = fract(e0 * 63.7264 + 0.37);
-  vec2 uv = clamp(tq * 0.5 + 0.5 + (vec2(e0, e1) - 0.5) * uJitter, 0.0, 1.0);
-  // SolidTuning Tip blur -> the tip mip bias; Sampling -> the shifted-tap union
-  // along the tip's V axis, gated by step(1e-4, uTipSample).
-  float blurBias = clamp(uTipBlur, 0.0, 1000.0) * 0.0072;
-  float t = texture(uTip, uv, blurBias).r;
-  float sDose = clamp(uTipSample, 0.0, 5000.0) * 0.0002;
-  float sMax = max(blenderTap(uv, sDose * 0.1667, blurBias),
-    max(blenderTap(uv, sDose * 0.3333, blurBias),
-      max(blenderTap(uv, sDose * 0.5, blurBias),
-        max(blenderTap(uv, sDose * 0.6667, blurBias),
-          max(blenderTap(uv, sDose * 0.8333, blurBias),
-            blenderTap(uv, sDose, blurBias))))));
-  t = mix(t, max(t, sMax), step(1e-4, uTipSample));
-  // Re-threshold the tip into a hard, crumbly mask (uRough 0 keeps the smooth
-  // alpha every wet brush expects) — the stampFS law verbatim.
-  float th = uRough * 0.45;
-  float dry = smoothstep(th, th + 0.02, t);
-  float sharp = mix(t, dry, step(0.0001, uRough));
-  float d = dot(q, q);
-  float round = 1.0 - smoothstep(0.15, 1.0, d);
-  float f = mix(sharp, round, uRound);
-  float h = texture(uPaper, vUv).g;
-  f *= mix(1.0, smoothstep(uGrainThr - 0.08, uGrainThr + 0.08, h), uGrain);
-  return f;
-}`;
-// 261225-hvk: the blender snapshot — ink.read + fixed on BOTH attachments. The
-// full 4-lane RGBA16F views survive (the S lane included), unlike the bristle
-// snapshot which packs cover into .a. Drawn once per dab over the dab stamp
-// rect (quick 261225-o78 — one rect, the in-place border-blend law).
-export const blenderSnapFS = `${HEADER}
-layout(location=0) out vec4 o0;
-layout(location=1) out vec4 o1;
-uniform sampler2D uInkA, uInkB, uFixedA, uFixedB;
-void main(){
-  o0 = texture(uInkA, vUv) + texture(uFixedA, vUv);
-  o1 = texture(uInkB, vUv) + texture(uFixedB, vUv);
-}`;
-// 261225-hvk: the colour attenuation — the MRT mask (uAmount x footprint) drawn
-// into ink.read and fixed under ZERO / ONE_MINUS_SRC_COLOR (dst' = dst - src).
-// 261225-o78: the footprint is evaluated at vUv with the dilution spread — the
-// same mask gates the deposit at the same vUv (in-place border blend).
-export const blenderAttenFS = `${HEADER}
-layout(location=0) out vec4 o0;
-layout(location=1) out vec4 o1;
-${BLENDER_FOOTPRINT}
-uniform float uAmount;
-void main(){
-  float f = blenderFootprint(vUv, uSpread);
-  o0 = vec4(uAmount * f);
-  o1 = vec4(uAmount * f);
-}`;
-// 261225-hvk: the relief attenuation — the same footprint mask on the single
-// R16F thickness target. 261225-o78: evaluated at vUv with uSpread.
-export const blenderReliefAttenFS = `${HEADER}
-layout(location=0) out vec4 o0;
-${BLENDER_FOOTPRINT}
-uniform float uAmount;
-void main(){
-  float f = blenderFootprint(vUv, uSpread);
-  o0 = vec4(uAmount * f);
-}`;
-// 261225-o78 (2026-12-25 artist ruling): the colour deposit — the neighbourhood
-// average A of the snapshot over a Vogel-disk kernel bounded by the footprint,
-// scaled by uStrength x the SAME mask f(vUv) at the SAME vUv, added into
-// ink.read under ONE / ONE (uSnapA/B = blenderSnap.tex[0]/[1]). C' = C(1 - a)
-// + A x a is convex: never darker than the source, blank stays blank. The
-// footprint call (with its discard) runs first and prunes the loop outside the
-// footprint; the write is gated ONLY by f(vUv) — no offset, no transport.
-export const blenderDepositFS = `${HEADER}
-layout(location=0) out vec4 o0;
-layout(location=1) out vec4 o1;
-${BLENDER_FOOTPRINT}
-uniform float uMixRadius;
-uniform float uStrength;
-uniform sampler2D uSnapA, uSnapB;
-void main(){
-  float f = blenderFootprint(vUv, uSpread);
-  float phase = fract(sin(dot(uPoint, vec2(12.9898, 78.233))) * 43758.5453) * 6.2831853;
-  const float N = ${glslFloat(BLENDER_MIX_TAPS)};
-  float rhoMax = uMixRadius * uRadius * uSpread;
-  vec4 a0 = vec4(0.0);
-  vec4 a1 = vec4(0.0);
-  for (int i = 0; i < ${BLENDER_MIX_TAPS}; i++) {
-    float th = float(i) * 2.39996323 + phase;
-    float rho = rhoMax * sqrt((float(i) + 0.5) / N);
-    vec2 tuv = vUv + vec2(cos(th) * rho / uAspect, sin(th) * rho);
-    a0 += texture(uSnapA, tuv);
-    a1 += texture(uSnapB, tuv);
-  }
-  a0 /= N;
-  a1 /= N;
-  o0 = a0 * (uStrength * f);
-  o1 = a1 * (uStrength * f);
-}`;
-// 261225-o78: the relief deposit — the same Vogel-disk kernel average of the
-// relief snapshot (uReliefSnap), the same mask, weights and kernel, scaled by
-// uAmount x f(vUv): R' = R(1 - a) + RAvg x a. No offset, no transport.
-export const blenderReliefFS = `${HEADER}
-layout(location=0) out vec4 o0;
-${BLENDER_FOOTPRINT}
-uniform float uMixRadius;
-uniform float uAmount;
-uniform sampler2D uReliefSnap;
-void main(){
-  float f = blenderFootprint(vUv, uSpread);
-  float phase = fract(sin(dot(uPoint, vec2(12.9898, 78.233))) * 43758.5453) * 6.2831853;
-  const float N = ${glslFloat(BLENDER_MIX_TAPS)};
-  float rhoMax = uMixRadius * uRadius * uSpread;
-  float sum = 0.0;
-  for (int i = 0; i < ${BLENDER_MIX_TAPS}; i++) {
-    float th = float(i) * 2.39996323 + phase;
-    float rho = rhoMax * sqrt((float(i) + 0.5) / N);
-    vec2 tuv = vUv + vec2(cos(th) * rho / uAspect, sin(th) * rho);
-    sum += texture(uReliefSnap, tuv).r;
-  }
-  sum /= N;
-  o0 = vec4(sum * uAmount * f);
 }`;
 
 // Phase 67 (PROJ-13, D-04, D-05, D-07, D-09, PROJ-15): the decal relief
@@ -1093,6 +934,7 @@ uniform float uNow;          // SECONDS on the virtual clock — never a wall cl
 uniform float uWetSeconds;   // the paint's tack time (params.wetSeconds, >= 1)
 uniform int uWetMode;        // 1 = the shipped timestamp law; 0 = the A/B proxy
 uniform float uBodyFloor;    // the Body-0 cover ceiling (BRISTLE_BODY_ALPHA_FLOOR 0.5)
+uniform float uBlend;        // 1 on a Blend dab (261226-qeu): pigment-free Medium stroke
 
 // The canonical seven coefficients: attachment A carries c0..c3 (its .a is a
 // real coefficient, not spare) and attachment B.rgb carries c4..c6. The old
@@ -1194,6 +1036,9 @@ void main(){
   // the strict side is the artist's yellow-goes-green report).
   liftGate *= 1.0 - smoothstep(0.975, 0.995, samePaint);
   float wet = (wetAt(pos - tapUv) + wetAt(pos) + wetAt(pos + tapUv)) * (1.0 / 3.0);
+  // 261226-qeu: the Blend stroke carries the canvas colour everywhere — the
+  // wetness gate is forced open so the carrier always picks up.
+  wet = mix(wet, 1.0, uBlend);
 
   // §3.1 contact threshold with rim noise — §5.3's shared contact law
   // (bristleRimShare + bristleContact from BRISTLE_NOISE); the gather's
@@ -1205,6 +1050,9 @@ void main(){
 
   float thirst = 0.15 + 2.4 * smoothstep(0.35, 0.9, fract(state.z * 7.31));
   float pickup = clamp(uPickupRate * thirst * uTravel * wet * touch * liftGate, 0.0, 0.75);
+  // 261226-qeu: first-dab canvas seed — the Blend stroke starts from the
+  // canvas colour (uTravel is 0 on the first dab).
+  if (uBlend > 0.5 && uTravel <= 0.0) pickup = 1.0;
   float refill = clamp(uRefillRate * uTravel * state.x, 0.0, 1.0);
 
   vec4 carriedA = mix(paintA, canvasA, pickup);
@@ -2393,6 +2241,7 @@ layout(location=0) out vec4 oA;   // absorbance 0..3
 layout(location=1) out vec4 oB;   // absorbance 4..6, scattering S
 uniform int uMode;                // 1 = the attenuation half, 0 = the carried half
 uniform float uScatter;           // scatteringDeposit(body, amount), the ONE curve
+uniform float uBlend;             // 261226-qeu: the Blend stroke's blank-paper gate
 void main(){
   // The same square cull the stamp uses (an early-out only: coverage can
   // be zero inside it, and is then written as a zero deposit).
@@ -2402,6 +2251,10 @@ void main(){
   if (abs(q.x) > 1.15 || abs(q.y) > 1.15) discard;
   Gathered g = gatherBristle(vUv);
   float a = clamp(g.coverage, 0.0, 1.0);
+  if (a <= 1e-3) discard;
+  // 261226-qeu: under the Blend stroke, carried colour never lands on blank
+  // paper — the solid-paint ramp gates the deposit weight.
+  if (uBlend > 0.5) a *= smoothstep(0.55, 0.85, clamp(texture(uSnapB, vUv).a / uBodyFloor, 0.0, 1.0));
   if (a <= 1e-3) discard;
   // §3.3 (261119-pod): carry the deposit toward the PRE-DAB canvas in
   // COEFFICIENT space — absorbance toward the snapshot, the reference's
@@ -2414,7 +2267,7 @@ void main(){
     // NO displacement of their own — no micro displacement on the colour
     // blend. The lookup stays g.nearest, so the lines follow the runs the
     // body field waves and nothing finer.
-    float smear = smearWeight(g.nearest, uAlongPx + q.y * uHalfWidthPx, wetAt(vUv));
+    float smear = smearWeight(g.nearest, uAlongPx + q.y * uHalfWidthPx, mix(wetAt(vUv), 1.0, uBlend));
     // 2026-11-20 (the artist's yellow-on-white report): the SAME solid-paint
     // gate as the carrier's liftGate. A partial or blank snapshot is a thin
     // film whose coverage-attenuated absorbance, lifted raw, reads as diluted
@@ -2542,6 +2395,7 @@ void main(){
 export const bristleCoverFS = `${HEADER}${BRISTLE_GATHER}
 layout(location=0) out vec4 o0;
 uniform float uCoverTarget;       // bristleBodyAlpha · carried alpha
+uniform float uBlend;             // 261226-qeu: the Blend stroke's blank-paper gate
 void main(){
   vec2 p = vUv - uPoint;
   p.x *= uSheetAspect;
@@ -2550,12 +2404,15 @@ void main(){
   Gathered g = gatherBristle(vUv);
   float a = clamp(g.coverage, 0.0, 1.0);
   if (a <= 1e-3) discard;
+  // 261226-qeu: the Blend stroke's blank-paper gate — same ramp as the deposit.
+  if (uBlend > 0.5) a *= smoothstep(0.55, 0.85, clamp(texture(uSnapB, vUv).a / uBodyFloor, 0.0, 1.0));
+  if (a <= 1e-3) discard;
   // §3.3 (261119-pod): the coverage target carries toward the snapshot's
   // COVER alpha through the SAME helper and the same guard, so the ink, the
   // scattering and the coverage all move by one weight.
   float target = a * uCoverTarget * g.alpha;
   if (uSmear > 0.0) {
-    float smear = smearWeight(g.nearest, uAlongPx + q.y * uHalfWidthPx, wetAt(vUv));
+    float smear = smearWeight(g.nearest, uAlongPx + q.y * uHalfWidthPx, mix(wetAt(vUv), 1.0, uBlend));
     // Same law as the ink smear: the cover drags toward the PRE-DAB sheet
     // only when it is a DIFFERENT paint. Own paint's cover re-deposited is
     // the artist's "darker" half of the yellow-on-white report.
@@ -3134,6 +2991,7 @@ layout(location=2) out vec4 o2;
 uniform float uCoverTarget;       // bristleBodyAlpha · carried alpha
 uniform float uReplaceW;          // the dab's per-dab Replace level (per-texel weight numerator)
 uniform float uLayerEdge;         // the lateral field's anchor (BRISTLE_LAYER_EDGE)
+uniform float uBlend;             // 261226-qeu: the Blend stroke's blank-paper gate
 void main(){
   vec2 p = vUv - uPoint;
   p.x *= uSheetAspect;
@@ -3141,6 +2999,9 @@ void main(){
   if (abs(q.x) > 1.15 || abs(q.y) > 1.15) discard;
   Gathered g = gatherBristle(vUv);
   float a = clamp(g.coverage, 0.0, 1.0);
+  if (a <= 1e-3) discard;
+  // 261226-qeu: the Blend stroke's blank-paper gate — same ramp as the deposit.
+  if (uBlend > 0.5) a *= smoothstep(0.55, 0.85, clamp(texture(uSnapB, vUv).a / uBodyFloor, 0.0, 1.0));
   if (a <= 1e-3) discard;
   // §3.3 (261119-pod): the smear carries the cover toward the snapshot's
   // COVER alpha through the SAME helper and guard as bristleCoverFS.
@@ -3153,7 +3014,7 @@ void main(){
   // weight, exactly as at Pickup 0. The sheet path keeps the arm verbatim.
   float target = a * uCoverTarget * g.alpha;
   if (uSmear > 0.0 && uSmearSmooth < 0.5) {
-    float smear = smearWeight(g.nearest, uAlongPx + q.y * uHalfWidthPx, wetAt(vUv));
+    float smear = smearWeight(g.nearest, uAlongPx + q.y * uHalfWidthPx, mix(wetAt(vUv), 1.0, uBlend));
     vec4 snapA = texture(uSnapA, vUv);
     vec4 snapB = texture(uSnapB, vUv);
     float own2 = dot(uPigmentA, uPigmentA) + dot(uPigmentB, uPigmentB);

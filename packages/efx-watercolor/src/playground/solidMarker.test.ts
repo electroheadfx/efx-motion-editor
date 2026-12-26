@@ -1241,7 +1241,9 @@ describe('the gather binds the surface programs brush-strictly (261206-gjh)', ()
     // impressions are a surface law like the gather selection they feed.
     // quick 261222-fhh: the burialOn() gate is the NINTH surface predicate
     // site — surface response && Emboss > 0 && Replace > 0.
-    expect((ENGINE.match(/isSurfaceBristleResponse\(this\.brush\)/g) ?? []).length, 'exactly the nine surface gates [HEAD=8 EXPECT==9]').toBe(9)
+    // 261226-qeu: the stamp() Blend guard is the TENTH surface predicate
+    // site — a Blend stroke only runs for a surface-bristle response.
+    expect((ENGINE.match(/isSurfaceBristleResponse\(this\.brush\)/g) ?? []).length, 'exactly the ten surface gates [HEAD=9 EXPECT==10]').toBe(10)
     expect((ENGINE.match(/isBristleResponse\(this\.brush\)/g) ?? []).length, 'the layer and carrier gates stay family-strict — Pen 1B keeps its own fast path [HEAD=9 EXPECT==3]').toBe(3)
     // The brush-id gates are closed: no `this.brush.id === 'bristle-solid'`
     // survives any path [HEAD=7 EXPECT==0] — the family predicate replaced

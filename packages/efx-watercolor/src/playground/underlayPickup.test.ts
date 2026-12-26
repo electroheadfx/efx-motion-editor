@@ -227,10 +227,12 @@ describe('261217-h8y — Engine underlayBase lifecycle and carrier selection', (
       'private allocateTargets()',
       'private allocateHistory()',
     )
+    // 261226-qeu: allocateTargets now allocates twenty-one targets — the
+    // blenderSnap pair was deleted with the o78 blender law.
     expect(
       countOf(alloc, /this\.\w+ = g\.(?:double|target)\(/g),
-      'allocateTargets assignments [HEAD=22 EXPECT==22 GUARD MUTATION: allocating underlayBase inside allocateTargets]',
-    ).toBe(22)
+      'allocateTargets assignments [HEAD=21 EXPECT==21 GUARD MUTATION: allocating underlayBase inside allocateTargets]',
+    ).toBe(21)
     expectNotContains(alloc, 'underlayBase')
   })
 

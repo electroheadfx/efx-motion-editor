@@ -68,15 +68,10 @@ import { burialThickFor } from './toothGate';
 // 261222-vo7 revision (UAT 2026-12-23): ridgeBasePress = the base deposit's
 // pressure taper with the ridge split (identity at reliefEdge 0).
 import { LEVEL_BASE, REPLACE_KEEP_BASE, levelRadiusPx, reliefDilute, reliefTaper, ridgeBasePress, thicknessGain, tiltAcross } from './toothGate';
-// 261225-o78 (2026-12-25 artist ruling): the Blender border-blend dab law —
-// the in-place kernel-average mix (carry, spread, the kernel radius and the
-// snapshot read reach).
-import {
-  BLENDER_MIX_RADIUS,
-  BLENDER_STAMP_EXTENT,
-  blenderCarry,
-  blenderSpread,
-} from './blenderLaw';
+// 261226-qeu (2026-12-25 artist ruling): the Blend tool law — the Blend
+// stroke is the selected Medium surface-bristle stroke with palette pigment
+// suppressed; blendWeight is the blend weight, blendSpread the footprint spread.
+import { blendSpread, blendWeight } from './blendLaw';
 // HOLD-WET (261123-vkb): the ONE visible settle formula (zero-import module)
 // bounds the held awake window — never a second copy of the constants here.
 import { aquarelleVisibleSettleTicks, SETTLE_TICK_MS } from './settleCap';
@@ -175,8 +170,8 @@ export interface Params {
   reliefReplace: number; // quick 261220-owk: progressive Replace — the share of under-relief a deposit planes away (0..1, 0 additive)
   reliefEdge: number;    // quick 261222-vo7: edge-thickness ridge — raised lip at the stroke border (0..1, 0 = no rim; tilt-asymmetric)
   reliefPressure: number; // quick 261225-gdd: the pressure→thickness gain (0..1, 0.5 = today's ramp; reliefTaper stays the ONE deposit pressure authority)
-  blendStrength: number; // quick 261225-hvk: the Blender's smear weight (0..1, 0.5 default) — the attenuation share of each dab
-  dilution: number;      // quick 261225-hvk: the Blender's dilution (0..1, 0.5 default) — drops the carried strength and feeds the watercolor wet amount
+  blendStrength: number; // 261226-qeu: the Blend stroke's blend weight (0..1, 0.5 default) — blendWeight -> pickupResponse on carrier pickup + gather smear
+  dilution: number;      // 261226-qeu: the Blend stroke's dilution (0..1, 0.5 default) — blendSpread multiplies the shared brush radius
   feather: number;     // 64-22: gather coverage-band width — widens §4.4 softness on a bristle response (0..1)
   pickup: number;      // 64-22: §3.1 carrier pickup rate — how much sheet paint a bristle lifts (0..1)
   refill: number;      // 64-22: §3.1 carrier refill rate — how fast a bristle refills from the load (0..1)
@@ -207,7 +202,7 @@ export const DEFAULT_PARAMS: Params = {
   reliefReplace: 0,
   reliefEdge: 0,
   reliefPressure: 0.5,
-  // quick 261225-hvk: the Blender's two smear weights — neutral 0.5 (50).
+  // 261226-qeu: the Blend defaults — half blend weight, half dilution.
   blendStrength: 0.5,
   dilution: 0.5,
   feather: 0,
@@ -412,6 +407,9 @@ const RELIEF_ERODE_NEGATIVE = 20;
  * `bodyCurve` stays the non-bristle order curve (D-14), untouched.
  */
 const BRISTLE_BODY_ALPHA_FLOOR = 0.5;
+
+/** 261226-qeu: the zero pigment coefficient row bound by a Blend dab. */
+const ZERO_PIGMENT = [0, 0, 0, 0, 0, 0, 0] as const;
 
 // quick 261203-h8x follow-up (spike 008's thread regime): the tip's along
 // stretch. One tip height spans 2·L·half-widths. L=1 is the handoff's
@@ -836,6 +834,8 @@ export class WatercolorEngine {
   // (stamp snapshots it from the stroke sample; held dabs carry their own).
   private dabTiltX = 0;
   private dabTiltY = 0;
+  // 261226-qeu: the current dab is a Blend dab (stamp() snapshots the tool).
+  private dabBlend = false;
 
   private g: GL;
   private gl: WebGL2RenderingContext;
@@ -1063,14 +1063,6 @@ export class WatercolorEngine {
    * only at Pickup > 0. Engine-internal: never persisted.
    */
   private smearCanvas!: Target;
-  /**
-   * 261225-hvk (Quick Prompt 03): the Blender's pre-dab snapshot — one
-   * document-sized RGBA16F pair holding ink.read + fixed sampled BEFORE the
-   * attenuation draws (WebGL2 cannot sample the attachment it writes). The
-   * deposit shaders read this snapshot one motion lag back. Engine-internal:
-   * never persisted; cleared by the sheet wipe.
-   */
-  private blenderSnap!: Target;
   /** 64-21: the stroke object whose set is seeded — a NEW stroke always re-seeds. */
   private bristleStroke: Stroke | null = null;
   /**
@@ -1342,14 +1334,6 @@ export class WatercolorEngine {
     // Phase 67 UAT (normal-detail mix): the decal normal-detail deposit, same
     // rule — outside the pinned literal (twenty-three stays).
     this.programs.decalNormal = this.g.program(S.decalNormalFS);
-    // 261225-hvk (Quick Prompt 03): the Blender's five programs — snapshot,
-    // colour attenuation, relief attenuation, colour deposit, relief deposit —
-    // same rule: outside the pinned literal (the literal count stays twenty-three).
-    this.programs.blenderSnap = this.g.program(S.blenderSnapFS);
-    this.programs.blenderAtten = this.g.program(S.blenderAttenFS);
-    this.programs.blenderReliefAtten = this.g.program(S.blenderReliefAttenFS);
-    this.programs.blenderDeposit = this.g.program(S.blenderDepositFS);
-    this.programs.blenderRelief = this.g.program(S.blenderReliefFS);
     this.fitCanvas();
     this.createDocument(size ?? this.screenSize);
     this.attachInput();
@@ -1460,9 +1444,6 @@ export class WatercolorEngine {
     // overwritten in full on every dab that reads it. No size coupling to any
     // other target: NEAREST because the gather reads its exact texel.
     this.smearCanvas = g.target(this.dw, this.dh, [HALF_FLOAT_RGBA, HALF_FLOAT_RGBA], gl.NEAREST);
-    // 261225-hvk (Quick Prompt 03): the Blender's pre-dab snapshot pair —
-    // LINEAR so the motion-lag deposit samples smoothly across texels.
-    this.blenderSnap = g.target(this.dw, this.dh, [HALF_FLOAT_RGBA, HALF_FLOAT_RGBA], gl.LINEAR);
     this.paper = g.target(this.dw, this.dh, [RGBA8], gl.LINEAR);
     this.wetMask = g.target(Math.ceil(this.dw / MASK_BLOCK), Math.ceil(this.dh / MASK_BLOCK), [RGBA8], gl.NEAREST);
     this.maskPixels = new Uint8Array(this.wetMask.w * this.wetMask.h * 4);
@@ -1547,7 +1528,7 @@ export class WatercolorEngine {
     return [this.velocity.read, this.velocity.write, this.pressure.read, this.pressure.write, this.divergence, this.curl,
       this.ink.read, this.ink.write, this.fixed, this.wet.read, this.wet.write, this.paper, this.wetMask,
       ...this.layerTargets(),
-      this.blenderSnap, this.bristles.read, this.bristles.write, this.bristleShape, this.smearCanvas, this.relief, this.liveReliefEq, this.reliefStart, this.reliefRead, this.strokeFilm, this.strokeFilmRead,
+      this.bristles.read, this.bristles.write, this.bristleShape, this.smearCanvas, this.relief, this.liveReliefEq, this.reliefStart, this.reliefRead, this.strokeFilm, this.strokeFilmRead,
       this.lastTouch.read, this.lastTouch.write,
       this.marker.read, this.marker.write,
       this.cover.read, this.cover.write];
@@ -1700,7 +1681,7 @@ export class WatercolorEngine {
     // quick 261208-ize: a live Solid Bristle motion stroke opens the layer too
     // — the directional blur lives in this layer's film, never in the sheet.
     return !s.smoothRelief && (this.params.edgeFade > 0 || this.params.edgeBlur > 0 || this.motionLayerActive())
-      && s.tool === 'brush' && isBristleResponse(this.brush);
+      && (s.tool === 'brush' || s.tool === 'blender') && isBristleResponse(this.brush);
   }
 
   /** Allocate the lazy layer targets (once per engine life, 42 B/px: the two
@@ -3834,7 +3815,7 @@ export class WatercolorEngine {
    *  0). Local `b` keeps the closed surface-site count in solidMarker.test.ts. */
   private impressionMode(s: Stroke): boolean {
     const b = this.brush;
-    return !!b && s.tool === 'brush' && isBristleResponse(b) && isSurfaceBristleResponse(b) && (b.tipOffset ?? 1) === 0;
+    return !!b && (s.tool === 'brush' || s.tool === 'blender') && isBristleResponse(b) && isSurfaceBristleResponse(b) && (b.tipOffset ?? 1) === 0;
   }
 
   /** The sheet targets History.restoreCurrent reverts, positionally matching
@@ -4316,8 +4297,9 @@ export class WatercolorEngine {
   private radius(tool: Tool, pr: number, speed: number, widthFactor = 1) {
     const m = this.sizeMult(widthFactor);
     switch (tool) {
-      // 261225-hvk (Quick Prompt 03): the Blender shares the brush footprint.
-      case 'blender': return this.brushRadius(pr, speed, widthFactor);
+      // 261226-qeu: the Blend stroke is the Medium stroke with palette pigment
+      // suppressed; dilution widens the shared brush footprint by blendSpread.
+      case 'blender': return this.brushRadius(pr, speed, widthFactor) * blendSpread(this.params.dilution);
       case 'brush': return this.brushRadius(pr, speed, widthFactor);
       case 'water': return this.brushRadius(pr, speed, widthFactor) * 1.3 * (1 + Math.min(speed, 2.5) * 0.12);
       case 'lift': return (0.012 + 0.03 * pr) * m;
@@ -4390,7 +4372,7 @@ export class WatercolorEngine {
     // it — a texture tip stamped twice at two different radii (quick 261116-rp
     // apply: "the text is doubled"). Resting is a NEXT-tick law.
     const startedThisTick = !s.started;
-    const bristleStroke = s.tool === 'brush' && isBristleResponse(this.brush);
+    const bristleStroke = (s.tool === 'brush' || s.tool === 'blender') && isBristleResponse(this.brush);
     for (const q of this.queue) {
       // a tilted pen tells us which way it leans; a vertical one tells us nothing
       if (Math.hypot(q.tx, q.ty) > 12) s.azimuth = Math.atan2(-q.ty, q.tx);
@@ -4580,7 +4562,7 @@ export class WatercolorEngine {
    *  (params, brush size, tuning — test harnesses) records nothing, so the
    *  hold law stays inert there. */
   private recordEndRadius(s: Stroke): void {
-    if (s.tool !== 'brush') return;
+    if (s.tool !== 'brush' && s.tool !== 'blender') return;
     if (!this.params || !this.brush || !this.brush.size || !this.solidTuning) return;
     let radii = s.endRadii;
     if (!radii) {
@@ -4853,7 +4835,7 @@ export class WatercolorEngine {
     const aspect = this.dw / this.dh;
     // 261121-w5n: the SAME predicate processInput uses for the no-dwell law —
     // the dab floor below is scoped to it, so no third predicate is invented.
-    const bristleStroke = s.tool === 'brush' && isBristleResponse(this.brush);
+    const bristleStroke = (s.tool === 'brush' || s.tool === 'blender') && isBristleResponse(this.brush);
     // quick 261213-tpo: ONE surface consultation for both trace gates — the
     // stamp-mode gate below and the look-ahead hold gate share the routing
     // predicate (the `surfaceStroke` precedent of the gather path), so the
@@ -5126,10 +5108,20 @@ export class WatercolorEngine {
     // through bindGather's uTiltAcross (snapshotted once per stamped dab).
     this.dabTiltX = s.tiltX;
     this.dabTiltY = s.tiltY;
+    // 261226-qeu: the dab's tool snapshot — beginBristles, carrierPass,
+    // bindGather, bristleInk and the gather consumers read it.
+    this.dabBlend = s.tool === 'blender';
     let r = this.radius(s.tool, pr, s.speed, widthFactor);
     const dwell = moving ? 1 : dt * 8;
     switch (s.tool) {
+      // 261226-qeu: the Blend stroke is the Medium surface-bristle stroke with
+      // palette pigment suppressed — the label falls through into the brush case.
+      case 'blender':
       case 'brush': {
+        const blend = s.tool === 'blender';
+        // 261226-qeu: a Blend dab only runs for a surface-bristle response with
+        // blendStrength > 0 on a woken sheet (hasPaint || wetPeak > 0).
+        if (blend && (!isSurfaceBristleResponse(this.brush) || P.blendStrength <= 0 || !(this.hasPaint || this.wetPeak > 0))) break;
         // 67-02 (PROJ-16, D-12..D-15): a Cmd-held stroke DRAWS THE RELIEF DOWN
         // (the negative deposit through reliefFS) and paints nothing. The
         // branch is the case's FIRST statement, so no brush state is read
@@ -5280,7 +5272,8 @@ export class WatercolorEngine {
         const contactPr = bristle
           ? bristleContactPressure(clamp(pr, 0, 1), s.speed, s.travelled * this.dh, this.dh, b.pressureLink ?? 1, b.speedLink ?? 1)
           : pr;
-        const wet = (0.25 + 0.75 * P.water) * (0.7 + 0.3 * pr) * b.water * (0.4 + 0.6 * reservoir);
+        // 261226-qeu: a Blend stroke adds no water (the wet arms stay gated > 0).
+        const wet = blend ? 0 : (0.25 + 0.75 * P.water) * (0.7 + 0.3 * pr) * b.water * (0.4 + 0.6 * reservoir);
         const c = this.pigment.coeffs;
         const c0 = [c[0] * amount, c[1] * amount, c[2] * amount, c[3] * amount];
         const c1 = [c[4] * amount, c[5] * amount, c[6] * amount, scatteringDeposit(P.body, amount)];
@@ -5460,7 +5453,8 @@ export class WatercolorEngine {
         // A waterless brush (dry media) imparts no flow: the velocity splat
         // was stirring the sheet under the dry bristle response, making
         // separate strokes blend like a wet medium.
-        if (moving && b.water > 0) this.splatVelocity(x, y, r * 1.2, vx, vy, (15 + P.flow * 95) * 0.25 * b.flow);
+        // 261226-qeu: a Blend stroke pushes no fluid.
+        if (moving && b.water > 0 && !blend) this.splatVelocity(x, y, r * 1.2, vx, vy, (15 + P.flow * 95) * 0.25 * b.flow);
         break;
       }
       case 'water': {
@@ -5485,87 +5479,6 @@ export class WatercolorEngine {
           const a = this.rng() * Math.PI * 2, m = (6 + 26 * P.flow) * pr;
           this.splatVelocityRaw(x, y, r * 0.9, Math.cos(a) * m, Math.sin(a) * m);
         }
-        break;
-      }
-      case 'blender': {
-        // 261225-o78 (2026-12-25 artist ruling): the Blender — an in-place,
-        // non-additive border blend; supersedes the 261225-hvk / 261225-mwa
-        // motion-lag smear. Each dab snapshots the local sheet (pigment AND
-        // thickness together) into blenderSnap (the relief snapshot is this
-        // case's own blit into reliefRead), attenuates ink.read / fixed /
-        // relief by a = carry x f(vUv) under ZERO / ONE_MINUS_SRC_COLOR, then
-        // re-deposits the NEIGHBOURHOOD AVERAGE A of the SAME snapshot scaled
-        // by the SAME a at the SAME vUv under ONE / ONE — C' = C(1 - a) + A x
-        // a (convex: never darker than the source, blank stays blank);
-        // R' = R(1 - a) + RAvg x a on the same mask, weights and kernel. A is
-        // a Vogel-disk kernel average around vUv (BLENDER_MIX_TAPS taps,
-        // radius BLENDER_MIX_RADIUS x r x spread, per-dab phase from the
-        // uPoint hash); the write is gated ONLY by f(vUv) — no offset, no
-        // transport, no lag, no push. carry = blenderWeight /
-        // blenderSpread(dilution)^2: dilution widens the ONE shared footprint
-        // uniformly (uSpread) and thins the per-area weight. Colour-medium
-        // only: no water, no relief erode. On a blank, dry sheet the stamp is
-        // inert: the gate returns before any touch or snapshot. No Motion-blur
-        // arm: the motion mirror is the surface-bristle stroke-layer pass, and
-        // the blender draws directly.
-        const canWake = this.hasPaint || this.wetPeak > 0;
-        if (!canWake) break;
-        const b = this.brush;
-        const carry = blenderCarry(P.blendStrength, P.dilution, pr);
-        const spread = blenderSpread(P.dilution);
-        const dryness = b.grain * 0.7;
-        const grainThr = 0.55 - 0.3 * pr;
-        const spanRect = this.stampRect(x, y, r * (1 + b.sizeJitter + b.scatter), this.dw, this.dh, BLENDER_STAMP_EXTENT);
-        this.touch(spanRect);
-        const margin = PROTECT_MARGIN;
-        this.protectHistory(1, {
-          x0: Math.max(0, spanRect.x0 - margin), y0: Math.max(0, spanRect.y0 - margin),
-          x1: Math.min(this.dw, spanRect.x1 + margin), y1: Math.min(this.dh, spanRect.y1 + margin),
-        }, this.fixed.views);
-        this.eachDab(s, x, y, r, (dx, dy, dr, angle) => {
-          const { gl, g } = this;
-          const rect = this.stampRect(dx, dy, dr, this.dw, this.dh, BLENDER_STAMP_EXTENT);
-          g.blit(this.relief.views[0]!, rect.x0, rect.y0, this.reliefRead.views[0]!, rect.x0, rect.y0, rect.x1 - rect.x0, rect.y1 - rect.y0);
-          const snap = this.programs.blenderSnap;
-          snap.bind();
-          gl.disable(gl.BLEND);
-          gl.uniform1i(snap.u.uInkA!, g.bindTex(0, this.ink.read.tex[0]!));
-          gl.uniform1i(snap.u.uInkB!, g.bindTex(1, this.ink.read.tex[1]!));
-          gl.uniform1i(snap.u.uFixedA!, g.bindTex(2, this.fixed.tex[0]!));
-          gl.uniform1i(snap.u.uFixedB!, g.bindTex(3, this.fixed.tex[1]!));
-          g.draw(this.blenderSnap, rect);
-          gl.enable(gl.BLEND);
-          gl.blendEquation(gl.FUNC_ADD);
-          gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_COLOR);
-          const atten = this.programs.blenderAtten;
-          atten.bind();
-          this.bindBlenderFootprint(atten, dx, dy, dr, angle, dryness, grainThr, spread);
-          gl.uniform1f(atten.u.uAmount!, carry);
-          g.draw(this.ink.read, rect);
-          g.draw(this.fixed, rect);
-          const reliefAtten = this.programs.blenderReliefAtten;
-          reliefAtten.bind();
-          this.bindBlenderFootprint(reliefAtten, dx, dy, dr, angle, dryness, grainThr, spread);
-          gl.uniform1f(reliefAtten.u.uAmount!, carry);
-          g.draw(this.relief, rect);
-          gl.blendFunc(gl.ONE, gl.ONE);
-          const dep = this.programs.blenderDeposit;
-          dep.bind();
-          this.bindBlenderFootprint(dep, dx, dy, dr, angle, dryness, grainThr, spread);
-          gl.uniform1f(dep.u.uMixRadius!, BLENDER_MIX_RADIUS);
-          gl.uniform1f(dep.u.uStrength!, carry);
-          gl.uniform1i(dep.u.uSnapA!, g.bindTex(2, this.blenderSnap.tex[0]!));
-          gl.uniform1i(dep.u.uSnapB!, g.bindTex(3, this.blenderSnap.tex[1]!));
-          g.draw(this.ink.read, rect);
-          const reliefDep = this.programs.blenderRelief;
-          reliefDep.bind();
-          this.bindBlenderFootprint(reliefDep, dx, dy, dr, angle, dryness, grainThr, spread);
-          gl.uniform1f(reliefDep.u.uMixRadius!, BLENDER_MIX_RADIUS);
-          gl.uniform1f(reliefDep.u.uAmount!, carry);
-          gl.uniform1i(reliefDep.u.uReliefSnap!, g.bindTex(2, this.reliefRead.tex[0]!));
-          g.draw(this.relief, rect);
-        });
-        this.gl.disable(this.gl.BLEND);
         break;
       }
       case 'lift': {
@@ -5644,24 +5557,6 @@ export class WatercolorEngine {
     gl.uniform1f(p.u.uGrainThr, grainThr);
     gl.uniform1f(p.u.uRough, rough);
     gl.uniform1f(p.u.uJitter, jitter);
-  }
-
-  /**
-   * 261225-hvk (Quick Prompt 03): the Blender's footprint binder — the shared
-   * bindFootprint rows plus the dilution spread (uSpread, 261225-mwa: the
-   * uniform widening of the ONE shared footprint) and the SolidTuning
-   * tip-sampler rows (Tip blur / Sampling), which every blender footprint
-   * shader reads through its blenderFootprint helper. Round 0: the blender
-   * never softens the round profile. Used by the colour attenuation, relief
-   * attenuation and both deposit draws so the read mask and the re-deposit
-   * mask are one mask.
-   */
-  private bindBlenderFootprint(p: Program, x: number, y: number, r: number, angle: number, grain: number, grainThr: number, spread: number) {
-    this.bindFootprint(p, x, y, r, angle, 0, grain, grainThr);
-    const { gl } = this;
-    gl.uniform1f(p.u.uSpread!, spread);
-    gl.uniform1f(p.u.uTipBlur!, this.solidTuning.tipBlur);
-    gl.uniform1f(p.u.uTipSample!, this.solidTuning.tipSample);
   }
 
   private drawStamp(t: Target, x: number, y: number, r: number, angle: number, c0: number[], c1: number[], round: number, grain: number, grainThr: number) {
@@ -5989,6 +5884,9 @@ export class WatercolorEngine {
     const c = new Float32Array(n * 4);
     const sh = new Float32Array(n * 4);
     const pig = this.pigment.coeffs;
+    // 261226-qeu: a Blend dab carries no palette pigment — the two pigment
+    // rows seed all zeros (the state and shape rows stay the brush's).
+    const blendSeed = this.dabBlend;
     for (let i = 0; i < n; i++) {
       // Rows past `count` mirror the last bristle so a stale texel can never
       // carry old per-stroke data into a new one; the draw stops at `count`.
@@ -6006,14 +5904,20 @@ export class WatercolorEngine {
       // offset leaves the cover channel untouched, and unlike a coefficient
       // scale it scales every display band by exactly `vj` (hue holds).
       const level = -Math.log(vj);
-      a.set([
-        pig[0]! + level * LEVEL_COEFFS[0]!, pig[1]! + level * LEVEL_COEFFS[1]!,
-        pig[2]! + level * LEVEL_COEFFS[2]!, pig[3]! + level * LEVEL_COEFFS[3]!,
-      ], i * 4);
-      b.set([
-        pig[4]! + level * LEVEL_COEFFS[4]!, pig[5]! + level * LEVEL_COEFFS[5]!,
-        pig[6]! + level * LEVEL_COEFFS[6]!, 1,
-      ], i * 4);
+      if (blendSeed) {
+        // 261226-qeu: zero pigment seed (alpha included) for the Blend dab.
+        a.set([0, 0, 0, 0], i * 4);
+        b.set([0, 0, 0, 0], i * 4);
+      } else {
+        a.set([
+          pig[0]! + level * LEVEL_COEFFS[0]!, pig[1]! + level * LEVEL_COEFFS[1]!,
+          pig[2]! + level * LEVEL_COEFFS[2]!, pig[3]! + level * LEVEL_COEFFS[3]!,
+        ], i * 4);
+        b.set([
+          pig[4]! + level * LEVEL_COEFFS[4]!, pig[5]! + level * LEVEL_COEFFS[5]!,
+          pig[6]! + level * LEVEL_COEFFS[6]!, 1,
+        ], i * 4);
+      }
       // state = (load, across, seed, valueJitter); load starts at this
       // bristle's §4.2 initial charge. Attachment 1's alpha starts at 1 (a
       // fully charged bristle carries the pigment, not the canvas).
@@ -6129,8 +6033,15 @@ export class WatercolorEngine {
     // the fragment keeps its own §3.1 clamps (0.75 pickup, 1 refill).
     // The Pickup knob keeps ONE response curve (pickupResponse) across both
     // laws, so the carrier and the smear are always the same user value.
-    gl.uniform1f(p.u.uPickupRate!, this.pickupResponse(this.params.pickup));
-    gl.uniform1f(p.u.uRefillRate!, this.params.refill);
+    if (this.dabBlend) {
+      // 261226-qeu: the Blend stroke replaces Pickup with its blend weight
+      // (blendWeight -> pickupResponse) and refills no pigment.
+      gl.uniform1f(p.u.uPickupRate!, this.pickupResponse(blendWeight(this.params.blendStrength)));
+      gl.uniform1f(p.u.uRefillRate!, 0);
+    } else {
+      gl.uniform1f(p.u.uPickupRate!, this.pickupResponse(this.params.pickup));
+      gl.uniform1f(p.u.uRefillRate!, this.params.refill);
+    }
     // The reference's whole visible structure (broken dashes, fibre body and
     // the paper threshold winning) only switches on as the per-bristle load
     // falls. At 0.25/doc a full brush needed ~4000 px of travel to empty, so a
@@ -6166,7 +6077,7 @@ export class WatercolorEngine {
     // the untouched curve above.
     const depletion = dryRate <= 0 ? 0 : (1 / (dryDistance * loadFactor)) / Math.min(this.dw, this.dh);
     gl.uniform1f(p.u.uDepletion!, depletion);
-    const c = this.pigment.coeffs;
+    const c = this.dabBlend ? ZERO_PIGMENT : this.pigment.coeffs;
     gl.uniform4f(p.u.uPigmentA!, c[0]!, c[1]!, c[2]!, c[3]!);
     gl.uniform3f(p.u.uPigmentB!, c[4]!, c[5]!, c[6]!);
     gl.uniform4f(p.u.uLevelA!, LEVEL_COEFFS[0]!, LEVEL_COEFFS[1]!, LEVEL_COEFFS[2]!, LEVEL_COEFFS[3]!);
@@ -6187,6 +6098,7 @@ export class WatercolorEngine {
     // 261119-pod FIX 1: the cover gate tops at this floor at Body 0, so the
     // carrier normalises its READ by it — the same ceiling the gather uses.
     gl.uniform1f(p.u.uBodyFloor!, BRISTLE_BODY_ALPHA_FLOOR);
+    gl.uniform1f(p.u.uBlend!, this.dabBlend ? 1 : 0);
     // 261217-h8y: the converted underlay pair feeds the base carrier — the
     // committed cache is the pickup canvas (only while a base is bound).
     if (this.basePickupActive()) {
@@ -6557,7 +6469,10 @@ export class WatercolorEngine {
     // the pre-dab snapshot's two attachments and the last-touch field. The
     // gather has ONE wetness law, so no A/B mode rides this program. `uSmear`
     // IS the Pickup global (D-A: one knob, two laws, two ceilings enforced in
-    // the fragment); the carrier keeps its own bind above.
+    // the fragment); the carrier keeps its own bind above. 261226-qeu: the
+    // Blend stroke replaces Pickup with its blend weight (blendWeight ->
+    // pickupResponse).
+
     gl.uniform1i(p.u.uSnapA!, g.bindTex(5, this.smearCanvas.tex[0]!));
     gl.uniform1i(p.u.uSnapB!, g.bindTex(6, this.smearCanvas.tex[1]!));
     gl.uniform1i(p.u.uTimes!, g.bindTex(7, this.lastTouch.read.tex[0]!));
@@ -6622,7 +6537,12 @@ export class WatercolorEngine {
     // other bound tip takes, with the live tip rows applied. The neutral
     // and extended programs do not declare it (location is null).
     gl.uniform1f(p.u.uTipStudyRibbon!, isStudyTipTexture(this.brush.textureId) ? 1 : 0);
-    gl.uniform1f(p.u.uSmear!, this.pickupResponse(this.params.pickup));
+    if (this.dabBlend) {
+      // 261226-qeu: the Blend stroke replaces Pickup with its blend weight.
+      gl.uniform1f(p.u.uSmear!, this.pickupResponse(blendWeight(this.params.blendStrength)));
+    } else {
+      gl.uniform1f(p.u.uSmear!, this.pickupResponse(this.params.pickup));
+    }
     gl.uniform1f(p.u.uSmearPeriodPx!, BRISTLE_SMEAR_PERIOD_PX);
     gl.uniform1f(p.u.uSmearCap!, BRISTLE_SMEAR_CAP);
     // 261126 (edge-leg): the hash arm is the law that shipped; the stroke
@@ -6657,7 +6577,8 @@ export class WatercolorEngine {
     gl.uniform3f(p.u.uLevelB!, LEVEL_COEFFS[4]!, LEVEL_COEFFS[5]!, LEVEL_COEFFS[6]!);
     // 2026-11-20: the same-paint gate's reference — the BRUSH's palette, so
     // the drag never weakens as the carried colour drifts toward the canvas.
-    const pc = this.pigment.coeffs;
+    // 261226-qeu: a Blend dab binds zero pigment coefficients.
+    const pc = this.dabBlend ? ZERO_PIGMENT : this.pigment.coeffs;
     gl.uniform4f(p.u.uPigmentA!, pc[0]!, pc[1]!, pc[2]!, pc[3]!);
     gl.uniform3f(p.u.uPigmentB!, pc[4]!, pc[5]!, pc[6]!);
     // 261119-pod (Lever 1): the smear's wet gate normalises the snapshot's
@@ -6667,6 +6588,7 @@ export class WatercolorEngine {
     gl.uniform1f(p.u.uBodyFloor!, BRISTLE_BODY_ALPHA_FLOOR);
     gl.uniform1f(p.u.uNow!, this.nowSec());
     gl.uniform1f(p.u.uWetSeconds!, this.params.wetSeconds);
+    gl.uniform1f(p.u.uBlend!, this.dabBlend ? 1 : 0);
   }
 
   /**
@@ -6705,7 +6627,9 @@ export class WatercolorEngine {
     // 261119-pod (§3.3): copy the PRE-DAB canvas once, AFTER the rect
     // bookkeeping and BEFORE the first deposit draw, only at Pickup > 0 —
     // Pickup 0 skips the draw entirely and the weight is zero besides.
-    if (this.params.pickup > 0) this.bristleSnapshot(rect);
+    // 261226-qeu: a Blend dab snapshots at blendStrength > 0 (blendStrength 0
+    // never reaches stamp() at all).
+    if (this.dabBlend ? this.params.blendStrength > 0 : this.params.pickup > 0) this.bristleSnapshot(rect);
     // 261125-kvl: while a stroke layer is open the dab lands on the LAYER —
     // the sheet stays untouched until the stroke-end merge. The guard sits
     // after the shared rect/snapshot bookkeeping so the undo tiles, the active

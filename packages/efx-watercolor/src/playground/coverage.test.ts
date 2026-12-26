@@ -282,14 +282,14 @@ describe('the deleted rev-4 seam', () => {
 })
 
 describe('the untouched branches', () => {
-  it('has no coverageDeposit call in the water, blender or lift branches', () => {
-    const water = sliceBetween(ENGINE, "case 'water': {", "case 'blender': {")
-    const blender = sliceBetween(ENGINE, "case 'blender': {", "case 'lift': {")
+  it('has no coverageDeposit call in the water or lift branches', () => {
+    // 261226-qeu: the Blend tool is the shared brush case (case 'blender'
+    // falls through into case 'brush'), so the water slice now runs to lift.
+    const water = sliceBetween(ENGINE, "case 'water': {", "case 'lift': {")
     // Comment-stripped anchors: the section banners are comments, so the
     // slices end on the next code declaration instead.
     const liftCase = sliceBetween(ENGINE, "case 'lift': {", 'private eachDab(s: Stroke')
     expectNotContains(water, 'coverageDeposit')
-    expectNotContains(blender, 'coverageDeposit')
     expectNotContains(liftCase, 'coverageDeposit')
     const liftBody = sliceBetween(
       ENGINE,
