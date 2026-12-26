@@ -341,16 +341,7 @@ import {
   visRelief,
 } from '../../src/playground/toothGate'
 
-import {
-  BLENDER_DILUTE_SPREAD,
-  BLENDER_MIX_RADIUS,
-  BLENDER_MIX_TAPS,
-  BLENDER_PRESS_MIN,
-  BLENDER_STAMP_EXTENT,
-  blenderCarry,
-  blenderSpread,
-  blenderWeight,
-} from '../../src/playground/blenderLaw'
+import { BLEND_DILUTE_SPREAD, blendSpread, blendWeight } from '../../src/playground/blendLaw'
 
 // The sheet the gate renders unless `--size` says otherwise. Small enough
 // for a fast headless run, large enough that one stroke of the fixed script
@@ -10124,29 +10115,34 @@ function speedSweepLine(y: number, speed: number): readonly AquarellePoint[] {
 }
 
 // ============================================================
-//  quick 261225-hvk: Blender probe helpers (Quick Prompt 03), rebuilt
-//  by quick 261225-o78 to the in-place border-blend law's evidence
-//  scene. Every law constant and TS twin comes from the SHIPPED
-//  blenderLaw.ts — never a private copy here.
+//  quick 261226-qeu (GSD-QUICK-PROMPT-08): Blender probe helpers,
+//  rebuilt to the pigment-free Medium law (the 2026-12-25 artist
+//  ruling, superseding the 261225-o78 border blend). Every law
+//  constant and TS twin comes from the SHIPPED blendLaw.ts —
+//  never a private copy here.
 // ============================================================
 
-const BLENDER_SCENE_BRUSH = 'round'
+// The Blend stroke is the selected Medium surface-bristle stroke
+// (SURFACE_BRISTLE_RESPONSE_IDS — the watercolor 'round' is rejected by the
+// Engine's Blend guard).
+const BLENDER_SCENE_BRUSH = 'bristle-round'
 const BLENDER_MUTATION_BASE = 0x6d65b2
 const BLENDER_ROW_Y = 0.5
-const BLENDER_DRY_ROW_Y = 0.8
 const BLENDER_SOURCE_X = 0.5
 const BLENDER_SWEEP_X0 = 0.42
 const BLENDER_SWEEP_X1 = 0.58
 const BLENDER_PEAK_HALF = 4
-const BLENDER_BAND_HALF = 0.12
-const BLENDER_DRY_BAND_HALF = 0.06
-const BLENDER_PUSH_BAND_HALF = 0.14
 const BLENDER_MIX_RED = '#cc2222'
 const BLENDER_MIX_BLUE = '#2244aa'
+// The gatherStructure row's high-pass / blur reference radii (document texels).
+const BLENDER_STRUCT_HP_RADIUS = 2
+const BLENDER_STRUCT_BLUR_RADIUS = 3
 
 interface BlenderStrokeOpts {
   readonly size?: number
   readonly emboss?: number
+  readonly reliefEdge?: number
+  readonly reliefPressure?: number
   readonly blendStrength?: number
   readonly dilution?: number
   readonly params?: Readonly<Record<string, number>>
@@ -10157,13 +10153,15 @@ function blenderStrokeParams(opts: BlenderStrokeOpts = {}): Record<string, numbe
   const bag: Record<string, number> = { ...(opts.params ?? STROKE_PARAMS) }
   if (opts.size !== undefined) bag['size'] = opts.size
   if (opts.emboss !== undefined) bag['emboss'] = opts.emboss
+  if (opts.reliefEdge !== undefined) bag['reliefEdge'] = opts.reliefEdge
+  if (opts.reliefPressure !== undefined) bag['reliefPressure'] = opts.reliefPressure
   if (opts.blendStrength !== undefined) bag['blendStrength'] = opts.blendStrength
   if (opts.dilution !== undefined) bag['dilution'] = opts.dilution
   return bag
 }
 
 /** One blender scene entry — goes through the SAME toStudioStroke projection
- *  the app records (tool 'blender', round brush group = the watercolor branch). */
+ *  the app records (tool 'blender' with the Medium surface-bristle response). */
 function blenderEntry(entry: {
   readonly points: readonly AquarellePoint[]
   readonly color: string
@@ -10194,7 +10192,7 @@ function blenderRun(y: number, x0: number, x1: number, p = 1, count = 17): reado
 }
 
 /** A straight pen-pressure run down a column — the vertical twin of
- *  blenderRun (quick 261225-o78: the seam sweep runs ALONG the border). */
+ *  blenderRun (the borderBlend seam sweep runs ALONG the border). */
 function blenderRunVertical(x: number, y0: number, y1: number, p = 1, count = 17): readonly AquarellePoint[] {
   const points: AquarellePoint[] = []
   for (let i = 0; i < count; i += 1) {
@@ -10204,12 +10202,7 @@ function blenderRunVertical(x: number, y0: number, y1: number, p = 1, count = 17
   return points
 }
 
-/** A single-point tap — one localized dab (the source blob / offset-0 dab). */
-function blenderTap(x: number, y: number, p = 1): readonly AquarellePoint[] {
-  return [{ x, y, p, tx: 0, ty: 0, tw: 0 }]
-}
-
-/** quick 261225-hvk: the private Blender seams the scene taps (read-only). */
+/** quick 261226-qeu: the private Blender seams the scene taps (read-only). */
 interface BlenderSceneInternals {
   g: LineEngineInternals['g']
   ink: { read: { views: WebGLFramebuffer[] } }
@@ -10240,17 +10233,7 @@ function blenderState(engine: WatercolorEngine): { hasPaint: boolean; wetPeak: n
   return { hasPaint: it.hasPaint === true, wetPeak: round6(it.wetPeak ?? 0) }
 }
 
-/** A full-width horizontal band around row y (doc uv) in document pixels. */
-function blenderBandRect(sheet: number, y: number, half: number): EdgeRect {
-  return {
-    x0: 0,
-    y0: Math.max(0, Math.round((y - half) * sheet)),
-    x1: sheet,
-    y1: Math.min(sheet, Math.round((y + half) * sheet)),
-  }
-}
-
-/** Per-column mass over a band: `colour` is the seven absorbance coefficients
+/** Per-column mass over a rect: `colour` is the seven absorbance coefficients
  *  summed per texel (the pigment load); `relief` is the thickness lane. */
 function blenderColumnMass(fields: EdgeDocFields, key: 'colour' | 'relief'): Float64Array {
   const cols = new Float64Array(fields.width)
@@ -10322,37 +10305,6 @@ function blenderColumnProfile(cols: Float64Array, peakHalf = BLENDER_PEAK_HALF):
   return { centroid: round4(centroid), peak: round4(peak), peakValue: round6(peakValue), total: round6(total), width }
 }
 
-/** The column profile of one band: colour load or thickness. */
-function blenderBandRead(
-  engine: WatercolorEngine,
-  sheet: number,
-  key: 'colour' | 'relief',
-  y = BLENDER_ROW_Y,
-  half = BLENDER_BAND_HALF,
-): BlenderColumnProfile {
-  const rect = blenderBandRect(sheet, y, half)
-  const fields = readEdgeDocFields(engine, sheet, rect)
-  return blenderColumnProfile(blenderColumnMass(fields, key))
-}
-
-/** The standing-water band profile (wet lane column sums). */
-function blenderWetBandRead(
-  engine: WatercolorEngine,
-  sheet: number,
-  y = BLENDER_ROW_Y,
-  half = BLENDER_BAND_HALF,
-): BlenderColumnProfile {
-  const rect = blenderBandRect(sheet, y, half)
-  const wet = blenderWetField(engine, sheet, rect)
-  const width = rect.x1 - rect.x0
-  const height = rect.y1 - rect.y0
-  const cols = new Float64Array(width)
-  for (let row = 0; row < height; row += 1) {
-    for (let col = 0; col < width; col += 1) cols[col] += wet[row * width + col]!
-  }
-  return blenderColumnProfile(cols)
-}
-
 /** Whole-sheet (or rect) sums of the four document lanes, as evidence rows. */
 function blenderRectSums(
   engine: WatercolorEngine,
@@ -10395,23 +10347,59 @@ function blenderFieldDigest(engine: WatercolorEngine, sheet: number): string {
   return (hash >>> 0).toString(16).padStart(8, '0')
 }
 
-/** FNV-1a over every document lane's raw half bytes INSIDE `rect` (the
- *  byte-identical containment control, quick 261225-o78). */
-function blenderRectDigest(engine: WatercolorEngine, sheet: number, rect: EdgeRect): string {
-  const it = blenderInternals(engine)
-  let hash = 0x811c9dc5
-  const feed = (fb: WebGLFramebuffer, channels: 1 | 2 | 4) => {
-    const raw = it.g.readHalf(fb, sheet, sheet, channels, rect)
-    hash = fnvBytes(hash, new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength), 0, raw.byteLength)
+/** quick 261226-qeu: the border interiors' containment check ("the band
+ *  interiors keep their colour — no bleach"). The settle ticks' Dry fix
+ *  migrates mobile ink into the fixed lanes (ink*settle moves to fixed,
+ *  advectInk keeps 1 − settle), so a digest over the separate ink/fixed lanes
+ *  changes even when the combined colour is conserved — compare the combined
+ *  7-coefficient magnitude arrays instead (readEdgeDocFields' a + b). */
+function blenderColourDelta(
+  pre: Float32Array,
+  post: Float32Array,
+): {
+  texels: number
+  max: number
+  maxPre: number
+  maxPost: number
+  maxRel: number
+  sumAbs: number
+  sumBefore: number
+  sumAfter: number
+  loss: number
+  changed: number
+} {
+  const n = Math.min(pre.length, post.length)
+  let max = 0
+  let maxPre = 0
+  let maxPost = 0
+  let sumAbs = 0
+  let sumBefore = 0
+  let sumAfter = 0
+  let changed = 0
+  for (let i = 0; i < n; i += 1) {
+    const p = pre[i]!
+    const q = post[i]!
+    if (p > maxPre) maxPre = p
+    if (q > maxPost) maxPost = q
+    const d = Math.abs(q - p)
+    if (d > max) max = d
+    if (d > 1e-3) changed += 1
+    sumAbs += d
+    sumBefore += p
+    sumAfter += q
   }
-  feed(it.ink.read.views[0]!, 4)
-  feed(it.ink.read.views[1]!, 4)
-  feed(it.fixed.views[0]!, 4)
-  feed(it.fixed.views[1]!, 4)
-  feed(it.cover.read.views[0]!, 1)
-  feed(it.relief.views[0]!, 1)
-  feed(it.wet.read.views[0]!, 1)
-  return (hash >>> 0).toString(16).padStart(8, '0')
+  return {
+    texels: n,
+    max: round6(max),
+    maxPre: round6(maxPre),
+    maxPost: round6(maxPost),
+    maxRel: round6(maxPre > 0 ? max / maxPre : 0),
+    sumAbs: round6(sumAbs),
+    sumBefore: round6(sumBefore),
+    sumAfter: round6(sumAfter),
+    loss: round6(sumBefore > 0 ? (sumBefore - sumAfter) / sumBefore : 0),
+    changed,
+  }
 }
 
 /** Per-lane raw half bytes + digests (the replay identity evidence: which lane
@@ -10462,64 +10450,368 @@ function blenderColourMagnitude(engine: WatercolorEngine, sheet: number, rect: E
   return out
 }
 
-interface BlenderChangeMap {
-  readonly texels: number
-  readonly meanChange: number
-  readonly minChange: number
-  readonly maxChange: number
-  readonly changeStdev: number
-  /** Share of changed-able texels whose change is below `holeShare` × mean —
-   *  the tip mask's dark cells. A round tip has few or none. */
-  readonly holeFraction: number
+/** quick 261226-qeu: the wetPixelCount row evidence — how many texels of the
+ *  standing-water lane hold a non-zero value (the no-water law: a Blend stroke
+ *  deposits no water and the splat arm is gated off). */
+function blenderWetPixelCount(
+  engine: WatercolorEngine,
+  sheet: number,
+  eps = 1e-4,
+): { pixels: number; max: number } {
+  const wet = blenderWetField(engine, sheet)
+  let pixels = 0
+  let max = 0
+  for (let i = 0; i < wet.length; i += 1) {
+    const v = Math.abs(wet[i]!)
+    if (v > eps) pixels += 1
+    if (v > max) max = v
+  }
+  return { pixels, max: round6(max) }
 }
 
-/** quick 261225-o78: the rim-window blender change map — change =
- *  |post − pre| / max(pre) per texel over the rect window's changed-able
- *  texels (those that held paint or lie in the changed window — pre > 0 or
- *  post > 0). Under the border-blend law the blob core is an identity (A == C),
- *  so the tip-footprint row measures the change over the rim strip the stroke
- *  straddles. */
-function blenderChangeMap(
+/** quick 261226-qeu: a single lane's rect statistic (the reliefDeposit row's
+ *  column-sum evidence). */
+function blenderRectStat(arr: Float32Array): {
+  texels: number
+  sum: number
+  max: number
+  mean: number
+} {
+  let sum = 0
+  let max = 0
+  for (let i = 0; i < arr.length; i += 1) {
+    const v = arr[i]!
+    sum += v
+    if (v > max) max = v
+  }
+  return {
+    texels: arr.length,
+    sum: round6(sum),
+    max: round6(max),
+    mean: round6(arr.length > 0 ? sum / arr.length : 0),
+  }
+}
+
+/** quick 261226-qeu: a lane's change map over a rect — the texels whose
+ *  |post − pre| clears `share` × the lane's own peak (max of pre/post), plus
+ *  that peak and the worst positive per-texel rise (the no-darkening evidence). */
+function blenderLaneChange(
   pre: Float32Array,
   post: Float32Array,
-  holeShare = 0.35,
-): BlenderChangeMap {
+  share: number,
+): {
+  changed: Uint8Array
+  count: number
+  maxPre: number
+  maxPost: number
+  worstRise: number
+} {
   let maxPre = 0
-  for (let i = 0; i < pre.length; i += 1) if (pre[i]! > maxPre) maxPre = pre[i]!
-  const changes: number[] = []
-  if (maxPre > 0) {
-    for (let i = 0; i < pre.length; i += 1) {
-      const p = pre[i]!
-      const q = post[i]!
-      if (p <= 0 && q <= 0) continue
-      changes.push(Math.abs(q - p) / maxPre)
+  let maxPost = 0
+  for (let i = 0; i < pre.length; i += 1) {
+    if (pre[i]! > maxPre) maxPre = pre[i]!
+    if (post[i]! > maxPost) maxPost = post[i]!
+  }
+  const scale = Math.max(maxPre, maxPost)
+  const floor = share * scale
+  const changed = new Uint8Array(pre.length)
+  let count = 0
+  let worstRise = -Infinity
+  for (let i = 0; i < pre.length; i += 1) {
+    const delta = post[i]! - pre[i]!
+    if (delta > worstRise) worstRise = delta
+    if (scale > 0 && delta !== 0 && Math.abs(delta) >= floor) {
+      changed[i] = 1
+      count += 1
     }
   }
-  const n = changes.length
-  if (n === 0) {
-    return { texels: 0, meanChange: 0, minChange: 0, maxChange: 0, changeStdev: 0, holeFraction: 0 }
+  return {
+    changed,
+    count,
+    maxPre,
+    maxPost,
+    worstRise: Number.isFinite(worstRise) ? worstRise : 0,
   }
-  let sum = 0
-  let minChange = Infinity
-  let maxChange = -Infinity
-  for (const v of changes) {
-    sum += v
-    if (v < minChange) minChange = v
-    if (v > maxChange) maxChange = v
+}
+
+/** quick 261226-qeu: the overlap of two change maps (the coupled row — colour
+ *  and relief share the gather coverage). */
+function blenderChangeOverlap(
+  a: Uint8Array,
+  b: Uint8Array,
+): {
+  colourChanged: number
+  reliefChanged: number
+  both: number
+  union: number
+  colourWithinRelief: number
+  reliefWithinColour: number
+  jaccard: number
+} {
+  const n = Math.min(a.length, b.length)
+  let ca = 0
+  let cb = 0
+  let both = 0
+  let union = 0
+  for (let i = 0; i < n; i += 1) {
+    const inA = a[i] === 1
+    const inB = b[i] === 1
+    if (inA) ca += 1
+    if (inB) cb += 1
+    if (inA && inB) both += 1
+    if (inA || inB) union += 1
   }
-  const mean = sum / n
-  let varSum = 0
-  for (const v of changes) varSum += (v - mean) * (v - mean)
-  const stdev = Math.sqrt(varSum / n)
-  let holes = 0
-  for (const v of changes) if (v < mean * holeShare) holes += 1
+  return {
+    colourChanged: ca,
+    reliefChanged: cb,
+    both,
+    union,
+    colourWithinRelief: ca > 0 ? round4(both / ca) : 0,
+    reliefWithinColour: cb > 0 ? round4(both / cb) : 0,
+    jaccard: union > 0 ? round4(both / union) : 0,
+  }
+}
+
+/** quick 261226-qeu: separable box blur with edge clamping (the gatherStructure
+ *  row's isotropic-blur reference). */
+function blenderBoxBlur(
+  arr: Float32Array,
+  width: number,
+  height: number,
+  radius: number,
+): Float32Array {
+  const r = Math.max(0, Math.round(radius))
+  const tmp = new Float32Array(arr.length)
+  for (let row = 0; row < height; row += 1) {
+    for (let col = 0; col < width; col += 1) {
+      const x0 = Math.max(0, col - r)
+      const x1 = Math.min(width - 1, col + r)
+      let sum = 0
+      for (let k = x0; k <= x1; k += 1) sum += arr[row * width + k]!
+      tmp[row * width + col] = sum / (x1 - x0 + 1)
+    }
+  }
+  const out = new Float32Array(arr.length)
+  for (let row = 0; row < height; row += 1) {
+    const y0 = Math.max(0, row - r)
+    const y1 = Math.min(height - 1, row + r)
+    for (let col = 0; col < width; col += 1) {
+      let sum = 0
+      for (let k = y0; k <= y1; k += 1) sum += tmp[k * width + col]!
+      out[row * width + col] = sum / (y1 - y0 + 1)
+    }
+  }
+  return out
+}
+
+interface BlenderStructureStats {
+  readonly texels: number
+  readonly meanT: number
+  /** RMS of the high-pass residual (T − boxBlur(T, hpRadius)): the field's
+   *  fine structure. */
+  readonly hpRms: number
+  /** The same high-pass RMS on the isotropically blurred copy — the blur
+   *  reference. A smooth field reads ~1 against it. */
+  readonly blurHpRms: number
+  /** hpRms / blurHpRms: the structural proof — a lane/tip texture keeps a
+   *  high ratio; an isotropic-blurred field collapses toward 1. */
+  readonly structureRatio: number
+  /** Mean |ΔT| along the stroke (columns) — the travel direction. */
+  readonly alongGrad: number
+  /** Mean |ΔT| across the stroke (rows) — the bristle-lane direction. */
+  readonly acrossGrad: number
+  /** acrossGrad / alongGrad: bristle lanes run ALONG the stroke, so the
+   *  across variation outruns the along one. */
+  readonly anisotropy: number
+  /** Std of the across-stroke profile (row means). */
+  readonly rowStd: number
+  /** Std of the along-stroke profile (column means). */
+  readonly colStd: number
+  /** rowStd / colStd: the across profile outruns the along one. */
+  readonly laneContrast: number
+  /** RMS of the residual after an ACROSS-only box mean (radius hpRadius) —
+   *  the across-lane high-frequency structure. */
+  readonly acrossHpRms: number
+  /** RMS of the residual after an ALONG-only box mean (radius hpRadius). */
+  readonly alongHpRms: number
+  /** acrossHpRms / alongHpRms: > 1 means the fine structure lives across the
+   *  stroke (bristle lanes along the travel), < 1 means it lives along it. */
+  readonly acrossHpRatio: number
+  /** The same two residuals on the isotropically blurred copy. */
+  readonly acrossHpBlurRms: number
+  readonly alongHpBlurRms: number
+  /** Mean within-column variance (across variation per column). */
+  readonly colVar: number
+  /** Mean within-row variance (along variation per row). */
+  readonly rowVar: number
+  /** colVar / rowVar. */
+  readonly varRatio: number
+}
+
+/** quick 261226-qeu: the gatherStructure row's structural measure over one
+ *  rect of the relief T field (rows bottom-up, width × height). */
+function blenderStructureStats(
+  T: Float32Array,
+  width: number,
+  height: number,
+  hpRadius: number,
+  blurRadius: number,
+): BlenderStructureStats {
+  const n = Math.min(T.length, width * height)
+  // The high-pass residual is (field − box mean at hpRadius): one box pass on
+  // the raw field and one on the isotropically blurred copy.
+  const blurred = blenderBoxBlur(T.subarray(0, n), width, height, blurRadius)
+  const boxT = blenderBoxBlur(T.subarray(0, n), width, height, hpRadius)
+  const boxBlur = blenderBoxBlur(blurred, width, height, hpRadius)
+  let sumT = 0
+  let sumHp2 = 0
+  let sumBlur2 = 0
+  for (let i = 0; i < n; i += 1) {
+    sumT += T[i]!
+    const a = T[i]! - boxT[i]!
+    const b = blurred[i]! - boxBlur[i]!
+    sumHp2 += a * a
+    sumBlur2 += b * b
+  }
+  const meanT = n > 0 ? sumT / n : 0
+  const hpRms = n > 0 ? Math.sqrt(sumHp2 / n) : 0
+  const blurHpRms = n > 0 ? Math.sqrt(sumBlur2 / n) : 0
+  let alongSum = 0
+  let alongN = 0
+  for (let row = 0; row < height; row += 1) {
+    for (let col = 0; col + 1 < width; col += 1) {
+      alongSum += Math.abs(T[row * width + col + 1]! - T[row * width + col]!)
+      alongN += 1
+    }
+  }
+  let acrossSum = 0
+  let acrossN = 0
+  for (let row = 0; row + 1 < height; row += 1) {
+    for (let col = 0; col < width; col += 1) {
+      acrossSum += Math.abs(T[(row + 1) * width + col]! - T[row * width + col]!)
+      acrossN += 1
+    }
+  }
+  const alongGrad = alongN > 0 ? alongSum / alongN : 0
+  const acrossGrad = acrossN > 0 ? acrossSum / acrossN : 0
+  // Row means (the across-stroke profile) and column means (the along-stroke
+  // profile): lane structure makes the across profile vary.
+  const rowMeans = new Float64Array(height)
+  for (let row = 0; row < height; row += 1) {
+    let sum = 0
+    for (let col = 0; col < width; col += 1) sum += T[row * width + col]!
+    rowMeans[row] = width > 0 ? sum / width : 0
+  }
+  const colMeans = new Float64Array(width)
+  for (let col = 0; col < width; col += 1) {
+    let sum = 0
+    for (let row = 0; row < height; row += 1) sum += T[row * width + col]!
+    colMeans[col] = height > 0 ? sum / height : 0
+  }
+  const meanOf = (arr: Float64Array): number => {
+    let s = 0
+    for (let i = 0; i < arr.length; i += 1) s += arr[i]!
+    return arr.length > 0 ? s / arr.length : 0
+  }
+  const stdOf = (arr: Float64Array): number => {
+    const m = meanOf(arr)
+    let s = 0
+    for (let i = 0; i < arr.length; i += 1) {
+      const d = arr[i]! - m
+      s += d * d
+    }
+    return arr.length > 0 ? Math.sqrt(s / arr.length) : 0
+  }
+  const rowStd = stdOf(rowMeans)
+  const colStd = stdOf(colMeans)
+  // Directional high-pass residuals: subtract the ACROSS-only (row) mean or
+  // the ALONG-only (column) mean at radius hpRadius — a lane running along
+  // the stroke leaves an across residual, an along streak a along residual.
+  const r = Math.max(0, Math.round(hpRadius))
+  const meanAcross = (src: Float32Array, row: number, col: number): number => {
+    const y0 = Math.max(0, row - r)
+    const y1 = Math.min(height - 1, row + r)
+    let s = 0
+    for (let k = y0; k <= y1; k += 1) s += src[k * width + col]!
+    return s / (y1 - y0 + 1)
+  }
+  const meanAlong = (src: Float32Array, row: number, col: number): number => {
+    const x0 = Math.max(0, col - r)
+    const x1 = Math.min(width - 1, col + r)
+    let s = 0
+    for (let k = x0; k <= x1; k += 1) s += src[row * width + k]!
+    return s / (x1 - x0 + 1)
+  }
+  let acrossSum2 = 0
+  let alongSum2 = 0
+  let acrossBlurSum2 = 0
+  let alongBlurSum2 = 0
+  for (let row = 0; row < height; row += 1) {
+    for (let col = 0; col < width; col += 1) {
+      const i = row * width + col
+      const a = T[i]! - meanAcross(T, row, col)
+      const b = T[i]! - meanAlong(T, row, col)
+      acrossSum2 += a * a
+      alongSum2 += b * b
+      const ab = blurred[i]! - meanAcross(blurred, row, col)
+      const bb = blurred[i]! - meanAlong(blurred, row, col)
+      acrossBlurSum2 += ab * ab
+      alongBlurSum2 += bb * bb
+    }
+  }
+  const acrossHpRms = n > 0 ? Math.sqrt(acrossSum2 / n) : 0
+  const alongHpRms = n > 0 ? Math.sqrt(alongSum2 / n) : 0
+  const acrossHpBlurRms = n > 0 ? Math.sqrt(acrossBlurSum2 / n) : 0
+  const alongHpBlurRms = n > 0 ? Math.sqrt(alongBlurSum2 / n) : 0
+  // Mean within-column / within-row variance.
+  let colVarSum = 0
+  let rowVarSum = 0
+  if (width > 0 && height > 0) {
+    for (let col = 0; col < width; col += 1) {
+      let s = 0
+      let s2 = 0
+      for (let row = 0; row < height; row += 1) {
+        const v = T[row * width + col]!
+        s += v
+        s2 += v * v
+      }
+      const m = s / height
+      colVarSum += s2 / height - m * m
+    }
+    for (let row = 0; row < height; row += 1) {
+      let s = 0
+      let s2 = 0
+      for (let col = 0; col < width; col += 1) {
+        const v = T[row * width + col]!
+        s += v
+        s2 += v * v
+      }
+      const m = s / width
+      rowVarSum += s2 / width - m * m
+    }
+  }
+  const colVar = width > 0 ? colVarSum / width : 0
+  const rowVar = height > 0 ? rowVarSum / height : 0
   return {
     texels: n,
-    meanChange: round4(mean),
-    minChange: round4(minChange),
-    maxChange: round4(maxChange),
-    changeStdev: round4(stdev),
-    holeFraction: round4(holes / n),
+    meanT: round6(meanT),
+    hpRms: round6(hpRms),
+    blurHpRms: round6(blurHpRms),
+    structureRatio: round4(blurHpRms > 0 ? hpRms / blurHpRms : 0),
+    alongGrad: round6(alongGrad),
+    acrossGrad: round6(acrossGrad),
+    anisotropy: round4(alongGrad > 0 ? acrossGrad / alongGrad : 0),
+    rowStd: round6(rowStd),
+    colStd: round6(colStd),
+    laneContrast: round4(colStd > 0 ? rowStd / colStd : 0),
+    acrossHpRms: round6(acrossHpRms),
+    alongHpRms: round6(alongHpRms),
+    acrossHpRatio: round4(alongHpRms > 0 ? acrossHpRms / alongHpRms : 0),
+    acrossHpBlurRms: round6(acrossHpBlurRms),
+    alongHpBlurRms: round6(alongHpBlurRms),
+    colVar: round6(colVar),
+    rowVar: round6(rowVar),
+    varRatio: round4(rowVar > 0 ? colVar / rowVar : 0),
   }
 }
 
@@ -16110,14 +16402,19 @@ function run(
         row8,
       }
     }
-    // quick 261225-hvk (Quick Prompt 03): the Blender evidence scene, rebuilt
-    // by quick 261225-o78 to the in-place border-blend law (the 2026-12-25
-    // artist ruling: the blender blends the border with the other colour in
-    // place — colour medium only, no water, no push). Every row is raw measured
-    // evidence; the pass flags carry the acceptance bar and the thresholds are
-    // echoed so a retune moves one object.
+    // quick 261226-qeu (GSD-QUICK-PROMPT-08): the Blender evidence scene,
+    // rebuilt to the pigment-free Medium law (the 2026-12-25 artist ruling:
+    // a Blend stroke is the selected Medium surface-bristle stroke with the
+    // palette pigment suppressed — gather lanes + tip, relief + edge ridge,
+    // canvas-pickup colour through the convex lerp, no water, no push, inert
+    // on blank paper). Every row is raw measured evidence; the pass flags
+    // carry the acceptance bar and the thresholds are echoed so a retune moves
+    // one object.
     if (scenario === 'blender') {
       const bi = blenderInternals(engine)
+      // Pin the Pressure-size addition to 0 so radius() reads the size ×
+      // dilution law only (a size-32 footprint is the pure brush radius).
+      engine.setSolidTuning({ pressureSize: 0 })
       const settleAll = () => {
         for (let tick = 0; tick <= SETTLE_TICKS; tick += 1) adapter.stepTick(tick)
         adapter.fix()
@@ -16146,505 +16443,532 @@ function run(
         adapter.applyStroke(makeStroke(entry))
         settleAll()
       }
-      let mutation = BLENDER_MUTATION_BASE
-      const nextMutation = () => {
-        mutation += 1
-        return mutation
-      }
-      const brushSrc = (color: string, opts: BlenderStrokeOpts): ScriptEntry =>
-        blenderEntry({
-          points: blenderTap(BLENDER_SOURCE_X, BLENDER_ROW_Y, 1),
-          color,
-          tool: 'brush',
-          params: blenderStrokeParams(opts),
-          mutationId: nextMutation(),
-        })
-      const sweepEntry = (
-        direction: 'lr' | 'rl',
+      // Fixed per-stroke mutation ids: paired arms reuse the SAME id so the
+      // trace seed (hashMutationId) is identical and the pair differs only by
+      // the law variable under test.
+      const mut = {
+        blankInert: BLENDER_MUTATION_BASE + 0x01,
+        controlBar: BLENDER_MUTATION_BASE + 0x02,
+        controlBlend: BLENDER_MUTATION_BASE + 0x03,
+        barRed: BLENDER_MUTATION_BASE + 0x10,
+        barBlue: BLENDER_MUTATION_BASE + 0x11,
+        borderBlend: BLENDER_MUTATION_BASE + 0x12,
+        borderControl: BLENDER_MUTATION_BASE + 0x13,
+        gsUnderlay: BLENDER_MUTATION_BASE + 0x20,
+        gsBlend: BLENDER_MUTATION_BASE + 0x21,
+        reliefUnderlay: BLENDER_MUTATION_BASE + 0x30,
+        reliefBlend: BLENDER_MUTATION_BASE + 0x31,
+        ridgeUnderlay: BLENDER_MUTATION_BASE + 0x32,
+        ridgeBlend: BLENDER_MUTATION_BASE + 0x33,
+        replaySource: BLENDER_MUTATION_BASE + 0x40,
+        replayBlend: BLENDER_MUTATION_BASE + 0x41,
+        coupledRed: BLENDER_MUTATION_BASE + 0x50,
+        coupledBlue: BLENDER_MUTATION_BASE + 0x51,
+        coupledBlend: BLENDER_MUTATION_BASE + 0x52,
+        screenUnderlay: BLENDER_MUTATION_BASE + 0x60,
+        screenBlend: BLENDER_MUTATION_BASE + 0x61,
+      } as const
+      const brushEntry = (
+        points: readonly AquarellePoint[],
+        color: string,
         opts: BlenderStrokeOpts,
-        y = BLENDER_ROW_Y,
-        textureId?: string,
+        mutationId: number,
       ): ScriptEntry =>
-        blenderEntry({
-          points:
-            direction === 'lr'
-              ? blenderRun(y, BLENDER_SWEEP_X0, BLENDER_SWEEP_X1, 1)
-              : blenderRun(y, BLENDER_SWEEP_X1, BLENDER_SWEEP_X0, 1),
-          color: STROKE_COLOR,
-          params: blenderStrokeParams(opts),
-          mutationId: nextMutation(),
-          ...(textureId !== undefined ? { textureId } : {}),
-        })
+        blenderEntry({ points, color, tool: 'brush', params: blenderStrokeParams(opts), mutationId })
+      const blendEntry = (
+        points: readonly AquarellePoint[],
+        opts: BlenderStrokeOpts,
+        mutationId: number,
+      ): ScriptEntry =>
+        blenderEntry({ points, color: STROKE_COLOR, params: blenderStrokeParams(opts), mutationId })
 
-      // Thresholds re-derived per class from measurement (quick 261225-o78,
+      // Thresholds re-derived per row class from measurement (quick 261226-qeu;
       // the measured value beside each chosen threshold is recorded in the
-      // SUMMARY): gain/shift floors at most half the measured value and never
-      // below the committed gate (mixOverlapGainMin 0.08, tipTexturedHoleMin
-      // 0.2, tipHoleRatioMin 2, tipCovRatioMin 1.2, reliefPeakDropMin 0.32 =
-      // half of the 0.656463 measured peak drop rounded down); keep-band
-      // floors held at the committed band — never halved (keepFracMin 0.85,
-      // wetKeepMin 0.8) — with reliefPeakKeepMin set just below the measured
-      // peak keep (0.7794 -> 0.75); ceilings measured + margin capped at the
-      // committed ceiling (tipRoundHoleMax 0.13 of the 0.1035 measured round
-      // hole share; coupledChangeRatioMax 1.5 of the 1.1325 measured ratio).
+      // SUMMARY): never loosened to pass.
       const thresholds = {
-        keepFracMin: 0.85,
-        keepFracMax: 1.02,
         fieldZeroMax: 0.000001,
-        mixOverlapGainMin: 0.08,
+        mixOverlapGainMin: 0.02,
+        mixCensusGainMin: 0.05,
         noDarkenTol: 0.01,
-        reliefPeakDropMin: 0.32,
-        reliefPeakKeepMin: 0.75,
-        coupledChangeRatioMax: 1.5,
-        tipRoundHoleMax: 0.13,
-        tipTexturedHoleMin: 0.2,
-        tipHoleRatioMin: 2,
-        tipCovRatioMin: 1.2,
-        wetKeepMin: 0.8,
-        wetKeepMax: 1.02,
-        wetShiftMax: 0.005,
-        dryMaxSum: 0.000001,
+        interiorRelDeltaMax: 0.01,
+        interiorLossMax: 0.01,
+        radiusRatioTol: 0.001,
+        structureHpRmsMin: 0.15,
+        structureRatioMin: 3,
+        colVarMin: 0.1,
+        laneContrastMin: 0.5,
+        reliefRiseMin: 0.01,
+        reliefRiseFracMin: 1.01,
+        ridgeContrastMin: 0.1,
+        coupledShare: 0.05,
+        coupledMinTexels: 10,
+        coupledWithinMin: 0.5,
       }
 
-      // Row (f) — blank-inert FIRST, on the pristine engine: the gate returns
-      // before any touch, snapshot or fluid push, so every lane stays zero.
-      freshSheet()
-      const blankBefore = {
-        state: blenderState(engine),
-        sums: blenderRectSums(engine, sheet),
-        digest: blenderFieldDigest(engine, sheet),
-      }
-      paint(sweepEntry('lr', { blendStrength: 100, dilution: 100 }))
-      const blankAfter = {
-        state: blenderState(engine),
-        sums: blenderRectSums(engine, sheet),
-        digest: blenderFieldDigest(engine, sheet),
-      }
       const blankAllZero = (s: { colour: number; relief: number; cover: number; wet: number }) =>
         Math.abs(s.colour) <= thresholds.fieldZeroMax &&
         Math.abs(s.relief) <= thresholds.fieldZeroMax &&
         Math.abs(s.cover) <= thresholds.fieldZeroMax &&
         Math.abs(s.wet) <= thresholds.fieldZeroMax
+      const blankRead = () => ({
+        state: blenderState(engine),
+        sums: blenderRectSums(engine, sheet),
+        wet: blenderWetPixelCount(engine, sheet),
+        digest: blenderFieldDigest(engine, sheet),
+      })
+
+      // Row (i) — blank-inert: a Blend stroke on a blank sheet touches nothing
+      // (the stamp() guard breaks before any touch, snapshot, rng or draw), and
+      // blendStrength 0 on a painted sheet is inert the same way.
+      freshSheet()
+      const blankBefore = blankRead()
+      paint(
+        blendEntry(
+          blenderRun(BLENDER_ROW_Y, BLENDER_SWEEP_X0, BLENDER_SWEEP_X1, 1),
+          { blendStrength: 100, dilution: 100 },
+          mut.blankInert,
+        ),
+      )
+      const blankAfter = blankRead()
+      freshSheet()
+      paint(brushEntry(blenderRun(BLENDER_ROW_Y, 0.3, 0.7, 1), STROKE_COLOR, { size: 12, emboss: 0 }, mut.controlBar))
+      const controlBefore = blankRead()
+      paint(
+        blendEntry(
+          blenderRun(BLENDER_ROW_Y, BLENDER_SWEEP_X0, BLENDER_SWEEP_X1, 1),
+          { size: 12, blendStrength: 0, dilution: 50 },
+          mut.controlBlend,
+        ),
+      )
+      const controlAfter = blankRead()
       const rowBlankInert = {
         before: blankBefore,
         after: blankAfter,
         allZero: blankAllZero(blankAfter.sums),
         digestEqual: blankBefore.digest === blankAfter.digest,
+        control: {
+          before: controlBefore,
+          after: controlAfter,
+          digestEqual: controlBefore.digest === controlAfter.digest,
+          hasPaintBefore: controlBefore.state.hasPaint,
+          hasPaintAfter: controlAfter.state.hasPaint,
+        },
         pass:
           !blankBefore.state.hasPaint &&
           blankAllZero(blankBefore.sums) &&
           blankAllZero(blankAfter.sums) &&
           blankBefore.digest === blankAfter.digest &&
-          !blankAfter.state.hasPaint,
+          !blankAfter.state.hasPaint &&
+          blankBefore.wet.pixels === 0 &&
+          blankAfter.wet.pixels === 0 &&
+          controlBefore.state.hasPaint &&
+          controlAfter.state.hasPaint &&
+          controlBefore.digest === controlAfter.digest,
       }
 
-      // Row (a) — border-blend: two dry bars meet at the seam x = 0.5 (red on
-      // [0.20, 0.50], blue on [0.50, 0.80] at BLENDER_ROW_Y, size 12). The
-      // blender stroke runs ALONG the seam at the app defaults (Blend strength
-      // 50 / Dilution 50): the in-place kernel average mixes the colours
-      // meeting at the border — the mixed-pigment overlap grows, the colour
-      // total stays in the keep band and a control band away from the stroke
-      // is byte-identical. The control band sits at x [0.20, 0.28]: the dry
-      // drain grows the engine's active rect ~32 px past the stroke's stamp
-      // rect (left edge x = 0.38 -> x ≈ 0.32) and the settle's residual decay
-      // must not reach the band, so it clears that grown edge.
-      const seamHalf = 0.06
+      // Row (ii) — border-blend: two dry bands meet at the seam x = 0.5 (red
+      // centred at 0.44, blue at 0.56, size 32, brush = bristle-round — their
+      // soft edges abut across x = 0.5 so the seam carries both pigments).
+      // One Blend stroke runs ALONG the seam at the app defaults (Blend
+      // strength 50 / Dilution 50): the gather's carried colour mixes across
+      // the border (the red/blue least-squares overlap and the mixed census
+      // grow) while the colour stays BOUNDED (neither the per-texel colour
+      // magnitude nor the column mass exceeds its pre-stroke maximum — the
+      // convex lerp never darkens), the band interiors keep their combined
+      // colour (no bleach; compared on the combined 7-coefficient field
+      // because the settle ticks' Dry fix migrates ink → fixed), the radius
+      // law reads blendSpread(0.5), and a blendStrength-0 control leaves the
+      // same digest. The old-law centroid shift is kept as evidence only: the
+      // new law's contract (SPEC §6) does not claim a stationary border.
+      const seamHalfX = 0.06
+      const seamHalfY = 0.11
       const seamRect: EdgeRect = {
-        x0: Math.round((BLENDER_SOURCE_X - 0.08) * sheet),
-        x1: Math.round((BLENDER_SOURCE_X + 0.08) * sheet),
-        y0: Math.max(0, Math.round((BLENDER_ROW_Y - seamHalf) * sheet)),
-        y1: Math.min(sheet, Math.round((BLENDER_ROW_Y + seamHalf) * sheet)),
+        x0: Math.max(0, Math.round((BLENDER_SOURCE_X - seamHalfX) * sheet)),
+        x1: Math.min(sheet, Math.round((BLENDER_SOURCE_X + seamHalfX) * sheet)),
+        y0: Math.max(0, Math.round((BLENDER_ROW_Y - seamHalfY) * sheet)),
+        y1: Math.min(sheet, Math.round((BLENDER_ROW_Y + seamHalfY) * sheet)),
       }
-      const seamControlRect: EdgeRect = {
-        x0: Math.round(0.2 * sheet),
-        x1: Math.round(0.28 * sheet),
-        y0: Math.max(0, Math.round((BLENDER_ROW_Y - seamHalf) * sheet)),
-        y1: Math.min(sheet, Math.round((BLENDER_ROW_Y + seamHalf) * sheet)),
+      const redInteriorRect: EdgeRect = {
+        x0: Math.round(0.36 * sheet),
+        x1: Math.round(0.42 * sheet),
+        y0: seamRect.y0,
+        y1: seamRect.y1,
       }
-      const seamProfile = () =>
-        blenderColumnProfile(blenderColumnMass(readEdgeDocFields(engine, sheet, seamRect), 'colour'))
-      const seamOverlap = () =>
-        blenderMixOverlap(blenderMixColumnSplit(engine, sheet, seamRect, BLENDER_MIX_RED, BLENDER_MIX_BLUE))
-      const dryBar = (color: string, x0: number, x1: number) =>
+      const blueInteriorRect: EdgeRect = {
+        x0: Math.round(0.58 * sheet),
+        x1: Math.round(0.64 * sheet),
+        y0: seamRect.y0,
+        y1: seamRect.y1,
+      }
+      const seamSplit = () => {
+        const split = blenderMixColumnSplit(engine, sheet, seamRect, BLENDER_MIX_RED, BLENDER_MIX_BLUE)
+        return { split, overlap: blenderMixOverlap(split) }
+      }
+      const seamMass = () => blenderColumnMass(readEdgeDocFields(engine, sheet, seamRect), 'colour')
+      const seamProfile = (cols: Float64Array) => blenderColumnProfile(cols)
+      const paintBars = () => {
         paint(
-          blenderEntry({
-            points: blenderRun(BLENDER_ROW_Y, x0, x1, 1),
-            color,
-            tool: 'brush',
-            params: blenderStrokeParams({ size: 12, emboss: 0 }),
-            mutationId: nextMutation(),
-          }),
+          brushEntry(
+            blenderRunVertical(0.44, 0.2, 0.8, 1, 25),
+            BLENDER_MIX_RED,
+            { size: 32, emboss: 0 },
+            mut.barRed,
+          ),
         )
+        paint(
+          brushEntry(
+            blenderRunVertical(0.56, 0.2, 0.8, 1, 25),
+            BLENDER_MIX_BLUE,
+            { size: 32, emboss: 0 },
+            mut.barBlue,
+          ),
+        )
+      }
       freshSheet()
-      dryBar(BLENDER_MIX_RED, 0.2, 0.5)
-      dryBar(BLENDER_MIX_BLUE, 0.5, 0.8)
-      const borderPre = seamProfile()
-      const borderOverlapPre = seamOverlap()
-      const borderControlBefore = blenderRectDigest(engine, sheet, seamControlRect)
-      adapter.applyStroke(
-        makeStroke(
-          blenderEntry({
-            points: blenderRunVertical(BLENDER_SOURCE_X, BLENDER_ROW_Y - 0.08, BLENDER_ROW_Y + 0.08, 1),
-            color: STROKE_COLOR,
-            params: blenderStrokeParams({ size: 12, blendStrength: 50, dilution: 50 }),
-            mutationId: nextMutation(),
-          }),
+      paintBars()
+      const borderMassPre = seamMass()
+      const borderPre = seamProfile(borderMassPre)
+      const borderSplitPre = seamSplit()
+      const borderOverlapPre = borderSplitPre.overlap
+      const borderCensusPre = blenderMixCensus(engine, sheet, seamRect, BLENDER_MIX_RED, BLENDER_MIX_BLUE)
+      const borderColourPre = blenderColourMagnitude(engine, sheet, seamRect)
+      let borderPreMax = 0
+      for (let i = 0; i < borderColourPre.length; i += 1) {
+        if (borderColourPre[i]! > borderPreMax) borderPreMax = borderColourPre[i]!
+      }
+      const borderRedBefore = blenderColourMagnitude(engine, sheet, redInteriorRect)
+      const borderBlueBefore = blenderColourMagnitude(engine, sheet, blueInteriorRect)
+      paint(
+        blendEntry(
+          blenderRunVertical(BLENDER_SOURCE_X, BLENDER_ROW_Y - 0.08, BLENDER_ROW_Y + 0.08, 1),
+          { size: 12, blendStrength: 50, dilution: 50 },
+          mut.borderBlend,
         ),
       )
-      settleAll()
-      const borderPost = seamProfile()
-      const borderOverlapPost = seamOverlap()
-      const borderControlAfter = blenderRectDigest(engine, sheet, seamControlRect)
-      const borderKeepFrac = borderPre.total > 0 ? round4(borderPost.total / borderPre.total) : 0
-      const borderOverlapGain =
-        borderOverlapPre > 0 ? round4(borderOverlapPost / borderOverlapPre - 1) : 0
+      const borderMassPost = seamMass()
+      const borderPost = seamProfile(borderMassPost)
+      const borderSplitPost = seamSplit()
+      const borderOverlapPost = borderSplitPost.overlap
+      const borderCensusPost = blenderMixCensus(engine, sheet, seamRect, BLENDER_MIX_RED, BLENDER_MIX_BLUE)
+      const borderColourPost = blenderColourMagnitude(engine, sheet, seamRect)
+      let borderPostMax = 0
+      let borderWorstDelta = -Infinity
+      for (let i = 0; i < borderColourPost.length; i += 1) {
+        const v = borderColourPost[i]!
+        if (v > borderPostMax) borderPostMax = v
+        const delta = v - borderColourPre[i]!
+        if (delta > borderWorstDelta) borderWorstDelta = delta
+      }
+      const borderRedDelta = blenderColourDelta(
+        borderRedBefore,
+        blenderColourMagnitude(engine, sheet, redInteriorRect),
+      )
+      const borderBlueDelta = blenderColourDelta(
+        borderBlueBefore,
+        blenderColourMagnitude(engine, sheet, blueInteriorRect),
+      )
+      const borderSeamShift = round4(borderPost.centroid - borderPre.centroid)
+      const borderOverlapGain = borderOverlapPre > 0 ? round4(borderOverlapPost / borderOverlapPre - 1) : 0
+      const borderCensusGain =
+        borderCensusPre.mixed > 0 ? round4(borderCensusPost.mixed / borderCensusPre.mixed - 1) : 0
+      const borderMassRise = round6(borderPost.total - borderPre.total)
+      const borderMassFrac = borderPre.total > 0 ? round4(borderPost.total / borderPre.total) : 0
+      const borderColumnMassRise = round6(
+        Math.max(...Array.from(borderMassPost, (v, i) => v - (borderMassPre[i] ?? 0))),
+      )
+      const borderColMaxPre = round6(Math.max(...Array.from(borderMassPre)))
+      const borderColMaxPost = round6(Math.max(...Array.from(borderMassPost)))
+      const r4 = (arr: Float64Array) => Array.from(arr, (v) => round4(v))
+      // The radius law: after the Blend stroke's configure the engine params
+      // hold dilution 0.5 (canonical 50) — radius('blender') is blendSpread(0.5)
+      // times radius('brush') on the same brush.
+      const brushRadiusUv = typeof bi.radius === 'function' ? bi.radius('brush', 1, 0, 1) : 0
+      const blendRadiusUv = typeof bi.radius === 'function' ? bi.radius('blender', 1, 0, 1) : 0
+      const radiusRatio = brushRadiusUv > 0 ? round6(blendRadiusUv / brushRadiusUv) : 0
+      const expectedSpread = blendSpread(0.5)
+      // Control: a blendStrength-0 Blend stroke on the same bars is inert.
+      freshSheet()
+      paintBars()
+      const borderControlBefore = blenderFieldDigest(engine, sheet)
+      paint(
+        blendEntry(
+          blenderRunVertical(BLENDER_SOURCE_X, BLENDER_ROW_Y - 0.08, BLENDER_ROW_Y + 0.08, 1),
+          { size: 12, blendStrength: 0, dilution: 50 },
+          mut.borderControl,
+        ),
+      )
+      const borderControlAfter = blenderFieldDigest(engine, sheet)
       const rowBorderBlend = {
+        law: { spread: round6(blendSpread(0.5)), weight: round6(blendWeight(0.5)) },
+        radius: {
+          brush: round6(brushRadiusUv),
+          blend: round6(blendRadiusUv),
+          ratio: radiusRatio,
+          expected: round6(expectedSpread),
+        },
         pre: borderPre,
         post: borderPost,
-        keepFrac: borderKeepFrac,
+        seamShift: borderSeamShift,
         mixOverlapPre: borderOverlapPre,
         mixOverlapPost: borderOverlapPost,
         mixOverlapGain: borderOverlapGain,
-        control: {
-          rect: seamControlRect,
-          before: borderControlBefore,
-          after: borderControlAfter,
+        mixCensusPre: borderCensusPre,
+        mixCensusPost: borderCensusPost,
+        mixCensusGain: borderCensusGain,
+        massRise: borderMassRise,
+        massFrac: borderMassFrac,
+        columnMassRise: borderColumnMassRise,
+        columnMax: { pre: borderColMaxPre, post: borderColMaxPost },
+        preMax: round6(borderPreMax),
+        postMax: round6(borderPostMax),
+        worstTexelDelta: round6(borderWorstDelta),
+        interiors: {
+          red: borderRedDelta,
+          blue: borderBlueDelta,
+        },
+        control: { before: borderControlBefore, after: borderControlAfter },
+        columns: {
+          massPre: r4(borderMassPre),
+          massPost: r4(borderMassPost),
+          redPre: r4(borderSplitPre.split.red),
+          redPost: r4(borderSplitPost.split.red),
+          bluePre: r4(borderSplitPre.split.blue),
+          bluePost: r4(borderSplitPost.split.blue),
         },
         pass:
           borderPre.total > 0 &&
-          borderKeepFrac >= thresholds.keepFracMin &&
-          borderKeepFrac <= thresholds.keepFracMax &&
+          borderOverlapPost > borderOverlapPre &&
           borderOverlapGain >= thresholds.mixOverlapGainMin &&
+          borderCensusGain >= thresholds.mixCensusGainMin &&
+          borderPreMax > 0 &&
+          borderPostMax <= borderPreMax + thresholds.noDarkenTol &&
+          borderColMaxPost <= borderColMaxPre + thresholds.noDarkenTol &&
+          borderRedDelta.maxRel <= thresholds.interiorRelDeltaMax &&
+          borderBlueDelta.maxRel <= thresholds.interiorRelDeltaMax &&
+          borderRedDelta.loss <= thresholds.interiorLossMax &&
+          borderBlueDelta.loss <= thresholds.interiorLossMax &&
+          Math.abs(radiusRatio - expectedSpread) <= thresholds.radiusRatioTol &&
           borderControlBefore === borderControlAfter,
       }
 
-      // Row (b) — no-darkening: a full-strength, wide blender sweep over a
-      // painted blob. C' = C(1 - a) + A x a is a convex combination of the
-      // snapshot, so no texel exceeds the source maximum and the band's colour
-      // total cannot grow.
-      freshSheet()
-      paint(brushSrc(STROKE_COLOR, { size: 12, emboss: 0 }))
-      const darkRect = blenderBandRect(sheet, BLENDER_ROW_Y, BLENDER_BAND_HALF)
-      const darkPre = blenderColourMagnitude(engine, sheet, darkRect)
-      let darkPreMax = 0
-      for (let i = 0; i < darkPre.length; i += 1) if (darkPre[i]! > darkPreMax) darkPreMax = darkPre[i]!
-      const darkPreSums = blenderRectSums(engine, sheet, darkRect)
-      paint(sweepEntry('lr', { blendStrength: 100, dilution: 100 }))
-      const darkPost = blenderColourMagnitude(engine, sheet, darkRect)
-      let darkPostMax = 0
-      for (let i = 0; i < darkPost.length; i += 1) if (darkPost[i]! > darkPostMax) darkPostMax = darkPost[i]!
-      let worstTexelDelta = -Infinity
-      for (let i = 0; i < darkPost.length; i += 1) {
-        const delta = darkPost[i]! - darkPre[i]!
-        if (delta > worstTexelDelta) worstTexelDelta = delta
+      // Row (iii) — gatherStructure: the Blend's thickness IS the bristle
+      // gather's coverage (the relief lane is written through the gather and
+      // has no blank-paper gate). A size-32 Blend stroke over a size-32
+      // underlay bar: the rect's T field carries the gather's tip-texture —
+      // a fine high-pass residual (hpRms), per-column variance (colVar: the
+      // mean within-column variance, i.e. across the stroke, present in
+      // every column) and an across-stroke profile contrast (laneContrast),
+      // and the same residual outruns the isotropically blurred copy by
+      // structureRatio (so the structure is real fine texture, not a smooth
+      // blob and not an isotropic blur). The directional diagnostics
+      // (anisotropy, acrossHpRatio, varRatio) are measured as evidence: in
+      // this scene the gather's fine structure is paper-tooth dominated and
+      // reads ~1, so the row does not claim directional anisotropy.
+      const gsRect: EdgeRect = {
+        x0: Math.round(0.42 * sheet),
+        x1: Math.round(0.58 * sheet),
+        y0: Math.round(0.44 * sheet),
+        y1: Math.round(0.56 * sheet),
       }
-      const darkPostSums = blenderRectSums(engine, sheet, darkRect)
-      const darkTotalKeepFrac =
-        darkPreSums.colour > 0 ? round4(darkPostSums.colour / darkPreSums.colour) : 0
-      const rowNoDarkening = {
-        preMax: round6(darkPreMax),
-        postMax: round6(darkPostMax),
-        worstTexelDelta: round6(worstTexelDelta),
-        totalKeepFrac: darkTotalKeepFrac,
+      freshSheet()
+      paint(brushEntry(blenderRun(BLENDER_ROW_Y, 0.3, 0.7, 1), STROKE_COLOR, { size: 32, emboss: 0 }, mut.gsUnderlay))
+      paint(
+        blendEntry(
+          blenderRun(BLENDER_ROW_Y, 0.25, 0.75, 1),
+          { size: 32, emboss: 100, blendStrength: 50, dilution: 0 },
+          mut.gsBlend,
+        ),
+      )
+      const gsFields = readEdgeDocFields(engine, sheet, gsRect)
+      const gsStats = blenderStructureStats(
+        gsFields.relief,
+        gsFields.width,
+        gsFields.height,
+        BLENDER_STRUCT_HP_RADIUS,
+        BLENDER_STRUCT_BLUR_RADIUS,
+      )
+      const rowGatherStructure = {
+        rect: gsRect,
+        hpRadius: BLENDER_STRUCT_HP_RADIUS,
+        blurRadius: BLENDER_STRUCT_BLUR_RADIUS,
+        stats: gsStats,
         pass:
-          darkPreMax > 0 &&
-          darkPostMax <= darkPreMax + thresholds.noDarkenTol &&
-          darkPreSums.colour > 0 &&
-          darkTotalKeepFrac <= thresholds.keepFracMax,
+          gsStats.meanT > 0 &&
+          gsStats.hpRms >= thresholds.structureHpRmsMin &&
+          gsStats.structureRatio >= thresholds.structureRatioMin &&
+          gsStats.colVar >= thresholds.colVarMin &&
+          gsStats.laneContrast >= thresholds.laneContrastMin,
       }
 
-      // Row (c) — relief-mix: a white (+Emboss 100) bump; colour is zero so
-      // the band profile reads pure thickness. Under the border-blend law the
-      // bump's peak drops (the kernel average mixes it with the blank around
-      // it) while the band total stays in the keep band — the bump is blended,
-      // not erased flat. The sweep is calibrated (Blend strength 20 / Dilution
-      // 50): at full strength the band total loses ~40% (keepFrac 0.60), below
-      // the committed keep band — the blend's per-dab convex average with a
-      // spatially varying mask is not mass-preserving away from the rim. A
-      // band away from the stroke stays all-zero and byte-identical.
+      // Row (iv) — reliefDeposit + edgeRidge: a Blend stroke deposits the
+      // Medium's relief (bristleReliefPass, gather coverage x uAmount) and the
+      // edge-thickness ridge is the Medium's own (uRidgeAmount x uReliefEdge x
+      // ridgePress). Deposit: size-32 underlay brush at emboss 10 lifts the
+      // sheet's thickness; the size-32 Blend (emboss 100, reliefEdge 0) adds
+      // its gather-coverage thickness — the rect's lane sum rises. Ridge: the
+      // paired arms (reliefEdge 0 vs 100, same geometry and mutation id) read
+      // the tooth-burial ridge bands over the same marker footprint: the ridge
+      // band rises on the edge arm while the body drops by the ridgeBasePress
+      // split — ridgeContrast is the edge rise over the base interior height.
+      const reliefRect: EdgeRect = {
+        x0: Math.round(0.3 * sheet),
+        x1: Math.round(0.7 * sheet),
+        y0: Math.round((BLENDER_ROW_Y - 0.1) * sheet),
+        y1: Math.round((BLENDER_ROW_Y + 0.1) * sheet),
+      }
       freshSheet()
-      paint(brushSrc('#ffffff', { size: 12, emboss: 100 }))
-      const reliefPre = blenderBandRead(engine, sheet, 'relief')
-      const reliefColourPre = blenderBandRead(engine, sheet, 'colour')
-      const reliefControlRect = blenderBandRect(sheet, BLENDER_DRY_ROW_Y, BLENDER_DRY_BAND_HALF)
-      const reliefControlBefore = blenderRectSums(engine, sheet, reliefControlRect)
-      const reliefControlDigestBefore = blenderRectDigest(engine, sheet, reliefControlRect)
-      paint(sweepEntry('lr', { blendStrength: 20, dilution: 50 }))
-      const reliefPost = blenderBandRead(engine, sheet, 'relief')
-      const reliefColourPost = blenderBandRead(engine, sheet, 'colour')
-      const reliefControlAfter = blenderRectSums(engine, sheet, reliefControlRect)
-      const reliefControlDigestAfter = blenderRectDigest(engine, sheet, reliefControlRect)
-      const reliefPeakDrop = round6(reliefPre.peakValue - reliefPost.peakValue)
-      const reliefPeakKeepFrac =
-        reliefPre.peakValue > 0 ? round4(reliefPost.peakValue / reliefPre.peakValue) : 0
-      const reliefKeepFrac = reliefPre.total > 0 ? round4(reliefPost.total / reliefPre.total) : 0
-      const rowReliefMix = {
-        pre: reliefPre,
-        post: reliefPost,
-        peakDrop: reliefPeakDrop,
-        peakKeepFrac: reliefPeakKeepFrac,
-        keepFrac: reliefKeepFrac,
-        colourPreTotal: reliefColourPre.total,
-        colourPostTotal: reliefColourPost.total,
-        control: {
-          rect: reliefControlRect,
-          before: reliefControlBefore,
-          after: reliefControlAfter,
-          digestBefore: reliefControlDigestBefore,
-          digestAfter: reliefControlDigestAfter,
+      paint(brushEntry(blenderRun(BLENDER_ROW_Y, 0.3, 0.7, 1), STROKE_COLOR, { size: 32, emboss: 10 }, mut.reliefUnderlay))
+      const reliefPre = blenderRectStat(readEdgeDocFields(engine, sheet, reliefRect).relief)
+      paint(
+        blendEntry(
+          blenderRun(BLENDER_ROW_Y, 0.25, 0.75, 1),
+          { size: 32, emboss: 100, blendStrength: 50, dilution: 0 },
+          mut.reliefBlend,
+        ),
+      )
+      const reliefPost = blenderRectStat(readEdgeDocFields(engine, sheet, reliefRect).relief)
+      const reliefRise = round6(reliefPost.sum - reliefPre.sum)
+      const reliefRiseFrac = reliefPre.sum > 0 ? round4(reliefPost.sum / reliefPre.sum) : 0
+      const reliefPeakRise = round6(reliefPost.max - reliefPre.max)
+      const ridgeArm = (reliefEdge: number) => {
+        freshSheet()
+        paint(brushEntry(blenderRun(BLENDER_ROW_Y, 0.3, 0.7, 1), STROKE_COLOR, { size: 32, emboss: 0 }, mut.ridgeUnderlay))
+        paint(
+          blendEntry(
+            blenderRun(BLENDER_ROW_Y, 0.25, 0.75, 1),
+            { size: 32, emboss: 100, blendStrength: 50, dilution: 0, reliefEdge },
+            mut.ridgeBlend,
+          ),
+        )
+        const field = toothBurialV3ReadField(engine, sheet)
+        const half = toothBurialV3HalfExtent(field, 'h', BLENDER_ROW_Y, 0.35, 0.65)
+        const radiusUv = typeof bi.radius === 'function' ? bi.radius('blender', 1, 0, 1) : 0
+        const bands = toothBurialV3RidgeBands(field, BLENDER_ROW_Y, half, radiusUv)
+        return { half, radiusUv, bands }
+      }
+      const ridgeOff = ridgeArm(0)
+      const ridgeOn = ridgeArm(100)
+      const bandSummary = (b: ToothBurialV3RidgeBand) => ({
+        texels: b.texels,
+        meanT: round6(b.meanT),
+        meanBandWeight: round6(b.meanBandWeight),
+        weightedMeanT: round6(b.weightedMeanT),
+      })
+      const ridgeRecord = (arm: { half: number; radiusUv: number; bands: ToothBurialV3RidgeBands }) => ({
+        half: round6(arm.half),
+        radiusUv: round6(arm.radiusUv),
+        interior: bandSummary(arm.bands.interior),
+        rim: bandSummary(arm.bands.rim),
+        ridge: bandSummary(arm.bands.ridge),
+      })
+      const ridgeEdgeRise = ridgeOn.bands.ridge.weightedMeanT - ridgeOff.bands.ridge.weightedMeanT
+      const ridgeInteriorRise = ridgeOn.bands.interior.meanT - ridgeOff.bands.interior.meanT
+      const ridgeContrast =
+        ridgeOff.bands.interior.meanT > 0
+          ? round4((ridgeEdgeRise - ridgeInteriorRise) / ridgeOff.bands.interior.meanT)
+          : 0
+      const ridgeSameTexels =
+        ridgeOff.bands.ridge.texels === ridgeOn.bands.ridge.texels &&
+        ridgeOn.bands.ridge.texels > 0 &&
+        ridgeOff.bands.interior.texels === ridgeOn.bands.interior.texels &&
+        ridgeOn.bands.interior.texels > 0
+      const rowReliefDeposit = {
+        rect: reliefRect,
+        deposit: {
+          pre: reliefPre,
+          post: reliefPost,
+          rise: reliefRise,
+          riseFrac: reliefRiseFrac,
+          peakRise: reliefPeakRise,
+        },
+        ridge: {
+          off: ridgeRecord(ridgeOff),
+          on: ridgeRecord(ridgeOn),
+          edgeRise: round6(ridgeEdgeRise),
+          interiorRise: round6(ridgeInteriorRise),
+          ridgeContrast,
+          sameTexels: ridgeSameTexels,
         },
         pass:
-          reliefPre.total > 0 &&
-          reliefPeakDrop >= thresholds.reliefPeakDropMin &&
-          reliefPeakKeepFrac >= thresholds.reliefPeakKeepMin &&
-          reliefKeepFrac >= thresholds.keepFracMin &&
-          reliefKeepFrac <= thresholds.keepFracMax &&
-          Math.abs(reliefColourPre.total) <= thresholds.fieldZeroMax &&
-          Math.abs(reliefColourPost.total) <= thresholds.fieldZeroMax &&
-          blankAllZero(reliefControlBefore) &&
-          blankAllZero(reliefControlAfter) &&
-          reliefControlDigestBefore === reliefControlDigestAfter,
+          reliefPre.sum > 0 &&
+          reliefRise >= thresholds.reliefRiseMin &&
+          reliefRiseFrac >= thresholds.reliefRiseFracMin &&
+          ridgeSameTexels &&
+          ridgeContrast >= thresholds.ridgeContrastMin &&
+          ridgeEdgeRise > ridgeInteriorRise &&
+          ridgeOn.bands.ridge.weightedMeanT > ridgeOn.bands.interior.meanT,
       }
 
-      // Row (d) — coupled: pigment and thickness on one blob are blended by the
-      // same mask, the same carry and the same kernel. The lane change
-      // fraction is 1 - keepFrac on that lane's band total; both lanes change
-      // together at the same order of magnitude while each keeps its load in
-      // the keep band; a single-lane arm leaves the other lane zero. The sweep
-      // uses the reliefMix calibration (Blend strength 20 / Dilution 50) so
-      // both lanes sit inside the keep band.
-      const coupledArm = (color: string, emboss: number) => {
-        freshSheet()
-        paint(brushSrc(color, { size: 12, emboss }))
-        const preColour = blenderBandRead(engine, sheet, 'colour')
-        const preRelief = blenderBandRead(engine, sheet, 'relief')
-        paint(sweepEntry('lr', { blendStrength: 20, dilution: 50 }))
-        const postColour = blenderBandRead(engine, sheet, 'colour')
-        const postRelief = blenderBandRead(engine, sheet, 'relief')
-        const colourKeepFrac = preColour.total > 0 ? round4(postColour.total / preColour.total) : 0
-        const reliefKeepFrac = preRelief.total > 0 ? round4(postRelief.total / preRelief.total) : 0
-        return {
-          preColour,
-          postColour,
-          preRelief,
-          postRelief,
-          colourKeepFrac,
-          reliefKeepFrac,
-          colourPeakKeep: preColour.peakValue > 0 ? round4(postColour.peakValue / preColour.peakValue) : 0,
-          reliefPeakKeep: preRelief.peakValue > 0 ? round4(postRelief.peakValue / preRelief.peakValue) : 0,
-          colourChangeFrac: round4(1 - colourKeepFrac),
-          reliefChangeFrac: round4(1 - reliefKeepFrac),
-        }
+      // Row (v) — coupled: pigment and thickness ride the SAME gather coverage.
+      // A red|blue seam under a size-32 Blend stroke (emboss 100): the colour
+      // change map (texels whose colour magnitude moves at least coupledShare
+      // of the lane peak) and the relief change map are computed on one rect;
+      // the colour-changed texels sit inside the relief footprint.
+      const coupledRect: EdgeRect = {
+        x0: Math.round(0.4 * sheet),
+        x1: Math.round(0.6 * sheet),
+        y0: Math.round((BLENDER_ROW_Y - 0.1) * sheet),
+        y1: Math.round((BLENDER_ROW_Y + 0.1) * sheet),
       }
-      const coupledBoth = coupledArm(STROKE_COLOR, 100)
-      const coupledColourOnly = coupledArm(STROKE_COLOR, 0)
-      const coupledReliefOnly = coupledArm('#ffffff', 100)
-      const coupledInBand = (frac: number) =>
-        frac >= thresholds.keepFracMin && frac <= thresholds.keepFracMax
-      const coupledSmallerChange = Math.min(coupledBoth.colourChangeFrac, coupledBoth.reliefChangeFrac)
-      const coupledLargerChange = Math.max(coupledBoth.colourChangeFrac, coupledBoth.reliefChangeFrac)
-      const coupledChangeRatio =
-        coupledSmallerChange > 0 ? round4(coupledLargerChange / coupledSmallerChange) : null
-      const coupledBothPass =
-        coupledBoth.colourPeakKeep < 1 &&
-        coupledBoth.reliefPeakKeep < 1 &&
-        coupledInBand(coupledBoth.colourKeepFrac) &&
-        coupledInBand(coupledBoth.reliefKeepFrac) &&
-        coupledSmallerChange > 0 &&
-        coupledChangeRatio !== null &&
-        coupledChangeRatio <= thresholds.coupledChangeRatioMax
-      const coupledColourOnlyPass =
-        coupledColourOnly.colourPeakKeep < 1 &&
-        coupledInBand(coupledColourOnly.colourKeepFrac) &&
-        Math.abs(coupledColourOnly.preRelief.total) <= thresholds.fieldZeroMax &&
-        Math.abs(coupledColourOnly.postRelief.total) <= thresholds.fieldZeroMax
-      const coupledReliefOnlyPass =
-        coupledReliefOnly.reliefPeakKeep < 1 &&
-        coupledInBand(coupledReliefOnly.reliefKeepFrac) &&
-        Math.abs(coupledReliefOnly.preColour.total) <= thresholds.fieldZeroMax &&
-        Math.abs(coupledReliefOnly.postColour.total) <= thresholds.fieldZeroMax
-      const rowCoupled = {
-        both: coupledBoth,
-        colourOnly: coupledColourOnly,
-        reliefOnly: coupledReliefOnly,
-        changeRatio: coupledChangeRatio,
-        bothPass: coupledBothPass,
-        colourOnlyPass: coupledColourOnlyPass,
-        reliefOnlyPass: coupledReliefOnlyPass,
-        pass: coupledBothPass && coupledColourOnlyPass && coupledReliefOnlyPass,
-      }
-
-      // Row (e) — tip-footprint: under the border-blend law a dab in a uniform
-      // blob's core is an identity (A == C) — the change lives where the
-      // kernel average differs from the texel, i.e. AT THE BLOB BORDER. Paint
-      // a size-32 blob, then run a short horizontal blender stroke (dilution
-      // 0 — spread 1, the tip footprint 1:1, size 32) ALONG the blob's rim so
-      // the dab footprints straddle the edge where the kernel mixes paint and
-      // blank; measure the rim window's change map |post - pre| / max(pre)
-      // once with the untextured round tip and once through the tips-library
-      // probe mask. The round tip's smooth alpha gives a smooth change; the
-      // textured mask's dark cells leave holes.
-      const tipArm = (textureId?: string) => {
-        freshSheet()
-        paint(brushSrc(STROKE_COLOR, { size: 32, emboss: 0 }))
-        const r = typeof bi.radius === 'function' ? bi.radius('blender', 1, 0, 1) : 0.12
-        const rimY = BLENDER_ROW_Y + r * 0.75
-        const runHalf = r * 0.5
-        const rect: EdgeRect = {
-          x0: Math.max(0, Math.floor((BLENDER_SOURCE_X - runHalf - r * 0.25) * sheet)),
-          x1: Math.min(sheet, Math.ceil((BLENDER_SOURCE_X + runHalf + r * 0.25) * sheet)),
-          y0: Math.max(0, Math.floor((rimY - r * 0.15) * sheet)),
-          y1: Math.min(sheet, Math.ceil((rimY + r * 0.55) * sheet)),
-        }
-        const pre = blenderColourMagnitude(engine, sheet, rect)
-        adapter.applyStroke(
-          makeStroke(
-            blenderEntry({
-              points: blenderRun(rimY, BLENDER_SOURCE_X - runHalf, BLENDER_SOURCE_X + runHalf, 1, 5),
-              color: STROKE_COLOR,
-              params: blenderStrokeParams({ size: 32, blendStrength: 100, dilution: 0 }),
-              mutationId: nextMutation(),
-              ...(textureId !== undefined ? { textureId } : {}),
-            }),
-          ),
-        )
-        const post = blenderColourMagnitude(engine, sheet, rect)
-        const change = blenderChangeMap(pre, post)
-        return { radius: round6(r), rimY: round4(rimY), rect, change }
-      }
-      const tipRound = tipArm()
-      const tipTextured = tipArm(TIP_PROBE_ID)
-      const tipHoleRatio =
-        tipRound.change.holeFraction > 0
-          ? round4(tipTextured.change.holeFraction / tipRound.change.holeFraction)
-          : null
-      const tipStdevRatio =
-        tipRound.change.changeStdev > 0
-          ? round4(tipTextured.change.changeStdev / tipRound.change.changeStdev)
-          : null
-      const tipCov = (change: BlenderChangeMap) =>
-        change.meanChange > 0 ? change.changeStdev / change.meanChange : 0
-      const tipCovRatio =
-        tipCov(tipRound.change) > 0 ? round4(tipCov(tipTextured.change) / tipCov(tipRound.change)) : null
-      const rowTipFootprint = {
-        round: tipRound,
-        textured: tipTextured,
-        holeRatio: tipHoleRatio,
-        stdevRatio: tipStdevRatio,
-        covRatio: tipCovRatio,
-        pass:
-          tipRound.change.texels > 0 &&
-          tipTextured.change.texels > 0 &&
-          tipRound.change.holeFraction <= thresholds.tipRoundHoleMax &&
-          tipTextured.change.holeFraction >= thresholds.tipTexturedHoleMin &&
-          tipHoleRatio !== null &&
-          tipHoleRatio >= thresholds.tipHoleRatioMin &&
-          tipCovRatio !== null &&
-          tipCovRatio >= thresholds.tipCovRatioMin,
-      }
-
-      // Row (f) — wet-mix: the wet-bar setup (red/blue bars meeting at the
-      // seam x=0.5, left WET — each stepped through SETTLE_TICKS ticks, not
-      // settled). The blender sweep crosses the seam: the wet pigment mixes
-      // (overlap gain), the standing water is conserved in the keep band and
-      // the wet centroid does NOT shift (no push). The blender writes no
-      // wet-lane value, so the wet total is the same before and after the
-      // sweep modulo the sheet's own ticks. The sweep is calibrated (Blend
-      // strength 10 / Dilution 0): at 100/100 the overlap gain collapses to
-      // ~0 (the wide kernel averages both bars past the seam), below the
-      // committed mixOverlapGainMin floor; at 10/0 the measured gain is
-      // 0.1665, clearing the 0.08 floor with 2x headroom. A dry/blank control
-      // away from the band adds nothing.
       freshSheet()
-      const wetBar = (color: string, x0: number, x1: number, y: number) => {
-        adapter.applyStroke(
-          makeStroke(
-            blenderEntry({
-              points: blenderRun(y, x0, x1, 1),
-              color,
-              tool: 'brush',
-              params: blenderStrokeParams({ size: 12, emboss: 0 }),
-              mutationId: nextMutation(),
-            }),
-          ),
-        )
-        for (let tick = 0; tick <= SETTLE_TICKS; tick += 1) adapter.stepTick(tick)
-      }
-      // Two bars meeting at the seam x=0.5 (red left, blue right), left mobile;
-      // the blender sweep crosses the seam and mixes the colours in place.
-      wetBar(BLENDER_MIX_RED, 0.3, 0.5, BLENDER_ROW_Y)
-      wetBar(BLENDER_MIX_BLUE, 0.5, 0.7, BLENDER_ROW_Y)
-      const pushRect = blenderBandRect(sheet, BLENDER_ROW_Y, BLENDER_PUSH_BAND_HALF)
-      const wetPre = blenderWetBandRead(engine, sheet, BLENDER_ROW_Y, BLENDER_PUSH_BAND_HALF)
-      const wetPreSums = blenderRectSums(engine, sheet, pushRect)
-      const mixPre = blenderMixCensus(engine, sheet, pushRect, BLENDER_MIX_RED, BLENDER_MIX_BLUE)
-      const splitPre = blenderMixColumnSplit(engine, sheet, pushRect, BLENDER_MIX_RED, BLENDER_MIX_BLUE)
-      const mixOverlapPre = blenderMixOverlap(splitPre)
-      adapter.applyStroke(makeStroke(sweepEntry('lr', { blendStrength: 10, dilution: 0 })))
-      for (let tick = 0; tick <= SETTLE_TICKS; tick += 1) adapter.stepTick(tick)
-      const wetPost = blenderWetBandRead(engine, sheet, BLENDER_ROW_Y, BLENDER_PUSH_BAND_HALF)
-      const wetPostSums = blenderRectSums(engine, sheet, pushRect)
-      const mixPost = blenderMixCensus(engine, sheet, pushRect, BLENDER_MIX_RED, BLENDER_MIX_BLUE)
-      const splitPost = blenderMixColumnSplit(engine, sheet, pushRect, BLENDER_MIX_RED, BLENDER_MIX_BLUE)
-      const mixOverlapPost = blenderMixOverlap(splitPost)
-      const mixOverlapGain = mixOverlapPre > 0 ? round4(mixOverlapPost / mixOverlapPre - 1) : 0
-      // Dry/blank control on the same sheet, away from the wet band: nothing
-      // under the footprint — adds nothing.
-      const dryRect = blenderBandRect(sheet, BLENDER_DRY_ROW_Y, BLENDER_DRY_BAND_HALF)
-      const dryBefore = blenderRectSums(engine, sheet, dryRect)
-      adapter.applyStroke(
-        makeStroke(sweepEntry('lr', { blendStrength: 100, dilution: 0 }, BLENDER_DRY_ROW_Y)),
+      paint(brushEntry(blenderRun(BLENDER_ROW_Y, 0.2, 0.5, 1), BLENDER_MIX_RED, { size: 32, emboss: 0 }, mut.coupledRed))
+      paint(brushEntry(blenderRun(BLENDER_ROW_Y, 0.5, 0.8, 1), BLENDER_MIX_BLUE, { size: 32, emboss: 0 }, mut.coupledBlue))
+      const coupledPreColour = blenderColourMagnitude(engine, sheet, coupledRect)
+      const coupledPreRelief = readEdgeDocFields(engine, sheet, coupledRect).relief.slice()
+      paint(
+        blendEntry(
+          blenderRun(BLENDER_ROW_Y, 0.38, 0.62, 1),
+          { size: 32, emboss: 100, blendStrength: 50, dilution: 0 },
+          mut.coupledBlend,
+        ),
       )
-      for (let tick = 0; tick <= SETTLE_TICKS; tick += 1) adapter.stepTick(tick)
-      const dryAfter = blenderRectSums(engine, sheet, dryRect)
-      const wetShift = round4(wetPost.centroid - wetPre.centroid)
-      const wetKeepFrac = wetPreSums.wet > 0 ? round4(wetPostSums.wet / wetPreSums.wet) : 0
-      const rowWetMix = {
-        preWet: wetPre,
-        postWet: wetPost,
-        wetShift,
-        wetPreSums,
-        wetPostSums,
-        wetKeepFrac,
-        mixPre,
-        mixPost,
-        mixOverlapPre,
-        mixOverlapPost,
-        mixOverlapGain,
-        dryPatch: { rect: dryRect, before: dryBefore, after: dryAfter },
+      const coupledPostColour = blenderColourMagnitude(engine, sheet, coupledRect)
+      const coupledPostRelief = readEdgeDocFields(engine, sheet, coupledRect).relief.slice()
+      const coupledColourChange = blenderLaneChange(coupledPreColour, coupledPostColour, thresholds.coupledShare)
+      const coupledReliefChange = blenderLaneChange(coupledPreRelief, coupledPostRelief, thresholds.coupledShare)
+      const coupledOverlap = blenderChangeOverlap(coupledColourChange.changed, coupledReliefChange.changed)
+      const rowCoupled = {
+        rect: coupledRect,
+        share: thresholds.coupledShare,
+        colour: {
+          changed: coupledColourChange.count,
+          maxPre: round6(coupledColourChange.maxPre),
+          maxPost: round6(coupledColourChange.maxPost),
+          worstRise: round6(coupledColourChange.worstRise),
+        },
+        relief: {
+          changed: coupledReliefChange.count,
+          maxPre: round6(coupledReliefChange.maxPre),
+          maxPost: round6(coupledReliefChange.maxPost),
+          worstRise: round6(coupledReliefChange.worstRise),
+        },
+        overlap: coupledOverlap,
         pass:
-          wetPre.total > 0 &&
-          mixOverlapGain >= thresholds.mixOverlapGainMin &&
-          wetKeepFrac >= thresholds.wetKeepMin &&
-          wetKeepFrac <= thresholds.wetKeepMax &&
-          Math.abs(wetShift) <= thresholds.wetShiftMax &&
-          blankAllZero(dryBefore) &&
-          blankAllZero(dryAfter) &&
-          Math.abs(dryAfter.colour) <= thresholds.dryMaxSum &&
-          Math.abs(dryAfter.relief) <= thresholds.dryMaxSum &&
-          Math.abs(dryAfter.wet) <= thresholds.dryMaxSum,
+          coupledColourChange.count > 0 &&
+          coupledReliefChange.count > 0 &&
+          coupledColourChange.count >= thresholds.coupledMinTexels &&
+          coupledReliefChange.count >= thresholds.coupledMinTexels &&
+          coupledOverlap.colourWithinRelief >= thresholds.coupledWithinMin,
       }
 
-      // Row (g) — replay: the same recorded source + blender sequence driven
+      // Row (vi) — replay: the same recorded source + Blend sequence driven
       // twice (fresh sheet each) through configure()/toEngineParams — every
       // digest must be identical.
-      const replaySource = blenderEntry({
-        points: blenderTap(BLENDER_SOURCE_X, BLENDER_ROW_Y, 1),
-        color: STROKE_COLOR,
-        tool: 'brush',
-        params: blenderStrokeParams({ size: 12, emboss: 100 }),
-        mutationId: BLENDER_MUTATION_BASE + 0x40,
-      })
-      const replayBlender = blenderEntry({
-        points: blenderRun(BLENDER_ROW_Y, BLENDER_SWEEP_X0, BLENDER_SWEEP_X1, 1),
-        color: STROKE_COLOR,
-        params: blenderStrokeParams({ blendStrength: 100, dilution: 50 }),
-        mutationId: BLENDER_MUTATION_BASE + 0x41,
-      })
+      const replaySource = brushEntry(
+        blenderRun(BLENDER_ROW_Y, 0.3, 0.7, 1),
+        STROKE_COLOR,
+        { size: 12, emboss: 100 },
+        mut.replaySource,
+      )
+      const replayBlend = blendEntry(
+        blenderRun(BLENDER_ROW_Y, BLENDER_SWEEP_X0, BLENDER_SWEEP_X1, 1),
+        { size: 12, blendStrength: 100, dilution: 50 },
+        mut.replayBlend,
+      )
       const replaySeq = () => {
         freshSheet()
         paint(replaySource)
-        paint(replayBlender)
+        paint(replayBlend)
         const snap = blenderLaneSnapshot(engine, sheet)
         return {
           digests: {
@@ -16680,16 +17004,20 @@ function run(
           replayA.digests.fields === replayB.digests.fields,
       }
 
-      // Row (h) — live/committed screen digests: an open blender stroke on the
+      // Row (vii) — live/committed screen digests: an open Blend stroke on the
       // solid canvas, read live (before the last sample + scriptEnd) and
       // committed, with their per-byte diff. Leaves the sheet painted for the
       // report's own exports (a non-bristle capture must carry visible ink).
       freshSheet()
-      paint(brushSrc(STROKE_COLOR, { size: 12, emboss: 0 }))
-      const screenStroke = makeStroke(sweepEntry('lr', { blendStrength: 100, dilution: 25 }))
-      adapter.renderPartialStrokes([
-        { stroke: screenStroke, pointCount: screenStroke.pts.length - 1 },
-      ])
+      paint(brushEntry(blenderRun(BLENDER_ROW_Y, 0.3, 0.7, 1), STROKE_COLOR, { size: 12, emboss: 0 }, mut.screenUnderlay))
+      const screenStroke = makeStroke(
+        blendEntry(
+          blenderRun(BLENDER_ROW_Y, BLENDER_SWEEP_X0, BLENDER_SWEEP_X1, 1),
+          { size: 12, blendStrength: 100, dilution: 25 },
+          mut.screenBlend,
+        ),
+      )
+      adapter.renderPartialStrokes([{ stroke: screenStroke, pointCount: screenStroke.pts.length - 1 }])
       const livePixels = screenPixels(engine)
       adapter.renderPartialStrokes([{ stroke: screenStroke, pointCount: screenStroke.pts.length }])
       adapter.stepTick(0)
@@ -16703,33 +17031,23 @@ function run(
       const rows = {
         blankInert: rowBlankInert,
         borderBlend: rowBorderBlend,
-        noDarkening: rowNoDarkening,
-        reliefMix: rowReliefMix,
+        gatherStructure: rowGatherStructure,
+        reliefDeposit: rowReliefDeposit,
         coupled: rowCoupled,
-        tipFootprint: rowTipFootprint,
-        wetMix: rowWetMix,
         replay: rowReplay,
         screen: rowScreen,
       }
       blenderCapture = {
         brush: BLENDER_SCENE_BRUSH,
-        constants: {
-          pressMin: BLENDER_PRESS_MIN,
-          diluteSpread: BLENDER_DILUTE_SPREAD,
-          mixRadius: BLENDER_MIX_RADIUS,
-          mixTaps: BLENDER_MIX_TAPS,
-          stampExtent: BLENDER_STAMP_EXTENT,
-        },
+        constants: { diluteSpread: BLEND_DILUTE_SPREAD },
         thresholds,
         rows,
         pass:
           rowBlankInert.pass &&
           rowBorderBlend.pass &&
-          rowNoDarkening.pass &&
-          rowReliefMix.pass &&
+          rowGatherStructure.pass &&
+          rowReliefDeposit.pass &&
           rowCoupled.pass &&
-          rowTipFootprint.pass &&
-          rowWetMix.pass &&
           rowReplay.pass,
       }
     }

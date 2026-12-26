@@ -1,50 +1,47 @@
 {
   "gate": "blender",
   "scenario": "blender",
-  "brush": "round",
+  "brush": "bristle-round",
   "emboss": null,
   "body": null,
   "light": null,
   "wetMode": 1,
-  "bakeMs": 2834,
-  "renderMs": 28,
+  "bakeMs": 3984,
+  "renderMs": 32,
   "width": 512,
   "height": 512,
-  "digestPaper": "633267f8",
-  "digestTransparent": "34c30713",
-  "digestWhite": "002e3cab",
-  "digestPigment": "f8ec45e0",
+  "digestPaper": "1a37a3b7",
+  "digestTransparent": "29531877",
+  "digestWhite": "1ed9fa19",
+  "digestPigment": "86c49bbb",
   "digestRelief": "6abc9dc5",
   "byteLength": 1048576,
   "opaqueExportMinAlpha": 255,
   "opaqueExportMinAlphaSurface": "paper",
   "visibleAlphaMaxDelta": 0,
-  "visibleAlphaSamples": 1573,
-  "visibleAlphaWorstAt": "x=241,y=240",
+  "visibleAlphaSamples": 5760,
+  "visibleAlphaWorstAt": "x=145,y=239",
   "constants": {
-    "pressMin": 0.35,
-    "diluteSpread": 0.5,
-    "mixRadius": 0.75,
-    "mixTaps": 12,
-    "stampExtent": 3.3
+    "diluteSpread": 0.5
   },
   "thresholds": {
-    "keepFracMin": 0.85,
-    "keepFracMax": 1.02,
     "fieldZeroMax": 0.000001,
-    "mixOverlapGainMin": 0.08,
+    "mixOverlapGainMin": 0.02,
+    "mixCensusGainMin": 0.05,
     "noDarkenTol": 0.01,
-    "reliefPeakDropMin": 0.32,
-    "reliefPeakKeepMin": 0.75,
-    "coupledChangeRatioMax": 1.5,
-    "tipRoundHoleMax": 0.13,
-    "tipTexturedHoleMin": 0.2,
-    "tipHoleRatioMin": 2,
-    "tipCovRatioMin": 1.2,
-    "wetKeepMin": 0.8,
-    "wetKeepMax": 1.02,
-    "wetShiftMax": 0.005,
-    "dryMaxSum": 0.000001
+    "interiorRelDeltaMax": 0.01,
+    "interiorLossMax": 0.01,
+    "radiusRatioTol": 0.001,
+    "structureHpRmsMin": 0.15,
+    "structureRatioMin": 3,
+    "colVarMin": 0.1,
+    "laneContrastMin": 0.5,
+    "reliefRiseMin": 0.01,
+    "reliefRiseFracMin": 1.01,
+    "ridgeContrastMin": 0.1,
+    "coupledShare": 0.05,
+    "coupledMinTexels": 10,
+    "coupledWithinMin": 0.5
   },
   "rows": {
     "blankInert": {
@@ -59,6 +56,10 @@
           "cover": 0,
           "wet": 0
         },
+        "wet": {
+          "pixels": 0,
+          "max": 0
+        },
         "digest": "d7fc9dc5"
       },
       "after": {
@@ -72,353 +73,700 @@
           "cover": 0,
           "wet": 0
         },
+        "wet": {
+          "pixels": 0,
+          "max": 0
+        },
         "digest": "d7fc9dc5"
       },
       "allZero": true,
       "digestEqual": true,
+      "control": {
+        "before": {
+          "state": {
+            "hasPaint": true,
+            "wetPeak": 0
+          },
+          "sums": {
+            "colour": 112941.419106,
+            "relief": 0,
+            "cover": 2487.378973,
+            "wet": 1.297247
+          },
+          "wet": {
+            "pixels": 5135,
+            "max": 0.000296
+          },
+          "digest": "34eb098e"
+        },
+        "after": {
+          "state": {
+            "hasPaint": true,
+            "wetPeak": 0
+          },
+          "sums": {
+            "colour": 112941.419106,
+            "relief": 0,
+            "cover": 2487.378973,
+            "wet": 1.297247
+          },
+          "wet": {
+            "pixels": 5135,
+            "max": 0.000296
+          },
+          "digest": "34eb098e"
+        },
+        "digestEqual": true,
+        "hasPaintBefore": true,
+        "hasPaintAfter": true
+      },
       "pass": true
     },
     "borderBlend": {
+      "law": {
+        "spread": 1.25,
+        "weight": 0.5
+      },
+      "radius": {
+        "brush": 0.030393,
+        "blend": 0.037992,
+        "ratio": 1.25,
+        "expected": 1.25
+      },
       "pre": {
-        "centroid": 0.6475,
-        "peak": 0.9512,
-        "peakValue": 156.443245,
-        "total": 6140.142262,
-        "width": 82
+        "centroid": 0.6059,
+        "peak": 0.7655,
+        "peakValue": 2278.368607,
+        "total": 100435.11706,
+        "width": 62
       },
       "post": {
-        "centroid": 0.651,
-        "peak": 0.9512,
-        "peakValue": 156.062834,
-        "total": 5992.977124,
-        "width": 82
+        "centroid": 0.6005,
+        "peak": 0.7487,
+        "peakValue": 2176.756124,
+        "total": 97315.011778,
+        "width": 62
       },
-      "keepFrac": 0.976,
-      "mixOverlapPre": 36.38,
-      "mixOverlapPost": 44.31,
-      "mixOverlapGain": 0.218,
-      "control": {
-        "rect": {
-          "x0": 102,
-          "x1": 143,
-          "y0": 225,
-          "y1": 287
+      "seamShift": -0.0054,
+      "mixOverlapPre": 545.69,
+      "mixOverlapPost": 567.77,
+      "mixOverlapGain": 0.0405,
+      "mixCensusPre": {
+        "redMax": 0.97666,
+        "blueMax": 0.980932,
+        "redPainted": 2305,
+        "bluePainted": 5043,
+        "mixed": 1226
+      },
+      "mixCensusPost": {
+        "redMax": 0.976654,
+        "blueMax": 0.97851,
+        "redPainted": 2283,
+        "bluePainted": 5169,
+        "mixed": 1331
+      },
+      "mixCensusGain": 0.0856,
+      "massRise": -3120.105282,
+      "massFrac": 0.9689,
+      "columnMassRise": 349.173693,
+      "columnMax": {
+        "pre": 2350.244336,
+        "post": 2298.223931
+      },
+      "preMax": 22.803812,
+      "postMax": 22.747482,
+      "worstTexelDelta": 14.60343,
+      "interiors": {
+        "red": {
+          "texels": 3472,
+          "max": 0.00002,
+          "maxPre": 3.384236,
+          "maxPost": 3.384224,
+          "maxRel": 0.000006,
+          "sumAbs": 0.049141,
+          "sumBefore": 9211.878551,
+          "sumAfter": 9211.829409,
+          "loss": 0.000005,
+          "changed": 0
         },
-        "before": "38972f10",
-        "after": "38972f10"
+        "blue": {
+          "texels": 3472,
+          "max": 0.056147,
+          "maxPre": 23.104528,
+          "maxPost": 23.051954,
+          "maxRel": 0.00243,
+          "sumAbs": 139.060498,
+          "sumBefore": 62037.111685,
+          "sumAfter": 61898.051187,
+          "loss": 0.002242,
+          "changed": 2922
+        }
+      },
+      "control": {
+        "before": "d854bddd",
+        "after": "d854bddd"
+      },
+      "columns": {
+        "massPre": [
+          294.9436,
+          292.2855,
+          298.3477,
+          371.7044,
+          317.2733,
+          297.3638,
+          344.5226,
+          425.5726,
+          514.3639,
+          621.0474,
+          716.4494,
+          766.7957,
+          785.0952,
+          915.2442,
+          1135.2958,
+          1110.2443,
+          1141.1364,
+          1181.7735,
+          1239.4749,
+          1275.0642,
+          1420.2207,
+          1515.7226,
+          1744.8539,
+          1807.5212,
+          1933.8352,
+          2065.6656,
+          2093.9216,
+          2092.4366,
+          2121.6071,
+          2044.2917,
+          2074.4418,
+          2015.0932,
+          2146.213,
+          2107.2119,
+          2084.1282,
+          2087.4493,
+          1914.0569,
+          1831.7224,
+          1712.2374,
+          2023.2519,
+          1992.6675,
+          2077.64,
+          2252.4948,
+          2304.8167,
+          2289.9543,
+          2350.2443,
+          2329.5361,
+          2295.3832,
+          2337.9445,
+          2221.7873,
+          2123.156,
+          1953.5182,
+          2126.4614,
+          2117.243,
+          2169.8418,
+          2211.7652,
+          2105.3709,
+          2152.5404,
+          2098.1232,
+          1975.0863,
+          2005.9568,
+          2063.704
+        ],
+        "massPost": [
+          295.5087,
+          293.1604,
+          298.3432,
+          371.5323,
+          319.4047,
+          300.6914,
+          347.3483,
+          428.9922,
+          516.3303,
+          621.8607,
+          715.9159,
+          765.6229,
+          1134.2689,
+          1158.8792,
+          1286.2681,
+          1189.4003,
+          1228.0777,
+          1188.5095,
+          1232.0875,
+          1263.08,
+          1390.6769,
+          1502.6318,
+          1823.9378,
+          1853.7188,
+          1916.5883,
+          2031.8581,
+          2059.3361,
+          2085.2169,
+          2078.0024,
+          1996.8988,
+          2024.5578,
+          1958.9528,
+          2081.9313,
+          2018.3649,
+          2005.0303,
+          1995.094,
+          1746.9919,
+          1642.178,
+          1388.5414,
+          1348.2473,
+          1447.1148,
+          1614.0183,
+          1869.8613,
+          2036.0946,
+          2193.2662,
+          2262.9489,
+          2265.3599,
+          2245.5175,
+          2298.2239,
+          2188.9912,
+          2097.2912,
+          1934.4383,
+          2104.768,
+          2112.0305,
+          2164.4963,
+          2206.3176,
+          2100.1853,
+          2147.2383,
+          2092.9542,
+          1970.2209,
+          2001.0158,
+          2058.6211
+        ],
+        "redPre": [
+          98.7067,
+          97.1572,
+          97.5107,
+          84.8997,
+          74.4442,
+          79.5845,
+          80.8129,
+          76.6343,
+          76.8169,
+          71.7218,
+          66.8102,
+          66.8427,
+          67.0898,
+          60.9708,
+          53.2605,
+          60.7721,
+          59.6381,
+          60.3179,
+          58.0073,
+          53.8678,
+          40.3166,
+          33.3369,
+          20.8542,
+          11.3483,
+          4.005,
+          2.0271,
+          1.9643,
+          3.1293,
+          2.1603,
+          1.3643,
+          1.2198,
+          0.201,
+          0.3352,
+          0.0128,
+          0.0186,
+          0.0055,
+          0.0313,
+          0.0104,
+          0.3483,
+          0.0469,
+          0.2451,
+          0.2918,
+          0.0159,
+          0.0502,
+          0.0147,
+          0.1195,
+          0.036,
+          0.0276,
+          0.0212,
+          0.0261,
+          0.1066,
+          0.2602,
+          0.165,
+          0.3016,
+          0.153,
+          0.0379,
+          0.0215,
+          0.042,
+          0.0414,
+          0.0192,
+          0.0118,
+          0.0074
+        ],
+        "redPost": [
+          98.6698,
+          97.1003,
+          97.506,
+          84.8563,
+          74.2885,
+          79.36,
+          80.605,
+          76.3679,
+          76.622,
+          71.5727,
+          66.7161,
+          66.765,
+          47.6432,
+          47.3364,
+          44.6124,
+          55.9132,
+          54.3296,
+          59.395,
+          57.5804,
+          53.6153,
+          39.9751,
+          31.7118,
+          14.8223,
+          6.6083,
+          2.7579,
+          1.3152,
+          1.3808,
+          1.6225,
+          1.5073,
+          0.808,
+          0.46,
+          0.0756,
+          0.1451,
+          0.0059,
+          0.0025,
+          0.0004,
+          0.0136,
+          0.0151,
+          0.3549,
+          0.0893,
+          0.2538,
+          0.2744,
+          0.0007,
+          0.0387,
+          0.0146,
+          0.0978,
+          0.0074,
+          0.0097,
+          0.0035,
+          0.0277,
+          0.1232,
+          0.2754,
+          0.1834,
+          0.3015,
+          0.1528,
+          0.0379,
+          0.0215,
+          0.042,
+          0.0413,
+          0.0192,
+          0.0118,
+          0.0074
+        ],
+        "bluePre": [
+          0.2896,
+          0.3501,
+          0.4588,
+          5.1451,
+          4.1297,
+          2.6846,
+          4.5609,
+          8.5729,
+          12.362,
+          17.6204,
+          22.3335,
+          24.5043,
+          25.2559,
+          31.6663,
+          42.1285,
+          40.0908,
+          41.5554,
+          43.2151,
+          45.9718,
+          48.045,
+          56.0553,
+          61.0696,
+          72.5208,
+          76.4595,
+          82.8699,
+          88.8401,
+          90.0583,
+          89.8344,
+          91.2198,
+          88.0115,
+          89.3241,
+          86.9251,
+          92.5347,
+          90.9165,
+          89.9018,
+          90.0618,
+          82.5822,
+          79.0367,
+          73.8192,
+          87.2649,
+          85.9385,
+          89.5884,
+          97.1522,
+          99.4252,
+          98.7904,
+          101.3337,
+          100.453,
+          99.0092,
+          100.8636,
+          95.8212,
+          91.5616,
+          84.2047,
+          91.6549,
+          91.2465,
+          93.5055,
+          95.3425,
+          90.7928,
+          92.7849,
+          90.4694,
+          85.1921,
+          86.5351,
+          89.0654
+        ],
+        "bluePost": [
+          0.3212,
+          0.3989,
+          0.4593,
+          5.1443,
+          4.2521,
+          2.8722,
+          4.7231,
+          8.7718,
+          12.4838,
+          17.683,
+          22.3264,
+          24.4654,
+          42.7536,
+          43.8761,
+          49.7364,
+          44.1309,
+          45.9859,
+          43.6283,
+          45.7069,
+          47.5585,
+          54.8244,
+          60.7026,
+          76.6974,
+          79.0578,
+          82.2702,
+          87.4269,
+          88.5796,
+          89.663,
+          89.3929,
+          86.0091,
+          87.2749,
+          84.5221,
+          89.8122,
+          87.0931,
+          86.5039,
+          86.082,
+          75.3735,
+          70.8493,
+          59.8481,
+          58.1437,
+          62.3925,
+          69.5889,
+          80.6595,
+          87.8336,
+          94.6064,
+          97.6062,
+          97.7287,
+          96.8932,
+          99.1561,
+          94.3707,
+          90.4271,
+          83.3693,
+          90.7064,
+          91.0218,
+          93.2751,
+          95.1076,
+          90.5692,
+          92.5563,
+          90.2465,
+          84.9822,
+          86.3219,
+          88.846
+        ]
       },
       "pass": true
     },
-    "noDarkening": {
-      "preMax": 2.65267,
-      "postMax": 0.701039,
-      "worstTexelDelta": 0.426614,
-      "totalKeepFrac": 0.6012,
+    "gatherStructure": {
+      "rect": {
+        "x0": 215,
+        "x1": 297,
+        "y0": 225,
+        "y1": 287
+      },
+      "hpRadius": 2,
+      "blurRadius": 3,
+      "stats": {
+        "texels": 5084,
+        "meanT": 1.192172,
+        "hpRms": 0.275058,
+        "blurHpRms": 0.047821,
+        "structureRatio": 5.7518,
+        "alongGrad": 0.207447,
+        "acrossGrad": 0.202685,
+        "anisotropy": 0.977,
+        "rowStd": 0.119431,
+        "colStd": 0.137463,
+        "laneContrast": 0.8688,
+        "acrossHpRms": 0.214369,
+        "alongHpRms": 0.216478,
+        "acrossHpRatio": 0.9903,
+        "acrossHpBlurRms": 0.032082,
+        "alongHpBlurRms": 0.030502,
+        "colVar": 0.200031,
+        "rowVar": 0.204663,
+        "varRatio": 0.9774
+      },
       "pass": true
     },
-    "reliefMix": {
-      "pre": {
-        "centroid": 0.5,
-        "peak": 0.5,
-        "peakValue": 2.975678,
-        "total": 52.572631,
-        "width": 512
+    "reliefDeposit": {
+      "rect": {
+        "x0": 154,
+        "x1": 358,
+        "y0": 205,
+        "y1": 307
       },
-      "post": {
-        "centroid": 0.4998,
-        "peak": 0.5,
-        "peakValue": 2.319215,
-        "total": 46.542344,
-        "width": 512
+      "deposit": {
+        "pre": {
+          "texels": 20808,
+          "sum": 1715.477111,
+          "max": 0.179321,
+          "mean": 0.082443
+        },
+        "post": {
+          "texels": 20808,
+          "sum": 24348.102318,
+          "max": 2.025391,
+          "mean": 1.170132
+        },
+        "rise": 22632.625207,
+        "riseFrac": 14.1932,
+        "peakRise": 1.84607
       },
-      "peakDrop": 0.656463,
-      "peakKeepFrac": 0.7794,
-      "keepFrac": 0.8853,
-      "colourPreTotal": 0,
-      "colourPostTotal": 0,
-      "control": {
-        "rect": {
-          "x0": 0,
-          "y0": 379,
-          "x1": 512,
-          "y1": 440
+      "ridge": {
+        "off": {
+          "half": 0.137695,
+          "radiusUv": 0.12,
+          "interior": {
+            "texels": 10488,
+            "meanT": 1.214828,
+            "meanBandWeight": 1,
+            "weightedMeanT": 1.214828
+          },
+          "rim": {
+            "texels": 5128,
+            "meanT": 0.358755,
+            "meanBandWeight": 1,
+            "weightedMeanT": 0.358755
+          },
+          "ridge": {
+            "texels": 3925,
+            "meanT": 0.266898,
+            "meanBandWeight": 0.604298,
+            "weightedMeanT": 0.17379
+          }
         },
-        "before": {
-          "colour": 0,
-          "relief": 0,
-          "cover": 0,
-          "wet": 0
+        "on": {
+          "half": 0.137695,
+          "radiusUv": 0.12,
+          "interior": {
+            "texels": 10488,
+            "meanT": 0.911317,
+            "meanBandWeight": 1,
+            "weightedMeanT": 0.911317
+          },
+          "rim": {
+            "texels": 5128,
+            "meanT": 7.986389,
+            "meanBandWeight": 1,
+            "weightedMeanT": 7.986389
+          },
+          "ridge": {
+            "texels": 3925,
+            "meanT": 10.282826,
+            "meanBandWeight": 0.604298,
+            "weightedMeanT": 12.948826
+          }
         },
-        "after": {
-          "colour": 0,
-          "relief": 0,
-          "cover": 0,
-          "wet": 0
-        },
-        "digestBefore": "99764dc5",
-        "digestAfter": "99764dc5"
+        "edgeRise": 12.775037,
+        "interiorRise": -0.303511,
+        "ridgeContrast": 10.7658,
+        "sameTexels": true
       },
       "pass": true
     },
     "coupled": {
-      "both": {
-        "preColour": {
-          "centroid": 0.5,
-          "peak": 0.5,
-          "peakValue": 50.208291,
-          "total": 908.54019,
-          "width": 512
-        },
-        "postColour": {
-          "centroid": 0.4998,
-          "peak": 0.5,
-          "peakValue": 38.697943,
-          "total": 790.529882,
-          "width": 512
-        },
-        "preRelief": {
-          "centroid": 0.5,
-          "peak": 0.5,
-          "peakValue": 2.975678,
-          "total": 52.572631,
-          "width": 512
-        },
-        "postRelief": {
-          "centroid": 0.4998,
-          "peak": 0.5,
-          "peakValue": 2.319215,
-          "total": 46.542344,
-          "width": 512
-        },
-        "colourKeepFrac": 0.8701,
-        "reliefKeepFrac": 0.8853,
-        "colourPeakKeep": 0.7707,
-        "reliefPeakKeep": 0.7794,
-        "colourChangeFrac": 0.1299,
-        "reliefChangeFrac": 0.1147
+      "rect": {
+        "x0": 205,
+        "x1": 307,
+        "y0": 205,
+        "y1": 307
       },
-      "colourOnly": {
-        "preColour": {
-          "centroid": 0.5,
-          "peak": 0.5,
-          "peakValue": 50.208291,
-          "total": 908.54019,
-          "width": 512
-        },
-        "postColour": {
-          "centroid": 0.4998,
-          "peak": 0.5,
-          "peakValue": 38.697943,
-          "total": 790.529882,
-          "width": 512
-        },
-        "preRelief": {
-          "centroid": 0,
-          "peak": 0,
-          "peakValue": 0,
-          "total": 0,
-          "width": 512
-        },
-        "postRelief": {
-          "centroid": 0,
-          "peak": 0,
-          "peakValue": 0,
-          "total": 0,
-          "width": 512
-        },
-        "colourKeepFrac": 0.8701,
-        "reliefKeepFrac": 0,
-        "colourPeakKeep": 0.7707,
-        "reliefPeakKeep": 0,
-        "colourChangeFrac": 0.1299,
-        "reliefChangeFrac": 1
+      "share": 0.05,
+      "colour": {
+        "changed": 8925,
+        "maxPre": 23.186255,
+        "maxPost": 16.145353,
+        "worstRise": 0.493046
       },
-      "reliefOnly": {
-        "preColour": {
-          "centroid": 0,
-          "peak": 0,
-          "peakValue": 0,
-          "total": 0,
-          "width": 512
-        },
-        "postColour": {
-          "centroid": 0,
-          "peak": 0,
-          "peakValue": 0,
-          "total": 0,
-          "width": 512
-        },
-        "preRelief": {
-          "centroid": 0.5,
-          "peak": 0.5,
-          "peakValue": 2.975678,
-          "total": 52.572631,
-          "width": 512
-        },
-        "postRelief": {
-          "centroid": 0.4998,
-          "peak": 0.5,
-          "peakValue": 2.319215,
-          "total": 46.542344,
-          "width": 512
-        },
-        "colourKeepFrac": 0,
-        "reliefKeepFrac": 0.8853,
-        "colourPeakKeep": 0,
-        "reliefPeakKeep": 0.7794,
-        "colourChangeFrac": 1,
-        "reliefChangeFrac": 0.1147
+      "relief": {
+        "changed": 10399,
+        "maxPre": 0,
+        "maxPost": 1.488281,
+        "worstRise": 1.488281
       },
-      "changeRatio": 1.1325,
-      "bothPass": true,
-      "colourOnlyPass": true,
-      "reliefOnlyPass": true,
-      "pass": true
-    },
-    "tipFootprint": {
-      "round": {
-        "radius": 0.12,
-        "rimY": 0.59,
-        "rect": {
-          "x0": 209,
-          "x1": 303,
-          "y0": 292,
-          "y1": 336
-        },
-        "change": {
-          "texels": 4136,
-          "meanChange": 0.1609,
-          "minChange": 0.0004,
-          "maxChange": 0.4611,
-          "changeStdev": 0.0774,
-          "holeFraction": 0.1035
-        }
-      },
-      "textured": {
-        "radius": 0.12,
-        "rimY": 0.59,
-        "rect": {
-          "x0": 209,
-          "x1": 303,
-          "y0": 292,
-          "y1": 336
-        },
-        "change": {
-          "texels": 4101,
-          "meanChange": 0.0588,
-          "minChange": 0,
-          "maxChange": 0.2908,
-          "changeStdev": 0.0622,
-          "holeFraction": 0.3889
-        }
-      },
-      "holeRatio": 3.7575,
-      "stdevRatio": 0.8036,
-      "covRatio": 2.199,
-      "pass": true
-    },
-    "wetMix": {
-      "preWet": {
-        "centroid": 0.5158,
-        "peak": 0.633,
-        "peakValue": 15.820874,
-        "total": 2823.887117,
-        "width": 512
-      },
-      "postWet": {
-        "centroid": 0.5204,
-        "peak": 0.6895,
-        "peakValue": 16.150229,
-        "total": 2666.792744,
-        "width": 512
-      },
-      "wetShift": 0.0046,
-      "wetPreSums": {
-        "colour": 24275.792177,
-        "relief": 0,
-        "cover": 0,
-        "wet": 2823.887117
-      },
-      "wetPostSums": {
-        "colour": 23073.096781,
-        "relief": 0,
-        "cover": 0,
-        "wet": 2666.792744
-      },
-      "wetKeepFrac": 0.9444,
-      "mixPre": {
-        "redMax": 0.604961,
-        "blueMax": 0.63634,
-        "redPainted": 3612,
-        "bluePainted": 2639,
-        "mixed": 581
-      },
-      "mixPost": {
-        "redMax": 0.50993,
-        "blueMax": 0.602286,
-        "redPainted": 4107,
-        "bluePainted": 2735,
-        "mixed": 786
-      },
-      "mixOverlapPre": 136.78,
-      "mixOverlapPost": 159.55,
-      "mixOverlapGain": 0.1665,
-      "dryPatch": {
-        "rect": {
-          "x0": 0,
-          "y0": 379,
-          "x1": 512,
-          "y1": 440
-        },
-        "before": {
-          "colour": 0,
-          "relief": 0,
-          "cover": 0,
-          "wet": 0
-        },
-        "after": {
-          "colour": 0,
-          "relief": 0,
-          "cover": 0,
-          "wet": 0
-        }
+      "overlap": {
+        "colourChanged": 8925,
+        "reliefChanged": 10399,
+        "both": 8925,
+        "union": 10399,
+        "colourWithinRelief": 1,
+        "reliefWithinColour": 0.8583,
+        "jaccard": 0.8583
       },
       "pass": true
     },
     "replay": {
       "a": {
-        "transparent": "2bd05e96",
-        "pigment": "d28ddfe9",
-        "white": "f0f1adb6",
-        "paper": "42f3d083",
-        "relief": "1830e6fa",
-        "fields": "e85faf66"
+        "transparent": "a8d4e1f8",
+        "pigment": "a0da4e19",
+        "white": "dc4e06de",
+        "paper": "9f823aa7",
+        "relief": "19778ca9",
+        "fields": "cf6ad9ee"
       },
       "b": {
-        "transparent": "2bd05e96",
-        "pigment": "d28ddfe9",
-        "white": "f0f1adb6",
-        "paper": "42f3d083",
-        "relief": "1830e6fa",
-        "fields": "e85faf66"
+        "transparent": "a8d4e1f8",
+        "pigment": "a0da4e19",
+        "white": "dc4e06de",
+        "paper": "9f823aa7",
+        "relief": "19778ca9",
+        "fields": "cf6ad9ee"
       },
       "laneDigestsA": {
-        "inkA": "00da21e3",
-        "inkB": "6dca9628",
-        "fixA": "932a4203",
-        "fixB": "1e8295dd",
-        "cover": "6abc9dc5",
-        "relief": "1830e6fa",
-        "wet": "30085a2c"
+        "inkA": "49ca67d6",
+        "inkB": "400984e4",
+        "fixA": "25de1023",
+        "fixB": "487a0ce5",
+        "cover": "cdf047b6",
+        "relief": "19778ca9",
+        "wet": "bdd99159"
       },
       "laneDigestsB": {
-        "inkA": "00da21e3",
-        "inkB": "6dca9628",
-        "fixA": "932a4203",
-        "fixB": "1e8295dd",
-        "cover": "6abc9dc5",
-        "relief": "1830e6fa",
-        "wet": "30085a2c"
+        "inkA": "49ca67d6",
+        "inkB": "400984e4",
+        "fixA": "25de1023",
+        "fixB": "487a0ce5",
+        "cover": "cdf047b6",
+        "relief": "19778ca9",
+        "wet": "bdd99159"
       },
       "laneDiff": {
         "inkA": 0,
@@ -432,12 +780,12 @@
       "pass": true
     },
     "screen": {
-      "liveDigest": "ea891140",
-      "committedDigest": "25324361",
+      "liveDigest": "7af44e1a",
+      "committedDigest": "20b55bfd",
       "diff": {
-        "differingBytes": 39,
-        "maxAbsDelta": 1,
-        "p95AbsDelta": 1
+        "differingBytes": 205,
+        "maxAbsDelta": 9,
+        "p95AbsDelta": 5
       }
     }
   },
