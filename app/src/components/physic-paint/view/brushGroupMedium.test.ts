@@ -661,15 +661,18 @@ describe('the seam audit (64-12 MED-28)', () => {
       'aquarelleRecordState.ts',
     ]);
     // "Each beside its definition": one definition, the ONE tool-pick seam
-    // (selectAquarellePaintTool calls it from BOTH branches — a Watercolor
+    // (selectAquarellePaintTool calls it from its branches — a Watercolor
     // press binds the family's remembered tip, a crossing Brush press the
-    // non-watercolor family's), the dropdown handler and the tool-memory
+    // non-watercolor family's, a crossing Blend press the same Medium family
+    // per quick 261226-qeu), the dropdown handler and the tool-memory
     // restore — never a second pathway. quick 261202-m70: 5 = definition +
-    // Watercolor branch + Brush branch + pickAquarelleMedium + tool restore.
-    expect(countOf(sources, 'aquarelleRecordState.ts', 'selectAquarelleTip(')).toBe(5);
+    // Watercolor branch + Brush branch + pickAquarelleMedium + tool restore;
+    // quick 261226-qeu adds the Blend branch, so 6.
+    expect(countOf(sources, 'aquarelleRecordState.ts', 'selectAquarelleTip(')).toBe(6);
     expect(countOf(sources, 'aquarellePaintControls.ts', 'selectAquarelleTip(')).toBe(1);
-    // 4 = definition + Watercolor branch + Brush branch + pickAquarelleMedium.
-    expect(countOf(sources, 'aquarelleRecordState.ts', 'applyAquarelleMedium(')).toBe(4);
+    // 5 = definition + Watercolor branch + Brush branch + Blend branch
+    // (quick 261226-qeu) + pickAquarelleMedium.
+    expect(countOf(sources, 'aquarelleRecordState.ts', 'applyAquarelleMedium(')).toBe(5);
     expect(countOf(sources, 'aquarellePaintControls.ts', 'applyAquarelleMedium(')).toBe(1);
     expect(countOf(sources, 'AquarelleGlobalsPanel.tsx', 'applyAquarelleMedium(')).toBe(0);
     expect(countOf(sources, 'aquarelleRecordState.ts', 'pickAquarelleMedium(')).toBe(1);

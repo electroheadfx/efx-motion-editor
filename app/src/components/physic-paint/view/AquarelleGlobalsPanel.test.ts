@@ -1100,8 +1100,8 @@ describe('Brush response dropdown (2026-11-27)', () => {
     expect(ids, 'the selected watercolor response is listed').toContain('round');
   });
 
-  it('renders no response row for Water, Blender or Eraser — the Tool trigger fills the row', () => {
-    for (const tool of ['water', 'blender', 'lift'] as const) {
+  it('renders no response row for Water or Eraser — the Tool trigger fills the row', () => {
+    for (const tool of ['water', 'lift'] as const) {
       aquarelleActiveTool.value = tool;
       const tree = renderPanel();
       expect(findTestId(tree, 'aquarelle-response-row'), `${tool} owns no family`).toBeUndefined();
@@ -1115,17 +1115,43 @@ describe('Brush response dropdown (2026-11-27)', () => {
       expect(style.flex, `${tool}: the lone trigger fills the row`).toBe('1 1 0');
     }
   });
+
+  // quick 261226-qeu: the Blend context shows the Brush response dropdown for
+  // the Medium family, and a Medium pick keeps Blend selected.
+  it('shows the Medium-family response dropdown on the Blend tool', async () => {
+    aquarelleActiveTool.value = 'blender';
+    setAquarelleResponseMenuOpen(true, { left: 20, top: 240 });
+    const tree = renderPanel();
+    const menu = findTestId(tree, 'aquarelle-response-menu');
+    expect(menu, 'an open response popover must render on the Blend tool').toBeTruthy();
+    const ids = [...walk(menu!)]
+      .map((node) => node.props?.['data-testid'])
+      .filter((id): id is string => typeof id === 'string' && id.startsWith('aquarelle-response-item-'))
+      .map((id) => id.replace('aquarelle-response-item-', ''));
+    expect(ids, 'no watercolor response under Blend').not.toContain('round');
+    expect(ids, 'the Medium family is listed under Blend').toContain('bristle-round');
+    expect(textContent(findTestId(tree, 'aquarelle-response-trigger'))).toContain(
+      MEDIUM_RESPONSE_NAMES[0],
+    );
+    const item = findTestId(tree, 'aquarelle-response-item-pen');
+    expect(item, 'the Pen 1B item must render').toBeTruthy();
+    (item!.props?.['onClick'] as () => void)();
+    await Promise.resolve();
+    expect(aquarelleSelectedTipId.value, 'the picked response').toBe('pen');
+    expect(aquarelleActiveTool.value, 'a Medium response keeps Blend selected').toBe('blender');
+  });
 });
 
-// quick 261225-hvk — the Blender tool context: Blend strength + Dilution alone
-// (fixed Paint-tab rows, no group heading), the compact tip picker, no Grain,
-// no Opacity, no Save, no response dropdown.
+// quick 261225-hvk — the Blender tool context: Blend strength + Dilution (fixed
+// Paint-tab rows) plus, per quick 261226-qeu, the Relief group rows (Emboss,
+// Edge thickness, Pressure thickness) under the Relief heading; the compact
+// tip picker, no Grain, no Opacity, no Save, and the Brush response dropdown.
 describe('Blender tool context (quick 261225-hvk)', () => {
   beforeEach(() => {
     aquarelleActiveTool.value = 'blender';
   });
 
-  it('renders Blend strength and Dilution alone — no groups, no Grain, no Opacity', () => {
+  it('renders the fixed pair + Relief rows — the Relief heading, no Grain, no Opacity', () => {
     const tree = renderPanel();
     const sliders = [...walk(tree)].filter(
       (node) => node.props?.['data-testid'] === 'slider-stepper',
@@ -1135,14 +1161,17 @@ describe('Blender tool context (quick 261225-hvk)', () => {
         [...walk(slider)].find((node) => node.props?.class === 'slider-stepper-label')
           ?.props?.children,
     );
-    expect(labels.join('|'), 'the blender pair is the whole slider set').toBe(
-      'Blend strength|Dilution',
+    expect(labels.join('|'), 'the blender row set: the fixed pair, then the Relief rows').toBe(
+      'Blend strength|Dilution|Emboss|Edge thickness|Pressure thickness',
     );
     const groups = [...walk(tree)].filter((node) => {
       const id = node.props?.['data-testid'];
       return typeof id === 'string' && id.startsWith('aquarelle-param-group-');
     });
-    expect(groups, 'fixed rows render no group heading').toHaveLength(0);
+    expect(
+      groups.map((node) => node.props?.['data-testid']),
+      'one Relief group heading for the blender',
+    ).toEqual(['aquarelle-param-group-relief']);
     const allLabels = collectLabels(tree);
     expect(allLabels, 'Grain is gated off for the blender').not.toContain('Grain');
     expect(allLabels, 'Opacity is gated off for the blender').not.toContain('Opacity');
@@ -1208,6 +1237,20 @@ describe('Blender tool context (quick 261225-hvk)', () => {
     expect(body).toContain("isAquarelleParamRowVisible(activeTool, selectedMediumId, 'blendStrength')");
     expect(body).toContain("isAquarelleParamRowVisible(activeTool, selectedMediumId, 'dilution')");
     expect(body).toContain("activeTool !== 'blender'");
+    // quick 261226-qeu: the Blend context renders the Brush response dropdown,
+    // re-picking the active Blend tool restores a drifted Medium record, and
+    // the row arm harvests the Relief group rows.
+    expect(body).toContain(
+      "const responseVisible = activeTool === 'brush' || activeTool === 'watercolor' || activeTool === 'blender';",
+    );
+    expect(body).toContain("wasActive && (id === 'brush' || id === 'watercolor' || id === 'blender')");
+    const visibility = stripComments(
+      readFileSync(
+        resolve(dirname(fileURLToPath(import.meta.url)), 'aquarelleParamVisibility.ts'),
+        'utf8',
+      ),
+    );
+    expect(visibility).toContain("(row.blender === true || row.group === 'relief') && row.hidden !== true");
   });
 });
 

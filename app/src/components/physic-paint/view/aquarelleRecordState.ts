@@ -131,14 +131,14 @@ export interface AquarelleGlobalParams {
    */
   reliefPressure: number;
   /**
-   * Quick 261225-hvk, revised by 261225-o78: the Blender tool's two
-   * canonical keys, 0..100 (default 50). The blender is an in-place border
-   * blend — colour and relief together, no water, no push. `blendStrength`
-   * is the border-mix strength (0 = no mix, 100 = full strength); `dilution`
-   * widens the shared footprint uniformly (0 = the tip footprint 1:1,
-   * 100 = 1.5x spread with the per-area strength scaled by 1/spread^2).
-   * Both ride the record loop and the selection write allowlist; the
-   * blender context alone renders them.
+   * Quick 261226-qeu (the 2026-12-25 artist ruling): the Blend tool's two
+   * canonical keys, 0..100 (default 50). The Blend stroke is the pigment-free
+   * Medium stroke — no water, no push. `blendStrength` is the blend weight:
+   * the engine runs blendWeight -> pickupResponse on the carrier pickup and
+   * the gather smear (0 = inert stroke, 100 = full weight); `dilution` widens
+   * the shared brush footprint spread (blendSpread = 1 + 0.5 * dilution:
+   * 0 = 1x, 100 = 1.5x). Both ride the record loop and the selection write
+   * allowlist; the blender context alone renders them.
    */
   blendStrength: number;
   dilution: number;
@@ -1327,6 +1327,11 @@ export function paintToolForTip(tipId: string | null): AquarelleTool {
  *   tip (`bristle-round` / acrylic by default) and applies the landing
  *   group's record by law. A no-group tip (catalog / TIPS / unknown) keeps
  *   both the tip and the medium: it has no group to apply.
+ * - `'blender'`: quick 261226-qeu — the Blend tool is the pigment-free Medium
+ *   stroke, so its press lands exactly like the Brush crossing: a watercolor
+ *   tip (or none) crosses to the family's last picked Medium tip and applies
+ *   the landing group's record and bag by law; a staying Medium tip keeps its
+ *   record (MED-13). The tool is then set to `'blender'`.
  * - Everything else: a plain tool write (the Water dry-sheet gate lives in
  *   the surfaces, not here).
  *
@@ -1374,6 +1379,30 @@ export function selectAquarellePaintTool(tool: AquarelleTool): void {
       applyAquarelleBrushDefaults(aquarelleSelectedTipId.value);
     }
     setAquarelleTool('brush');
+  } else if (tool === 'blender') {
+    // quick 261226-qeu: Blend is the pigment-free Medium stroke — mirror the
+    // Brush crossing: a watercolor (or null) tip crosses to the Medium
+    // family's last picked tip and applies that group's record + bag; a
+    // staying Medium tip keeps its record (MED-13).
+    const current = aquarelleSelectedTipId.value;
+    const currentGroup = presetGroupOfId(current);
+    const crossing = current === null || currentGroup === 'watercolor';
+    if (crossing) {
+      const landing = lastBrushFamilyTipId();
+      if (landing !== null) selectAquarelleTip(landing);
+    } else if (currentGroup !== null) {
+      rememberAquarelleTipPick(current!);
+    }
+    const group = crossing ? presetGroupOfId(aquarelleSelectedTipId.value) : currentGroup;
+    if (
+      group !== null &&
+      group !== 'watercolor' &&
+      (crossing || aquarelleSelectedMediumId.value !== group)
+    ) {
+      applyAquarelleMedium(group);
+      applyAquarelleBrushDefaults(aquarelleSelectedTipId.value);
+    }
+    setAquarelleTool('blender');
   } else {
     setAquarelleTool(tool);
   }
@@ -1451,7 +1480,13 @@ export function selectAquarelleTip(tipId: string | null): void {
   // 261121-mtu: the tool follows the picked brush's GROUP (watercolor →
   // Watercolor, any other group or no preset → Brush); the old blanket
   // `brush` flip is gone, so an acrylic pick still returns to Brush.
-  if (nextId !== null) setAquarelleTool(paintToolForTip(nextId));
+  // quick 261226-qeu: a Medium-family pick in the Blend context keeps the
+  // Blend tool; a watercolor pick still flips to Watercolor.
+  if (nextId !== null) {
+    const picked = paintToolForTip(nextId);
+    const keepBlend = aquarelleActiveTool.value === 'blender' && picked === 'brush';
+    setAquarelleTool(keepBlend ? 'blender' : picked);
+  }
   // quick 261122-gys: record the pick for the family memory — before the
   // same-id early return, like the tool write above, so a re-pick still
   // records. A no-group id records nothing.

@@ -73,7 +73,10 @@ const W_KEYS = 'viscosity|water|dry|flow|bleed|edge';
 const L_KEYS = 'lift';
 // quick 261225-hvk: the Blender tool context — its two fixed rows (Blend
 // strength + Dilution), medium-independent, before the paint harvest.
-const B_KEYS = 'blendStrength|dilution';
+// quick 261226-qeu: Blend is the pigment-free Medium stroke, so the Blender
+// context also harvests the Relief group rows (emboss, reliefEdge,
+// reliefPressure) ahead of the fixed pair — five rows, one Relief heading.
+const B_KEYS = 'emboss|reliefEdge|reliefPressure|blendStrength|dilution';
 
 function keys(rows: readonly AquarelleParamRow[]): string {
   return rows.map((row) => row.key).join('|');
@@ -119,26 +122,38 @@ describe('Matrix 2 — the row set per (tool, medium) context', () => {
     }
   });
 
-  // quick 261225-hvk: the Blender context is its own two-row law — Blend
-  // strength + Dilution, fixed top rows, no group, medium-independent.
-  it('pins the Blender as Blend strength + Dilution alone (B), medium-independent', () => {
+  // quick 261225-hvk: the Blender context is its own law; quick 261226-qeu:
+  // the fixed Blend strength + Dilution pair plus the Relief group rows
+  // (emboss, reliefEdge, reliefPressure) — five rows, one Relief heading,
+  // medium-independent.
+  it('pins the Blender as the fixed pair + Relief rows (B), medium-independent', () => {
     for (const medium of [...MEDIA, null] as const) {
       const rows = visibleAquarelleParamRows('blender', medium);
       expect(keys(rows), `blender + ${medium}`).toBe(B_KEYS);
-      expect(rows, 'the Blender context is exactly two rows').toHaveLength(2);
-      expect(rows.map((row) => row.fixed), 'both blender rows are fixed top rows').toEqual([
+      expect(rows, 'the Blender context is exactly five rows').toHaveLength(5);
+      expect(rows.map((row) => row.fixed), 'the Relief rows join a group; the pair is fixed').toEqual([
+        undefined,
+        undefined,
+        undefined,
         true,
         true,
       ]);
-      expect(visibleAquarelleParamGroups('blender', medium), 'no group heading for the blender').toEqual(
-        [],
-      );
+      expect(
+        visibleAquarelleParamGroups('blender', medium).map((group) => group.id),
+        'the Blender context renders the Relief group heading',
+      ).toEqual(['relief']);
     }
   });
 
   it('shows the blender rows only in the Blender context and hides every paint/fluid row there', () => {
     for (const medium of [...MEDIA, null] as const) {
-      for (const key of ['blendStrength', 'dilution'] as const) {
+      for (const key of [
+        'blendStrength',
+        'dilution',
+        'emboss',
+        'reliefEdge',
+        'reliefPressure',
+      ] as const) {
         expect(
           isAquarelleParamRowVisible('blender', medium, key),
           `blender + ${medium} shows ${key}`,
@@ -149,14 +164,12 @@ describe('Matrix 2 — the row set per (tool, medium) context', () => {
         'pickup',
         'edgeFade',
         'granulation',
-        'emboss',
-        'reliefEdge',
-        'reliefPressure',
         'water',
         'flow',
         'bleed',
         'edge',
         'featherNoise',
+        'fiberLine',
         'viscosity',
         'refill',
         'dry',
@@ -190,15 +203,15 @@ describe('Matrix 2 — the row set per (tool, medium) context', () => {
     }
   });
 
-  it('reproduces the gated row counts: P-A 15, P-W 7, W 6, L 1, B 2', () => {
+  it('reproduces the gated row counts: P-A 15, P-W 7, W 6, L 1, B 5', () => {
     expect(visibleAquarelleParamRows('brush', 'acrylic'), 'P-A').toHaveLength(15);
     expect(visibleAquarelleParamRows('brush', 'watercolor'), 'P-W').toHaveLength(7);
     expect(visibleAquarelleParamRows('water', 'watercolor'), 'W').toHaveLength(6);
     expect(visibleAquarelleParamRows('water', 'acrylic'), 'W (acrylic)').toHaveLength(6);
     expect(visibleAquarelleParamRows('lift', 'watercolor'), 'L').toHaveLength(1);
     expect(visibleAquarelleParamRows('lift', 'acrylic'), 'L (acrylic)').toHaveLength(1);
-    expect(visibleAquarelleParamRows('blender', 'watercolor'), 'B').toHaveLength(2);
-    expect(visibleAquarelleParamRows('blender', 'acrylic'), 'B (acrylic)').toHaveLength(2);
+    expect(visibleAquarelleParamRows('blender', 'watercolor'), 'B').toHaveLength(5);
+    expect(visibleAquarelleParamRows('blender', 'acrylic'), 'B (acrylic)').toHaveLength(5);
   });
 
   it('renders the Emboss row for the Medium (acrylic) context only', () => {

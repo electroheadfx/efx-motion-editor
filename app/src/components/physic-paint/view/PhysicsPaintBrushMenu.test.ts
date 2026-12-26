@@ -60,8 +60,12 @@ describe('brushMenuPresets', () => {
       'pen',
     ]);
 
+    // quick 261226-qeu: the Blend context lists the Medium family — the same
+    // list as Brush, no watercolor preset.
+    expect(brushMenuPresets('brush', 'blender').map((preset) => preset.id)).toEqual(brushIds);
+
     // The utility tools carry no family of their own.
-    for (const tool of ['water', 'blender', 'lift'] as const) {
+    for (const tool of ['water', 'lift'] as const) {
       expect(brushMenuPresets('brush', tool).map((preset) => preset.id)).toEqual(shipped);
     }
   });

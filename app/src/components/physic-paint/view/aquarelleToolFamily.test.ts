@@ -21,6 +21,9 @@
  *     brush's own landing bag LAST — the record's unnamed keys survive, the
  *     bag's mapped keys win (the Gouache bag names eleven of the twenty-three)
  *   the Water tool is a plain tool write (no family or medium change)
+ *   quick 261226-qeu: the Blend tool press mirrors the Brush crossing — a
+ *     watercolor (or null) tip crosses to the Medium family and the tool is
+ *     set to 'blender'; a staying Medium tip keeps its record (MED-13)
  *
  * Assertion style: scalar predicates so TAP diagnostics stay one-line.
  */
@@ -403,5 +406,39 @@ describe('selectAquarellePaintTool — the identity law (quick 261122-gys)', () 
     expect(aquarelleActiveTool.value).toBe('watercolor');
     expect(aquarelleSelectedTipId.value).toBe(tip);
     expect(aquarelleSelectedMediumId.value).toBe('watercolor');
+  });
+});
+
+// quick 261226-qeu: the Blend tool is the pigment-free Medium stroke — its
+// seam crosses a watercolor (or null) tip to the Medium family and keeps a
+// staying Medium tip's record (MED-13).
+describe('selectAquarellePaintTool — the Blend landing (quick 261226-qeu)', () => {
+  beforeEach(() => {
+    resetFamily();
+  });
+
+  it('crosses a watercolor tip to the Medium family and sets blender', () => {
+    applyAquarelleMedium('watercolor');
+    aquarelleSelectedTipId.value = 'hake';
+    aquarelleActiveTool.value = 'watercolor';
+    selectAquarellePaintTool('blender');
+    expect(aquarelleActiveTool.value).toBe('blender');
+    expect(aquarelleSelectedTipId.value).toBe('bristle-round');
+    expect(aquarelleSelectedMediumId.value).toBe('acrylic');
+    expectAcrylicRecordMinusBag();
+    expectBrushBagApplied();
+  });
+
+  it('from a Medium tip, selecting blender keeps that tip and its record (MED-13)', () => {
+    selectAquarelleTip('bristle-round');
+    applyAquarelleMedium('acrylic');
+    setAquarelleParam('water', 71);
+    const bag = aquarelleParams.value;
+    selectAquarellePaintTool('blender');
+    expect(aquarelleActiveTool.value).toBe('blender');
+    expect(aquarelleSelectedTipId.value, 'the tip is kept').toBe('bristle-round');
+    expect(aquarelleSelectedMediumId.value).toBe('acrylic');
+    expect(aquarelleParams.value, 'the bag reference is untouched').toBe(bag);
+    expect(aquarelleParams.value.water).toBe(71);
   });
 });

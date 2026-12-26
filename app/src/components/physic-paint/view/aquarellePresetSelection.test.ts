@@ -126,7 +126,8 @@ describe('I-03 playground preset ids on the tip seam', () => {
     // quick 261121-mtu: the old blanket `brush` flip is gone. `round` is a
     // watercolor-group preset, so the pick lands on the Watercolor tool;
     // `bristle-round` is acrylic (Gouache) and lands on Brush.
-    for (const tool of ['water', 'blender', 'lift'] as const) {
+    // quick 261226-qeu: Blend leaves this loop — it now owns the Medium family.
+    for (const tool of ['water', 'lift'] as const) {
       resetSelection();
       setAquarelleTool(tool);
       expect(aquarelleActiveTool.value).toBe(tool);
@@ -137,6 +138,19 @@ describe('I-03 playground preset ids on the tip seam', () => {
       selectAquarelleTip('pen');
       expect(aquarelleActiveTool.value, `pick of the Pen during ${tool} must select the brush family`).toBe('brush');
     }
+  });
+
+  // quick 261226-qeu: in the Blend context a Medium-family pick keeps the Blend
+  // tool; a watercolor pick still flips to Watercolor.
+  it('a Medium pick in the Blend context keeps the Blend tool; a watercolor pick flips', () => {
+    resetSelection();
+    setAquarelleTool('blender');
+    selectAquarelleTip('bristle-round');
+    expect(aquarelleActiveTool.value, 'a Medium pick keeps Blend').toBe('blender');
+    selectAquarelleTip('pen');
+    expect(aquarelleActiveTool.value, 'a Medium pick keeps Blend').toBe('blender');
+    selectAquarelleTip('round');
+    expect(aquarelleActiveTool.value, 'a watercolor pick flips to Watercolor').toBe('watercolor');
   });
 
   it('a preset pick loads NEUTRAL_TOOL_OVERRIDES and setAquarelleMultiplier rides on top', () => {

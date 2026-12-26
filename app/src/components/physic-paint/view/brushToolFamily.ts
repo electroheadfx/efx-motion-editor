@@ -5,6 +5,9 @@
 //  the paint tools select a brush FAMILY, and the lists follow it.
 //    · Brush      → every group except Watercolor (the Gouache group,
 //                   i.e. the acrylic medium)
+//    · Blend      → the same Medium family as Brush (quick 261226-qeu:
+//                   Blend is the selected Medium surface-bristle stroke
+//                   with palette pigment suppressed)
 //    · Watercolor → the Watercolor group only
 //    · Water / Pen / Eraser → the whole table: these tools carry no
 //                   family of their own (Water is a wet blend, the
@@ -31,7 +34,7 @@ import type { AquarelleTool } from '@efxlab/efx-watercolor/payload';
 /** The groups a tool's response lists render, in `brushGroupOrder` order. */
 export function brushGroupsForTool(tool: AquarelleTool): readonly MediumId[] {
   if (tool === 'watercolor') return Object.freeze(['watercolor'] as const);
-  if (tool === 'brush') {
+  if (tool === 'brush' || tool === 'blender') {
     return brushGroupOrder.filter((group) => group !== 'watercolor');
   }
   return brushGroupOrder;

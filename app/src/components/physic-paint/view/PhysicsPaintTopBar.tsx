@@ -552,12 +552,17 @@ export function PhysicsPaintTopBar({
   const pickupRowVisible = isAquarelleParamRowVisible(activeTool, selectedMediumId, 'pickup');
   const opacityRowVisible = isAquarelleParamRowVisible(activeTool, selectedMediumId, 'edgeFade');
   const featherNoiseRowVisible = isAquarelleParamRowVisible(activeTool, selectedMediumId, 'featherNoise');
-  const embossRowVisible = isAquarelleParamRowVisible(activeTool, selectedMediumId, 'emboss');
+  // quick 261226-qeu: the Relief rows are Paint-tab-only for Blend — its top
+  // bar stays exactly Brush size, Blend strength and Dilution.
+  const embossRowVisible =
+    activeTool !== 'blender' && isAquarelleParamRowVisible(activeTool, selectedMediumId, 'emboss');
   // 261225-gdd follow-up (artist): the Paint tab's two Relief thickness rows
   // mirror beside Emboss in the bar — same shared row law (Medium / acrylic
   // only), same 0..100 canonical keys.
-  const reliefEdgeRowVisible = isAquarelleParamRowVisible(activeTool, selectedMediumId, 'reliefEdge');
-  const reliefPressureRowVisible = isAquarelleParamRowVisible(activeTool, selectedMediumId, 'reliefPressure');
+  const reliefEdgeRowVisible =
+    activeTool !== 'blender' && isAquarelleParamRowVisible(activeTool, selectedMediumId, 'reliefEdge');
+  const reliefPressureRowVisible =
+    activeTool !== 'blender' && isAquarelleParamRowVisible(activeTool, selectedMediumId, 'reliefPressure');
   // quick 261225-hvk: the Blender's fixed pair — Blend strength and Dilution —
   // mirrors the Paint tab through the same row law (true for the blender
   // context alone, so every other tool's bar stays byte-identical).

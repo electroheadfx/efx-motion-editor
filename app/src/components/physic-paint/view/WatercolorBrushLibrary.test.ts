@@ -1245,8 +1245,18 @@ describe('brush family filter per tool (quick 261121-mtu rev 2)', () => {
     expect(cardIds(tree)).not.toContain('watercolor-brush-card-hake');
   });
 
+  // quick 261226-qeu: the Blend context shares the Brush family — the acrylic
+  // section alone, no watercolor card.
+  it('Blend renders the acrylic (Gouache) section alone, like Brush', () => {
+    aquarelleActiveTool.value = 'blender';
+    const tree = renderLibrary();
+    expect(sectionIds(tree)).toEqual(['watercolor-brush-section-acrylic']);
+    expect(cardIds(tree)).toContain('watercolor-brush-card-bristle-round');
+    expect(cardIds(tree)).not.toContain('watercolor-brush-card-round');
+  });
+
   it('the utility tools keep every group reachable', () => {
-    for (const tool of ['water', 'blender', 'lift'] as const) {
+    for (const tool of ['water', 'lift'] as const) {
       aquarelleActiveTool.value = tool;
       const tree = renderLibrary();
       expect(sectionIds(tree), tool).toHaveLength(2);

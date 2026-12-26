@@ -910,6 +910,11 @@ describe('261018-f15 watercolor top-bar aquarelle globals', () => {
     expect(body).toContain("setAquarelleParam('blendStrength'");
     expect(body).toContain("setAquarelleParam('dilution'");
     expect(body).toContain("activeTool === 'blender'");
+    // quick 261226-qeu: the Relief rows are Paint-tab-only for Blend — the top
+    // bar suppresses them through the activeTool !== 'blender' prefix.
+    expect(body).toContain("activeTool !== 'blender' && isAquarelleParamRowVisible(activeTool, selectedMediumId, 'emboss')");
+    expect(body).toContain("activeTool !== 'blender' && isAquarelleParamRowVisible(activeTool, selectedMediumId, 'reliefEdge')");
+    expect(body).toContain("activeTool !== 'blender' && isAquarelleParamRowVisible(activeTool, selectedMediumId, 'reliefPressure')");
     // quick 261202-m70: the Water tool's own bar — Flow and Bleed resolve
     // through the SAME selector (no hand-rolled medium gate).
     expect(body).toContain("isAquarelleParamRowVisible(activeTool, selectedMediumId, 'flow')");

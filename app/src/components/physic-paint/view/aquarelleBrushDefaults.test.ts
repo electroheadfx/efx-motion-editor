@@ -618,8 +618,10 @@ describe('the Studio wiring (quick 261124-tje)', () => {
       'aquarellePaintControls.ts',
       'aquarelleRecordState.ts',
     ]);
-    // 3 = the definition + the Brush-tool branch + pickAquarelleMedium.
-    expect(countOf(sources, 'aquarelleRecordState.ts', 'applyAquarelleBrushDefaults(')).toBe(3);
+    // 4 = the definition + the Brush-tool branch + the Blend-tool branch
+    // (quick 261226-qeu: the Blend landing mirrors Brush's crossing) +
+    // pickAquarelleMedium.
+    expect(countOf(sources, 'aquarelleRecordState.ts', 'applyAquarelleBrushDefaults(')).toBe(4);
     expect(countOf(sources, 'aquarellePaintControls.ts', 'applyAquarelleBrushDefaults(')).toBe(1);
     expect(countOf(sources, 'PhysicsPaintStudio.tsx', 'applyAquarelleBrushDefaults(')).toBe(1);
   });

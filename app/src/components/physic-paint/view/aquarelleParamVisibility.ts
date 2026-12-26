@@ -53,9 +53,12 @@
 //
 //  quick 261225-hvk: the Blender tool (rail seat after Water) owns a fixed
 //  pair of its own — Blend strength (`blendStrength`) and Dilution
-//  (`dilution`), both `blender: true` + `fixed: true`. The blender arm of
-//  the harvest runs before the paint harvest: a blender context renders
-//  those two rows alone, and no group heading ever renders for it.
+//  (`dilution`), both `blender: true` + `fixed: true`.
+//
+//  quick 261226-qeu: the Blend tool is the pigment-free Medium stroke, so its
+//  arm also harvests the Relief group rows (emboss, reliefEdge,
+//  reliefPressure): a blender context renders the fixed pair plus the Relief
+//  section (5 rows), and the Relief heading renders for it.
 // ============================================================
 
 import { DEFAULT_MEDIUM_ID, type MediumId } from '@efxlab/efx-watercolor';
@@ -119,7 +122,7 @@ export interface AquarelleParamRow {
    */
   readonly invert?: boolean;
   readonly water?: boolean;
-  /** The Blender tool context's row (quick 261225-hvk): Blend strength and Dilution only. */
+  /** The Blender tool context's row (quick 261225-hvk): Blend strength and Dilution; quick 261226-qeu adds the Relief group to the arm. */
   readonly blender?: boolean;
   readonly lift?: boolean;
 }
@@ -364,7 +367,8 @@ export const AQUARELLE_PARAM_ROWS: readonly AquarelleParamRow[] = Object.freeze(
 /**
  * The rows a context renders, in row order. The Eraser renders the Lift
  * row alone; the Water tool renders its own fluid set; the Blender tool
- * renders its fixed Blend strength + Dilution pair alone; every other tool
+ * renders its fixed Blend strength + Dilution pair plus the Relief group
+ * rows (quick 261226-qeu: the pigment-free Medium stroke); every other tool
  * is a paint tool, where the medium (null → the canonical default)
  * decides the harvest.
  */
@@ -379,7 +383,9 @@ export function visibleAquarelleParamRows(
     return AQUARELLE_PARAM_ROWS.filter((row) => row.water === true && row.hidden !== true);
   }
   if (tool === 'blender') {
-    return AQUARELLE_PARAM_ROWS.filter((row) => row.blender === true && row.hidden !== true);
+    return AQUARELLE_PARAM_ROWS.filter(
+      (row) => (row.blender === true || row.group === 'relief') && row.hidden !== true,
+    );
   }
   const medium = mediumId ?? DEFAULT_MEDIUM_ID;
   return AQUARELLE_PARAM_ROWS.filter((row) => {

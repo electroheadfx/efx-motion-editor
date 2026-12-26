@@ -3,6 +3,7 @@
 //
 //  Laws pinned here:
 //   · Brush      → every group except Watercolor, in brushGroupOrder
+//   · Blend      → the same Medium family as Brush (quick 261226-qeu)
 //   · Watercolor → the Watercolor group only
 //   · Water / Pen / Eraser → the whole table (no family of their own)
 //   · the two list surfaces (grid + top-bar popover) call this law,
@@ -39,8 +40,14 @@ describe('brushGroupsForTool', () => {
     expect(brushGroupsForTool('watercolor')).toEqual(['watercolor']);
   });
 
+  it('Blend exposes the same Medium family as Brush', () => {
+    expect(brushGroupsForTool('blender')).toEqual(brushGroupsForTool('brush'));
+    expect(brushGroupsForTool('blender')).toEqual(['acrylic']);
+    expect(brushGroupsForTool('blender')).not.toContain('watercolor');
+  });
+
   it('the utility tools expose the whole table', () => {
-    for (const tool of ['water', 'blender', 'lift'] as const) {
+    for (const tool of ['water', 'lift'] as const) {
       expect(brushGroupsForTool(tool), tool).toEqual(brushGroupOrder);
     }
   });
@@ -63,9 +70,17 @@ describe('brushPresetsForTool', () => {
     expect(brushPresetsForTool('watercolor').length).toBeGreaterThan(0);
   });
 
+  it('Blend lists every Medium preset and no watercolor preset', () => {
+    const ids = brushPresetsForTool('blender').map((preset) => preset.id);
+    for (const preset of BRUSH_PRESETS) {
+      const expected = brushGroupOf(preset) !== 'watercolor';
+      expect(ids.includes(preset.id), preset.id).toBe(expected);
+    }
+  });
+
   it('the utility tools keep the shipped table intact', () => {
     const shipped = BRUSH_PRESETS.map((preset) => preset.id);
-    for (const tool of ['water', 'blender', 'lift'] as const) {
+    for (const tool of ['water', 'lift'] as const) {
       expect(brushPresetsForTool(tool).map((preset) => preset.id), tool).toEqual(shipped);
     }
   });
@@ -79,6 +94,8 @@ describe('brushSectionsForTool', () => {
     expect(brushSectionsForTool('brush').map((section) => section.group)).toEqual([
       'acrylic',
     ]);
+    // quick 261226-qeu: Blend shares the Brush family — the same acrylic section.
+    expect(brushSectionsForTool('blender').map((section) => section.group)).toEqual(['acrylic']);
   });
 
   it('every shipped preset appears under exactly one tool family', () => {
@@ -103,6 +120,10 @@ describe('firstBrushPresetForTool', () => {
 
   it('Brush lands on the first non-watercolor group preset (bristle-round)', () => {
     expect(firstBrushPresetForTool('brush')?.id).toBe('bristle-round');
+  });
+
+  it('Blend lands on the same Medium-family preset (bristle-round)', () => {
+    expect(firstBrushPresetForTool('blender')?.id).toBe('bristle-round');
   });
 });
 

@@ -281,10 +281,11 @@ export function AquarelleGlobalsPanel(props: { children?: ComponentChildren } = 
   // the row is absent for them. A tip outside the family (a stale pick, a
   // utility-tool pick) shows the family's first preset, which is also what the
   // menu marks, so the label and the checked item can never disagree.
-  // quick 261225-hvk: the Blender is brush-carried — it owns the compact tip
-  // picker inline (no response dropdown), and its two fixed rows (Blend
-  // strength, Dilution) come from the one row law.
-  const responseVisible = activeTool === 'brush' || activeTool === 'watercolor';
+  // quick 261226-qeu: the Blend context shows the Brush response dropdown for
+  // the Medium family and keeps the compact tip picker inline; its fixed rows
+  // (Blend strength, Dilution) and the Relief group rows come from the one
+  // row law.
+  const responseVisible = activeTool === 'brush' || activeTool === 'watercolor' || activeTool === 'blender';
   const toolResponses = brushPresetsForTool(activeTool);
   const shownResponse = responseVisible
     ? toolResponses.find((preset) => preset.id === selectedTipId) ?? toolResponses[0]
@@ -461,7 +462,7 @@ export function AquarelleGlobalsPanel(props: { children?: ComponentChildren } = 
                     // quick 261122-gys stays true: re-picking the ACTIVE paint
                     // tool restores a drifted medium record; a switch already
                     // applied the record inside the seam.
-                    if (wasActive && (id === 'brush' || id === 'watercolor')) {
+                    if (wasActive && (id === 'brush' || id === 'watercolor' || id === 'blender')) {
                       pickAquarelleMedium(brushGroupsForTool(id)[0]!);
                     }
                   }}
