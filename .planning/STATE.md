@@ -5,10 +5,10 @@ current_phase: 67
 current_phase_name: Relief, Grain & Light Response
 status: verifying
 stopped_at: Completed quick task 261220-egc — Studio stroke settings filter; UAT APPROVED (artist) 2026-12-20
-last_updated: "2026-12-25T19:05:05.000Z"
+last_updated: "2026-12-26T22:04:13.917Z"
 last_activity: 2026-12-25
 last_activity_desc: "Quick 261225-o78 (Blender border blend) UAT FAILED (artist) 2026-12-25 — the in-place convex disk average reads as a blur; quick closed, the 261225-hvk / 261225-mwa / 261225-o78 chain closed; superseded by GSD-QUICK-PROMPT-08 (Blend = the pigment-free Medium brush: acrylic/gouache gather, relief + edge relief + tip, no pigment print). Previous: quick 261225-gdd UAT APPROVED (2026-12-25)"
-state_head: 2f045914a8f331c723a8bc8bdb75696c738ad7ee
+state_head: fafa4354730f79804d6f5fede57afce0753fb150
 progress:
   total_phases: 3
   completed_phases: 2
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-12-17 after Phase 66 completed)
 Phase: 67 (Relief, Grain & Light Response) — EXECUTING
 Plan: 11 of 11
 Status: Phase complete — ready for verification
-Last activity: 2026-12-25 - Closed quick task 261225-o78 (Blender border blend) — UAT FAILED (artist): reads as a blur; Blender chain 261225-hvk / 261225-mwa / 261225-o78 closed; superseded by GSD-QUICK-PROMPT-08 (Blend = the pigment-free Medium brush: acrylic/gouache gather, relief + edge relief + tip, no pigment print)
+Last activity: 2026-12-26 - Completed quick task 261226-qeu: Blend = pigment-free Medium stroke (o78 blur law deleted); Blend response dropdown + Relief rows; blender probe, baselines, skill docs
 
 
 ## Performance Metrics
@@ -895,6 +895,7 @@ Items acknowledged and carried forward from previous milestone close:
 | 261225-hvk | Blender tool — brush-stroke mixer after Water replacing the rail Pen (coupled colour + relief smear, dilution, brush-carried tip, watercolor push/mix, own visibility context); UAT FAILED (artist) 2026-12-25 — looked like an eraser; superseded by 261225-mwa | 2026-12-25 | be6f1b009 | [261225-hvk-read-specs-v2-2-1-gsd-quick-prompt-03-re](./quick/261225-hvk-read-specs-v2-2-1-gsd-quick-prompt-03-re/) |
 | 261225-mwa | Blender dab law repaired — mask-at-source deposits (colour + relief), mass-conserving dilution spread (BLENDER_DILUTE_SPREAD 0.5, blenderCarry = w/spread²), probe keepFrac 0.94–0.98 re-baselined; UAT FAILED (artist) 2026-12-25 — hard additive darkening + pushed paint out; superseded by 261225-o78 | 2026-12-25 | 085a42f8f | [261225-mwa-fix-the-blender-dab-law-the-stroke-erase](./quick/261225-mwa-fix-the-blender-dab-law-the-stroke-erase/) |
 | 261225-o78 | Blender border blend — in-place convex neighbourhood mix (BLENDER_MIX_RADIUS 0.75, BLENDER_MIX_TAPS 12), no lag/push/wet arms, probe 9 rows re-baselined; UAT FAILED (artist) 2026-12-25 — closed: reads as a blur; superseded by GSD-QUICK-PROMPT-08 (Blend = pigment-free Medium brush) | 2026-12-25 | 2f045914a | [261225-o78-blender-border-blend-replace-the-motion-](./quick/261225-o78-blender-border-blend-replace-the-motion-/) |
+| 261226-qeu | Blend = pigment-free Medium stroke (o78 blur law deleted); Blend response dropdown + Relief rows; blender probe, baselines, skill docs | 2026-12-26 | fafa43547 | [261226-qeu-read-specs-v2-2-1-gsd-quick-prompt-08-bl](./quick/261226-qeu-read-specs-v2-2-1-gsd-quick-prompt-08-bl/) |
 
 ## Roadmap Evolution
 
