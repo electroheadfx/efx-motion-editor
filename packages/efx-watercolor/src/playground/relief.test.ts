@@ -1018,9 +1018,11 @@ describe('Cmd-held relief erosion (PROJ-16)', () => {
     expect(pointerdown).toContain("const smoothRelief = e.metaKey && tool === 'brush';")
     // Stamped into the stroke literal, like the tool.
     expect(pointerdown).toContain('smoothRelief,')
-    // The scripted path carries it as the 11th argument, after the pigment.
+    // The scripted path carries it as the 11th argument, after the pigment
+    // (261227-ikj appends the 12th, pigmentStep, after it — smoothRelief stays
+    // the 11th argument).
     expect(ENGINE_SOURCE).toContain(
-      "scriptBegin(tool: Tool, x: number, y: number, pressure: number, step: string | false = 'Stroke', maxRadius?: number, tiltX = 0, tiltY = 0, widthScale = 1, pigment?: Pigment, smoothRelief = false): boolean {",
+      "scriptBegin(tool: Tool, x: number, y: number, pressure: number, step: string | false = 'Stroke', maxRadius?: number, tiltX = 0, tiltY = 0, widthScale = 1, pigment?: Pigment, smoothRelief = false, pigmentStep = false): boolean {",
     )
     const script = sliceBetween(ENGINE_SOURCE, 'scriptBegin(tool: Tool,', 'this.openLayer(this.stroke);')
     expect(script).toContain('smoothRelief,')

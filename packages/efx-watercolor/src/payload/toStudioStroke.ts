@@ -87,6 +87,18 @@ export function isAquarellePaintTool(tool: AquarelleTool): boolean {
   return tool === 'brush' || tool === 'watercolor'
 }
 
+/**
+ * 261227-ikj: one colour STOP of a multi-colour (auto-color continuous)
+ * stroke. `i` = the 0-based sample index into `points` where the colour
+ * begins; `color` = strict `#rrggbb`. Stops are strictly ascending by `i`
+ * and non-empty when present. ABSENT on a press-only stroke — the record
+ * stays byte-identical to before.
+ */
+export interface AquarelleColorStop {
+  i: number
+  color: string
+}
+
 /** Engine-2 private fields carried in the opaque `engine: P` slot. */
 export interface AquarelleStrokePayload {
   tool: AquarelleTool
@@ -129,6 +141,13 @@ export interface AquarelleStrokePayload {
    * to the document tuning bag). Integer 0..500 (SOLID_PRESSURE_SIZE_MAX).
    */
   solidPressureSize?: number
+  /**
+   * 261227-ikj: the recorded colour STOPS of an auto-color continuous
+   * stroke — a rendering INPUT written only when a re-sample changed the
+   * colour. The base `color` stays the press-sampled colour and the stops
+   * override from their index on. ABSENT on a press-only stroke.
+   */
+  colorStops?: readonly AquarelleColorStop[]
   mutationId?: number
   diffusionFrames?: number
   timestamp: number
@@ -242,6 +261,12 @@ export interface AquarelleStroke {
    * lift.
    */
   solidPressureSize?: number
+  /**
+   * 261227-ikj: the recorded colour STOPS of an auto-color continuous
+   * stroke (absent = press-only, single-colour). Carried into the opaque
+   * engine slot by the projection below.
+   */
+  colorStops?: readonly AquarelleColorStop[]
   mutationId?: number
   diffusionFrames?: number
   timestamp: number
@@ -359,6 +384,12 @@ export function toStudioStroke(
       // an undefined residue, and never on a lift.
       ...(s.solidPressureSize !== undefined && s.tool !== 'lift'
         ? { solidPressureSize: s.solidPressureSize }
+        : {}),
+      // 261227-ikj: the multi-colour rendering input follows the same
+      // conditional law — written only when a re-sample landed (non-empty),
+      // as a fresh mapped copy, never as an undefined residue.
+      ...(s.colorStops !== undefined && s.colorStops.length > 0
+        ? { colorStops: s.colorStops.map((stop) => ({ i: stop.i, color: stop.color })) }
         : {}),
       // quick 261130-rvr: the visibility marker follows the same law — LAST,
       // ONLY as `true`, so a visible stroke keeps the exact pre-change key

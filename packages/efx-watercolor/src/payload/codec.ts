@@ -34,6 +34,7 @@ import {
 import {
   AQUARELLE_TOOLS,
   DIFFUSION_CAP,
+  type AquarelleColorStop,
   type AquarelleStrokePayload,
 } from './toStudioStroke'
 import { isAquarelleCurveMode, normaliseAquarelleAnchors } from './vectorPath'
@@ -94,6 +95,29 @@ function isStudioPoint(value: unknown): value is StudioPoint {
     isFiniteNumber(value['tw']) &&
     isIntegerTick(value['tick'])
   )
+}
+
+// 261227-ikj: the multi-colour stroke record — fail closed, the tipOffset /
+// solidPressureSize present-rule precedent. A present value must be a
+// NON-EMPTY array of { i, color } stops with a safe integer i >= 0, a strict
+// #rrggbb colour and a strictly ascending i. Absent is valid. The saved-Roto-
+// script schema runs the same rule at its own boundary.
+const COLOR_STOP_HEX = /^#[0-9a-fA-F]{6}$/
+
+function isValidColorStops(value: unknown): value is readonly AquarelleColorStop[] {
+  if (!Array.isArray(value)) return false
+  if (value.length < 1 || value.length > 0xffff) return false
+  let previous = -1
+  for (const entry of value) {
+    if (!isRecord(entry)) return false
+    const i = entry['i']
+    const color = entry['color']
+    if (typeof i !== 'number' || !Number.isSafeInteger(i) || i < 0) return false
+    if (typeof color !== 'string' || !COLOR_STOP_HEX.test(color)) return false
+    if (i <= previous) return false
+    previous = i
+  }
+  return true
 }
 
 function isDryEventShape(value: unknown): value is AquarelleDryEvent {
@@ -176,6 +200,13 @@ function isStrokeShape(value: unknown): value is StudioStroke<AquarelleStrokePay
   ) {
     return false
   }
+  // 261227-ikj: the multi-colour stop record is a render input; absent is
+  // valid (a press-only stroke), a present value must pass the fail-closed
+  // stop rule (non-empty, safe integer i >= 0, strict #rrggbb, strictly
+  // ascending). The saved-Roto-script schema runs the same rule at its own
+  // boundary.
+  const colorStops = engine['colorStops']
+  if (colorStops !== undefined && !isValidColorStops(colorStops)) return false
   // quick-261115-oh9: the texture axis. Absent is valid (no texture); a
   // present value must be a non-empty string. The Roto script schema runs
   // the same rule at its own boundary — a script can meet that guard
@@ -224,6 +255,16 @@ function cloneStrokeForWire(
         : undefined,
       diffusionFrames,
       ...(anchors !== undefined ? { anchors } : {}),
+      // 261227-ikj: a canonical fresh copy of the stop table — never an
+      // alias to the untrusted wire object. Absent stays absent.
+      ...(stroke.engine.colorStops !== undefined
+        ? {
+            colorStops: stroke.engine.colorStops.map((stop) => ({
+              i: stop.i,
+              color: stop.color,
+            })),
+          }
+        : {}),
     },
   }
 }

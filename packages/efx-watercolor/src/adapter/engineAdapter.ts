@@ -293,6 +293,53 @@ export function resolveStrokeColors(
   return sampleVectorColors(anchors, pts, base).map((hex) => pigmentFromHex(hex))
 }
 
+/** 261227-ikj: the ONE per-sample pigment feed — the resolved pigments plus the step flag. */
+export interface StrokeColorFeed {
+  colors: Pigment[] | null
+  step: boolean
+}
+
+/**
+ * 261227-ikj: the ONE per-sample pigment feed — the 261111-wd6 vector-anchor
+ * bridge plus the multi-colour colorStops step law. Pure, derived once per
+ * active stroke, never persisted.
+ *
+ *  - colorStops absent/empty -> the resolveStrokeColors result, step false
+ *    (the vector-anchor path untouched);
+ *  - anchors present and non-empty -> the same vector path (a vector stroke
+ *    never carries colorStops; anchors keep their own colour law);
+ *  - base colour null -> fail closed to the configured base pigment;
+ *  - else a per-sample Pigment[] where sample i takes the latest stop with
+ *    stop.i <= i, else the base colour, with step = true so the adapter
+ *    passes pigStep through scriptBegin / scriptMove (the hold-step law).
+ */
+export function resolveStrokeColorFeed(
+  stroke: StudioStroke<AquarelleStrokePayload>,
+  pts: readonly StudioPoint[],
+): StrokeColorFeed {
+  const stops = stroke.engine.colorStops
+  if (stops === undefined || stops.length === 0) {
+    return { colors: resolveStrokeColors(stroke, pts), step: false }
+  }
+  const anchors = stroke.engine.anchors
+  if (anchors !== undefined && anchors.length > 0) {
+    return { colors: resolveStrokeColors(stroke, pts), step: false }
+  }
+  const base = resolveStrokeBaseColor(stroke)
+  if (base === null) return { colors: null, step: false }
+  const colors: Pigment[] = []
+  let stopIndex = 0
+  let current = pigmentFromHex(base)
+  for (let i = 0; i < pts.length; i += 1) {
+    while (stopIndex < stops.length && stops[stopIndex]!.i <= i) {
+      current = pigmentFromHex(stops[stopIndex]!.color)
+      stopIndex += 1
+    }
+    colors.push(current)
+  }
+  return { colors, step: true }
+}
+
 export function createAquarelleEngineAdapter(
   options: AquarelleAdapterOptions = {},
 ): EngineAdapter<AquarelleStrokePayload> & {
@@ -495,6 +542,8 @@ export function createAquarelleEngineAdapter(
     widths: Float32Array | null
     /** 261111-wd6: one pigment per point, derived once; null = feed none. */
     colors: Pigment[] | null
+    /** 261227-ikj: hold-step per-sample pigment (colorStops); false = the ramp. */
+    colorStep: boolean
   } | null = null
 
   /**
@@ -511,6 +560,7 @@ export function createAquarelleEngineAdapter(
       ended: boolean
       widths: Float32Array | null
       colors: Pigment[] | null
+      colorStep: boolean
     }
   >()
 
@@ -629,6 +679,8 @@ export function createAquarelleEngineAdapter(
       const widthFactor = active.widths === null ? 1 : active.widths[active.index] ?? 1
       const samplePigment =
         active.colors === null ? undefined : active.colors[active.index]
+      // 261227-ikj: the hold-step flag — true only on a colorStops stroke.
+      const pigmentStep = active.colorStep
       active.index += 1
       advanceClock(1000 * HOST_DT)
       if (!active.started) {
@@ -652,9 +704,11 @@ export function createAquarelleEngineAdapter(
           // ONE scriptBegin seam, so live, bake and replay take the same
           // relief-only branch.
           active.stroke.engine.smoothRelief === true,
+          // 261227-ikj: the colorStops hold-step flag (the 12th argument).
+          pigmentStep,
         )
       } else {
-        engine.scriptMove(p.x, p.y, p.p, clockNow(), p.tx, p.ty, widthFactor, samplePigment)
+        engine.scriptMove(p.x, p.y, p.p, clockNow(), p.tx, p.ty, widthFactor, samplePigment, pigmentStep)
       }
       // Live==bake law (56-12): one sample then engine.tick advances the
       // fluid. Skipping the tick deposits the whole stroke in one instant so
@@ -818,12 +872,14 @@ export function createAquarelleEngineAdapter(
         engine.tick(HOST_DT)
         return
       }
+      const feed = resolveStrokeColorFeed(parsed, parsed.pts)
       active = {
         stroke: parsed,
         index: 0,
         started: false,
         widths: resolveStrokeWidthFactors(parsed.engine, parsed.pts),
-        colors: resolveStrokeColors(parsed, parsed.pts),
+        colors: feed.colors,
+        colorStep: feed.step,
       }
       // Bake contract: applyStroke deposits the whole stroke. Feed every
       // recorded sample on the tick grid, then flush the stamp path once.
@@ -844,12 +900,14 @@ export function createAquarelleEngineAdapter(
           engine.tick(HOST_DT)
           continue
         }
+        const feed = resolveStrokeColorFeed(stroke, stroke.pts)
         active = {
           stroke,
           index: 0,
           started: false,
           widths: resolveStrokeWidthFactors(stroke.engine, stroke.pts),
-          colors: resolveStrokeColors(stroke, stroke.pts),
+          colors: feed.colors,
+          colorStep: feed.step,
         }
         feedDueSample(Number.MAX_SAFE_INTEGER)
         advanceClock(1000 * HOST_DT)
@@ -872,12 +930,14 @@ export function createAquarelleEngineAdapter(
         if (!state) {
           // 61-04: derived once per stroke and kept on the feed state, so a
           // progressive replay never rebuilds the factor array per frame.
+          const feed = resolveStrokeColorFeed(stroke, stroke.pts)
           state = {
             index: 0,
             started: false,
             ended: false,
             widths: resolveStrokeWidthFactors(stroke.engine, stroke.pts),
-            colors: resolveStrokeColors(stroke, stroke.pts),
+            colors: feed.colors,
+            colorStep: feed.step,
           }
           feedStates.set(stroke, state)
           strokes.push(stroke)
@@ -909,6 +969,7 @@ export function createAquarelleEngineAdapter(
           started: state.started,
           widths: state.widths,
           colors: state.colors,
+          colorStep: state.colorStep,
         }
         active = cursor
         // `pointCount` is a SAMPLE COUNT: the first N recorded samples land on

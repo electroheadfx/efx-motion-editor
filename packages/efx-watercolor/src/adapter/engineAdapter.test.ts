@@ -27,6 +27,7 @@ import {
   engineToolForAquarelleTool,
   resolveBakePaperPreset,
   resolveStrokeBaseColor,
+  resolveStrokeColorFeed,
   resolveStrokeColors,
   resolveStrokeWidthFactors,
   strokeRandomForMutationId,
@@ -663,7 +664,7 @@ describe('resolveStrokeWidthFactors (61-04)', () => {
     const beginBlock = feed.slice(feed.indexOf('scriptBegin('), feed.indexOf('scriptMove('))
     expect(beginBlock).toContain('widthFactor,')
     expect(beginBlock).toContain('samplePigment,')
-    expect(moveLine!.trimEnd().endsWith('widthFactor, samplePigment)')).toBe(true)
+    expect(moveLine!.trimEnd().endsWith('widthFactor, samplePigment, pigmentStep)')).toBe(true)
     // Both read the per-sample entry derived once at activation.
     expect(feed).toContain('active.widths')
     expect(feed).toContain('active.colors')
@@ -779,6 +780,90 @@ describe('resolveStrokeBaseColor / resolveStrokeColors (261111-wd6)', () => {
     expect(colors).not.toBeNull()
     expect(colors!.length).toBe(1)
     expect(colors![0]).toEqual(pigmentFromHex('#2244aa'))
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 9b. 261227-ikj — resolveStrokeColorFeed: the colorStops step law.
+//    The ONE per-sample pigment feed: the 261111-wd6 vector-anchor bridge
+//    plus the multi-colour step law. A stroke with colorStops resolves a
+//    per-sample Pigment list where sample i takes the latest stop with
+//    stop.i <= i (else the base colour), and reports step = true so the
+//    adapter passes pigStep through scriptBegin/scriptMove. A stroke
+//    without stops keeps the vector-anchor path untouched (step false).
+// ---------------------------------------------------------------------------
+
+describe('resolveStrokeColorFeed (261227-ikj)', () => {
+  const point = (x: number): StudioPoint => ({ x, y: 0.5, p: 0.5, tx: 0, ty: 0, tw: 0, tick: 0 })
+
+  const stopsProjected = (colorStops: readonly { i: number; color: string }[]) =>
+    toStudioStroke(makeStrokePayload({ colorStops }))
+
+  it('returns { colors: null, step: false } for a colourless stroke with no stops', () => {
+    const stroke = toStudioStroke(makeStrokePayload())
+    const feed = resolveStrokeColorFeed(stroke, stroke.pts)
+    expect(feed).toEqual({ colors: null, step: false })
+  })
+
+  it('delegates to resolveStrokeColors when colorStops is absent (anchors path unchanged)', () => {
+    const anchors: readonly AquarelleAnchor[] = [
+      { x: 0.3, y: 0.5, kind: 'auto' },
+      { x: 0.5, y: 0.5, kind: 'auto', color: '#ff0000' },
+      { x: 0.6, y: 0.5, kind: 'auto' },
+    ]
+    const stroke = toStudioStroke(makeStrokePayload({ anchors }))
+    const feed = resolveStrokeColorFeed(stroke, stroke.pts)
+    expect(feed.step).toBe(false)
+    expect(feed.colors).toEqual(resolveStrokeColors(stroke, stroke.pts))
+  })
+
+  it('resolves [red, red, red, green, ...] from stops [{ i: 0 }, { i: 3 }] over the base', () => {
+    const stroke = stopsProjected([
+      { i: 0, color: '#ff0000' },
+      { i: 3, color: '#00ff00' },
+    ])
+    const pts = [point(0.1), point(0.2), point(0.3), point(0.4), point(0.5), point(0.6)]
+    const feed = resolveStrokeColorFeed(stroke, pts)
+    expect(feed.step).toBe(true)
+    expect(feed.colors).toEqual([
+      pigmentFromHex('#ff0000'),
+      pigmentFromHex('#ff0000'),
+      pigmentFromHex('#ff0000'),
+      pigmentFromHex('#00ff00'),
+      pigmentFromHex('#00ff00'),
+      pigmentFromHex('#00ff00'),
+    ])
+  })
+
+  it('a stop at i = 8 over the base gives the base for samples 0..7 and the stop from 8', () => {
+    const stroke = stopsProjected([{ i: 8, color: '#00ff00' }])
+    const pts = Array.from({ length: 10 }, (_, i) => point(0.1 + i * 0.02))
+    const feed = resolveStrokeColorFeed(stroke, pts)
+    expect(feed.step).toBe(true)
+    expect(feed.colors).not.toBeNull()
+    expect(feed.colors!.length).toBe(10)
+    for (let i = 0; i < 8; i += 1) expect(feed.colors![i]).toEqual(pigmentFromHex('#2244aa'))
+    expect(feed.colors![8]).toEqual(pigmentFromHex('#00ff00'))
+    expect(feed.colors![9]).toEqual(pigmentFromHex('#00ff00'))
+  })
+
+  it('a null base colour with stops fails closed ({ colors: null, step: false })', () => {
+    const base = stopsProjected([{ i: 0, color: '#ff0000' }])
+    const stroke = { ...base, color: null, engine: { ...base.engine, color: null } }
+    const feed = resolveStrokeColorFeed(stroke, stroke.pts)
+    expect(feed).toEqual({ colors: null, step: false })
+  })
+
+  it('a stroke with anchors AND colorStops follows the vector anchors path (step false)', () => {
+    const anchors: readonly AquarelleAnchor[] = [
+      { x: 0.3, y: 0.5, kind: 'auto' },
+      { x: 0.5, y: 0.5, kind: 'auto', color: '#ff0000' },
+      { x: 0.6, y: 0.5, kind: 'auto' },
+    ]
+    const stroke = toStudioStroke(makeStrokePayload({ anchors, colorStops: [{ i: 2, color: '#00ff00' }] }))
+    const feed = resolveStrokeColorFeed(stroke, stroke.pts)
+    expect(feed.step).toBe(false)
+    expect(feed.colors).toEqual(resolveStrokeColors(stroke, stroke.pts))
   })
 })
 
