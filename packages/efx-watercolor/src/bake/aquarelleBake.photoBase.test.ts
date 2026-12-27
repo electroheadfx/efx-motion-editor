@@ -320,6 +320,32 @@ describe('aquarelleBake photo base (quick 261227-e2b)', () => {
     expect(underlayCalls.filter((call) => call.source === SENTINEL)).toHaveLength(1)
   })
 
+  it('progressive timed path: a zero-point stroke after a placement still binds the photo base', async () => {
+    const { adapter, timeline, underlayCalls } = makeFakeAdapter()
+    withUnderlaySeam(adapter, timeline, underlayCalls)
+    const photo = makePhoto({ recordedOrder: 100 })
+    const zeroStroke = makeStroke({ mutationId: 2, timestamp: 1000, points: [] })
+    const stroke = makeStroke({ mutationId: 1, timestamp: 2000 })
+    const spy = makeRasterSpy()
+    const bake = createAquarelleBake(adapter, {
+      encodeWebp: async () => new Uint8Array([1]),
+      width: 8,
+      height: 8,
+      frameCount: 3,
+      photoBaseRaster: spy.fn,
+    })
+    const result = await bake.bake([photo, zeroStroke, stroke])
+    expect(result.ok).toBe(true)
+    expect(spy.calls).toHaveLength(1)
+    expect(spy.calls[0]).toEqual([photo])
+    // The bind lands at the zero-point stroke's position, before the feed.
+    expect(timeline.indexOf('underlay:sentinel:false')).toBeGreaterThanOrEqual(0)
+    expect(timeline.findIndex((entry) => entry.startsWith('feed:'))).toBeGreaterThan(
+      timeline.indexOf('underlay:sentinel:false'),
+    )
+    expect(underlayCalls.filter((call) => call.source === SENTINEL)).toHaveLength(1)
+  })
+
   it('paintSeedVariation replay clears after resetSheet then re-binds with a fresh bound counter', async () => {
     const { adapter, timeline, underlayCalls } = makeFakeAdapter()
     withUnderlaySeam(adapter, timeline, underlayCalls)

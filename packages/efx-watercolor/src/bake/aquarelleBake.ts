@@ -1119,6 +1119,10 @@ export function createAquarelleBake(
           const fed = state.fedCounts.get(entry.stroke) ?? 0
           if (pts.length === 0) {
             // A zero-point stroke is fully fed by definition.
+            // quick 261227-e2b: a placement recorded before this stroke still
+            // binds its photo base here — the snapshot rides the next stroke,
+            // and a zero-point stroke must not swallow it.
+            await bindPhotoBase(entry.stroke, state)
             await reportFed(entry.stroke, state.report)
             continue
           }
