@@ -110,7 +110,7 @@ coverage:
         ref: "app/src/lib/paintPreferences.autoColor.test.ts; app/src/components/physic-paint/view/aquarelleAutoColor.test.ts; app/src/components/physic-paint/view/PhysicsPaintAutoColorButton.test.ts (Re-sample row)"
         status: pass
     human_judgment: true
-    rationale: "That the Re-sample row shows and persists in the Auto-color menu and that turning Auto-color OFF stops all sampling is SPEC acceptance row 8 — live UAT PENDING."
+    rationale: "That the Re-sample row shows and persists in the Auto-color menu and that turning Auto-color OFF stops all sampling is SPEC acceptance row 8 — APPROVED (artist) 2026-12-27."
   - id: D2
     description: "capture-phase pointermove seam + autoColorResampleDue distance gate + full guard set + view props (onAutoColorMoveSample / onAutoColorStrokeEnd) + Studio test pins"
     requirement: ikj-02
@@ -119,7 +119,7 @@ coverage:
         ref: "aquarelleAutoColor.test.ts (autoColorResampleDue truth table); PhysicsPaintStudio.test.ts (move-handler guards, due gate, re-anchor, frozen literals, pushAquarelleColorStop); aquarelleColorPicker.test.ts (count pins)"
         status: pass
     human_judgment: true
-    rationale: "That sweeping the pen across two colour areas changes the colour by segments (row 1) and that the colour follows the grid average under the pointer (row 4) is live UAT — PENDING."
+    rationale: "That sweeping the pen across two colour areas changes the colour by segments (row 1) and that the colour follows the grid average under the pointer (row 4) is live UAT — rows 1 and 4 APPROVED (artist) 2026-12-27."
   - id: D3
     description: "press-frozen pick source ref (autoColorFrozenRef) + autoColorAnchorRef + stroke-end clear"
     requirement: ikj-03
@@ -128,7 +128,7 @@ coverage:
         ref: "PhysicsPaintStudio.test.ts (press-slice freeze lines, stroke-end handler, frozen.photoSourceSampler); PhysicsPaintStudioView.tsx onPointerUpCapture / onPointerCancelCapture (component pins in PhysicsPaintStudio.test.ts)"
         status: pass
     human_judgment: true
-    rationale: "That the stroke never samples its own paint and that Re-sample 0 leaves today's press-only behaviour untouched (row 2) is live UAT — PENDING."
+    rationale: "That the stroke never samples its own paint and that Re-sample 0 leaves today's press-only behaviour untouched (row 2) is live UAT — APPROVED (artist) 2026-12-27."
   - id: D4
     description: "synchronous live pigment switch per successful re-sample (handleActiveColorChanged + paintStore.setForeground + pushAquarelleLivePigment + pushAquarelleColorStop)"
     requirement: ikj-04
@@ -137,7 +137,7 @@ coverage:
         ref: "PhysicsPaintStudio.test.ts move-handler literals; probe liveVsReplay row (live swap digest == replay digest)"
         status: pass
     human_judgment: true
-    rationale: "That a successful re-sample swaps the live pigment mid-stroke and that a null sample keeps the colour (never black — row 3) is visible in live UAT (rows 1, 3, 4) — PENDING."
+    rationale: "That a successful re-sample swaps the live pigment mid-stroke and that a null sample keeps the colour (never black — row 3) is visible in live UAT (rows 1, 3, 4) — APPROVED (artist) 2026-12-27."
   - id: D5
     description: "colorStops record (layer stop index + press base colour), payload type + toStudioStroke, codec validation + clone, Roto schema both sites, AQTL v14, carriers (incl. leave-reopen restoreAquarelleRecordTimeline), sink twins, tests"
     requirement: ikj-05
@@ -149,7 +149,7 @@ coverage:
         ref: "probe color-stops row replayDigest (stops digest 32675d53, no-stops control 4fd40422)"
         status: pass
     human_judgment: true
-    rationale: "That undo / redo, leave-reopen, forced re-render and Play Script bake replay the exact colour segments (row 6) and that a non-continuous stroke records no stops with every existing law byte-identical (row 7) is live UAT — PENDING; the codec/Roto/AQTL round-trips and refusals are pinned automatically."
+    rationale: "That undo / redo, leave-reopen, forced re-render and Play Script bake replay the exact colour segments (row 6) and that a non-continuous stroke records no stops with every existing law byte-identical (row 7) is live UAT — rows 6 and 7 APPROVED (artist) 2026-12-27; the codec/Roto/AQTL round-trips and refusals are pinned automatically."
   - id: D6
     description: "resolveStrokeColorFeed + Engine pigStep hold-step + pendingSampleCount + adapter feed + tests"
     requirement: ikj-06
@@ -180,12 +180,13 @@ coverage:
         ref: "Task 3 automated chain (package build/check/vitest, app tsc + vitest allow-list, 4 probe compares, baselines check, skill greps, SUMMARY greps)"
         status: pass
     human_judgment: true
-    rationale: "The 8 SPEC acceptance rows are the artist's live UAT and are all PENDING (see the Live UAT table)."
+    rationale: "The 8 SPEC acceptance rows are the artist's live UAT; automated gates are green and all 8 live rows are APPROVED (artist) 2026-12-27 (see the Live UAT table)."
 
 duration: 34min
 completed: 2026-12-27
 status: complete
-uat: pending
+uat: approved
+uat_approved: 2026-12-27
 plan_head_before: 0b893486984c3255ea9972cc3872d58495c0030c
 plan_head_after: 497a4b23b6c0de60047c6e94fed450ad0c96f732
 commits: 3
@@ -206,6 +207,8 @@ Contract: `SPECS/v2.2.1/GSD-QUICK-PROMPT-10-auto-color-continuous.md` (read spec
 - **Files changed:** 40 across the 3 task commits (35 modified, 5 created) — 8 package files (Task 1), 26 app files (Task 2), 6 probe/doc/baseline files (Task 3); SUMMARY left for the orchestrator docs commit.
 
 ## The law (quick 261227-ikj)
+
+_Initial delivery record — the UAT rounds below amended §2/§3/§5/§6/§8: `pigStep` retired for the one ramp law, coalesced seam, colour merge, painted-placement pick. The skill docs hold the final law._
 
 - **§1 Payload + codec (Task 1).** `packages/efx-watercolor/src/payload/toStudioStroke.ts`: `export interface AquarelleColorStop { i: number; color: string }` (`i` = the 0-based sample index into `points` where the colour begins; `color` = strict `#rrggbb`; strictly ascending `i`, non-empty when present; absent on a press-only stroke). `colorStops?: readonly AquarelleColorStop[]` on `AquarelleStrokePayload` and `AquarelleStroke` after `solidPressureSize`; `toStudioStroke` conditionally copies a fresh array (`s.colorStops !== undefined && s.colorStops.length > 0 ? { colorStops: s.colorStops.map((stop) => ({ i: stop.i, color: stop.color })) } : {}`). `codec.ts`: module-private `isValidColorStops` (array, length 1..0xffff, each entry a record with safe integer `i >= 0`, `color` matching `/^#[0-9a-fA-F]{6}$/`, strictly ascending `i`); `isStrokeShape` refuses a present invalid `colorStops`; `cloneStrokeForWire` returns a fresh copy (never an alias).
 - **§2 Engine hold-step + pendingSampleCount (Task 1).** `Engine.ts`: the Sample gains `pigStep?: boolean`; `scriptBegin` takes a 12th trailing `pigmentStep = false` and `scriptMove` a 9th trailing `pigmentStep = false`, each queue push spreading `...(pigmentStep ? { pigStep: true } : {})`; public `pendingSampleCount(): number { return this.queue.length; }` (the queued-but-not-yet-drained samples — the stop-index seam); `advanceSample` holds the step: `if (q.pigStep === true) { s.pigFrom = s.pigTo = q.pig ?? null; } else { s.pigFrom = s.pigTo; s.pigTo = q.pig ?? null; }` — a step sample paints the whole segment in its own colour (no 261111-wd6 ramp), matching the live hard swap.
@@ -381,33 +384,49 @@ No threshold was loosened to pass a row: each new floor sits at ~half the measur
 
 None — no stub, placeholder or TODO introduced; the probe rows carry real measured evidence and the skill entries describe the shipped law.
 
-## Live UAT — SPEC acceptance rows (all PENDING)
+## Live UAT — SPEC acceptance rows (all APPROVED, artist live UAT 2026-12-27)
 
-Automated verification is not live UAT. Every SPEC acceptance row below is **PENDING** — the live surfaces (Studio live: Auto-color menu + continuous sweep across two colour areas, blank paper, painted texture, Photo source, undo / redo, leave-reopen, forced re-render, Play Script bake, another stroke / tool) are for the artist's live UAT. Do not mark this SUMMARY done until live UAT passes.
+Automated verification is not live UAT. Every SPEC acceptance row below is **APPROVED** — confirmed by the artist in the live app on 2026-12-27 (after UAT rounds 1 and 2 below).
 
 | # | Scenario | Expected | Status |
 |---|---|---|---|
-| 1 | Auto-color ON, Re-sample ~60 px; sweep the pen across two colour areas (e.g. red left, blue right) | the stroke starts in the colour under the press and turns to the colour it passes over — the colour changes by segments along the stroke | PENDING |
-| 2 | Re-sample 0 (default) | the stroke is one colour sampled at press — today's behaviour untouched | PENDING |
-| 3 | Sweep over blank / transparent paper | keeps the current colour — never black | PENDING |
-| 4 | Sweep over a painted texture / mixed colours | the colour follows the grid average under the pointer as the pen travels | PENDING |
-| 5 | Photo source (Canvas vs Photo) | the re-sample follows the selected source (photo wins where the photo has a pixel; the canvas law elsewhere) | PENDING |
-| 6 | Undo / redo, leave-reopen, forced re-render, Play Script bake | the stroke replays the exact colour segments — live = committed | PENDING |
-| 7 | Another stroke / another tool afterwards | the non-continuous stroke records no stops; every existing law byte-identical | PENDING |
-| 8 | Auto-color menu | the Re-sample row shows and persists; turning Auto-color OFF stops all sampling | PENDING |
+| 1 | Auto-color ON, Re-sample ~60 px; sweep the pen across two colour areas (e.g. red left, blue right) | the stroke starts in the colour under the press and turns to the colour it passes over — the colour changes by segments along the stroke | APPROVED |
+| 2 | Re-sample 0 (default) | the stroke is one colour sampled at press — today's behaviour untouched | APPROVED |
+| 3 | Sweep over blank / transparent paper | keeps the current colour — never black | APPROVED |
+| 4 | Sweep over a painted texture / mixed colours | the colour follows the grid average under the pointer as the pen travels | APPROVED |
+| 5 | Photo source (Canvas vs Photo) | the re-sample follows the selected source (photo wins where the photo has a pixel; the canvas law elsewhere) | APPROVED |
+| 6 | Undo / redo, leave-reopen, forced re-render, Play Script bake | the stroke replays the exact colour segments — live = committed | APPROVED |
+| 7 | Another stroke / another tool afterwards | the non-continuous stroke records no stops; every existing law byte-identical | APPROVED |
+| 8 | Auto-color menu | the Re-sample row shows and persists; turning Auto-color OFF stops all sampling | APPROVED |
 
-- Live UAT status: **PENDING** (8/8 rows not yet run).
-- Automated state: automated-ready (all deterministic gates green, probe baseline recorded, identity baselines byte-identical).
+- Live UAT status: **APPROVED** (8/8 rows) — artist live UAT 2026-12-27.
+- Pre-UAT automated state: automated-ready (all deterministic gates green, probe baseline recorded, identity baselines byte-identical).
+
+## Live UAT — artist APPROVED (2026-12-27)
+
+_All 8 rows above: artist APPROVED live in the Studio on 2026-12-27._
+
+- Shipped law accepted as-is: continuous re-sample at the shipped Re-sample band, the colour follows the pointer continuously (coalesced seam + colour merge + per-sample live pigment), the painted-placement pick law — no retune.
+
+### UAT rounds folded into the approval (same quick, after the initial delivery)
+
+- **Round 1 (`cf8fcac92`) — bristle carrier step law + deferred palette write.** `uPigmentStep` on the carrier shader: carrierPass compares `this.pigment.coeffs` by VALUE against `bristleCarrierCoeffs` (seeded by beginBristles) and recharges the carried paint outright on a change — the refill rate is the tank law and Medium's Refill 0 never refills. Studio defers the palette/state write (`autoColorPendingColorRef`) to stroke end — one Studio re-render per stroke, not one per re-sample; the layer gates the per-frame palette re-apply while a stroke is in flight (`if (!painting)`). color-stops probe re-baselined with refill 0; every other baseline byte-identical.
+- **Round 2 (`dfeb3f3a5`, `9f43eec57`) — continuous at 1 px, colour merge, painted-placement pick.**
+  - Per-sample live pigment: `EngineCallbacks.onSamplePigment(event)` — pushSample plants `pig` on the queued live sample; `advanceSample` is the ONE ramp law (`pigFrom = pigTo; pigTo = q.pig`) for live and scripted samples alike; the `pigStep` hold-step and the 12th/9th script args are retired; adapter `resolveStrokeColorFeed` returns the per-sample `Pigment[]` only.
+  - Coalesced move seam: the seam reads `getCoalescedEvents()` (the engine's idiom) — per coalesced sample a distance-gated re-sample at its own position, stop index = drained sample count + the sample's index in the batch (`pushAquarelleColorStop(hex, offset)`).
+  - Colour merge: the sampled hex becomes a blend target; every pointer sample lerps `lerpAutoColorHex(from, to, travelled / resamplePx)` across the gap until the next re-sample; one colour per sample through `setAquarelleLiveSampleColor` (WeakMap door) → the layer's `onSamplePigment` → the queued sample's `pig` → the engine ramp; a stop per colour change (ascending i); palette write still deferred to stroke end.
+  - Painted-placement pick law (67-UAT-2 amended on the pick path only): `createPlacementPickSampler` / `placementFromPhotoEvent` — where the sheet has no pigment over a painted placement the placement's graded source pixel answers (placementSampler for the 1×1 picker and the Auto-color canvas source; the colour-reference placement sampler for the Auto-color Photo source); paint on top still wins.
+  - color-stops probe re-baselined (replay digest `ac4f7a47`, liveVsReplay digest-equal; thresholds 0.49 / 0.5 / 2800 / 9300); blender / neutral-identity / watercolor-50 / photo-blend baselines byte-identical. Skill docs updated (`d96b38636`).
 
 ## Next Phase Readiness
 
-- Auto-color continuous re-sample shipped behind the opt-in `autoColorResamplePx` pref (default 0 = the press-only law byte-identical); the recorded stroke carries optional `colorStops` validated at payload codec, Roto schema and AQTL v14; replay/bake hold the colour step via `pigStep` (live = committed); the color-stops probe proves segment colour, replayability and live-vs-replay digest parity.
+- Auto-color continuous ships: the opt-in `autoColorResamplePx` pref (0 = the press-only law byte-identical), the Re-sample row, the coalesced move seam with the press-frozen pick source, the colour merge lerp and the per-sample live pigment ramp (live = committed), `colorStops` validated at payload codec / Roto schema / AQTL v14, the color-stops probe; the painted-placement pick law.
 - Automated proof: package build/check/suite, app tsc + suite (pre-existing failures only), probe color-stops / blender / neutral-identity / watercolor-50 compares, baselines-only-color-stops check, skill greps, SUMMARY greps.
-- Open: the 8 SPEC live UAT rows (PENDING); the two pre-existing app test files.
+- Open: the two pre-existing app test files.
 
 ---
 *Phase: 261227-ikj-read-specs-v2-2-1-gsd-quick-prompt-10-au*
-*Completed: 2026-12-27 — automated-ready, live UAT PENDING*
+*Completed: 2026-12-27 — artist UAT APPROVED 2026-12-27 (8/8 rows)*
 
 ## Self-Check: PASSED
 
