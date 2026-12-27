@@ -185,16 +185,19 @@ const PICKUP_HIDDEN: readonly MediumId[] = Object.freeze(['watercolor']);
 const ACRYLIC_HIDDEN: readonly MediumId[] = Object.freeze(['acrylic']);
 
 /**
- * The twenty-six rows in Matrix 2's order (twenty-three canvas rows — the four
- * Fibers rows and the Edge-blur pair among them — plus the Blender-context
- * Blend strength + Dilution pair and the Eraser-context Lift row). The Replace
+ * The twenty-seven rows in Matrix 2's order (twenty-three canvas rows — the
+ * four Fibers rows and the Edge-blur pair among them — plus the Blender-context
+ * Blend strength + Dilution pair, the Blend paint-mask option row
+ * (`blendIgnoreMask`) beside them and the Eraser-context Lift row). The Replace
  * strength row left this table for the Render tab (quick 261221-fte); quick
  * 261222-vo7 revision (artist UAT 2026-12-23) brings the Relief group's Edge
  * thickness row (`reliefEdge`) in beside Emboss; quick 261225-gdd appends the
  * Medium's Pressure thickness row (`reliefPressure`) after it; quick
  * 261225-hvk appends the blender pair (`blendStrength`, `dilution`) before
- * Lift. Reset restores the active medium record and then the four Fibers
- * defaults (the fiber keys are NOT medium-record keys), in ONE batch.
+ * Lift; quick 261227-ctf appends the Blend paint-mask option row
+ * (`blendIgnoreMask`) beside the blender pair before Lift. Reset restores the
+ * active medium record and then the four Fibers defaults (the fiber keys are
+ * NOT medium-record keys), in ONE batch.
  */
 export const AQUARELLE_PARAM_ROWS: readonly AquarelleParamRow[] = Object.freeze([
   Object.freeze({
@@ -361,14 +364,25 @@ export const AQUARELLE_PARAM_ROWS: readonly AquarelleParamRow[] = Object.freeze(
     fixed: true,
     blender: true,
   }),
+  // quick 261227-ctf: the Blend context's paint-mask switch — "Ignore paint
+  // mask", 0..100, default 100 (ON). Same fixed blender-only row shape as the
+  // Blend strength / Dilution pair above.
+  Object.freeze({
+    key: 'blendIgnoreMask',
+    label: 'Ignore paint mask',
+    group: 'paint',
+    fixed: true,
+    blender: true,
+  }),
   Object.freeze({ key: 'lift', label: 'Lift', group: 'eraser', lift: true }),
 ]);
 
 /**
  * The rows a context renders, in row order. The Eraser renders the Lift
  * row alone; the Water tool renders its own fluid set; the Blender tool
- * renders its fixed Blend strength + Dilution pair plus the Relief group
- * rows (quick 261226-qeu: the pigment-free Medium stroke); every other tool
+ * renders its fixed Blend strength + Dilution pair, the Ignore paint mask
+ * switch (quick 261227-ctf) plus the Relief group rows (quick 261226-qeu:
+ * the pigment-free Medium stroke); every other tool
  * is a paint tool, where the medium (null → the canonical default)
  * decides the harvest.
  */

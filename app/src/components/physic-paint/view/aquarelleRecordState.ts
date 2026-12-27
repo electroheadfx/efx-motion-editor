@@ -143,6 +143,16 @@ export interface AquarelleGlobalParams {
   blendStrength: number;
   dilution: number;
   /**
+   * Quick 261227-ctf: the Blend tool's paint-mask option, 0..100, default 100
+   * (ON). 100 = ignore the paint mask (the engine skips the blank-paper gate
+   * so the Blend can brush its stroke border out on blank paper; blank far
+   * from paint stays blank); 0 = the 261226-qeu masked law (the Blend is
+   * clipped to the painted area). Rides the record loop and the selection
+   * write allowlist; the blender context alone renders it as the "Ignore
+   * paint mask" switch row.
+   */
+  blendIgnoreMask: number;
+  /**
    * 64-22 (D-22, §6): the gather's coverage-band width, 0..100. 0 is the §6
    * `paint.softness` band — a pre-milestone bag replays unchanged.
    */
@@ -230,6 +240,7 @@ export const AQUARELLE_GLOBAL_KEYS: readonly AquarelleGlobalKey[] = Object.freez
   'reliefPressure',
   'blendStrength',
   'dilution',
+  'blendIgnoreMask',
   'feather',
   'pickup',
   'refill',
@@ -265,6 +276,8 @@ export const DEFAULT_AQUARELLE_PARAMS: Readonly<AquarelleGlobalParams> = Object.
   // quick 261225-hvk: the Blender context's pair — 50 is the neutral default.
   blendStrength: 50,
   dilution: 50,
+  // quick 261227-ctf: the Blend paint-mask option defaults ON (ignore the mask).
+  blendIgnoreMask: 100,
   feather: 0,
   pickup: 100,
   refill: 60,

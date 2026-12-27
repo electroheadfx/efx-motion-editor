@@ -76,7 +76,9 @@ const L_KEYS = 'lift';
 // quick 261226-qeu: Blend is the pigment-free Medium stroke, so the Blender
 // context also harvests the Relief group rows (emboss, reliefEdge,
 // reliefPressure) ahead of the fixed pair — five rows, one Relief heading.
-const B_KEYS = 'emboss|reliefEdge|reliefPressure|blendStrength|dilution';
+// quick 261227-ctf: the Blend paint-mask switch row (blendIgnoreMask) joins
+// the fixed pair — six rows in table order.
+const B_KEYS = 'emboss|reliefEdge|reliefPressure|blendStrength|dilution|blendIgnoreMask';
 
 function keys(rows: readonly AquarelleParamRow[]): string {
   return rows.map((row) => row.key).join('|');
@@ -124,17 +126,19 @@ describe('Matrix 2 — the row set per (tool, medium) context', () => {
 
   // quick 261225-hvk: the Blender context is its own law; quick 261226-qeu:
   // the fixed Blend strength + Dilution pair plus the Relief group rows
-  // (emboss, reliefEdge, reliefPressure) — five rows, one Relief heading,
-  // medium-independent.
+  // (emboss, reliefEdge, reliefPressure) — five rows; quick 261227-ctf adds
+  // the Ignore paint mask switch row (`blendIgnoreMask`) — six rows, one
+  // Relief heading, medium-independent.
   it('pins the Blender as the fixed pair + Relief rows (B), medium-independent', () => {
     for (const medium of [...MEDIA, null] as const) {
       const rows = visibleAquarelleParamRows('blender', medium);
       expect(keys(rows), `blender + ${medium}`).toBe(B_KEYS);
-      expect(rows, 'the Blender context is exactly five rows').toHaveLength(5);
+      expect(rows, 'the Blender context is exactly six rows').toHaveLength(6);
       expect(rows.map((row) => row.fixed), 'the Relief rows join a group; the pair is fixed').toEqual([
         undefined,
         undefined,
         undefined,
+        true,
         true,
         true,
       ]);
@@ -150,6 +154,7 @@ describe('Matrix 2 — the row set per (tool, medium) context', () => {
       for (const key of [
         'blendStrength',
         'dilution',
+        'blendIgnoreMask',
         'emboss',
         'reliefEdge',
         'reliefPressure',
@@ -183,7 +188,7 @@ describe('Matrix 2 — the row set per (tool, medium) context', () => {
     }
     for (const tool of ['brush', 'watercolor', 'water', 'lift'] as AquarelleTool[]) {
       for (const medium of MEDIA) {
-        for (const key of ['blendStrength', 'dilution'] as const) {
+        for (const key of ['blendStrength', 'dilution', 'blendIgnoreMask'] as const) {
           expect(
             isAquarelleParamRowVisible(tool, medium, key),
             `${tool} + ${medium} hides ${key}`,
@@ -203,15 +208,15 @@ describe('Matrix 2 — the row set per (tool, medium) context', () => {
     }
   });
 
-  it('reproduces the gated row counts: P-A 15, P-W 7, W 6, L 1, B 5', () => {
+  it('reproduces the gated row counts: P-A 15, P-W 7, W 6, L 1, B 6', () => {
     expect(visibleAquarelleParamRows('brush', 'acrylic'), 'P-A').toHaveLength(15);
     expect(visibleAquarelleParamRows('brush', 'watercolor'), 'P-W').toHaveLength(7);
     expect(visibleAquarelleParamRows('water', 'watercolor'), 'W').toHaveLength(6);
     expect(visibleAquarelleParamRows('water', 'acrylic'), 'W (acrylic)').toHaveLength(6);
     expect(visibleAquarelleParamRows('lift', 'watercolor'), 'L').toHaveLength(1);
     expect(visibleAquarelleParamRows('lift', 'acrylic'), 'L (acrylic)').toHaveLength(1);
-    expect(visibleAquarelleParamRows('blender', 'watercolor'), 'B').toHaveLength(5);
-    expect(visibleAquarelleParamRows('blender', 'acrylic'), 'B (acrylic)').toHaveLength(5);
+    expect(visibleAquarelleParamRows('blender', 'watercolor'), 'B').toHaveLength(6);
+    expect(visibleAquarelleParamRows('blender', 'acrylic'), 'B (acrylic)').toHaveLength(6);
   });
 
   it('renders the Emboss row for the Medium (acrylic) context only', () => {
@@ -311,7 +316,7 @@ describe('groups — fixed order, empty groups dropped', () => {
 });
 
 describe('the row table itself', () => {
-  it('holds exactly the twenty-six Matrix 2 rows in order', () => {
+  it('holds exactly the twenty-seven Matrix 2 rows in order', () => {
     expect(keys(AQUARELLE_PARAM_ROWS)).toBe(
       [
         'viscosity',
@@ -339,6 +344,7 @@ describe('the row table itself', () => {
         'reliefPressure',
         'blendStrength',
         'dilution',
+        'blendIgnoreMask',
         'lift',
       ].join('|'),
     );
@@ -570,11 +576,14 @@ describe('the row table itself', () => {
 
   // quick 261225-hvk: the two blender rows carry ONLY the blender flag — no
   // paint/water/lift context, the exact labels, the default band.
-  it('gives Blend strength and Dilution the blender flag alone, with exact labels', () => {
+  // quick 261227-ctf: the Blend paint-mask switch row (blendIgnoreMask) joins
+  // them with the same blender-only shape and the mixed-case label.
+  it('gives Blend strength, Dilution and Ignore paint mask the blender flag alone, with exact labels', () => {
     const byKey = (key: string) => AQUARELLE_PARAM_ROWS.find((row) => row.key === key)!;
     for (const [key, label] of [
       ['blendStrength', 'Blend strength'],
       ['dilution', 'Dilution'],
+      ['blendIgnoreMask', 'Ignore paint mask'],
     ] as const) {
       const row = byKey(key);
       expect(row.label, `${key} keeps its mixed-case label`).toBe(label);
@@ -590,12 +599,12 @@ describe('the row table itself', () => {
       expect(row.invert, `${key} is never inverted`).toBeUndefined();
     }
     for (const row of AQUARELLE_PARAM_ROWS) {
-      if (row.key !== 'blendStrength' && row.key !== 'dilution') {
+      if (row.key !== 'blendStrength' && row.key !== 'dilution' && row.key !== 'blendIgnoreMask') {
         expect(row.blender, `${row.key} is not a blender row`).toBeUndefined();
       }
     }
     // The blender rows sit directly before Lift (after Pressure thickness).
-    expect(keys(AQUARELLE_PARAM_ROWS).indexOf('reliefPressure|blendStrength|dilution|lift')).toBeGreaterThan(-1);
+    expect(keys(AQUARELLE_PARAM_ROWS).indexOf('reliefPressure|blendStrength|dilution|blendIgnoreMask|lift')).toBeGreaterThan(-1);
   });
 
   it('is pure data: no Preact, no signals, no DOM in the source', () => {

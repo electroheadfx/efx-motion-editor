@@ -282,6 +282,8 @@ const RESET_EXPECTED = {
   // the record (50 / 50 in the watercolor record).
   blendStrength: 50,
   dilution: 50,
+  // quick 261227-ctf: the Blend paint-mask option resets to ON (100).
+  blendIgnoreMask: 100,
   feather: 0,
 
   // 261119-pod (D-A): the record opens Pickup at 100.
@@ -331,6 +333,8 @@ const ACRYLIC_RESET_EXPECTED = {
   // quick 261225-hvk: the Blender's fixed pair — 50 / 50 in the acrylic record.
   blendStrength: 50,
   dilution: 50,
+  // quick 261227-ctf: the Blend paint-mask option resets to ON (100).
+  blendIgnoreMask: 100,
   feather: 85,
   pickup: 100,
   refill: 0,
@@ -1196,6 +1200,34 @@ describe('Blender tool context (quick 261225-hvk)', () => {
     expect(typeof dilution!.props['onCommit'], 'the release path is wired').toBe('function');
   });
 
+  // quick 261227-ctf: the Blend context's paint-mask switch — mixed-case
+  // "Ignore paint mask" switch row beside Blend strength / Dilution; ON (100)
+  // by default, a click writes 0 (OFF) and a second click writes 100 (ON);
+  // the other contexts never render it.
+  it('renders the Ignore paint mask switch and flips 100 <-> 0 through the record seam', () => {
+    const switchOf = (): TestVNode | undefined =>
+      findTestId(renderPanel(), 'aquarelle-blend-ignore-mask');
+    const first = switchOf();
+    expect(first, 'the Ignore paint mask switch must render in the Blender context').toBeTruthy();
+    expect(first!.props['role'], 'native switch role').toBe('switch');
+    expect(first!.props['aria-checked'], 'ON by default (100)').toBe('true');
+    expect(textContent(first).trim(), 'mixed-case label').toBe('Ignore paint mask');
+    (first!.props['onClick'] as () => void)();
+    expect(aquarelleParams.value.blendIgnoreMask, 'first click writes OFF (0)').toBe(0);
+    const second = switchOf();
+    expect(second!.props['aria-checked'], 'OFF after the first click').toBe('false');
+    (second!.props['onClick'] as () => void)();
+    expect(aquarelleParams.value.blendIgnoreMask, 'second click writes ON (100)').toBe(100);
+    expect(switchOf()!.props['aria-checked'], 'ON again').toBe('true');
+    for (const tool of ['brush', 'watercolor', 'water', 'lift'] as const) {
+      aquarelleActiveTool.value = tool;
+      expect(
+        findTestId(renderPanel(), 'aquarelle-blend-ignore-mask'),
+        `${tool} never renders the Ignore paint mask switch`,
+      ).toBeUndefined();
+    }
+  });
+
   it('mounts the compact tip picker for the blender alone', () => {
     const strips = (): TestVNode[] =>
       [...walk(AquarelleGlobalsPanel())].filter(
@@ -1236,6 +1268,11 @@ describe('Blender tool context (quick 261225-hvk)', () => {
     expect(body).toContain('<WatercolorTextureStrip compact />');
     expect(body).toContain("isAquarelleParamRowVisible(activeTool, selectedMediumId, 'blendStrength')");
     expect(body).toContain("isAquarelleParamRowVisible(activeTool, selectedMediumId, 'dilution')");
+    // quick 261227-ctf: the Blend paint-mask switch row — gated by the same
+    // row law, mixed-case label, native switch role.
+    expect(body).toContain("isAquarelleParamRowVisible(activeTool, selectedMediumId, 'blendIgnoreMask')");
+    expect(body).toContain('Ignore paint mask');
+    expect(body).toContain('role="switch"');
     expect(body).toContain("activeTool !== 'blender'");
     // quick 261226-qeu: the Blend context renders the Brush response dropdown,
     // re-picking the active Blend tool restores a drifted Medium record, and

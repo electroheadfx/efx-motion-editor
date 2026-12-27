@@ -143,6 +143,31 @@ function GlobalSlider(props: {
   );
 }
 
+function GlobalSwitch(props: {
+  label: string;
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  testId: string;
+}) {
+  return (
+    <div class="physics-paint-option-row aquarelle-param-row">
+      <button
+        type="button"
+        role="switch"
+        aria-checked={props.checked ? 'true' : 'false'}
+        class={`physics-paint-script-switch${props.checked ? ' is-on' : ''}`}
+        data-testid={props.testId}
+        onClick={() => props.onChange(!props.checked)}
+      >
+        <span class="physics-paint-script-switch-track" aria-hidden="true">
+          <span class="physics-paint-script-switch-knob" />
+        </span>
+        <span class="physics-paint-script-switch-label">{props.label}</span>
+      </button>
+    </div>
+  );
+}
+
 export function AquarelleGlobalsPanel(props: { children?: ComponentChildren } = {}) {
   // Narrow signal reads (efx-preact-reactivity rule 5) — each .value
   // read subscribes this panel to that signal only.
@@ -530,7 +555,8 @@ export function AquarelleGlobalsPanel(props: { children?: ComponentChildren } = 
           Opacity row is the SAME `edgeFade` row the top bar reads: stored as
           transparency, rendered inverted (100 = opaque). quick 261225-hvk:
           the Blender renders its own fixed pair (Blend strength, Dilution)
-          from the same row law, and Grain is gated off for it. */}
+          from the same row law, and Grain is gated off for it; quick
+          261227-ctf adds the Ignore paint mask switch beside that pair. */}
       {props.children}
       {isAquarelleParamRowVisible(activeTool, selectedMediumId, 'blendStrength') ? (
         <GlobalSlider
@@ -546,6 +572,21 @@ export function AquarelleGlobalsPanel(props: { children?: ComponentChildren } = 
           value={params.dilution}
           onChange={onGlobalChange('dilution')}
           onCommit={onGlobalCommit('dilution')}
+        />
+      ) : null}
+      {/* quick 261227-ctf: the Blend context's paint-mask switch — ON (100)
+          skips the uBlend blank-paper gate so the Blend reaches blank paper;
+          OFF (0) restores the 261226-qeu masked law. */}
+      {isAquarelleParamRowVisible(activeTool, selectedMediumId, 'blendIgnoreMask') ? (
+        <GlobalSwitch
+          label="Ignore paint mask"
+          testId="aquarelle-blend-ignore-mask"
+          checked={params.blendIgnoreMask >= 50}
+          onChange={(on) => {
+            const next = on ? 100 : 0;
+            onGlobalChange('blendIgnoreMask')(next);
+            onGlobalCommit('blendIgnoreMask')(next);
+          }}
         />
       ) : null}
       {isAquarelleParamRowVisible(activeTool, selectedMediumId, 'edgeFade') ? (

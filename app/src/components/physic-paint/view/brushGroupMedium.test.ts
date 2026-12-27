@@ -79,9 +79,10 @@ import type { ScriptStrokeAppearancePatch } from './strokeSettingsModel';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
-/** The twenty-five keys a medium may set — never size, never lift (D-02).
+/** The twenty-six keys a medium may set — never size, never lift (D-02).
  *  quick 261225-hvk: blendStrength and dilution (the Blender's fixed pair)
- *  ride the records after reliefPressure. */
+ *  ride the records after reliefPressure. quick 261227-ctf: blendIgnoreMask
+ *  (the Blend paint-mask option) rides them after dilution. */
 const MEDIUM_KEYS: readonly MediumParamKey[] = [
   'water',
   'load',
@@ -98,6 +99,7 @@ const MEDIUM_KEYS: readonly MediumParamKey[] = [
   'reliefPressure',
   'blendStrength',
   'dilution',
+  'blendIgnoreMask',
   'feather',
   'pickup',
   'refill',
@@ -144,10 +146,10 @@ const ACRYLIC_BAG: Readonly<Partial<Record<MediumParamKey, number>>> = {
   reliefEdge: 20,
   reliefPressure: 50,
 };
-/** The record keys the bag never touches (twelve of the twenty-five). */
+/** The record keys the bag never touches (fifteen of the twenty-six). */
 const RECORD_ONLY_KEYS = MEDIUM_KEYS.filter((key) => !ACRYLIC_BAG_KEYS.includes(key));
 
-/** The twelve record-only keys still equal the acrylic record. */
+/** The fifteen record-only keys still equal the acrylic record. */
 function expectAcrylicRecordMinusBag(): void {
   const record = mediumById('acrylic')!;
   for (const key of RECORD_ONLY_KEYS) {
@@ -163,7 +165,7 @@ function expectAcrylicBag(): void {
 }
 
 /** quick 261128-owa: the Pen (Pen 1B) landing bag names TWELVE of the
- *  twenty-three medium keys, so a Pen pick gets its own stricter partition.
+ *  twenty-six medium keys, so a Pen pick gets its own stricter partition.
  *
  *  The store's two mappings (`applyAquarelleBrushDefaults`): the preset's
  *  `grain` lands on the Granulation row (`granulation`) and its displayed
@@ -199,10 +201,10 @@ const PEN_BAG: Readonly<Partial<Record<MediumParamKey, number>>> = {
   reliefEdge: 0,
   reliefPressure: 50,
 };
-/** The record keys the Pen bag never touches (eleven of the twenty-three). */
+/** The record keys the Pen bag never touches (fourteen of the twenty-six). */
 const PEN_RECORD_ONLY_KEYS = MEDIUM_KEYS.filter((key) => !PEN_BAG_KEYS.includes(key));
 
-/** The eleven record-only keys still equal the acrylic record. */
+/** The fourteen record-only keys still equal the acrylic record. */
 function expectPenRecordMinusBag(): void {
   const record = mediumById('acrylic')!;
   for (const key of PEN_RECORD_ONLY_KEYS) {
@@ -520,8 +522,8 @@ describe('the Paint tab agrees after a cross-group pick (64-12 MED-28)', () => {
     expectAcrylicRecordMinusBag();
     expectAcrylicBag();
     // 2026-11-28 (Fibers): the four Fiber keys ride the bag beside the
-    // twenty-five medium keys.
-    expect(Object.keys(aquarelleParams.value).sort(), 'the bag keeps its thirty-one keys').toEqual(
+    // twenty-six medium keys.
+    expect(Object.keys(aquarelleParams.value).sort(), 'the bag keeps its thirty-two keys').toEqual(
       [...MEDIUM_KEYS, 'size', 'lift', 'fiberWarp', 'fiberLine', 'fiberCell', 'fiberValue'].sort(),
     );
     expect(aquarelleParams.value.size, 'the brush bag owns size').toBe(
