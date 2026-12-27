@@ -76,7 +76,7 @@ function countPigmented(sheet: FluidSheet): number {
 }
 
 const BLEND_GUARD =
-  'if (blend && (!isSurfaceBristleResponse(this.brush) || P.blendStrength <= 0 || !(this.hasPaint || this.wetPeak > 0))) break;'
+  'if (blend && (!isSurfaceBristleResponse(this.brush) || P.blendStrength <= 0 || !(this.hasPaint || this.wetPeak > 0 || this.photoBaseBound()))) break;'
 const WET_MIX = 'wet = mix(wet, 1.0, uBlend);'
 const FIRST_DAB_SEED = 'if (uBlend > 0.5 && uTravel <= 0.0) pickup = 1.0;'
 // 261227-ctf: the blank-paper gate now runs unless the ignore-mask option is on
@@ -199,6 +199,10 @@ describe('Blend shaders', () => {
     // 261227-ctf: the ignore-mask uniform stays out of the gather sources too.
     expect(BRISTLE_GATHER).not.toContain('uBlendIgnoreMask')
     expect(BRISTLE_GATHER_NEUTRAL).not.toContain('uBlendIgnoreMask')
+    // 261227-e2b: the photo-base weight uniform is spliced into the base
+    // gathers only — the neutral gathers declare no uPhotoBase.
+    expect(BRISTLE_GATHER).not.toContain('uPhotoBase')
+    expect(BRISTLE_GATHER_NEUTRAL).not.toContain('uPhotoBase')
     expect(BRISTLE_GATHER).toContain('return exp(-age / max(uWetSeconds, 1.0)) * min(texture(uSnapB, uv).a / uBodyFloor, 1.0);')
     expect(BRISTLE_GATHER).toContain('float k = uSmear * wet;')
     expect(BRISTLE_GATHER_NEUTRAL).toContain('float k = uSmear * wet;')
@@ -348,6 +352,18 @@ describe('Blend Engine wiring', () => {
     const uBlendAt = gather.indexOf('gl.uniform1f(p.u.uBlend!, this.dabBlend ? 1 : 0);')
     const maskAt = gather.indexOf('gl.uniform1f(p.u.uBlendIgnoreMask!, this.params.blendIgnoreMask);')
     expect(maskAt).toBeGreaterThan(uBlendAt)
+    // 261227-e2b: the photo-base weight (1 = the only base present is a
+    // photo base) is bound immediately after uBlendIgnoreMask.
+    const PHOTO_BASE_BIND = 'gl.uniform1f(p.u.uPhotoBase!, this.photoBaseBound() ? 1 : 0);'
+    expect(gather).toContain(PHOTO_BASE_BIND)
+    const maskLine = 'gl.uniform1f(p.u.uBlendIgnoreMask!, this.params.blendIgnoreMask);'
+    const afterMask = gather.slice(gather.indexOf(maskLine) + maskLine.length)
+    const nextUniform = afterMask.indexOf('gl.uniform')
+    expect(nextUniform, 'a uniform bind follows uBlendIgnoreMask').toBeGreaterThan(-1)
+    expect(
+      afterMask.slice(nextUniform, nextUniform + PHOTO_BASE_BIND.length),
+      'uPhotoBase is the next uniform bind after uBlendIgnoreMask',
+    ).toBe(PHOTO_BASE_BIND)
   })
 
   it('deletes the o78 Blender machinery from Engine.ts', () => {

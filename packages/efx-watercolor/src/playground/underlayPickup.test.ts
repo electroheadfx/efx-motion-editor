@@ -236,12 +236,23 @@ describe('261217-h8y — Engine underlayBase lifecycle and carrier selection', (
     expectNotContains(alloc, 'underlayBase')
   })
 
-  it('proves basePickupActive() is prototype-safe (nullish)', () => {
+  it('proves basePickupActive() is prototype-safe (nullish) and stroke-scoped to the Blend dab', () => {
     expectContains(ENGINE_SOURCE, 'private basePickupActive(): boolean {')
     expectContains(
       ENGINE_SOURCE,
-      'return this.underlayTex != null && this.underlayBase != null;',
+      'return this.underlayTex != null && this.underlayBase != null && (this.underlayPickup !== false || this.dabBlend === true);',
     )
+    expectContains(ENGINE_SOURCE, 'private photoBaseBound(): boolean {')
+    expectContains(
+      ENGINE_SOURCE,
+      'return this.underlayTex != null && this.underlayBase != null && this.underlayPickup === false;',
+    )
+    const helpers = sliceBetween(
+      ENGINE_SOURCE,
+      'private basePickupActive(): boolean {',
+      'private convertUnderlay(): void {',
+    )
+    expectContains(helpers, 'private photoBaseBound(): boolean {')
   })
 
   it('runs ONE conversion pass at setUnderlay time into the HALF_FLOAT_RGBA pair', () => {
@@ -428,6 +439,8 @@ describe('261217-h8y — the base gather permutations', () => {
     const base = SHADERS_T2.BRISTLE_GATHER_BASE ?? ''
     expect(base.length, 'BRISTLE_GATHER_BASE is exported').toBeGreaterThan(0)
     expectContains(base, 'uniform sampler2D uBaseB;')
+    // 261227-e2b: the photo-base weight uniform is spliced right after uBaseB.
+    expectContains(base, 'uniform sampler2D uBaseB;\nuniform float uPhotoBase;')
     const wetAt = sliceBetween(base, 'float wetAt(vec2 uv){', '\n}')
     expectContains(wetAt, 'float age = max(uNow - texture(uTimes, uv).r, 0.0);')
     expectContains(wetAt, 'float cs = clamp(texture(uSnapB, uv).a, 0.0, 1.0);')
@@ -445,6 +458,7 @@ describe('261217-h8y — the base gather permutations', () => {
     ] as const) {
       expect(typeof value, `${name} is exported`).toBe('string')
       expectContains(value ?? '', 'uniform sampler2D uBaseB;')
+      expectContains(value ?? '', 'uniform float uPhotoBase;')
       expectContains(value ?? '', 'return clamp(sheetWet + baseWet, 0.0, 1.0);')
     }
     // Called directly: the fifth parameter produces the base gather.
@@ -452,6 +466,8 @@ describe('261217-h8y — the base gather permutations', () => {
     expect(typeof fn, 'bristleGatherSource is exported').toBe('function')
     const direct = fn?.(true, false, false, false, true) ?? ''
     expectContains(direct, 'uniform sampler2D uBaseB;')
+    expectContains(direct, 'uniform float uPhotoBase;')
+    expectContains(direct, 'uniform sampler2D uBaseB;\nuniform float uPhotoBase;')
     // base = false is byte-identical to the neutral extended gather.
     expect(fn?.(true, false, false, false, false)).toBe(SHADERS_T2.BRISTLE_GATHER)
   })
@@ -508,6 +524,7 @@ describe('261217-h8y — the 30 base consumer exports and union gates', () => {
         const value = ALL_SHADERS[name]
         expect(typeof value, `${name} is exported`).toBe('string')
         expectContains(value ?? '', 'uniform sampler2D uBaseB;')
+        expectContains(value ?? '', 'uniform float uPhotoBase;')
         expectContains(value ?? '', 'return clamp(sheetWet + baseWet, 0.0, 1.0);')
       }
     }
@@ -531,6 +548,39 @@ describe('261217-h8y — the 30 base consumer exports and union gates', () => {
     for (const name of ['bristleDepositFS', 'bristleCoverFS', 'bristleCoverLayerFS', 'bristleMarkerNeutralFS']) {
       expectNotContains(ALL_SHADERS[name] ?? '', 'uBaseB')
     }
+  })
+
+  it('weights the Ignore-paint-mask-OFF blank-paper gate by uPhotoBase in the 18 gate-bearing base consumers', () => {
+    const BLANK_GATE_PLAIN =
+      'if (uBlend > 0.5 && uBlendIgnoreMask < 0.5) a *= smoothstep(0.55, 0.85, clamp(texture(uSnapB, vUv).a / uBodyFloor, 0.0, 1.0));'
+    const PHOTO_BLANK_GATE =
+      'if (uBlend > 0.5 && uBlendIgnoreMask < 0.5) a *= smoothstep(0.55, 0.85, clamp((texture(uSnapB, vUv).a + texture(uBaseB, vUv).a * uPhotoBase * (1.0 - texture(uSnapB, vUv).a)) / uBodyFloor, 0.0, 1.0));'
+    for (const flavor of FLAVORS) {
+      for (const consumer of ['Deposit', 'Cover', 'CoverLayer'] as const) {
+        const src = ALL_SHADERS[`bristle${consumer}${flavor}FS`] ?? ''
+        expectContains(src, PHOTO_BLANK_GATE)
+        expectNotContains(src, BLANK_GATE_PLAIN)
+      }
+      // Relief and Marker carry the spliced uniform but no blank-paper gate.
+      for (const consumer of ['Relief', 'Marker'] as const) {
+        const src = ALL_SHADERS[`bristle${consumer}${flavor}FS`] ?? ''
+        expectContains(src, 'uniform float uPhotoBase;')
+        expectNotContains(src, PHOTO_BLANK_GATE)
+        expectNotContains(src, BLANK_GATE_PLAIN)
+      }
+    }
+    // The three non-base gather consumers keep the unweighted blank gate.
+    for (const name of ['bristleDepositFS', 'bristleCoverFS', 'bristleCoverLayerFS']) {
+      const src = ALL_SHADERS[name] ?? ''
+      expectContains(src, BLANK_GATE_PLAIN)
+      expectNotContains(src, 'uPhotoBase')
+      expectNotContains(src, 'uBaseB')
+    }
+    expectNotContains(ALL_SHADERS['bristleMarkerNeutralFS'] ?? '', 'uPhotoBase')
+    // Count pins: the non-base gate literal stays exactly 3 times, the
+    // ignore-mask uniform declaration exactly 3 times.
+    expect(SHADERS_SOURCE.split(BLANK_GATE_PLAIN).length - 1, 'non-base blank-gate literal count').toBe(3)
+    expect(SHADERS_SOURCE.split('uniform float uBlendIgnoreMask;').length - 1, 'ignore-mask uniform count').toBe(3)
   })
 })
 
@@ -622,24 +672,33 @@ describe('261217-h8y — Engine base gather selection and snapshot wiring', () =
 })
 
 // ============================================================
-//  quick 261220-f3y — photo frames never feed the pickup canvas
+//  quick 261227-e2b — the stroke-scoped photo-base pickup law
+//  (supersedes the 261220-f3y photo display-only gate)
 //
-//  A Reference Paint photo placement is baked INTO the committed frame, so
-//  the h8y base-pickup conversion would read the photo's dark pixels as wet
-//  paint (baseWet = 1) and the base carrier / gather would deposit the
-//  photo's own absorbance. A photo placement is not paint: setUnderlay gains
-//  a basePickup flag (default true = the h8y pickup), and convertUnderlay()
-//  releases any existing underlayBase and returns when the gate is false, so
-//  basePickupActive() stays false and the neutral programs are selected while
-//  the display underlay (underlayTex) stays bound. The strict `=== false`
-//  check keeps prototype-created harnesses (undefined field) and every
-//  painted frame on the conversion path.
+//  A Reference Paint photo placement sits under the sheet as the frame's
+//  underlay base. It is the pigment-free Blend's pickup canvas and nothing
+//  else:
+//   - convertUnderlay() converts the underlay base on EVERY frame that has
+//     an underlay texture — the 261220-f3y `underlayPickup === false`
+//     release/return gate is gone.
+//   - basePickupActive() stays the ONE selector, now stroke-scoped:
+//     underlayTex != null && underlayBase != null && (underlayPickup !==
+//     false || dabBlend === true). A pigment-bearing dab on a photo frame
+//     keeps today's non-base programs (261220-f3y byte-identical); a Blend
+//     dab (the per-dab `dabBlend` flag from 261226-qeu) selects the base
+//     carrier / gather / snapshot programs.
+//   - photoBaseBound() names "the only base present is a photo base"
+//     (underlayTex != null && underlayBase != null && underlayPickup ===
+//     false): it widens the Blend start guard and binds uPhotoBase = 1.
+//  The strict `=== false` check keeps prototype-created harnesses (undefined
+//  field) and every painted frame on the painted-pickup path.
 // ============================================================
 
 type ConvertHarness = {
   underlayTex: { id: number } | null
   underlayBase: { tex: number[] } | null
   underlayPickup?: boolean
+  dabBlend?: boolean
   dw: number
   dh: number
   baseCanvasProg: unknown
@@ -658,6 +717,7 @@ type ConvertHarness = {
   }
   convertUnderlay: () => void
   basePickupActive: () => boolean
+  photoBaseBound: () => boolean
 }
 
 /**
@@ -667,6 +727,7 @@ type ConvertHarness = {
  */
 function convertHarness(options: {
   underlayPickup?: boolean
+  dabBlend?: boolean
   withBase: boolean
 }): { engine: ConvertHarness; calls: string[] } {
   const calls: string[] = []
@@ -677,6 +738,7 @@ function convertHarness(options: {
   engine.baseCanvasProg = null
   engine.underlayBase = options.withBase ? { tex: [1, 1] } : null
   if (options.underlayPickup !== undefined) engine.underlayPickup = options.underlayPickup
+  if (options.dabBlend !== undefined) engine.dabBlend = options.dabBlend
   engine.gl = {
     LINEAR: 1,
     BLEND: 2,
@@ -712,8 +774,8 @@ function convertHarness(options: {
   return { engine, calls }
 }
 
-describe('261220-f3y — photo frames never feed the pickup canvas', () => {
-  it('pins the basePickup flag, the default-true signature and the strict === false gate', () => {
+describe('261227-e2b — the stroke-scoped photo-base pickup law (supersedes 261220-f3y)', () => {
+  it('pins the basePickup flag, the default-true signature and the unconditional convert', () => {
     expectContains(ENGINE_SOURCE, 'private underlayPickup = true;')
     expectContains(
       ENGINE_SOURCE,
@@ -730,55 +792,89 @@ describe('261220-f3y — photo frames never feed the pickup canvas', () => {
     expect(storeAt, 'the flag stores before convertUnderlay').toBeLessThan(
       setU.indexOf('this.convertUnderlay();'),
     )
-    // convertUnderlay: the gate follows the null guard and releases any
-    // existing pair before the target allocation.
+    // convertUnderlay: the old photo-frame release/return gate is gone; the
+    // null guard stays and the null-pair allocation guard stays.
     const convert = sliceBetween(
       ENGINE_SOURCE,
       'private convertUnderlay(): void {',
       'private releaseUnderlayBase(): void {',
     )
-    const nullGuardAt = convert.indexOf('if (this.underlayTex === null) return;')
-    const gateAt = convert.indexOf('if (this.underlayPickup === false) {')
-    expect(nullGuardAt, 'the null guard stays').toBeGreaterThan(-1)
-    expect(gateAt, 'the photo-frame pickup gate exists').toBeGreaterThan(-1)
-    expect(gateAt, 'the gate follows the null guard').toBeGreaterThan(nullGuardAt)
-    const releaseAt = convert.indexOf('this.releaseUnderlayBase();', gateAt)
-    const targetAt = convert.indexOf('this.underlayBase = this.g.target(', gateAt)
-    expect(releaseAt, 'the gate releases the existing pair').toBeGreaterThan(gateAt)
-    expect(targetAt, 'the target allocation stays').toBeGreaterThan(releaseAt)
-    // basePickupActive() stays the ONE selector, untouched.
-    expectContains(ENGINE_SOURCE, 'return this.underlayTex != null && this.underlayBase != null;')
+    expectContains(convert, 'if (this.underlayTex === null) return;')
+    expectNotContains(convert, 'this.underlayPickup === false')
+    expectNotContains(convert, 'this.releaseUnderlayBase();')
+    const guardAt = convert.indexOf('if (this.underlayBase === null) {')
+    expect(guardAt, 'the null-pair allocation guard stays').toBeGreaterThan(-1)
+    expect(
+      convert.indexOf('this.underlayBase = this.g.target(', guardAt),
+      'the target allocation follows the guard',
+    ).toBeGreaterThan(guardAt)
+    // basePickupActive() stays the ONE selector, now stroke-scoped; the
+    // photoBaseBound() helper sits beside it.
+    expectContains(
+      ENGINE_SOURCE,
+      'return this.underlayTex != null && this.underlayBase != null && (this.underlayPickup !== false || this.dabBlend === true);',
+    )
+    const helpers = sliceBetween(
+      ENGINE_SOURCE,
+      'private basePickupActive(): boolean {',
+      'private convertUnderlay(): void {',
+    )
+    expectContains(helpers, 'private photoBaseBound(): boolean {')
+    expectContains(
+      helpers,
+      'return this.underlayTex != null && this.underlayBase != null && this.underlayPickup === false;',
+    )
   })
 
-  it('convertUnderlay() releases the pair and returns when underlayPickup === false', () => {
+  it('a photo base converts on setUnderlay and the Blend dab is its only selector', () => {
     const { engine, calls } = convertHarness({ underlayPickup: false, withBase: true })
     engine.convertUnderlay()
-    expect(calls).toEqual(['dispose'])
-    expect(engine.underlayBase).toBeNull()
+    expect(calls).toEqual(['program', 'bind', 'disable', 'uniform1i', 'draw'])
+    expect(engine.underlayBase).not.toBeNull()
     expect(engine.basePickupActive()).toBe(false)
+    expect(engine.photoBaseBound()).toBe(true)
+    engine.dabBlend = true
+    expect(engine.basePickupActive()).toBe(true)
+    expect(engine.photoBaseBound()).toBe(true)
   })
 
-  it('convertUnderlay() with underlayPickup === false and no pair records nothing', () => {
+  it('a photo base with no pair allocates the pair then converts', () => {
     const { engine, calls } = convertHarness({ underlayPickup: false, withBase: false })
     engine.convertUnderlay()
-    expect(calls).toEqual([])
-    expect(engine.underlayBase).toBeNull()
+    expect(calls).toEqual(['target', 'program', 'bind', 'disable', 'uniform1i', 'draw'])
+    expect(engine.underlayBase).not.toBeNull()
     expect(engine.basePickupActive()).toBe(false)
+    expect(engine.photoBaseBound()).toBe(true)
+    engine.dabBlend = true
+    expect(engine.basePickupActive()).toBe(true)
+    expect(engine.photoBaseBound()).toBe(true)
   })
 
-  it('convertUnderlay() converts on the default-true gate', () => {
-    const { engine, calls } = convertHarness({ underlayPickup: true, withBase: false })
-    engine.convertUnderlay()
-    expect(calls).toEqual(['target', 'program', 'bind', 'disable', 'uniform1i', 'draw'])
-    expect(engine.underlayBase).not.toBeNull()
+  it('painted pickup stays byte-identical: converts, active regardless of dabBlend, not photo-bound', () => {
+    for (const options of [
+      { underlayPickup: true, withBase: false },
+      { withBase: false },
+    ]) {
+      const { engine, calls } = convertHarness(options)
+      engine.convertUnderlay()
+      expect(calls).toEqual(['target', 'program', 'bind', 'disable', 'uniform1i', 'draw'])
+      expect(engine.underlayBase).not.toBeNull()
+      expect(engine.basePickupActive()).toBe(true)
+      expect(engine.photoBaseBound()).toBe(false)
+      engine.dabBlend = true
+      expect(engine.basePickupActive()).toBe(true)
+      expect(engine.photoBaseBound()).toBe(false)
+    }
+    const { engine } = convertHarness({ underlayPickup: true, withBase: true })
+    engine.dabBlend = false
     expect(engine.basePickupActive()).toBe(true)
+    expect(engine.photoBaseBound()).toBe(false)
   })
 
-  it('convertUnderlay() keeps converting when the flag is undefined (prototype harness)', () => {
-    const { engine, calls } = convertHarness({ withBase: false })
+  it('a painted base with underlayPickup true keeps basePickupActive true with dabBlend undefined', () => {
+    const { engine } = convertHarness({ underlayPickup: true, withBase: true })
     engine.convertUnderlay()
-    expect(calls).toEqual(['target', 'program', 'bind', 'disable', 'uniform1i', 'draw'])
-    expect(engine.underlayBase).not.toBeNull()
     expect(engine.basePickupActive()).toBe(true)
+    expect(engine.photoBaseBound()).toBe(false)
   })
 })

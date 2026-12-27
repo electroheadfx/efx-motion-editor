@@ -2565,9 +2565,25 @@ export class WatercolorEngine {
    * pickup canvas is live. Nullish on purpose (`!= null`, not `!== null`): the
    * prototype-created test harnesses (Object.create(WatercolorEngine.prototype))
    * have undefined fields and must read false, staying on the neutral set.
+   * 261227-e2b: the selector is stroke-scoped — a painted underlay
+   * (`underlayPickup !== false`) is picked up by every dab as before, while a
+   * photo base (`underlayPickup === false`) is picked up by the pigment-free
+   * Blend dab only (`dabBlend`); pigment-bearing dabs stay on the non-base
+   * programs (261220-f3y byte-identical).
    */
   private basePickupActive(): boolean {
-    return this.underlayTex != null && this.underlayBase != null;
+    return this.underlayTex != null && this.underlayBase != null && (this.underlayPickup !== false || this.dabBlend === true);
+  }
+
+  /**
+   * 261227-e2b: true when the only base present is a photo base
+   * (`underlayPickup === false`). It widens the Blend start guard so a Blend
+   * runs on an untouched photo frame and binds `uPhotoBase` = 1 for the
+   * Ignore-paint-mask-OFF blank-paper gate. On a painted frame or a plain
+   * sheet it is false (the guard and the gate are inert).
+   */
+  private photoBaseBound(): boolean {
+    return this.underlayTex != null && this.underlayBase != null && this.underlayPickup === false;
   }
 
   /**
@@ -2575,14 +2591,12 @@ export class WatercolorEngine {
    * coefficient pair (half-float, LINEAR + CLAMP_TO_EDGE). The pass samples the
    * uploaded texture at document uv, exactly like displayFS; the pair is
    * allocated at the current document size and re-converted on every re-upload
-   * and document (re)allocation.
+   * and document (re)allocation. 261227-e2b: the conversion runs on every
+   * frame with an underlay texture, whether the pickup is painted
+   * (`underlayPickup` true) or a photo base (false).
    */
   private convertUnderlay(): void {
     if (this.underlayTex === null) return;
-    if (this.underlayPickup === false) {
-      this.releaseUnderlayBase();
-      return;
-    }
     const { gl, g } = this;
     if (this.underlayBase === null) {
       this.underlayBase = this.g.target(this.dw, this.dh, [HALF_FLOAT_RGBA, HALF_FLOAT_RGBA], gl.LINEAR);
@@ -5125,7 +5139,9 @@ export class WatercolorEngine {
         const blend = s.tool === 'blender';
         // 261226-qeu: a Blend dab only runs for a surface-bristle response with
         // blendStrength > 0 on a woken sheet (hasPaint || wetPeak > 0).
-        if (blend && (!isSurfaceBristleResponse(this.brush) || P.blendStrength <= 0 || !(this.hasPaint || this.wetPeak > 0))) break;
+        // 261227-e2b: a bound photo base (the only base present) also wakes
+        // the Blend — the photo placement is its pickup canvas.
+        if (blend && (!isSurfaceBristleResponse(this.brush) || P.blendStrength <= 0 || !(this.hasPaint || this.wetPeak > 0 || this.photoBaseBound()))) break;
         // 67-02 (PROJ-16, D-12..D-15): a Cmd-held stroke DRAWS THE RELIEF DOWN
         // (the negative deposit through reliefFS) and paints nothing. The
         // branch is the case's FIRST statement, so no brush state is read
@@ -6595,6 +6611,9 @@ export class WatercolorEngine {
     gl.uniform1f(p.u.uBlend!, this.dabBlend ? 1 : 0);
     // 261227-ctf: 1 = ignore the Blend paint mask (skip the blank-paper gate).
     gl.uniform1f(p.u.uBlendIgnoreMask!, this.params.blendIgnoreMask);
+    // 261227-e2b: 1 = the only base present is a photo base (the Ignore paint
+    // mask OFF blank-paper gate reads the union cover weight).
+    gl.uniform1f(p.u.uPhotoBase!, this.photoBaseBound() ? 1 : 0);
   }
 
   /**

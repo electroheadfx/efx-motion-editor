@@ -4623,7 +4623,7 @@ export type BristleConsumer = 'bristleDeposit' | 'bristleCover' | 'bristleRelief
 function applyGatherBase(source: string): string {
   const withUniform = source.replace(
     'uniform sampler2D uSnapB;',
-    'uniform sampler2D uSnapB;\nuniform sampler2D uBaseB;',
+    'uniform sampler2D uSnapB;\nuniform sampler2D uBaseB;\nuniform float uPhotoBase;',
   );
   const wetAt = `float wetAt(vec2 uv){
   float age = max(uNow - texture(uTimes, uv).r, 0.0);
@@ -4664,19 +4664,37 @@ export const bristleCanvasBaseFS = bristleCanvasFS
     'vec3 b = (texture(uInkB, vUv) + texture(uFixedB, vUv)).rgb + texture(uBaseB, vUv).rgb * share;',
   );
 
+/**
+ * 261227-e2b: the Ignore-paint-mask-OFF blank-paper gate in the base consumers
+ * reads the cover union weight cs + ba * (1 - cs) weighted by uPhotoBase (1
+ * when the bound base is a photo base, 0 on painted pickup where the gate
+ * reduces bit-exact to the sheet-only term). The smear gate (baseUnionGate)
+ * and the cover target (baseUnionTarget) keep the unweighted h8y union.
+ */
+function photoBlankGate(source: string): string {
+  return source.replace(
+    'a *= smoothstep(0.55, 0.85, clamp(texture(uSnapB, vUv).a / uBodyFloor, 0.0, 1.0));',
+    'a *= smoothstep(0.55, 0.85, clamp((texture(uSnapB, vUv).a + texture(uBaseB, vUv).a * uPhotoBase * (1.0 - texture(uSnapB, vUv).a)) / uBodyFloor, 0.0, 1.0));',
+  );
+}
+
 /** Union solid gate: the cover weight is cs + ba * (1 - cs), ba = uBaseB.a. */
 function baseUnionGate(source: string): string {
-  return source.replace(
-    'smear *= smoothstep(0.55, 0.85, clamp(snapB.a / uBodyFloor, 0.0, 1.0));',
-    'smear *= smoothstep(0.55, 0.85, clamp((snapB.a + texture(uBaseB, vUv).a * (1.0 - snapB.a)) / uBodyFloor, 0.0, 1.0));',
+  return photoBlankGate(
+    source.replace(
+      'smear *= smoothstep(0.55, 0.85, clamp(snapB.a / uBodyFloor, 0.0, 1.0));',
+      'smear *= smoothstep(0.55, 0.85, clamp((snapB.a + texture(uBaseB, vUv).a * (1.0 - snapB.a)) / uBodyFloor, 0.0, 1.0));',
+    ),
   );
 }
 
 /** Union cover target: the cover drags toward cs + ba * (1 - cs). */
 function baseUnionTarget(source: string): string {
-  return source.replace(
-    'target = mix(target, a * uCoverTarget * snapB.a, smear);',
-    'target = mix(target, a * uCoverTarget * (snapB.a + texture(uBaseB, vUv).a * (1.0 - snapB.a)), smear);',
+  return photoBlankGate(
+    source.replace(
+      'target = mix(target, a * uCoverTarget * snapB.a, smear);',
+      'target = mix(target, a * uCoverTarget * (snapB.a + texture(uBaseB, vUv).a * (1.0 - snapB.a)), smear);',
+    ),
   );
 }
 
