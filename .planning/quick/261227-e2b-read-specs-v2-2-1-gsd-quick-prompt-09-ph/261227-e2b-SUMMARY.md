@@ -91,7 +91,7 @@ coverage:
         ref: "probe photo-blend row pigmentControl (digests with/without photo base equal, a003f2a9)"
         status: pass
     human_judgment: true
-    rationale: "The visible Blend-over-photo pickup and the pigment no-pickup look are the artist's live UAT — SPEC acceptance rows 1-2 PENDING (artist sign-off)."
+    rationale: "The visible Blend-over-photo pickup and the pigment no-pickup look are the artist's live UAT — SPEC acceptance rows 1-2 APPROVED (artist) 2026-12-27."
   - id: D2
     description: "Blend guard widening via photoBaseBound() — a Blend runs on an untouched photo frame; blank sheet law unchanged"
     requirement: e2b-02
@@ -100,7 +100,7 @@ coverage:
         ref: "underlayPickup.test.ts (photoBaseBound() table); blender.test.ts (BLEND_GUARD literal + guard position); relief.test.ts Cmd-held pin"
         status: pass
     human_judgment: true
-    rationale: "That the Blend stroke deposits the picked-up photo colours with the brush tip and relief over an untouched photo is SPEC acceptance row 1 PENDING (artist sign-off)."
+    rationale: "That the Blend stroke deposits the picked-up photo colours with the brush tip and relief over an untouched photo is SPEC acceptance row 1 APPROVED (artist) 2026-12-27."
   - id: D3
     description: "uPhotoBase uniform (bindGather, photoBaseBound() ? 1 : 0) + the uPhotoBase-weighted Ignore-paint-mask-OFF blank-paper gate in the 18 gate-bearing base consumers; smear union gate / cover target keep the unweighted h8y union; 0 reduces the gate bit-exact"
     requirement: e2b-03
@@ -109,7 +109,7 @@ coverage:
         ref: "underlayPickup.test.ts (uniform declaration pins, weighted gate literal, 18-consumer count, h8y union literals unchanged); blender.test.ts (PHOTO_BASE_BIND + neutral-gather absence)"
         status: pass
     human_judgment: true
-    rationale: "The Ignore-paint-mask-OFF photo-base mask reading in the live Studio is the artist's live UAT (SPEC acceptance rows 1-3) PENDING (artist sign-off)."
+    rationale: "The Ignore-paint-mask-OFF photo-base mask reading in the live Studio is the artist's live UAT (SPEC acceptance rows 1-3) APPROVED (artist) 2026-12-27."
   - id: D4
     description: "adapter setUnderlay seam + bake photoBaseRaster ordering / cumulative active placements / replay reset / fail-closed / legacy + progressive paths + new bake test"
     requirement: e2b-04
@@ -121,7 +121,7 @@ coverage:
         ref: "probe photo-blend rows blendOverPhoto (live digest == bake digest 7f5d6497) and beforePlacement (rasterCalls 0, equals blank 4bec9dc5)"
         status: pass
     human_judgment: true
-    rationale: "That undo / redo, forced re-render, bake and Play Script reproduce the same result live = committed is SPEC acceptance row 3 PENDING (artist sign-off); the bake digest equality is already pinned automatically."
+    rationale: "That undo / redo, forced re-render, bake and Play Script reproduce the same result live = committed is SPEC acceptance row 3 APPROVED (artist) 2026-12-27; the bake digest equality is already pinned automatically."
   - id: D5
     description: "app createAquarellePhotoBaseRaster over a white transmittance sheet through the shipped stamp pipeline; controller wiring in bakeAquarelleScript and bakeAquarelleEventsToFrame (shared resolvePhotoImage)"
     requirement: e2b-05
@@ -133,7 +133,7 @@ coverage:
         ref: "probe photo-blend bake arm supplied its raster through the same option contract (rasterCalls 1)"
         status: pass
     human_judgment: true
-    rationale: "The Play Script / bake visible result with a Blend over a photo placement is SPEC acceptance row 3 PENDING (artist sign-off)."
+    rationale: "The Play Script / bake visible result with a Blend over a photo placement is SPEC acceptance row 3 APPROVED (artist) 2026-12-27."
   - id: D6
     description: "photo-blend probe scenario + baselines/photo-blend.json (recorded from run.mjs only) + harness pins + neutral-identity / blender / watercolor-50 unchanged"
     requirement: e2b-06
@@ -153,11 +153,13 @@ coverage:
         ref: "Task 3 automated chain (package build/check/vitest, app tsc + vitest allow-list, 4 probe compares, baselines check, cargo brush_responses/script_library, skill greps, SUMMARY greps)"
         status: pass
     human_judgment: true
-    rationale: "The 5 SPEC acceptance rows are the artist's live UAT and are PENDING."
+    rationale: "The 5 SPEC acceptance rows are the artist's live UAT and are APPROVED (artist) 2026-12-27."
 
 duration: 36min
 completed: 2026-12-27
 status: complete
+uat: approved
+uat_approved: 2026-12-27
 plan_head_before: dd2c6b29b7d311d4efe3f5ad844e224c0e80059b
 plan_head_after: 2b93bc2f72114a523869cc880bb41f68ea138fae
 commits: 3
@@ -346,30 +348,36 @@ No threshold was loosened to pass a row: each new floor sits at ~half the measur
 
 None — no stub, placeholder or TODO introduced; the probe rows carry real measured evidence and the skill entries describe the shipped law.
 
-## Live UAT — SPEC acceptance rows (all PENDING, artist sign-off)
+## Live UAT — SPEC acceptance rows (all APPROVED, artist live UAT 2026-12-27)
 
-Automated verification is not live UAT. Every SPEC acceptance row below is **PENDING** — awaiting the artist's live sign-off. Surfaces named by the rows: Studio live (Reference Paint photo placement + Blend stroke), the committed studio after close, a forced re-render, and the Play Script bake.
+Automated verification is not live UAT. Every SPEC acceptance row below is **APPROVED** — confirmed by the artist in the live app on 2026-12-27. Surfaces named by the rows: Studio live (Reference Paint photo placement + Blend stroke), the committed studio after close, a forced re-render, and the Play Script bake.
 
 | # | Scenario | Expected | Status |
 |---|---|---|---|
-| 1 | A photo placed on the current key (Reference Paint) + a Blend stroke over it | the photo's colours are picked up and re-deposited — locally blended, with the brush's tip and relief; the photo stays visible outside the stroke | PENDING |
-| 2 | A Medium brush over the same photo | unchanged — the brush paints its own colour (no photo pickup; 261220-f3y) | PENDING |
-| 3 | Undo / redo, forced re-render, bake, Play Script | the same result — live = committed | PENDING |
-| 4 | A Blend stroke on plain paper / painted canvas (no photo) | unchanged — blank stays blank, the painted pickup as today | PENDING |
-| 5 | A Blend stroke recorded before the photo placement | does not pick the photo up | PENDING |
+| 1 | A photo placed on the current key (Reference Paint) + a Blend stroke over it | the photo's colours are picked up and re-deposited — locally blended, with the brush's tip and relief; the photo stays visible outside the stroke | APPROVED |
+| 2 | A Medium brush over the same photo | unchanged — the brush paints its own colour (no photo pickup; 261220-f3y) | APPROVED |
+| 3 | Undo / redo, forced re-render, bake, Play Script | the same result — live = committed | APPROVED |
+| 4 | A Blend stroke on plain paper / painted canvas (no photo) | unchanged — blank stays blank, the painted pickup as today | APPROVED |
+| 5 | A Blend stroke recorded before the photo placement | does not pick the photo up | APPROVED |
 
-- Live UAT status: **PENDING** (0/5 rows signed off) — automated-ready (all deterministic gates green, probe baseline recorded, identity baselines byte-identical).
-- Pre-UAT automated state: automated-ready.
+- Live UAT status: **APPROVED** (5/5 rows) — artist live UAT 2026-12-27.
+- Pre-UAT automated state: automated-ready (all deterministic gates green, probe baseline recorded, identity baselines byte-identical).
+
+## Live UAT — artist APPROVED (2026-12-27)
+
+_All 5 rows above: artist APPROVED live in the Studio on 2026-12-27._
+
+- Shipped law accepted as-is: the photo placement as the Blend's pickup canvas (stroke-scoped base pickup for the pigment-free Blend dab only; pigment-bearing brushes stay 261220-f3y), the `uPhotoBase`-weighted Ignore-paint-mask-OFF gate, the bake photo-base binding — no retune.
 
 ## Next Phase Readiness
 
 - The Blend tool now picks up and re-deposits a photo placement's colours (pigment-free Blend dab only; pigment-bearing brushes stay 261220-f3y), live and in the bake (photo base bound at the placement's script position through the `setUnderlay` seam); the Ignore-paint-mask-OFF gate counts the photo base as the mask via `uPhotoBase`.
 - Automated proof is green: package build/check/suite (75 files, 1881 passed | 8 skipped), app tsc + suite (pre-existing failures only), probe photo-blend / blender / neutral-identity / watercolor-50 compares, baselines-only-photo-blend check, cargo brush_responses / script_library, skill greps.
-- Open: the 5 SPEC live-UAT rows (artist sign-off); the stale red-over-blue-50 baseline; the two pre-existing app test files.
+- Open: the stale red-over-blue-50 baseline; the two pre-existing app test files.
 
 ---
 *Phase: 261227-e2b-read-specs-v2-2-1-gsd-quick-prompt-09-ph*
-*Completed: 2026-12-27 — automated gates green, live UAT rows PENDING (artist sign-off)*
+*Completed: 2026-12-27 — artist UAT APPROVED 2026-12-27 (5/5 rows)*
 
 ## Self-Check: PASSED
 

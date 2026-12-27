@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-12-17 after Phase 66 completed)
 Phase: 67 (Relief, Grain & Light Response) — EXECUTING
 Plan: 11 of 11
 Status: Phase complete — ready for verification
-Last activity: 2026-12-27 - Completed quick task 261227-e2b: Blend over a projected photo — pigment-free Blend picks up a photo placement (stroke-scoped base pickup, uPhotoBase gate, bake photo base binding, photo-blend probe); UAT PENDING (5 rows)
+Last activity: 2026-12-27 - Quick task 261227-e2b UAT APPROVED (artist) — Blend over a projected photo: the pigment-free Blend picks up a photo placement's colours (stroke-scoped base pickup, uPhotoBase gate, bake photo base binding, photo-blend probe); 5/5 live UAT rows approved; previous quick 261227-ctf (Blend ignore paint mask) UAT APPROVED (artist) 2026-12-27 (9/9 rows)
 
 
 ## Performance Metrics
@@ -897,7 +897,7 @@ Items acknowledged and carried forward from previous milestone close:
 | 261225-o78 | Blender border blend — in-place convex neighbourhood mix (BLENDER_MIX_RADIUS 0.75, BLENDER_MIX_TAPS 12), no lag/push/wet arms, probe 9 rows re-baselined; UAT FAILED (artist) 2026-12-25 — closed: reads as a blur; superseded by GSD-QUICK-PROMPT-08 (Blend = pigment-free Medium brush) | 2026-12-25 | 2f045914a | [261225-o78-blender-border-blend-replace-the-motion-](./quick/261225-o78-blender-border-blend-replace-the-motion-/) |
 | 261226-qeu | Blend = pigment-free Medium stroke (o78 blur law deleted); Blend response dropdown + Relief rows; blender probe, baselines, skill docs; UAT APPROVED (artist) 2026-12-26 (11/11 rows) | 2026-12-26 | fafa43547 | [261226-qeu-read-specs-v2-2-1-gsd-quick-prompt-08-bl](./quick/261226-qeu-read-specs-v2-2-1-gsd-quick-prompt-08-bl/) |
 | 261227-ctf | Blend ignore paint mask option (blendIgnoreMask, default ON) — skip the blank-paper gate so the stroke border brushes out on the paper; switch row, probe + baselines + skill docs; UAT APPROVED (artist) 2026-12-27 (9/9 rows) | 2026-12-27 | a99423646 | [261227-ctf-read-specs-v2-2-1-gsd-quick-prompt-13-bl](./quick/261227-ctf-read-specs-v2-2-1-gsd-quick-prompt-13-bl/) |
-| 261227-e2b | Blend over a projected photo — pigment-free Blend picks up a photo placement (stroke-scoped base pickup, uPhotoBase gate, bake photo base binding, photo-blend probe); UAT PENDING (5 rows) | 2026-12-27 | 1466a53f6 | [261227-e2b-read-specs-v2-2-1-gsd-quick-prompt-09-ph](./quick/261227-e2b-read-specs-v2-2-1-gsd-quick-prompt-09-ph/) |
+| 261227-e2b | Blend over a projected photo — pigment-free Blend picks up a photo placement (stroke-scoped base pickup, uPhotoBase gate, bake photo base binding, photo-blend probe); UAT APPROVED (artist) 2026-12-27 (5/5 rows) | 2026-12-27 | 1466a53f6 | [261227-e2b-read-specs-v2-2-1-gsd-quick-prompt-09-ph](./quick/261227-e2b-read-specs-v2-2-1-gsd-quick-prompt-09-ph/) |
 
 ## Roadmap Evolution
 
