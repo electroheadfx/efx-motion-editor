@@ -4128,6 +4128,11 @@ describe('261019-mj2 Task 3 direct-paint auto-key self-promotion', () => {
     expect(pressSlice).toContain(
       'autoColorAnchorRef.current = resamplePx > 0 ? { x: event.clientX, y: event.clientY } : null;',
     );
+    // UAT round 2: the press resets the blend and sets the colour in effect to
+    // the sampled press colour; the placement sampler rides the grid call.
+    expect(pressSlice).toContain('placementSampler,');
+    expect(pressSlice).toContain('autoColorBlendRef.current = null;');
+    expect(pressSlice).toContain('autoColorCurrentRef.current = hex;');
     // The move handler guards, re-anchors, reads the frozen source and pushes a stop.
     const moveSlice = section(
       studio,
@@ -4137,14 +4142,27 @@ describe('261019-mj2 Task 3 direct-paint auto-key self-promotion', () => {
     expect(moveSlice).toContain('if (aquarelleAutoColorEnabled.peek() !== true) return;');
     expect(moveSlice).toContain('if ((event.buttons & 1) !== 1) return;');
     expect(moveSlice).toContain('autoColorResampleDue(anchor,');
-    expect(moveSlice).toContain('autoColorAnchorRef.current = { x: event.clientX, y: event.clientY };');
+    // UAT round 2: the seam reads the COALESCED events (the engine's idiom),
+    // one re-sample / blend step per coalesced sample, and the stop index
+    // carries the sample's index in the batch (`k`).
+    expect(moveSlice).toContain('const coalesced = event.getCoalescedEvents?.() ?? [];');
+    expect(moveSlice).toContain('const batch = coalesced.length > 0 ? coalesced : [event];');
+    expect(moveSlice).toContain('autoColorAnchorRef.current = point;');
     expect(moveSlice).toContain('paintCanvas: frozen.paintCanvas');
     expect(moveSlice).toContain('beneathCanvas: frozen.beneathCanvas');
     expect(moveSlice).toContain('photoSampler: frozen.photoSourceSampler');
-    expect(moveSlice).toContain('pushAquarelleColorStop(hex);');
-    // 261227-ikj UAT round 1: the ENGINE pigment stays synchronous per
-    // re-sample; the palette/state write is deferred to stroke end (one
-    // Studio re-render per stroke — SPEC risk 6, palette colour thrash).
+    expect(moveSlice).toContain('placementSampler: frozen.placementSampler,');
+    // UAT round 2 — the colour merge: the sampled colour becomes a blend
+    // target, the per-sample colour is the lerp, and the sample carries its
+    // own pigment (onSamplePigment) so the engine ramp blends sample to sample.
+    expect(moveSlice).toContain('autoColorBlendRef.current = { from: current, to: hex };');
+    expect(moveSlice).toContain('lerpAutoColorHex(');
+    expect(moveSlice).toContain('setAquarelleLiveSampleColor(sample, colour);');
+    expect(moveSlice).toContain('pushAquarelleColorStop(colour, k);');
+    expect(moveSlice).toContain('pushAquarelleColorStop(hex, k);');
+    // 261227-ikj UAT round 1: the palette/state write is deferred to stroke
+    // end (one Studio re-render per stroke — SPEC risk 6, palette colour
+    // thrash).
     expect(moveSlice).toContain('autoColorPendingColorRef.current = hex;');
     expect(moveSlice).not.toContain('handleActiveColorChanged(hex);');
     expect(moveSlice).not.toContain('paintStore.setForeground(hex);');
@@ -4153,7 +4171,7 @@ describe('261019-mj2 Task 3 direct-paint auto-key self-promotion', () => {
     expect(moveSlice).not.toContain('stopPropagation');
     expect(moveSlice).not.toContain('setPointerCapture');
     expect(moveSlice).not.toContain('handleManualColorChanged');
-    // Stroke end clears both refs and applies the deferred colour once.
+    // Stroke end clears the refs and applies the deferred colour once.
     const endSlice = section(
       studio,
       'const handleAquarelleAutoColorStrokeEnd = useCallback(',
@@ -4161,6 +4179,8 @@ describe('261019-mj2 Task 3 direct-paint auto-key self-promotion', () => {
     );
     expect(endSlice).toContain('autoColorFrozenRef.current = null;');
     expect(endSlice).toContain('autoColorAnchorRef.current = null;');
+    expect(endSlice).toContain('autoColorBlendRef.current = null;');
+    expect(endSlice).toContain('autoColorCurrentRef.current = null;');
     expect(endSlice).toContain('handleActiveColorChanged(pending);');
     expect(endSlice).toContain('paintStore.setForeground(pending);');
     // Both seams are wired through the memoized stack props.
@@ -10460,21 +10480,28 @@ describe('quick 261217-s2u — Studio photo placement wiring', () => {
 
   it('buildAquarellePickSource samples a painted photo placement from the visible composite (67-UAT-2)', () => {
     expect(pickSource, 'Missing buildAquarellePickSource block').not.toBe('');
-    // 67-UAT-2: a painted placement is canvas content (the baked decal: grade
-    // + decal fold + blend + opacity) — the Auto-color Photo source reads the
-    // visible composite for it (no photo sampler), the 1×1 picker's own law.
-    // Only with no painted placement as the colour reference (the "Document
-    // photo" row) does the document Photo Reference sampler answer (hidden
-    // reference included).
-    expect(pickSource).toContain('getColourReferencePhotoEvent(currentFrame) === null');
+    // 67-UAT-2 + the 261227-ikj UAT round 2 amendment (pick path only): a
+    // painted placement is canvas content, but its whites are transmittance
+    // white (no pigment) — the placement's graded SOURCE sampler answers where
+    // the sheet has no pigment (the picker and the canvas source) and the
+    // Photo source reads the colour-reference placement's source where the
+    // placement has a pixel. Only with no painted placement as the colour
+    // reference (the "Document photo" row) does the document Photo Reference
+    // sampler answer (hidden reference included).
+    expect(pickSource).toContain('const referenceEvent = getColourReferencePhotoEvent(currentFrame);');
+    expect(pickSource).toContain('photoSourceSampler = referenceEvent === null');
     expect(pickSource).toContain('includeHiddenReference: true,');
+    expect(pickSource).toContain('[referenceEvent],');
+    expect(pickSource).toContain('placementSampler = createPlacementPickSampler(');
+    expect(pickSource).toContain('getAquarellePhotoEventsForFrame(currentFrame),');
+    expect(pickSource).toContain('return { paintCanvas, beneathCanvas, photoSampler, photoSourceSampler, placementSampler };');
     expect(pickSource).not.toContain('designatedPhoto');
     // The eyedropper photoSampler line stays byte-identical (no options).
     const eyedropperAt = pickSource.indexOf(
       'photoSampler = createPhotoPickSampler(layerId, currentFrame, projectCanvasWidth, projectCanvasHeight);',
     );
     expect(eyedropperAt).toBeGreaterThan(-1);
-    const photoSourceAt = pickSource.indexOf('photoSourceSampler = getColourReferencePhotoEvent(currentFrame) === null');
+    const photoSourceAt = pickSource.indexOf('photoSourceSampler = referenceEvent === null');
     expect(photoSourceAt).toBeGreaterThan(eyedropperAt);
   });
 

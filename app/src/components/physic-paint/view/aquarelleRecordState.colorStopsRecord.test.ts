@@ -26,6 +26,7 @@ import {
 } from '@efxlab/efx-watercolor/payload';
 import type { StudioPoint, StudioStroke } from '@efxlab/efx-paint-host/animation';
 import {
+  getAquarelleLiveSampleColor,
   getRecordedAquarellePayload,
   getRecordedAquarellePayloadTimeline,
   getRecordedAquarelleStroke,
@@ -34,6 +35,7 @@ import {
   registerAquarelleColorStopSink,
   resetAquarelleRecordState,
   restoreAquarelleRecordTimeline,
+  setAquarelleLiveSampleColor,
 } from './aquarelleRecordState';
 
 function countOccurrences(source: string, needle: string): number {
@@ -219,5 +221,35 @@ describe('quick 261227-ikj record-state source pins', () => {
         'const colorStops = engine.colorStops !== undefined && engine.colorStops.length > 0 ? engine.colorStops.map((stop) => ({ i: stop.i, color: stop.color })) : undefined;',
       ),
     ).toBe(1);
+  });
+});
+
+describe('quick 261227-ikj UAT round 2 — the per-sample colour door', () => {
+  it('setAquarelleLiveSampleColor / getAquarelleLiveSampleColor round-trip by event identity', () => {
+    const a = {} as PointerEvent;
+    const b = {} as PointerEvent;
+    expect(getAquarelleLiveSampleColor(a)).toBeNull();
+    setAquarelleLiveSampleColor(a, '#112233');
+    expect(getAquarelleLiveSampleColor(a)).toBe('#112233');
+    expect(getAquarelleLiveSampleColor(b)).toBeNull();
+  });
+
+  it('pushAquarelleColorStop forwards the coalesced batch offset (default 0)', () => {
+    const seen: Array<[string, number | undefined]> = [];
+    const off = registerAquarelleColorStopSink((hex, offset) => seen.push([hex, offset]));
+    pushAquarelleColorStop('#ff0000');
+    pushAquarelleColorStop('#00ff00', 3);
+    off();
+    expect(seen).toEqual([
+      ['#ff0000', 0],
+      ['#00ff00', 3],
+    ]);
+  });
+
+  it('the layer wires the per-sample pigment callback and the offset stop index', () => {
+    expect(countOccurrences(LAYER_SOURCE, 'onSamplePigment(event)')).toBe(1);
+    expect(countOccurrences(LAYER_SOURCE, 'getAquarelleLiveSampleColor(event)')).toBe(1);
+    expect(LAYER_SOURCE).toContain('(samples?.length ?? 0) - pending) + offset');
+    expect(countOccurrences(LAYER_SOURCE, 'registerAquarelleColorStopSink((hex, offset = 0) =>')).toBe(1);
   });
 });

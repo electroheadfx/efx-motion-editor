@@ -623,8 +623,13 @@ export function pushAquarelleLivePigment(hex: string): void {
  * pigment swap; the canvas layer's sink records the stop index from the
  * drained sample count. Same sink idiom: last registration wins, and
  * unregister clears only if still the registered sink.
+ *
+ * UAT round 2: `offset` is the coalesced sample's index in the pointermove
+ * batch (the seam reads getCoalescedEvents()) — the stop index is the drained
+ * sample count PLUS that index, so each coalesced sample records its own
+ * colour change (ascending i).
  */
-export type AquarelleColorStopSink = (hex: string) => void;
+export type AquarelleColorStopSink = (hex: string, offset?: number) => void;
 
 let colorStopSink: AquarelleColorStopSink | null = null;
 
@@ -635,8 +640,28 @@ export function registerAquarelleColorStopSink(sink: AquarelleColorStopSink): ()
   };
 }
 
-export function pushAquarelleColorStop(hex: string): void {
-  colorStopSink?.(hex);
+export function pushAquarelleColorStop(hex: string, offset = 0): void {
+  colorStopSink?.(hex, offset);
+}
+
+/**
+ * quick 261227-ikj UAT round 2 — the per-sample live colour door. The move
+ * seam reads the coalesced pointer events (the same idiom as the engine's
+ * pointermove loop) and pushes ONE colour per sample: the blended Auto-color
+ * colour that sample paints in. The canvas layer's engine callback
+ * (`onSamplePigment`) reads it by the sample's own PointerEvent, so the
+ * queued sample carries its `pig` and the 261111-wd6 ramp interpolates
+ * consecutive samples' colours. A WeakMap keyed by the coalesced event —
+ * the capture seam and the engine loop iterate the SAME events.
+ */
+const liveSampleColors = new WeakMap<PointerEvent, string>();
+
+export function setAquarelleLiveSampleColor(event: PointerEvent, hex: string): void {
+  liveSampleColors.set(event, hex);
+}
+
+export function getAquarelleLiveSampleColor(event: PointerEvent): string | null {
+  return liveSampleColors.get(event) ?? null;
 }
 
 /**

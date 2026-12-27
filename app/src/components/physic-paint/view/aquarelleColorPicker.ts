@@ -228,6 +228,16 @@ export function sampleAquarelleStackColor(input: {
    * opacity) and is returned as the pick.
    */
   photoSampler?: ((u: number, v: number) => string | null) | null;
+  /**
+   * quick 261227-ikj UAT round 2: a PAINTED photo placement's graded source
+   * sampler. The bake stores the photo in the sheet's transmittance (white =
+   * no pigment), so a placement's whites are alpha 0 in the sheet and the
+   * composite falls through to the paper fond. Where the SHEET (committed
+   * base + live paint + ghost) has no pigment, the placement's source pixel
+   * answers instead — paint on top still wins (only a pigment-free sheet
+   * falls through).
+   */
+  placementSampler?: ((u: number, v: number) => string | null) | null;
 }): string | null {
   const shell = input.stack.querySelector<HTMLElement>('.demo-canvas-shell') ?? input.stack;
   const rect = shell.getBoundingClientRect();
@@ -261,26 +271,29 @@ export function sampleAquarelleStackColor(input: {
           v,
         ),
       ];
-  const layers: ReadonlyArray<PickRgba | null> = [
-    ...beneath,
-    // Committed sheet — already STRAIGHT-ALPHA PIGMENT (AquarelleCachedBaseLayer).
-    sampleCanvasAtUv(
-      input.stack.querySelector<HTMLCanvasElement>('.demo-canvas-shell .aquarelle-cached-base'),
-      u,
-      v,
-    ),
-    // Live engine sheet — opaque transmittance from the caller's export.
-    sampleTransmittanceCanvasAtUv(input.paintCanvas, u, v),
-    // 261030-cnq UAT fix: the Photo Reference overlay is monitor paint ABOVE
-    // the whole composite — if the photo is visible there, that is the color
-    // the user is pointing at.
-    sampleCanvasAtUv(
-      input.stack.querySelector<HTMLCanvasElement>('.physics-paint-reference-ghost canvas'),
-      u,
-      v,
-    ),
-  ];
-  const composed = compositePickLayers(layers);
+  // Committed sheet — already STRAIGHT-ALPHA PIGMENT (AquarelleCachedBaseLayer).
+  const cachedBase = sampleCanvasAtUv(
+    input.stack.querySelector<HTMLCanvasElement>('.demo-canvas-shell .aquarelle-cached-base'),
+    u,
+    v,
+  );
+  // Live engine sheet — opaque transmittance from the caller's export.
+  const paint = sampleTransmittanceCanvasAtUv(input.paintCanvas, u, v);
+  // 261030-cnq UAT fix: the Photo Reference overlay is monitor paint ABOVE
+  // the whole composite — if the photo is visible there, that is the color
+  // the user is pointing at.
+  const ghost = sampleCanvasAtUv(
+    input.stack.querySelector<HTMLCanvasElement>('.physics-paint-reference-ghost canvas'),
+    u,
+    v,
+  );
+  // 261227-ikj UAT round 2: a pigment-free sheet over a painted photo
+  // placement reads the placement's graded source pixel, not the paper.
+  if (compositePickLayers([cachedBase, paint, ghost]).a < PICK_MIN_ALPHA) {
+    const placementHex = input.placementSampler?.(u, v) ?? null;
+    if (placementHex !== null) return placementHex;
+  }
+  const composed = compositePickLayers([...beneath, cachedBase, paint, ghost]);
   return composed.a < PICK_MIN_ALPHA ? null : rgbaToHex(composed);
 }
 
@@ -393,13 +406,17 @@ function readCanvasGridAtUvs(
  * `source` picks the sampling law per cell:
  *   - `'canvas'` (default): the visible composite bottom→top — photo, beneath,
  *     cached base, live paint, ghost — so paint on top of the photo is read;
- *   - `'photo'`: the document photo source where the photo has a pixel (paint
- *     over the photo is never read); elsewhere the visible composite answers
- *     (the canvas law), so a press on the white paper picks the paper. A
- *     PAINTED photo placement is canvas content, not a source (67-UAT-2): the
- *     caller passes no photo sampler for it and the visible composite answers
- *     everywhere — the painted image the artist sees, never the pre-bake
- *     source.
+ *   - `'photo'`: the photo source where the photo has a pixel (paint over the
+ *     photo is never read); elsewhere the visible composite answers (the
+ *     canvas law), so a press on the white paper picks the paper.
+ *
+ * 261227-ikj UAT round 2 (the 67-UAT-2 amendment on the pick path only):
+ * `placementSampler` is a PAINTED photo placement's graded source. Where the
+ * SHEET (cached base + live paint + ghost) has no pigment — the bake stores
+ * the photo in transmittance, white = no pigment — the placement's source
+ * pixel answers for the CANVAS source (paint on top still wins), and the
+ * caller passes the same sampler as `photoSampler` for the PHOTO source so it
+ * reads the placement source where the placement has a pixel.
  */
 export function sampleAquarelleStackColorGrid(input: {
   stack: HTMLElement;
@@ -410,6 +427,7 @@ export function sampleAquarelleStackColorGrid(input: {
   paintCanvas: HTMLCanvasElement | null;
   beneathCanvas?: HTMLCanvasElement | null;
   photoSampler?: ((u: number, v: number) => string | null) | null;
+  placementSampler?: ((u: number, v: number) => string | null) | null;
 }): string | null {
   const shell = input.stack.querySelector<HTMLElement>('.demo-canvas-shell') ?? input.stack;
   const rect = shell.getBoundingClientRect();
@@ -419,6 +437,11 @@ export function sampleAquarelleStackColorGrid(input: {
   const photoCells: Array<PickRgba | null> = cells.map((cell) => {
     if (!cell.inBounds) return null;
     const hex = input.photoSampler?.(cell.u, cell.v) ?? null;
+    return hex === null ? null : hexToPickRgba(hex);
+  });
+  const placementCells: Array<PickRgba | null> = cells.map((cell) => {
+    if (!cell.inBounds) return null;
+    const hex = input.placementSampler?.(cell.u, cell.v) ?? null;
     return hex === null ? null : hexToPickRgba(hex);
   });
   const query = (selector: string) => input.stack.querySelector<HTMLCanvasElement>(selector);
@@ -460,12 +483,25 @@ export function sampleAquarelleStackColorGrid(input: {
       paint[index],
       ghost[index],
     ]);
-    // Photo source (UAT round 3, 2026-12-18): the photo pixel wins where the
-    // photo has one (paint over the photo is never read); everywhere else the
-    // visible composite answers — the canvas law. Skipping a no-photo cell
-    // left the colour UNCHANGED, so painting on the white paper kept the
-    // photo colour of an earlier press; a white press must pick the paper.
-    const composed = photoOnly ? (photoCells[index] ?? composite) : composite;
+    let composed: PickRgba | null;
+    if (photoOnly) {
+      // Photo source (UAT round 3, 2026-12-18): the photo pixel wins where the
+      // photo has one (paint over the photo is never read); everywhere else
+      // the visible composite answers — the canvas law. Skipping a no-photo
+      // cell left the colour UNCHANGED, so painting on the white paper kept
+      // the photo colour of an earlier press; a white press must pick the
+      // paper. UAT round 2: on a painted placement `photoSampler` is the
+      // placement's source, so the Photo source reads it where it has a pixel.
+      composed = photoCells[index] ?? composite;
+    } else {
+      // Canvas source — UAT round 2: a pigment-free SHEET over a painted
+      // photo placement reads the placement's graded source pixel, never the
+      // paper fond (paint on top still wins).
+      const sheet = compositePickLayers([cachedBase[index], paint[index], ghost[index]]);
+      composed = sheet.a < PICK_MIN_ALPHA
+        ? (placementCells[index] ?? composite)
+        : composite;
+    }
     if (composed === null) continue;
     sumA += composed.a;
     sumR += composed.r * composed.a;

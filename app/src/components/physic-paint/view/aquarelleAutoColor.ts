@@ -87,6 +87,25 @@ export function autoColorResampleDue(
   return resamplePx > 0 && anchor !== null && Math.hypot(point.x - anchor.x, point.y - anchor.y) >= resamplePx;
 }
 
+/**
+ * quick 261227-ikj UAT round 2 — the colour merge between re-samples: the
+ * per-sample colour is the RGB interpolation from `from` to `to` at `u`
+ * (0..1, clamped). Both are `#rrggbb`; the result is lower-case `#rrggbb`.
+ * u = 0 returns `from` and u = 1 returns `to` byte-exact.
+ */
+export function lerpAutoColorHex(from: string, to: string, u: number): string {
+  const parse = (hex: string): [number, number, number] => {
+    const value = parseInt(hex.slice(1, 7), 16);
+    return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+  };
+  const [r1, g1, b1] = parse(from);
+  const [r2, g2, b2] = parse(to);
+  const t = Math.min(1, Math.max(0, Number.isFinite(u) ? u : 0));
+  const byte = (value: number) => Math.round(value).toString(16).padStart(2, '0');
+  const mix = (a: number, b: number) => a + (b - a) * t;
+  return `#${byte(mix(r1, r2))}${byte(mix(g1, g2))}${byte(mix(b1, b2))}`;
+}
+
 // quick 261218-qrc: the canvas-toolbar Auto-color dropdown open state — a
 // transient UI signal, never persisted.
 export const aquarelleAutoColorMenuOpen = signal(false);

@@ -21,6 +21,7 @@ const state = vi.hoisted(() => ({
   referenceVerdict: null as unknown,
   backgroundSource: null as unknown,
   decodedByBytes: new Map<unknown, unknown>(),
+  sourceBytesByRef: new Map<string, unknown>(),
 }));
 
 // The decoded-pixel source: every pixel read goes through one shared mutable
@@ -40,10 +41,17 @@ vi.mock('../../../stores/physicPaintStore', () => ({
     getReferenceSourceFrameVerdict: () => state.referenceVerdict,
     getDecodedImage: (bytes: unknown) => state.decodedByBytes.get(bytes) ?? null,
     getBackgroundSourceAt: () => state.backgroundSource,
+    getReferenceSourceBytes: (sourceRef: string) => state.sourceBytesByRef.get(sourceRef) ?? null,
   },
 }));
 
-import { createPhotoPickSampler, placementFromTransform, readImagePixelHex } from './aquarellePhotoPick';
+import {
+  createPhotoPickSampler,
+  createPlacementPickSampler,
+  placementFromPhotoEvent,
+  placementFromTransform,
+  readImagePixelHex,
+} from './aquarellePhotoPick';
 
 type Transform = { x: number; y: number; scaleX: number; scaleY: number; rotation: number };
 const IDENTITY: Transform = { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 };
@@ -99,6 +107,7 @@ beforeEach(() => {
   state.referenceVerdict = null;
   state.backgroundSource = null;
   state.decodedByBytes.clear();
+  state.sourceBytesByRef.clear();
   readState.pixel = [10, 20, 30, 255];
   readState.lastDraw = null;
   vi.stubGlobal('document', {
@@ -227,5 +236,103 @@ describe('readImagePixelHex — source transparency', () => {
   it('a near-transparent pixel under the visibility floor is null', () => {
     readState.pixel = [0, 0, 0, 3];
     expect(readImagePixelHex(image, 0, 0)).toBeNull();
+  });
+});
+
+// 261227-ikj UAT round 2 — the 67-UAT-2 amendment on the pick path only: a
+// painted photo placement's whites are transmittance white (no pigment) in
+// the sheet, so the placement's graded SOURCE pixel answers where the sheet
+// has no pigment.
+describe('createPlacementPickSampler — a painted photo placement (261227-ikj UAT round 2)', () => {
+  type PhotoEvent = Parameters<typeof createPlacementPickSampler>[0][number];
+
+  const placementEvent = (overrides: {
+    sourceRef?: string;
+    transform?: Transform;
+    projectWidth?: number;
+    hue?: number;
+    saturation?: number;
+    contrast?: number;
+    exposure?: number;
+  } = {}): PhotoEvent =>
+    ({
+      kind: 'photo',
+      tick: 0,
+      recordedOrder: 1,
+      photoId: 1,
+      playFrame: 0,
+      keyId: 'k',
+      sourceRef: overrides.sourceRef ?? 'lib/rabbit.png',
+      transform: overrides.transform ?? IDENTITY,
+      opacity: 1,
+      projectWidth: overrides.projectWidth ?? 100,
+      blendMode: 'normal',
+      reliefDepth: 0,
+      hue: overrides.hue ?? 0,
+      saturation: overrides.saturation ?? 0,
+      contrast: overrides.contrast ?? 0,
+      exposure: overrides.exposure ?? 0,
+    }) as PhotoEvent;
+
+  const decodePlacement = (sourceRef: string, width = 10, height = 10): void => {
+    const bytes = { tag: `placement-bytes:${sourceRef}` };
+    state.sourceBytesByRef.set(sourceRef, bytes);
+    state.decodedByBytes.set(bytes, { width, height } as unknown as ImageBitmap);
+  };
+
+  it('returns null with no placements or a non-positive project size', () => {
+    expect(createPlacementPickSampler([], 100, 100)).toBeNull();
+    expect(createPlacementPickSampler([placementEvent()], 0, 100)).toBeNull();
+    expect(createPlacementPickSampler([placementEvent()], 100, 0)).toBeNull();
+  });
+
+  it('samples the placement source pixel through its transform; outside the rect is null', () => {
+    decodePlacement('lib/rabbit.png');
+    readState.pixel = [250, 250, 250, 255];
+    const sampler = createPlacementPickSampler([placementEvent()], 100, 100);
+    // Identity placement over a 100×100 project, 10×10 image (0.1 wide): the
+    // centre is inside the photo, a corner is outside it.
+    expect(sampler?.(0.5, 0.5)).toBe('#fafafa');
+    expect(sampler?.(0.05, 0.05)).toBeNull();
+    expect(readState.lastDraw).not.toBeNull();
+  });
+
+  it('applies the placement colour grade (the createPhotoPickSampler law)', () => {
+    decodePlacement('lib/rabbit.png');
+    readState.pixel = [255, 0, 0, 255];
+    // saturation −1 maps a saturated red onto its luma (0.213 × 255 = 54 = 0x36).
+    const sampler = createPlacementPickSampler([placementEvent({ saturation: -1 })], 100, 100);
+    expect(sampler?.(0.5, 0.5)).toBe('#363636');
+  });
+
+  it('a transparent source pixel is no placement pixel → null (fail closed, first-hit wins)', () => {
+    decodePlacement('lib/first.png');
+    decodePlacement('lib/second.png');
+    const first = placementEvent({ sourceRef: 'lib/first.png' });
+    const second = placementEvent({ sourceRef: 'lib/second.png' });
+    readState.pixel = [0, 0, 0, 0];
+    expect(createPlacementPickSampler([first, second], 100, 100)?.(0.5, 0.5)).toBeNull();
+    readState.pixel = [10, 20, 30, 255];
+    expect(createPlacementPickSampler([first, second], 100, 100)?.(0.5, 0.5)).toBe('#0a141e');
+  });
+
+  it('a missing source image skips that placement and the next one answers', () => {
+    decodePlacement('lib/second.png');
+    readState.pixel = [10, 20, 30, 255];
+    const first = placementEvent({ sourceRef: 'lib/missing.png' });
+    const second = placementEvent({ sourceRef: 'lib/second.png' });
+    expect(createPlacementPickSampler([first, second], 100, 100)?.(0.5, 0.5)).toBe('#0a141e');
+  });
+
+  it('placementFromPhotoEvent measures offsets against the event projectWidth (size-invariant)', () => {
+    const event = placementEvent({ transform: { x: 20, y: 0, scaleX: 1, scaleY: 1, rotation: 0 } });
+    // Recorded at projectWidth 100: +20 px is 0.2 u; a 10×10 image is 0.1 u
+    // wide and — at the project's 2:1 aspect — 0.2 v tall. The current project
+    // size never changes the normalized placement.
+    const placement = placementFromPhotoEvent(event, 10, 10, 1000, 500);
+    expect(placement.centerU).toBeCloseTo(0.7, 6);
+    expect(placement.centerV).toBeCloseTo(0.5, 6);
+    expect(placement.widthU).toBeCloseTo(0.1, 6);
+    expect(placement.heightV).toBeCloseTo(0.2, 6);
   });
 });

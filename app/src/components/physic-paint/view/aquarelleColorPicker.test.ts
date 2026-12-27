@@ -26,6 +26,7 @@ import {
   disarmAquarellePicker,
   isAquarellePickerArmed,
   rgbaToHex,
+  sampleAquarelleStackColor,
   sampleAquarelleStackColorGrid,
   setAquarellePickerAltHeld,
   setAquarellePickerLatched,
@@ -903,5 +904,161 @@ describe('wiring pins — auto-color (quick 261217-lze)', () => {
     ]) {
       expect(button, `PhysicsPaintAutoColorButton pins ${pin}`).toContain(pin);
     }
+  });
+});
+
+// ============================================================
+//  261227-ikj UAT round 2 — the painted photo placement pick law
+//  (the 67-UAT-2 amendment on the pick path only).
+//
+//  The bake stores a painted photo placement in the sheet's transmittance
+//  (white = no pigment), so a placement's whites are alpha 0 in the sheet and
+//  the composite fell through to the paper fond. Where the SHEET (committed
+//  base + live paint + ghost) has no pigment, the placement's graded source
+//  sampler answers instead; paint on top still wins; the Auto-color Photo
+//  source reads the placement source where the placement has a pixel.
+// ============================================================
+describe('painted photo placement fall-through (quick 261227-ikj UAT round 2)', () => {
+  function makeFakeCanvas(
+    width: number,
+    height: number,
+    pixelAt: (x: number, y: number) => [number, number, number, number],
+  ): HTMLCanvasElement {
+    return {
+      width,
+      height,
+      getContext: () => ({
+        getImageData(x: number, y: number, w: number, h: number) {
+          const data = new Uint8ClampedArray(w * h * 4);
+          for (let j = 0; j < h; j += 1) {
+            for (let i = 0; i < w; i += 1) {
+              const [r, g, b, a] = pixelAt(x + i, y + j);
+              const offset = (j * w + i) * 4;
+              data[offset] = r;
+              data[offset + 1] = g;
+              data[offset + 2] = b;
+              data[offset + 3] = a;
+            }
+          }
+          return { data };
+        },
+      }),
+    } as unknown as HTMLCanvasElement;
+  }
+
+  const makeStack = () =>
+    ({
+      querySelector: () => null,
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }),
+    }) as unknown as HTMLElement;
+
+  // Opaque transmittance white = no pigment; opaque red transmittance = red pigment.
+  const blankPaint = () => makeFakeCanvas(100, 100, () => [255, 255, 255, 255]);
+  const redPaint = () => makeFakeCanvas(100, 100, () => [255, 0, 0, 255]);
+  const paperBeneath = () => makeFakeCanvas(100, 100, () => [246, 243, 236, 255]);
+
+  it('1×1 pick: a pigment-free sheet over a painted placement reads the placement source, not the paper', () => {
+    const hex = sampleAquarelleStackColor({
+      stack: makeStack(),
+      clientX: 50,
+      clientY: 50,
+      paintCanvas: blankPaint(),
+      beneathCanvas: paperBeneath(),
+      placementSampler: () => '#fafafa',
+    });
+    expect(hex).toBe('#fafafa');
+  });
+
+  it('1×1 pick: paint on the sheet still wins over the placement source', () => {
+    let asked = 0;
+    const hex = sampleAquarelleStackColor({
+      stack: makeStack(),
+      clientX: 50,
+      clientY: 50,
+      paintCanvas: redPaint(),
+      beneathCanvas: paperBeneath(),
+      placementSampler: () => {
+        asked += 1;
+        return '#fafafa';
+      },
+    });
+    expect(hex).toBe('#ff0000');
+    expect(asked).toBe(0);
+  });
+
+  it('1×1 pick: a pigment-free sheet with no placement pixel falls through to the beneath (paper) composite', () => {
+    const hex = sampleAquarelleStackColor({
+      stack: makeStack(),
+      clientX: 50,
+      clientY: 50,
+      paintCanvas: blankPaint(),
+      beneathCanvas: paperBeneath(),
+      placementSampler: () => null,
+    });
+    expect(hex).toBe('#f6f3ec');
+  });
+
+  it('1×1 pick: the photoSampler (document reference / background) still wins outright', () => {
+    const hex = sampleAquarelleStackColor({
+      stack: makeStack(),
+      clientX: 50,
+      clientY: 50,
+      paintCanvas: redPaint(),
+      beneathCanvas: paperBeneath(),
+      photoSampler: () => '#123456',
+      placementSampler: () => '#fafafa',
+    });
+    expect(hex).toBe('#123456');
+  });
+
+  it('grid canvas source: a pigment-free sheet over a painted placement reads the placement source', () => {
+    const hex = sampleAquarelleStackColorGrid({
+      stack: makeStack(),
+      clientX: 50,
+      clientY: 50,
+      gridPx: 4,
+      paintCanvas: blankPaint(),
+      beneathCanvas: paperBeneath(),
+      placementSampler: () => '#fafafa',
+    });
+    expect(hex).toBe('#fafafa');
+  });
+
+  it('grid canvas source: paint on the sheet wins over the placement source', () => {
+    const hex = sampleAquarelleStackColorGrid({
+      stack: makeStack(),
+      clientX: 50,
+      clientY: 50,
+      gridPx: 4,
+      paintCanvas: redPaint(),
+      beneathCanvas: paperBeneath(),
+      placementSampler: () => '#fafafa',
+    });
+    expect(hex).toBe('#ff0000');
+  });
+
+  it('grid photo source: the placement source (photoSampler) wins where the placement has a pixel, the composite elsewhere', () => {
+    expect(
+      sampleAquarelleStackColorGrid({
+        stack: makeStack(),
+        clientX: 50,
+        clientY: 50,
+        gridPx: 4,
+        source: 'photo',
+        paintCanvas: redPaint(),
+        photoSampler: () => '#fafafa',
+      }),
+    ).toBe('#fafafa');
+    expect(
+      sampleAquarelleStackColorGrid({
+        stack: makeStack(),
+        clientX: 50,
+        clientY: 50,
+        gridPx: 4,
+        source: 'photo',
+        paintCanvas: redPaint(),
+        photoSampler: () => null,
+      }),
+    ).toBe('#ff0000');
   });
 });

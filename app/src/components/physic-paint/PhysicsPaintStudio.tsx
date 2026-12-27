@@ -118,9 +118,9 @@ import {
   sampleAquarelleStackColorGrid,
   toggleAquarellePickerLatched,
 } from './view/aquarelleColorPicker';
-import { aquarelleAutoColorEnabled, aquarelleAutoColorGridPx, aquarelleAutoColorResamplePx, aquarelleAutoColorSource, autoColorResampleDue, deactivateAquarelleAutoColorForManualPick } from './view/aquarelleAutoColor';
+import { aquarelleAutoColorEnabled, aquarelleAutoColorGridPx, aquarelleAutoColorResamplePx, aquarelleAutoColorSource, autoColorResampleDue, deactivateAquarelleAutoColorForManualPick, lerpAutoColorHex } from './view/aquarelleAutoColor';
 import { useAquarelleColorPicker } from './hooks/useAquarelleColorPicker';
-import { createPhotoPickSampler } from './view/aquarellePhotoPick';
+import { createPhotoPickSampler, createPlacementPickSampler } from './view/aquarellePhotoPick';
 import {
   DOCUMENT_PHOTO_DESIGNATION,
   aquarellePhotoDesignation,
@@ -303,6 +303,7 @@ import {
   resetAquarelleRecordState,
   resetAquarelleScriptRecording,
   restoreAquarellePhotoPlacement,
+  setAquarelleLiveSampleColor,
   setAquarelleParam,
   setAquarelleScriptRecordingEnabled,
   setAquarelleStrokeDiffusionFrames,
@@ -2897,6 +2898,15 @@ export function PhysicsPaintStudio() {
     // photo" row) does the Photo source read the document source at full
     // strength.
     let photoSourceSampler: ((u: number, v: number) => string | null) | null = null;
+    // quick 261227-ikj UAT round 2 (the 67-UAT-2 amendment on the pick path
+    // only): the bake stores the photo in the sheet's transmittance (white =
+    // no pigment), so a painted placement's whites are alpha 0 and the pick
+    // fell through to the paper fond. `placementSampler` reads the placement's
+    // graded SOURCE pixel — the picker and the Auto-color canvas source use it
+    // where the sheet has no pigment (paint on top still wins); the Photo
+    // source uses the colour-reference placement's sampler where the placement
+    // has a pixel.
+    let placementSampler: ((u: number, v: number) => string | null) | null = null;
     try {
       const layerId = launchContextRef.current?.layerId ?? '';
       if (layerId !== '') {
@@ -2914,7 +2924,13 @@ export function PhysicsPaintStudio() {
         // the DOM slices for that (transparent-document) case.
         beneathCanvas = record && !record.transmittance ? record.raster ?? null : null;
         photoSampler = createPhotoPickSampler(layerId, currentFrame, projectCanvasWidth, projectCanvasHeight);
-        photoSourceSampler = getColourReferencePhotoEvent(currentFrame) === null
+        placementSampler = createPlacementPickSampler(
+          getAquarellePhotoEventsForFrame(currentFrame),
+          projectCanvasWidth,
+          projectCanvasHeight,
+        );
+        const referenceEvent = getColourReferencePhotoEvent(currentFrame);
+        photoSourceSampler = referenceEvent === null
           ? createPhotoPickSampler(
               layerId,
               currentFrame,
@@ -2924,14 +2940,19 @@ export function PhysicsPaintStudio() {
                 includeHiddenReference: true,
               },
             )
-          : null;
+          : createPlacementPickSampler(
+              [referenceEvent],
+              projectCanvasWidth,
+              projectCanvasHeight,
+            );
       }
     } catch {
       beneathCanvas = null;
       photoSampler = null;
       photoSourceSampler = null;
+      placementSampler = null;
     }
-    return { paintCanvas, beneathCanvas, photoSampler, photoSourceSampler };
+    return { paintCanvas, beneathCanvas, photoSampler, photoSourceSampler, placementSampler };
     // The launch context lands after the first render: without the project
     // size in the deps this closure kept the 1000×650 defaults, so the photo
     // sampler mapped the source with the wrong project size (picks shifted
@@ -2947,6 +2968,12 @@ export function PhysicsPaintStudio() {
   // The engine pigment still swaps synchronously per re-sample
   // (pushAquarelleLivePigment).
   const autoColorPendingColorRef = useRef<string | null>(null);
+  // Quick 261227-ikj UAT round 2: the colour merge between re-samples — the
+  // blend { from, to } (the previous colour lerped to the newly sampled target
+  // across the gap until the next re-sample) and the colour in effect (the
+  // last per-sample colour pushed).
+  const autoColorBlendRef = useRef<{ from: string; to: string } | null>(null);
+  const autoColorCurrentRef = useRef<string | null>(null);
   // 261030-cnq: the ONE pick seam — sample the visible stack and write BOTH
   // color surfaces with the same normalized hex (the right-panel color law).
   // Returns true whenever the picker owns the press: an empty sample must
@@ -2958,7 +2985,7 @@ export function PhysicsPaintStudio() {
     if (event.button !== 0) return false;
     if (aquarelleSelectMode.peek()) return false;
     if (isPlaying) return false;
-    const { paintCanvas, beneathCanvas, photoSampler } = buildAquarellePickSource();
+    const { paintCanvas, beneathCanvas, photoSampler, placementSampler } = buildAquarellePickSource();
     const hex = sampleAquarelleStackColor({
       stack,
       clientX: event.clientX,
@@ -2966,6 +2993,7 @@ export function PhysicsPaintStudio() {
       paintCanvas,
       beneathCanvas,
       photoSampler,
+      placementSampler,
     });
     if (hex !== null) {
       handleManualColorChanged(hex);
@@ -2985,7 +3013,7 @@ export function PhysicsPaintStudio() {
     if (aquarelleActiveTool.peek() === 'lift' || (event.pointerType === 'pen' && (event.buttons & 32) === 32)) return;
     if (vectorPathSession.vectorPenActive.peek() || vectorPathSession.pathEditMutationId.peek() !== null) return;
     const pick = buildAquarellePickSource();
-    const { paintCanvas, beneathCanvas, photoSourceSampler } = pick;
+    const { paintCanvas, beneathCanvas, photoSourceSampler, placementSampler } = pick;
     // quick 261227-ikj: freeze the press pick source for the whole stroke so a
     // continuous re-sample reads the same snapshot; a re-sample-0 (or OFF)
     // press leaves both refs null (neutral path stays byte-identical).
@@ -3009,61 +3037,117 @@ export function PhysicsPaintStudio() {
       paintCanvas,
       beneathCanvas,
       photoSampler: photoSourceSampler,
+      placementSampler,
     });
     if (hex !== null) {
       handleActiveColorChanged(hex);
       paintStore.setForeground(hex);
       pushAquarelleLivePigment(hex);
     }
+    // UAT round 2: a fresh stroke starts at the press colour — no blend, and
+    // the colour in effect is the sampled press colour (null on an empty
+    // sample: the first re-sample adopts its colour outright).
+    autoColorBlendRef.current = null;
+    autoColorCurrentRef.current = hex;
   }, [buildAquarellePickSource, handleActiveColorChanged, isPlaying]);
   // Quick 261227-ikj: continuous Auto-color — while a stroke is in flight,
   // re-sample the frozen pick source every N CSS px of pointer travel and
-  // swap the pigment synchronously. Runs at the capture phase before the
+  // give each pointer sample its colour (the engine's 261111-wd6 ramp then
+  // blends consecutive samples). Runs at the capture phase before the
   // engine's own pointermove and never consumes the move (the engine still
-  // sees every move).
+  // sees every move). UAT round 2: the seam reads the COALESCED pointer
+  // events (the engine's own idiom) — the browser coalesces pointermoves, so
+  // the dispatched event alone ran at most once per frame while the engine
+  // consumed every coalesced sample.
   const handleAquarelleAutoColorMoveSample = useCallback((event: PointerEvent, stack: HTMLElement): void => {
     if (aquarelleAutoColorEnabled.peek() !== true) return;
     const resamplePx = aquarelleAutoColorResamplePx.peek();
     if (resamplePx <= 0) return;
     const frozen = autoColorFrozenRef.current;
-    const anchor = autoColorAnchorRef.current;
-    if (frozen === null || anchor === null) return;
+    if (frozen === null || autoColorAnchorRef.current === null) return;
     if ((event.buttons & 1) !== 1) return;
     if (aquarelleSelectMode.peek()) return;
     if (isPlaying) return;
     if (aquarelleActiveTool.peek() === 'lift' || (event.pointerType === 'pen' && (event.buttons & 32) === 32)) return;
     if (vectorPathSession.vectorPenActive.peek() || vectorPathSession.pathEditMutationId.peek() !== null) return;
-    if (!autoColorResampleDue(anchor, { x: event.clientX, y: event.clientY }, resamplePx)) return;
-    // Re-anchor BEFORE sampling: a null sample keeps the current colour and
-    // still re-anchors.
-    autoColorAnchorRef.current = { x: event.clientX, y: event.clientY };
     const requestedSource = aquarelleAutoColorSource.peek();
     const effectiveSource = requestedSource === 'photo' && listPhotoObjectRows(currentFrame).length === 0
       ? 'canvas'
       : requestedSource;
-    const hex = sampleAquarelleStackColorGrid({
-      stack,
-      clientX: event.clientX,
-      clientY: event.clientY,
-      gridPx: aquarelleAutoColorGridPx.peek(),
-      source: effectiveSource,
-      paintCanvas: frozen.paintCanvas,
-      beneathCanvas: frozen.beneathCanvas,
-      photoSampler: frozen.photoSourceSampler,
-    });
-    if (hex !== null) {
-      // quick 261227-ikj UAT round 1: the ENGINE pigment swaps synchronously
-      // (before the engine stamps this sample); the palette/state write is
-      // deferred to stroke end — one Studio re-render instead of one per
-      // re-sample (SPEC risk 6, palette colour thrash).
-      pushAquarelleLivePigment(hex);
-      pushAquarelleColorStop(hex);
-      autoColorPendingColorRef.current = hex;
+    const gridPx = aquarelleAutoColorGridPx.peek();
+    const coalesced = event.getCoalescedEvents?.() ?? [];
+    const batch = coalesced.length > 0 ? coalesced : [event];
+    for (let k = 0; k < batch.length; k += 1) {
+      const sample = batch[k]!;
+      const point = { x: sample.clientX, y: sample.clientY };
+      let anchor = autoColorAnchorRef.current;
+      if (anchor === null) break;
+      if (autoColorResampleDue(anchor, point, resamplePx)) {
+        // Re-anchor BEFORE sampling: a null sample keeps the current colour
+        // and still re-anchors. The stop index is the drained sample count
+        // plus this coalesced sample's index in the batch (`k`).
+        autoColorAnchorRef.current = point;
+        anchor = point;
+        const hex = sampleAquarelleStackColorGrid({
+          stack,
+          clientX: point.x,
+          clientY: point.y,
+          gridPx,
+          source: effectiveSource,
+          paintCanvas: frozen.paintCanvas,
+          beneathCanvas: frozen.beneathCanvas,
+          photoSampler: frozen.photoSourceSampler,
+          placementSampler: frozen.placementSampler,
+        });
+        const current = autoColorCurrentRef.current;
+        if (hex !== null && (current === null || hex.toLowerCase() !== current.toLowerCase())) {
+          if (current === null) {
+            // No colour in effect to blend from — adopt the sample outright.
+            autoColorBlendRef.current = null;
+            autoColorCurrentRef.current = hex;
+            autoColorPendingColorRef.current = hex;
+            setAquarelleLiveSampleColor(sample, hex);
+            pushAquarelleLivePigment(hex);
+            pushAquarelleColorStop(hex, k);
+            continue;
+          }
+          // UAT round 2 — the colour merge: the sampled colour is the blend
+          // TARGET; the following samples lerp the previous colour to it over
+          // the gap until the next re-sample (the blend length). A hex equal
+          // to the colour in effect skips the blend.
+          autoColorBlendRef.current = { from: current, to: hex };
+        } else {
+          autoColorBlendRef.current = null;
+        }
+      }
+      const blend = autoColorBlendRef.current;
+      const colour = blend === null
+        ? autoColorCurrentRef.current
+        : lerpAutoColorHex(
+            blend.from,
+            blend.to,
+            Math.hypot(point.x - anchor.x, point.y - anchor.y) / resamplePx,
+          );
+      if (colour === null) continue;
+      // One colour per pointer sample: the sample carries its own pigment
+      // (the layer's onSamplePigment seam) so the ramp blends consecutive
+      // samples; a stop is recorded only when the colour changes (ascending
+      // i), and the palette/state write stays deferred to stroke end (SPEC
+      // risk 6, palette colour thrash).
+      setAquarelleLiveSampleColor(sample, colour);
+      if (colour.toLowerCase() !== autoColorCurrentRef.current?.toLowerCase()) {
+        autoColorCurrentRef.current = colour;
+        autoColorPendingColorRef.current = colour;
+        pushAquarelleLivePigment(colour);
+        pushAquarelleColorStop(colour, k);
+      }
     }
   }, [isPlaying, currentFrame]);
   const handleAquarelleAutoColorStrokeEnd = useCallback(() => {
     autoColorFrozenRef.current = null;
     autoColorAnchorRef.current = null;
+    autoColorBlendRef.current = null;
+    autoColorCurrentRef.current = null;
     // quick 261227-ikj UAT round 1: the last re-sampled colour lands on the
     // palette/state once, at stroke end (the lze decision: it stays on the
     // brush after release).

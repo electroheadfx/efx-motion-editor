@@ -69,6 +69,7 @@ import {
   aquarelleTipOffset,
   aquarelleWorkingHeight,
   clearAquarelleStrokeClone,
+  getAquarelleLiveSampleColor,
   getRecordedAquarelleStrokeEntries,
   onAquarelleDry,
   registerAquarelleColorStopSink,
@@ -853,6 +854,14 @@ export function AquarelleCanvasLayer(props: {
             const sink = (engine as unknown as { __samples?: RawSample[] }).__samples;
             if (sink) sink.push(sample);
           },
+          // quick 261227-ikj UAT round 2: the per-sample live pigment — the
+          // move seam's blended colour for this coalesced pointer sample rides
+          // the queued sample (`pig`), so the 261111-wd6 ramp interpolates
+          // consecutive samples' colours (Re-sample 1 follows the pointer).
+          onSamplePigment(event) {
+            const hex = getAquarelleLiveSampleColor(event);
+            return hex === null ? null : pigmentFromHex(hex);
+          },
           // 261028-k03b: the exact dab the engine erased with — the cached
           // base preview punches the same numbers, so what the user sees
           // during the stroke is what the live pass applied.
@@ -1026,12 +1035,15 @@ export function AquarelleCanvasLayer(props: {
     // the pigment swap; the stop index is the drained sample count (the index
     // of the first sample that will paint in the new pigment — the capture
     // seam fires before the engine's own pointermove, so the pushed sample is
-    // still queued). A re-sample on the same index replaces the previous stop;
-    // a colour already in effect is not recorded.
-    const unregisterColorStopSink = registerAquarelleColorStopSink((hex) => {
+    // still queued). UAT round 2: the seam reads the coalesced pointer events
+    // and passes the sample's index in that batch (`offset`), so a coalesced
+    // batch records one stop per colour change at drained + offset. A
+    // re-sample on the same index replaces the previous stop; a colour already
+    // in effect is not recorded.
+    const unregisterColorStopSink = registerAquarelleColorStopSink((hex, offset = 0) => {
       const samples = (engine as unknown as { __samples?: RawSample[] }).__samples;
       const pending = engine.pendingSampleCount();
-      const stopIndex = Math.max(0, (samples?.length ?? 0) - pending);
+      const stopIndex = Math.max(0, (samples?.length ?? 0) - pending) + offset;
       const currentColour = (strokeColorStops.length > 0 ? strokeColorStops[strokeColorStops.length - 1]!.color : (strokeBaseColor ?? colorRef.current)).toLowerCase();
       if (currentColour === hex.toLowerCase()) return;
       if (strokeColorStops.length > 0 && strokeColorStops[strokeColorStops.length - 1]!.i === stopIndex) strokeColorStops.pop();

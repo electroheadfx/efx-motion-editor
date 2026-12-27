@@ -21,10 +21,21 @@
 //  document Photo Reference path (the ghost source) applies the track's
 //  colour grade (Hue / Saturation / Contrast / Exposure) so the pick reads
 //  the corrected colour the artist sees. The Background clip has no grade.
+//
+//  261227-ikj UAT round 2 — this amends 67-UAT-2 on the PICK PATH ONLY: the
+//  bake stores the photo in the sheet's transmittance (white = no pigment),
+//  so a painted placement's whites have NO pigment in the sheet and the
+//  composite falls through to the paper fond. `createPlacementPickSampler`
+//  reads the placement's SOURCE photo pixel (through the placement transform,
+//  with its grade) wherever the sheet has no pigment — paint on top still
+//  wins, and the Auto-color Photo source reads the placement source where
+//  the placement has a pixel. The createPhotoPickSampler law (source pixel,
+//  full strength, colour grade) applied to an AquarellePhotoEvent.
 // ============================================================
 
 import { computeEfxPaintBackgroundBaseDrawSize } from '../../../efx-paint/compositor/efxPaintCompositor';
 import type { EfxPaintDocument } from '../../../efx-paint/document/efxPaintDocument';
+import type { AquarellePhotoEvent } from '@efxlab/efx-watercolor/payload';
 import { getDocument } from '../../../stores/efxPaintStore';
 import { physicPaintStore } from '../../../stores/physicPaintStore';
 import { PICK_MIN_ALPHA, rgbaToHex } from './aquarelleColorPicker';
@@ -149,6 +160,69 @@ export function placementFromTransform(
     rotationDeg: transform.rotation,
     scaleX: transform.scaleX,
     scaleY: transform.scaleY,
+  };
+}
+
+/**
+ * quick 261227-ikj UAT round 2: the normalized pick placement of ONE painted
+ * photo placement event. The bake draws at zoom = frameWidth /
+ * event.projectWidth (resolveReferenceDrawPlacement), which in sheet-
+ * normalized u/v is invariant to the current project size: the centre offset
+ * and the extents are measured against the event's own projectWidth, and the
+ * matching height follows the current project's aspect.
+ */
+export function placementFromPhotoEvent(
+  event: Pick<AquarellePhotoEvent, 'transform' | 'projectWidth'>,
+  imageWidth: number,
+  imageHeight: number,
+  projectWidth: number,
+  projectHeight: number,
+): PhotoPickPlacement {
+  const eventProjectHeight = event.projectWidth * (projectHeight / projectWidth);
+  return placementFromTransform(event.transform, imageWidth, imageHeight, event.projectWidth, eventProjectHeight);
+}
+
+/**
+ * quick 261227-ikj UAT round 2 — the painted photo placement pick law (the
+ * 67-UAT-2 amendment on the pick path only): the placement's SOURCE photo
+ * pixel, through the placement transform, with the placement's own colour
+ * grade — the createPhotoPickSampler law. `events` are the frame's photo
+ * placements in script order; the first placement that has a pixel at (u, v)
+ * answers. A transparent source pixel (alpha < PICK_MIN_ALPHA) or a point
+ * outside the placement's rect is no photo pixel — fail closed, never
+ * #000000. The caller decides WHEN this answers: the picker and the
+ * Auto-color canvas source only where the sheet has no pigment (paint on top
+ * still wins); the Auto-color Photo source wherever the placement has a
+ * pixel.
+ */
+export function createPlacementPickSampler(
+  events: readonly AquarellePhotoEvent[],
+  projectWidth: number,
+  projectHeight: number,
+): ((u: number, v: number) => string | null) | null {
+  if (events.length === 0) return null;
+  if (!(projectWidth > 0) || !(projectHeight > 0)) return null;
+  return (u: number, v: number): string | null => {
+    for (const event of events) {
+      const bytes = physicPaintStore.getReferenceSourceBytes(event.sourceRef);
+      const image = bytes ? physicPaintStore.getDecodedImage(bytes) : null;
+      if (!image || !(image.width > 0) || !(image.height > 0)) continue;
+      const pixel = photoPixelAt(
+        placementFromPhotoEvent(event, image.width, image.height, projectWidth, projectHeight),
+        u,
+        v,
+      );
+      if (pixel === null) continue;
+      const grade: ReferenceColorGrade = {
+        hue: event.hue ?? 0,
+        saturation: event.saturation ?? 0,
+        contrast: event.contrast ?? 0,
+        exposure: event.exposure ?? 0,
+      };
+      const hex = readImagePixelHex(image, pixel.x, pixel.y, grade);
+      if (hex !== null) return hex;
+    }
+    return null;
   };
 }
 

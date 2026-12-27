@@ -28,6 +28,7 @@ import {
   aquarelleAutoColorSource,
   autoColorResampleDue,
   hydrateAquarelleAutoColorOnce,
+  lerpAutoColorHex,
   persistAquarelleAutoColor,
   setAquarelleAutoColorEnabled,
   setAquarelleAutoColorGridPx,
@@ -225,5 +226,28 @@ describe('aquarelleAutoColorResamplePx + autoColorResampleDue (quick 261227-ikj)
     expect(autoColorResampleDue(anchor, { x: 110, y: 100 }, 10)).toBe(true);
     expect(autoColorResampleDue(anchor, { x: 130, y: 140 }, 10)).toBe(true);
     expect(autoColorResampleDue(anchor, { x: 100, y: 100 }, 1)).toBe(false);
+  });
+});
+
+describe('lerpAutoColorHex — the colour merge between re-samples (quick 261227-ikj UAT round 2)', () => {
+  it('u = 0 returns from and u = 1 returns to byte-exact', () => {
+    expect(lerpAutoColorHex('#ff0000', '#0000ff', 0)).toBe('#ff0000');
+    expect(lerpAutoColorHex('#ff0000', '#0000ff', 1)).toBe('#0000ff');
+  });
+
+  it('interpolates every RGB channel and rounds', () => {
+    expect(lerpAutoColorHex('#ff0000', '#0000ff', 0.5)).toBe('#800080');
+    expect(lerpAutoColorHex('#000000', '#ffffff', 0.25)).toBe('#404040');
+    expect(lerpAutoColorHex('#102030', '#a0b0c0', 0.5)).toBe('#586878');
+  });
+
+  it('clamps u into 0..1 and treats a non-finite u as 0', () => {
+    expect(lerpAutoColorHex('#ff0000', '#0000ff', -3)).toBe('#ff0000');
+    expect(lerpAutoColorHex('#ff0000', '#0000ff', 4)).toBe('#0000ff');
+    expect(lerpAutoColorHex('#ff0000', '#0000ff', Number.NaN)).toBe('#ff0000');
+  });
+
+  it('emits the normalised lower-case #rrggbb even for upper-case inputs', () => {
+    expect(lerpAutoColorHex('#FF0000', '#00FF00', 0.5)).toBe('#808000');
   });
 });
