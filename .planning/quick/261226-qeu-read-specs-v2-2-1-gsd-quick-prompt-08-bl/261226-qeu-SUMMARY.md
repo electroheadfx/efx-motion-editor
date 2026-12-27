@@ -92,7 +92,7 @@ coverage:
         ref: "packages/efx-watercolor/src/playground/blender.test.ts (blendLaw, shader, Engine wiring, params, deposit pins); scattering.test.ts; coverage.test.ts; relief.test.ts; solidMarker.test.ts; fluid.test.ts"
         status: pass
     human_judgment: true
-    rationale: "The look of the pigment-free Medium stroke (bristle lanes, tip, relief, blend feel) is the artist's live UAT — SPEC acceptance rows 1-7 and 10 PENDING."
+    rationale: "The look of the pigment-free Medium stroke (bristle lanes, tip, relief, blend feel) is the artist's live UAT — SPEC acceptance rows 1-7 and 10 APPROVED (artist) 2026-12-26."
   - id: D2
     description: "blendStrength = blend weight (blendWeight -> pickupResponse on carrier uPickupRate + gather uSmear) and dilution = footprint spread (blendSpread = 1 + 0.5 * dilution in radius() case 'blender'); defaults 50 / 50"
     requirement: qeu-04
@@ -101,7 +101,7 @@ coverage:
         ref: "packages/efx-watercolor/src/playground/blender.test.ts (blendLaw units + params defaults/mapping)"
         status: pass
     human_judgment: true
-    rationale: "The two knob feels (Blend strength 0 / 100, Dilution 0 / 100) are calibrated by live UAT rows 6-7 PENDING."
+    rationale: "The two knob feels (Blend strength 0 / 100, Dilution 0 / 100) are calibrated by live UAT rows 6-7 APPROVED (artist) 2026-12-26."
   - id: D3
     description: "Blend context: Medium-family Brush response dropdown, Relief rows (Emboss, Edge thickness, Pressure thickness) on the Paint tab, Blend-preserving tip pick seam, top bar keeps Brush size / Blend strength / Dilution only"
     requirement: qeu-05
@@ -110,7 +110,7 @@ coverage:
         ref: "app/src/components/physic-paint/view/aquarelleParamVisibility.test.ts; AquarelleGlobalsPanel.test.ts; PhysicsPaintTopBar.test.ts; brushToolFamily.test.ts; aquarellePresetSelection.test.ts; aquarelleToolFamily.test.ts"
         status: pass
     human_judgment: true
-    rationale: "UI visibility and the pick seam are automated, but the live dropdown / rows are confirmed by the artist's live UAT rows 8-9 PENDING."
+    rationale: "UI visibility and the pick seam are automated, but the live dropdown / rows are confirmed by the artist's live UAT rows 8-9 APPROVED (artist) 2026-12-26."
   - id: D4
     description: "The 261225-o78 blender law deleted outright: blenderLaw.ts, five shader programs + prelude, blenderSnap target, bindBlenderFootprint, Engine case 'blender' draws, five program registrations (allocateTargets 22 -> 21); deposit.ts blender CPU-oracle no-op"
     requirement: qeu-03
@@ -146,11 +146,13 @@ coverage:
         ref: "Task 3 automated chain (build + check + vitest run + app tsc + app vitest allow-list + three probe compares + two cargo filters + SKILL.md greps + SUMMARY grep PENDING)"
         status: pass
     human_judgment: true
-    rationale: "The SPEC acceptance table is the artist's live UAT; automated gates are green but every one of the 11 live rows is PENDING — no done claim before the live UAT passes."
+    rationale: "The SPEC acceptance table is the artist's live UAT; automated gates are green and every one of the 11 live rows is APPROVED (artist) 2026-12-26."
 
 duration: 3h 3min
 completed: 2026-12-26
 status: complete
+uat: approved
+uat_approved: 2026-12-26
 plan_head_before: 698d96f62e39aff321d327c93f38546f867451bb
 plan_head_after: fafa4354730f79804d6f5fede57afce0753fb150
 ---
@@ -371,36 +373,43 @@ No threshold was loosened to pass a row: the old o78 threshold set (keepFrac / n
 
 None — no stub, placeholder or TODO introduced; the probe rows carry real measured evidence and the SKILL.md entry describes the shipped law.
 
-## Live UAT — SPEC acceptance rows (all PENDING, artist sign-off)
+## Live UAT — SPEC acceptance rows (all APPROVED, artist live UAT 2026-12-26)
 
-Automated verification is not live UAT. Every SPEC acceptance row below is **PENDING** until the artist confirms it in the live app; no row is marked done.
+Automated verification is not live UAT. Every SPEC acceptance row below is **APPROVED** — confirmed by the artist in the live app on 2026-12-26.
 
 | # | Scenario | Expected | Status |
 |---|---|---|---|
-| 1 | Blend stroke along a red\|blue border, Blend strength 50 / Dilution 50 | the border blends through the brush mark — bristle/tip texture visible, no blur | PENDING |
-| 2 | Blend over a dark patch / beside blank paper | never darker than the source; blank paper stays blank; no paint pushed out | PENDING |
-| 3 | Blend with each Medium response (Acrylic, Gouache, Impasto, Chalk, …) | the stroke follows the response's brush character (lanes, streaks, tip) — the brush stroke minus the colour print | PENDING |
-| 4 | Blend with Emboss / Edge thickness / Pressure thickness set | relief thickness is deposited along the stroke and the edge-thickness ridge appears — like the Medium brush stroke | PENDING |
-| 5 | Blend over wet watercolor paint | colour blends; no water added; no fluid pushed | PENDING |
-| 6 | Blend strength 0 / 100 | 0 = no blend; 100 = full blend | PENDING |
-| 7 | Dilution 0 / 100 | the spread widens / thins — calibrated feel | PENDING |
-| 8 | Brush response dropdown in the Blend context | lists the Medium family; picking a response keeps the Blend tool selected | PENDING |
-| 9 | Paint tab with the Blend | Blend strength, Dilution + Relief rows (Emboss, Edge thickness, Pressure thickness) present; Pigment, Blend (pickup), Tip spacing mode hidden | PENDING |
-| 10 | Undo / redo, leave-reopen, Play Script bake | one undo restores colour + relief; replay matches live | PENDING |
-| 11 | Another tool afterwards (Medium / Watercolor / Water / Eraser) | unchanged — every existing tool and brush baseline byte-identical | PENDING |
+| 1 | Blend stroke along a red\|blue border, Blend strength 50 / Dilution 50 | the border blends through the brush mark — bristle/tip texture visible, no blur | APPROVED |
+| 2 | Blend over a dark patch / beside blank paper | never darker than the source; blank paper stays blank; no paint pushed out | APPROVED |
+| 3 | Blend with each Medium response (Acrylic, Gouache, Impasto, Chalk, …) | the stroke follows the response's brush character (lanes, streaks, tip) — the brush stroke minus the colour print | APPROVED |
+| 4 | Blend with Emboss / Edge thickness / Pressure thickness set | relief thickness is deposited along the stroke and the edge-thickness ridge appears — like the Medium brush stroke | APPROVED |
+| 5 | Blend over wet watercolor paint | colour blends; no water added; no fluid pushed | APPROVED |
+| 6 | Blend strength 0 / 100 | 0 = no blend; 100 = full blend | APPROVED |
+| 7 | Dilution 0 / 100 | the spread widens / thins — calibrated feel | APPROVED |
+| 8 | Brush response dropdown in the Blend context | lists the Medium family; picking a response keeps the Blend tool selected | APPROVED |
+| 9 | Paint tab with the Blend | Blend strength, Dilution + Relief rows (Emboss, Edge thickness, Pressure thickness) present; Pigment, Blend (pickup), Tip spacing mode hidden | APPROVED |
+| 10 | Undo / redo, leave-reopen, Play Script bake | one undo restores colour + relief; replay matches live | APPROVED |
+| 11 | Another tool afterwards (Medium / Watercolor / Water / Eraser) | unchanged — every existing tool and brush baseline byte-identical | APPROVED |
 
-- Live UAT status: **PENDING** (11/11 rows) — awaiting the artist's live test.
+- Live UAT status: **APPROVED** (11/11 rows) — artist live UAT 2026-12-26.
 - Pre-UAT automated state: automated-ready (all deterministic gates green, probe baseline re-recorded, identity baselines byte-identical).
+
+## Live UAT — artist APPROVED (2026-12-26)
+
+_All 11 rows above: artist APPROVED live in the Studio on 2026-12-26._
+
+- Shipped law accepted as-is: the pigment-free Medium Blend (gather lanes + tip sampler, heading, pressure size, relief + edge-thickness ridge, canvas-pickup colour through the convex lerp), the Medium-family response dropdown, the Relief rows, Blend strength / Dilution 50/50 defaults — no retune.
+- Follow-up: the artist asked for an "ignore paint mask" Blend option (default ON) the same day — implemented in quick 261227-ctf.
 
 ## Next Phase Readiness
 
 - The Blend tool ships the pigment-free Medium stroke behind the existing tool id and the two existing Blend rows (default 50 / 50); every other tool / brush / watercolor baseline is byte-identical (neutral-identity + watercolor-50 compares PASS).
 - Automated proof is green: package build/check/suite (74 files, 1860 passed), app tsc + suite (pre-existing failures only), probe blender / neutral-identity / watercolor-50 compares, cargo brush_responses / script_library, SKILL.md greps.
-- Open: the 11 live UAT rows (artist sign-off, all PENDING); the stale red-over-blue-50 baseline; the two pre-existing app test files.
+- Open: the stale red-over-blue-50 baseline; the two pre-existing app test files.
 
 ---
 *Phase: 261226-qeu-read-specs-v2-2-1-gsd-quick-prompt-08-bl*
-*Completed: 2026-12-26 — automated-ready; live UAT PENDING*
+*Completed: 2026-12-26 — artist UAT APPROVED 2026-12-26 (11/11 rows)*
 
 ## Self-Check: PASSED
 

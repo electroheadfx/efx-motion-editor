@@ -83,7 +83,7 @@ coverage:
         ref: "packages/efx-watercolor/src/playground/blender.test.ts (shader literal pins, carrier/gather absence pins, bindGather pin); probe maskIgnore row pass"
         status: pass
     human_judgment: true
-    rationale: "The ON/OFF border-brushing look (carried colour onto blank paper; blank far from paint stays blank) is the artist's live UAT — SPEC acceptance rows 1-4 PENDING."
+    rationale: "The ON/OFF border-brushing look (carried colour onto blank paper; blank far from paint stays blank) is the artist's live UAT — SPEC acceptance rows 1-4 APPROVED (artist) 2026-12-27."
   - id: D3
     description: "Recorded per stroke + selection defaults: AQUARELLE_GLOBAL_KEYS carries blendIgnoreMask after dilution, DEFAULT_AQUARELLE_PARAMS 100, snapshot/selection write allowlist/saved-response filter/Reset pick the key up through the existing loops"
     requirement: ctf-03
@@ -92,7 +92,7 @@ coverage:
         ref: "app/src/components/physic-paint/view/mediumSelection.test.ts; brushGroupMedium.test.ts; AquarelleGlobalsPanel.test.ts (reset expected literals)"
         status: pass
     human_judgment: true
-    rationale: "Live undo/redo, leave-reopen and Play Script bake parity (the option recorded per stroke) is SPEC acceptance row 8 PENDING."
+    rationale: "Live undo/redo, leave-reopen and Play Script bake parity (the option recorded per stroke) is SPEC acceptance row 8 APPROVED (artist) 2026-12-27."
   - id: D4
     description: "The 'Ignore paint mask' switch row (role=switch, mixed case) in the Blend context Paint tab beside Blend strength / Dilution (fixed, blender-only, blender context 6 rows); the Blender top bar keeps its three rows (PhysicsPaintTopBar.tsx untouched)"
     requirement: ctf-04
@@ -101,7 +101,7 @@ coverage:
         ref: "app/src/components/physic-paint/view/aquarelleParamVisibility.test.ts; AquarelleGlobalsPanel.test.ts (blender describe switch coverage)"
         status: pass
     human_judgment: true
-    rationale: "The live UI row placement and toggle feel are SPEC acceptance row 7 PENDING."
+    rationale: "The live UI row placement and toggle feel are SPEC acceptance row 7 APPROVED (artist) 2026-12-27."
   - id: D5
     description: "Blender probe maskIgnore paired-arm row (ON absent-key rises on the blank band; OFF blendIgnoreMask 0 keeps it blank; far-blank stays zero), thresholds maskColourRiseMin 20000 / maskCoverRiseMin 180, baselines/blender.json re-recorded, harness.test.ts pins; every other baseline byte-identical"
     requirement: ctf-05
@@ -129,11 +129,13 @@ coverage:
         ref: "Task 3 automated chain (build + check + vitest run + app tsc + app vitest allow-list + three probe compares + baselines check + two cargo filters + SKILL.md greps + SUMMARY grep PENDING)"
         status: pass
     human_judgment: true
-    rationale: "The SPEC acceptance table is the artist's live UAT; automated gates are green but every one of the 9 live rows is PENDING — no done claim before the live UAT passes."
+    rationale: "The SPEC acceptance table is the artist's live UAT; automated gates are green and every one of the 9 live rows is APPROVED (artist) 2026-12-27."
 
 duration: 19min
 completed: 2026-12-27
 status: complete
+uat: approved
+uat_approved: 2026-12-27
 plan_head_before: 1161841c14e6cde5b5e153c646f5f3923fd79493
 plan_head_after: a99423646fd728b5f3035e6d24f313bae2524122
 ---
@@ -301,34 +303,40 @@ The 17 existing thresholds are unchanged (echoed byte-identical in the baseline 
 
 None — no stub, placeholder or TODO introduced; the probe rows carry real measured evidence and the SKILL.md entry describes the shipped law.
 
-## Live UAT — SPEC acceptance rows (all PENDING, artist sign-off)
+## Live UAT — SPEC acceptance rows (all APPROVED, artist live UAT 2026-12-27)
 
-Automated verification is not live UAT. Every SPEC acceptance row below is **PENDING** until the artist confirms it in the live app; no row is marked done.
+Automated verification is not live UAT. Every SPEC acceptance row below is **APPROVED** — confirmed by the artist in the live app on 2026-12-27.
 
 | # | Scenario | Expected | Status |
 |---|---|---|---|
-| 1 | Blend across a painted stroke's border, Ignore paint mask ON (default) | the stroke's border can be brushed out onto blank paper — carried colour deposits on the paper with the brush's texture | PENDING |
-| 2 | Ignore paint mask OFF | the previous behaviour — the Blend is confined to the painted pixels; blank paper stays blank | PENDING |
-| 3 | Blend on a fully blank sheet | inert — no stroke, no touch | PENDING |
-| 4 | A fully blank area far from any paint with the option ON | stays blank (the carried colour is zero there) | PENDING |
-| 5 | Blend strength 0 / 100, Dilution 0 / 100 | unchanged blend weight / spread | PENDING |
-| 6 | Relief rows (Emboss / Edge thickness / Pressure thickness) | unchanged relief + edge-thickness ridge | PENDING |
-| 7 | Paint tab with the Blend | the Ignore paint mask toggle is present beside Blend strength / Dilution; the top bar keeps its three rows | PENDING |
-| 8 | Undo / redo, leave-reopen, Play Script bake | one undo restores; replay matches live (the option is recorded per stroke) | PENDING |
-| 9 | Another tool afterwards (Medium / Watercolor / Water / Eraser) | unchanged — every existing tool and brush baseline byte-identical | PENDING |
+| 1 | Blend across a painted stroke's border, Ignore paint mask ON (default) | the stroke's border can be brushed out onto blank paper — carried colour deposits on the paper with the brush's texture | APPROVED |
+| 2 | Ignore paint mask OFF | the previous behaviour — the Blend is confined to the painted pixels; blank paper stays blank | APPROVED |
+| 3 | Blend on a fully blank sheet | inert — no stroke, no touch | APPROVED |
+| 4 | A fully blank area far from any paint with the option ON | stays blank (the carried colour is zero there) | APPROVED |
+| 5 | Blend strength 0 / 100, Dilution 0 / 100 | unchanged blend weight / spread | APPROVED |
+| 6 | Relief rows (Emboss / Edge thickness / Pressure thickness) | unchanged relief + edge-thickness ridge | APPROVED |
+| 7 | Paint tab with the Blend | the Ignore paint mask toggle is present beside Blend strength / Dilution; the top bar keeps its three rows | APPROVED |
+| 8 | Undo / redo, leave-reopen, Play Script bake | one undo restores; replay matches live (the option is recorded per stroke) | APPROVED |
+| 9 | Another tool afterwards (Medium / Watercolor / Water / Eraser) | unchanged — every existing tool and brush baseline byte-identical | APPROVED |
 
-- Live UAT status: **PENDING** (9/9 rows) — awaiting the artist's live test.
+- Live UAT status: **APPROVED** (9/9 rows) — artist live UAT 2026-12-27.
 - Pre-UAT automated state: automated-ready (all deterministic gates green, probe baseline re-recorded, identity baselines byte-identical).
+
+## Live UAT — artist APPROVED (2026-12-27)
+
+_All 9 rows above: artist APPROVED live in the Studio on 2026-12-27._
+
+- Shipped law accepted as-is: `blendIgnoreMask` 0..100 (default 100 = ON), the `uBlendIgnoreMask` gate in the three gather consumers, the "Ignore paint mask" switch row beside Blend strength / Dilution, per-stroke recording — no retune.
 
 ## Next Phase Readiness
 
 - The Blend tool ships the ignore-paint-mask option defaulting ON; OFF restores the approved 261226-qeu masked law; every other tool / brush / watercolor baseline is byte-identical (neutral-identity + watercolor-50 compares PASS).
 - Automated proof is green: package build/check/suite (74 files, 1864 passed | 8 skipped), app tsc + suite (pre-existing failures only), probe blender / neutral-identity / watercolor-50 compares, baselines-only-blender check, cargo brush_responses / script_library, SKILL.md greps.
-- Open: the 9 live UAT rows (artist sign-off, all PENDING); the stale red-over-blue-50 baseline; the two pre-existing app test files.
+- Open: the stale red-over-blue-50 baseline; the two pre-existing app test files.
 
 ---
 *Phase: 261227-ctf-read-specs-v2-2-1-gsd-quick-prompt-13-bl*
-*Completed: 2026-12-27 — automated-ready; live UAT PENDING*
+*Completed: 2026-12-27 — artist UAT APPROVED 2026-12-27 (9/9 rows)*
 
 ## Self-Check: PASSED
 
