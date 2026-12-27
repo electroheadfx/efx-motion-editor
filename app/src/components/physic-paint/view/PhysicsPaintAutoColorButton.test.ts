@@ -15,7 +15,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const prefsBridge = vi.hoisted(() => ({
   load: vi.fn(),
   save: vi.fn<
-    (prefs: { enabled: boolean; gridPx: 2 | 4 | 16; source: 'canvas' | 'photo' }) => Promise<void>
+    (prefs: { enabled: boolean; gridPx: 2 | 4 | 16; source: 'canvas' | 'photo'; resamplePx: number }) => Promise<void>
   >(),
 }));
 
@@ -47,10 +47,12 @@ import {
   aquarelleAutoColorEnabled,
   aquarelleAutoColorGridPx,
   aquarelleAutoColorMenuOpen,
+  aquarelleAutoColorResamplePx,
   aquarelleAutoColorSource,
   setAquarelleAutoColorEnabled,
   setAquarelleAutoColorGridPx,
   setAquarelleAutoColorMenuOpen,
+  setAquarelleAutoColorResamplePx,
   setAquarelleAutoColorSource,
 } from './aquarelleAutoColor';
 
@@ -123,6 +125,7 @@ beforeEach(() => {
   setAquarelleAutoColorEnabled(false);
   setAquarelleAutoColorGridPx(4);
   setAquarelleAutoColorSource('canvas');
+  setAquarelleAutoColorResamplePx(0);
   setAquarelleAutoColorMenuOpen(false);
 });
 
@@ -148,7 +151,7 @@ describe('quick 261218-qrc PhysicsPaintAutoColorButton', () => {
     expect(aquarelleAutoColorMenuOpen.peek()).toBe(true);
     expect(aquarelleAutoColorEnabled.peek()).toBe(true);
     await vi.waitFor(() => expect(prefsBridge.save).toHaveBeenCalledTimes(1));
-    expect(prefsBridge.save).toHaveBeenCalledWith({ enabled: true, gridPx: 4, source: 'canvas' });
+    expect(prefsBridge.save).toHaveBeenCalledWith({ enabled: true, gridPx: 4, source: 'canvas', resamplePx: 0 });
 
     const opened = triggerButton(collect(PhysicsPaintAutoColorButton({ disabled: false })));
     expect(opened.props?.['aria-expanded']).toBe(true);
@@ -157,7 +160,7 @@ describe('quick 261218-qrc PhysicsPaintAutoColorButton', () => {
     expect(aquarelleAutoColorMenuOpen.peek()).toBe(false);
     expect(aquarelleAutoColorEnabled.peek()).toBe(false);
     await vi.waitFor(() => expect(prefsBridge.save).toHaveBeenCalledTimes(2));
-    expect(prefsBridge.save).toHaveBeenLastCalledWith({ enabled: false, gridPx: 4, source: 'canvas' });
+    expect(prefsBridge.save).toHaveBeenLastCalledWith({ enabled: false, gridPx: 4, source: 'canvas', resamplePx: 0 });
   });
 
   it('open menu renders the Auto-color checkbox, 2/4/16 px sizes and Canvas/Photo sources with active/aria-pressed following the signals', () => {
@@ -226,7 +229,7 @@ describe('quick 261218-qrc PhysicsPaintAutoColorButton', () => {
     expect(aquarelleAutoColorGridPx.peek()).toBe(16);
     expect(aquarelleAutoColorMenuOpen.peek()).toBe(false);
     await vi.waitFor(() => expect(prefsBridge.save).toHaveBeenCalledTimes(1));
-    expect(prefsBridge.save).toHaveBeenCalledWith({ enabled: false, gridPx: 16, source: 'canvas' });
+    expect(prefsBridge.save).toHaveBeenCalledWith({ enabled: false, gridPx: 16, source: 'canvas', resamplePx: 0 });
   });
 
   it('clicking Photo sets source photo, closes the menu and persists once', async () => {
@@ -241,7 +244,7 @@ describe('quick 261218-qrc PhysicsPaintAutoColorButton', () => {
     expect(aquarelleAutoColorSource.peek()).toBe('photo');
     expect(aquarelleAutoColorMenuOpen.peek()).toBe(false);
     await vi.waitFor(() => expect(prefsBridge.save).toHaveBeenCalledTimes(1));
-    expect(prefsBridge.save).toHaveBeenCalledWith({ enabled: true, gridPx: 4, source: 'photo' });
+    expect(prefsBridge.save).toHaveBeenCalledWith({ enabled: true, gridPx: 4, source: 'photo', resamplePx: 0 });
   });
 
   it('toggling the checkbox flips enabled, closes the menu and persists once', async () => {
@@ -258,7 +261,7 @@ describe('quick 261218-qrc PhysicsPaintAutoColorButton', () => {
     expect(aquarelleAutoColorEnabled.peek()).toBe(true);
     expect(aquarelleAutoColorMenuOpen.peek()).toBe(false);
     await vi.waitFor(() => expect(prefsBridge.save).toHaveBeenCalledTimes(1));
-    expect(prefsBridge.save).toHaveBeenCalledWith({ enabled: true, gridPx: 4, source: 'canvas' });
+    expect(prefsBridge.save).toHaveBeenCalledWith({ enabled: true, gridPx: 4, source: 'canvas', resamplePx: 0 });
   });
 
   it('the trigger reads is-on only while Auto-color is enabled, and its title names the toggle', () => {
@@ -352,5 +355,62 @@ describe('quick 261218-qrc PhysicsPaintAutoColorButton', () => {
     expect(buttonByText(available, 'Photo').props?.disabled).toBe(false);
     expect(buttonByText(available, 'Photo').props?.['aria-pressed']).toBe(true);
     expect(buttonByText(available, 'Photo').props?.title).toBe('Sample the photo only');
+  });
+});
+
+// quick 261227-ikj — the Re-sample row in the Auto-color mini dropdown.
+describe('quick 261227-ikj Re-sample row', () => {
+  function resampleSlider(nodes: TestVNode[]): TestVNode {
+    const slider = nodes.find((node) => node.props?.ariaLabel === 'Auto-color re-sample distance');
+    expect(slider, 'Re-sample SliderStepper renders').toBeDefined();
+    return slider!;
+  }
+
+  it('the open menu exposes the Re-sample SliderStepper with label, value, bounds and step', () => {
+    setAquarelleAutoColorMenuOpen(true);
+    const nodes = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+    const slider = resampleSlider(nodes);
+    expect(slider.props?.label).toBe('Re-sample');
+    expect(slider.props?.value).toBe(0);
+    expect(slider.props?.min).toBe(0);
+    expect(slider.props?.max).toBe(200);
+    expect(slider.props?.step).toBe(1);
+    expect(slider.props?.precision).toBe(0);
+    expect(slider.props?.disabled).toBe(false);
+
+    // A non-default signal value renders through the value prop.
+    setAquarelleAutoColorResamplePx(60);
+    const next = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+    expect(resampleSlider(next).props?.value).toBe(60);
+  });
+
+  it('the re-sample SliderStepper is natively disabled when the button is disabled', () => {
+    setAquarelleAutoColorMenuOpen(true);
+    const nodes = collect(PhysicsPaintAutoColorButton({ disabled: true }));
+    expect(resampleSlider(nodes).props?.disabled).toBe(true);
+  });
+
+  it('onChange sets the signal and leaves the menu open with no save until commit; onCommit persists once', async () => {
+    setAquarelleAutoColorEnabled(true);
+    setAquarelleAutoColorSource('photo');
+    setAquarelleAutoColorMenuOpen(true);
+    const nodes = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+    const slider = resampleSlider(nodes);
+    const onChange = slider.props?.onChange as (value: number) => void;
+    expect(onChange).toBeTypeOf('function');
+    onChange(60);
+    expect(aquarelleAutoColorResamplePx.peek()).toBe(60);
+    expect(aquarelleAutoColorMenuOpen.peek()).toBe(true);
+    // A slider gesture streams onChange — nothing persists until the commit boundary.
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(prefsBridge.save).not.toHaveBeenCalled();
+
+    const onCommit = slider.props?.onCommit as () => void;
+    expect(onCommit).toBeTypeOf('function');
+    onCommit();
+    await vi.waitFor(() => expect(prefsBridge.save).toHaveBeenCalledTimes(1));
+    expect(prefsBridge.save).toHaveBeenCalledWith({ enabled: true, gridPx: 4, source: 'photo', resamplePx: 60 });
+    expect(aquarelleAutoColorMenuOpen.peek()).toBe(true);
   });
 });

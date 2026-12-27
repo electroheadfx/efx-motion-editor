@@ -880,6 +880,98 @@ describe('solidPressureSize on the script engine slot (pressure-size-rerender)',
 });
 
 // ---------------------------------------------------------------------------
+// quick 261227-ikj: the recorded auto-color continuous stops on the script
+// engine slot. A non-empty list of strictly ascending { i, color: '#rrggbb' }
+// stops — the payload codec's rule duplicated deliberately, because a saved
+// Roto script can reach this guard without ever calling the codec.
+// ---------------------------------------------------------------------------
+
+describe('colorStops on the script engine slot (quick 261227-ikj)', () => {
+  function stoppedEvent(colorStops: unknown): any {
+    const event = aquarelleStrokeEvent();
+    event.engine = { ...event.engine, colorStops };
+    return event;
+  }
+
+  it('accepts a valid stop list and round-trips it', async () => {
+    const schema = await loadSchema();
+    const stops = [
+      { i: 0, color: '#ff0000' },
+      { i: 8, color: '#0000ff' },
+    ];
+    const value = schema.serializeAquarelleRotoScript!(aquarelleInput({
+      events: [stoppedEvent(stops)],
+    }));
+    const parsed = schema.parseRotoScript!(value);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    const runtime = schema.persistedRotoScriptToRuntime!(parsed.document);
+    expect(runtime.aquarelleEvents![0].engine.colorStops).toEqual(stops);
+    expect(schema.isPersistedRotoScriptAquarelleV1!(value)).toBe(true);
+    expect(schema.describePersistedRotoScriptRefusal!(value)).toBeNull();
+  });
+
+  it('absence still parses and stays absent', async () => {
+    const schema = await loadSchema();
+    const value = schema.serializeAquarelleRotoScript!(aquarelleInput({
+      events: [aquarelleStrokeEvent()],
+    }));
+    const parsed = schema.parseRotoScript!(value);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    const runtime = schema.persistedRotoScriptToRuntime!(parsed.document);
+    expect('colorStops' in runtime.aquarelleEvents![0].engine).toBe(false);
+  });
+
+  it('refuses malformed stop lists as malformed-engine-payload at the parse boundary', async () => {
+    const schema = await loadSchema();
+    const badShapes: unknown[] = [
+      [],
+      'stops',
+      null,
+      [{ i: 0, color: '#ff0000' }, { i: 0, color: '#0000ff' }],
+      [{ i: 2, color: '#ff0000' }, { i: 1, color: '#0000ff' }],
+      [{ i: -1, color: '#ff0000' }],
+      [{ i: 1.5, color: '#ff0000' }],
+      [{ i: 0, color: 'red' }],
+      [{ i: 0, color: '#ff000' }],
+      [{ i: '0', color: '#ff0000' }],
+      [{ color: '#ff0000' }],
+      [null],
+      [{ i: 0, color: '#ff0000' }, { i: Number.MAX_SAFE_INTEGER + 1, color: '#0000ff' }],
+    ];
+    const good = schema.serializeAquarelleRotoScript!(aquarelleInput({
+      events: [stoppedEvent([{ i: 0, color: '#ff0000' }])],
+    }));
+    for (const bad of badShapes) {
+      const tampered = structuredClone(good);
+      tampered.strokes[0].engine.colorStops = bad;
+      const parsed = schema.parseRotoScript!(tampered);
+      expect(parsed.ok, `colorStops ${JSON.stringify(bad)}`).toBe(false);
+      if (!parsed.ok) expect(parsed.refusal.code).toBe('malformed-engine-payload');
+    }
+  });
+
+  it('refuses malformed stop lists at the capture boundary and names engine.colorStops', async () => {
+    const schema = await loadSchema();
+    const refused = schema.describePersistedRotoScriptRefusal!;
+    const good = schema.serializeAquarelleRotoScript!(aquarelleInput({
+      events: [aquarelleStrokeEvent()],
+    }));
+    for (const bad of [
+      [],
+      [{ i: 0, color: 'red' }],
+      [{ i: 1, color: '#ff0000' }, { i: 1, color: '#00ff00' }],
+    ]) {
+      const tampered = structuredClone(good);
+      tampered.strokes[0].engine.colorStops = bad;
+      expect(refused(tampered), `colorStops ${JSON.stringify(bad)}`).toBe('stroke 0: engine.colorStops');
+      expect(schema.isPersistedRotoScriptAquarelleV1!(tampered)).toBe(false);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
 // 63-08 / TIP-14: the inline script carrier. A script cannot point into
 // another project's package, so each custom tip travels with its mask inline
 // as a WebP data URL (D-14) — never an `asset` ref.

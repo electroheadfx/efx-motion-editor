@@ -488,18 +488,19 @@ describe('studioScriptSnapshotCodec', () => {
       'version 3',
     ).toBe('watercolor');
 
-    // The CURRENT v13 body is not retired: the unpatched fixture decodes
-    // normally, and patching it to its own version 13 is a no-op.
+    // The CURRENT v14 body is not retired: the unpatched fixture decodes
+    // normally, and patching it to its own version 14 is a no-op.
     const current = decodeStudioScriptSnapshot(bytes, IDENTITY);
     expect(current.watercolorEvents).toHaveLength(2);
     expect(
-      decodeStudioScriptSnapshot(writeVersion(13), IDENTITY).watercolorEvents,
-      'version 13',
+      decodeStudioScriptSnapshot(writeVersion(14), IDENTITY).watercolorEvents,
+      'version 14',
     ).toHaveLength(2);
     // v7..v12 are still read (the older readable predecessors — the fixture
     // has no photo events). Their stroke bodies predate the v13
-    // solidPressureSize presence byte, so build a genuine older body by
-    // dropping that byte from the inner AQTL body before relabelling it.
+    // solidPressureSize presence byte AND the v14 colorStops presence byte,
+    // so build a genuine older body by dropping both bytes from the inner
+    // AQTL body before relabelling it.
     const plainInner = encodeScriptTimelineBinary([fixtureStroke()]);
     const sizedStroke = fixtureStroke();
     sizedStroke.engine.solidPressureSize = 200;
@@ -515,9 +516,9 @@ describe('studioScriptSnapshotCodec', () => {
       plainInner.length,
     );
     const innerBody = encodeScriptTimelineBinary(fixtureEvents());
-    const olderBody = new Uint8Array(innerBody.byteLength - 1);
+    const olderBody = new Uint8Array(innerBody.byteLength - 2);
     olderBody.set(innerBody.subarray(0, solidPresenceAt));
-    olderBody.set(innerBody.subarray(solidPresenceAt + 1), solidPresenceAt);
+    olderBody.set(innerBody.subarray(solidPresenceAt + 2), solidPresenceAt);
     const olderView = new DataView(olderBody.buffer, olderBody.byteOffset, olderBody.byteLength);
     olderView.setUint32(16, olderBody.byteLength - 24, true);
     const watercolorBodyOffset = sectionsOffset(bytes) + 4;
@@ -529,23 +530,37 @@ describe('studioScriptSnapshotCodec', () => {
         `version ${version}`,
       ).toHaveLength(2);
     }
+    // A genuine v13 body (the v14 colorStops presence byte alone dropped) is
+    // still read.
+    const v13Body = new Uint8Array(innerBody.byteLength - 1);
+    v13Body.set(innerBody.subarray(0, solidPresenceAt + 1));
+    v13Body.set(innerBody.subarray(solidPresenceAt + 2), solidPresenceAt + 1);
+    const v13View = new DataView(v13Body.buffer, v13Body.byteOffset, v13Body.byteLength);
+    v13View.setUint32(16, v13Body.byteLength - 24, true);
+    v13View.setUint16(4, 13, true);
+    expect(
+      decodeStudioScriptSnapshot(replaceSectionBody(bytes, watercolorBodyOffset, v13Body), IDENTITY)
+        .watercolorEvents,
+      'version 13',
+    ).toHaveLength(2);
 
     // WR-01: retirement is versions 1 and 2 ONLY. The inner codec raises
     // `unsupported-version` for every version it does not read (v1, v2 and
-    // anything above v13), so a wholesale mapping would mislabel a future body,
+    // anything above v14), so a wholesale mapping would mislabel a future body,
     // a pre-format body and a bit-flipped version word as a deliberate
     // retirement — and "predates the texture format" is factually backwards for
-    // a v14 body, while "the frame pixels are unchanged" steers the user away
+    // a v15 body, while "the frame pixels are unchanged" steers the user away
     // from genuine corruption.
     expect(codeOf(() => decodeStudioScriptSnapshot(writeVersion(0), IDENTITY))).toBe('watercolor');
-    // Reading the v13 body as an older READABLE version is corruption, not a
-    // retirement: v5/v6 stop before the v7 tipOffset marker, and v12 stops
-    // before the v13 solidPressureSize marker, so each misreads the point
-    // header.
+    // Reading the v14 body as an older READABLE version is corruption, not a
+    // retirement: v5/v6 stop before the v7 tipOffset marker, v12 stops before
+    // the v13 solidPressureSize marker, and v13 stops before the v14
+    // colorStops marker, so each misreads the point header.
     expect(codeOf(() => decodeStudioScriptSnapshot(writeVersion(5), IDENTITY))).toBe('watercolor');
     expect(codeOf(() => decodeStudioScriptSnapshot(writeVersion(6), IDENTITY))).toBe('watercolor');
     expect(codeOf(() => decodeStudioScriptSnapshot(writeVersion(12), IDENTITY))).toBe('watercolor');
-    expect(codeOf(() => decodeStudioScriptSnapshot(writeVersion(14), IDENTITY))).toBe('watercolor');
+    expect(codeOf(() => decodeStudioScriptSnapshot(writeVersion(13), IDENTITY))).toBe('watercolor');
+    expect(codeOf(() => decodeStudioScriptSnapshot(writeVersion(15), IDENTITY))).toBe('watercolor');
 
     // A genuinely corrupt body keeps the watercolor tag, and the container
     // retirement stays distinct from the body retirement.

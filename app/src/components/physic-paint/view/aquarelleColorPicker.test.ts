@@ -859,12 +859,15 @@ describe('wiring pins — auto-color (quick 261217-lze)', () => {
   it('the Studio wires the handler and the synchronous live-pigment push', () => {
     const studio = readFileSync(resolve(__dirname, '../PhysicsPaintStudio.tsx'), 'utf8');
     expect(countOccurrences(studio, 'onAutoColorSample: handleAquarelleAutoColorSample,')).toBe(1);
-    expect(countOccurrences(studio, 'sampleAquarelleStackColorGrid(')).toBe(1);
-    expect(countOccurrences(studio, 'const requestedSource = aquarelleAutoColorSource.peek();')).toBe(1);
-    expect(countOccurrences(studio, 'source: effectiveSource,')).toBe(1);
+    // quick 261227-ikj: the press handler and the move capture seam are the two
+    // call sites of the grid sampler / source fallback / live-pigment push.
+    expect(countOccurrences(studio, 'sampleAquarelleStackColorGrid(')).toBe(2);
+    expect(countOccurrences(studio, 'const requestedSource = aquarelleAutoColorSource.peek();')).toBe(2);
+    expect(countOccurrences(studio, 'source: effectiveSource,')).toBe(2);
     expect(countOccurrences(studio, 'photoSampler: photoSourceSampler,')).toBe(1);
+    expect(countOccurrences(studio, 'photoSampler: frozen.photoSourceSampler,')).toBe(1);
     expect(countOccurrences(studio, 'includeHiddenReference: true')).toBe(1);
-    expect(countOccurrences(studio, 'pushAquarelleLivePigment(hex)')).toBe(1);
+    expect(countOccurrences(studio, 'pushAquarelleLivePigment(hex)')).toBe(2);
     expect(countOccurrences(studio, 'if (!aquarelleAutoColorEnabled.peek()) return;')).toBe(1);
   });
 

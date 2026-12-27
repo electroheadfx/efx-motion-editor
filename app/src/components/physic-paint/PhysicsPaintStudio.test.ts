@@ -4103,6 +4103,67 @@ describe('261019-mj2 Task 3 direct-paint auto-key self-promotion', () => {
     expect(studioView).toContain('photoSourceAvailable={autoColorPhotoAvailable}');
   });
 
+  it('quick 261227-ikj: continuous Auto-color threads move/end capture seams without consuming the move', () => {
+    // The view declares and calls the move/end capture seams beside onAutoColorSample.
+    expect(
+      countOccurrences(studioView, 'onAutoColorMoveSample?: (event: PointerEvent, stack: HTMLElement) => void;'),
+    ).toBe(1);
+    expect(countOccurrences(studioView, 'onAutoColorStrokeEnd?: () => void;')).toBe(1);
+    expect(
+      countOccurrences(
+        studioView,
+        'onPointerMoveCapture={(event) => { props.onAutoColorMoveSample?.(event, event.currentTarget as HTMLElement); }}',
+      ),
+    ).toBe(1);
+    expect(countOccurrences(studioView, 'onPointerUpCapture={() => { props.onAutoColorStrokeEnd?.(); }}')).toBe(1);
+    expect(countOccurrences(studioView, 'onPointerCancelCapture={() => { props.onAutoColorStrokeEnd?.(); }}')).toBe(1);
+    // The press freezes the pick source + anchor only when re-sample is on.
+    const pressSlice = section(
+      studio,
+      'const handleAquarelleAutoColorSample = useCallback(',
+      'const handleAquarelleAutoColorMoveSample = useCallback(',
+    );
+    expect(pressSlice).toContain('const resamplePx = aquarelleAutoColorResamplePx.peek();');
+    expect(pressSlice).toContain('autoColorFrozenRef.current = resamplePx > 0 ? pick : null;');
+    expect(pressSlice).toContain(
+      'autoColorAnchorRef.current = resamplePx > 0 ? { x: event.clientX, y: event.clientY } : null;',
+    );
+    // The move handler guards, re-anchors, reads the frozen source and pushes a stop.
+    const moveSlice = section(
+      studio,
+      'const handleAquarelleAutoColorMoveSample = useCallback(',
+      'const handleToggleAquarellePicker = useCallback(',
+    );
+    expect(moveSlice).toContain('if (aquarelleAutoColorEnabled.peek() !== true) return;');
+    expect(moveSlice).toContain('if ((event.buttons & 1) !== 1) return;');
+    expect(moveSlice).toContain('autoColorResampleDue(anchor,');
+    expect(moveSlice).toContain('autoColorAnchorRef.current = { x: event.clientX, y: event.clientY };');
+    expect(moveSlice).toContain('paintCanvas: frozen.paintCanvas');
+    expect(moveSlice).toContain('beneathCanvas: frozen.beneathCanvas');
+    expect(moveSlice).toContain('photoSampler: frozen.photoSourceSampler');
+    expect(moveSlice).toContain('pushAquarelleColorStop(hex);');
+    // The move handler never consumes the move.
+    expect(moveSlice).not.toContain('preventDefault');
+    expect(moveSlice).not.toContain('stopPropagation');
+    expect(moveSlice).not.toContain('setPointerCapture');
+    expect(moveSlice).not.toContain('handleManualColorChanged');
+    // Stroke end clears both refs.
+    const endSlice = section(
+      studio,
+      'const handleAquarelleAutoColorStrokeEnd = useCallback(',
+      'const handleToggleAquarellePicker = useCallback(',
+    );
+    expect(endSlice).toContain('autoColorFrozenRef.current = null;');
+    expect(endSlice).toContain('autoColorAnchorRef.current = null;');
+    // Both seams are wired through the memoized stack props.
+    expect(countOccurrences(studio, 'onAutoColorMoveSample: handleAquarelleAutoColorMoveSample,')).toBe(1);
+    expect(countOccurrences(studio, 'onAutoColorStrokeEnd: handleAquarelleAutoColorStrokeEnd,')).toBe(1);
+    expect(countOccurrences(studio, 'onAutoColorSample: handleAquarelleAutoColorSample,')).toBe(1);
+    // The press literal stays exactly once; the grid sampler now has two call sites.
+    expect(countOccurrences(studio, 'if (!aquarelleAutoColorEnabled.peek()) return;')).toBe(1);
+    expect(countOccurrences(studio, 'sampleAquarelleStackColorGrid(')).toBe(2);
+  });
+
   it('blocks a paint press on a generated in-between at the canvas-stack capture seam', () => {
     // v2.0.1 UAT: render-only frames must not auto-create a key/override from
     // a stroke; the explicit +Key gesture owns that promotion. The press is

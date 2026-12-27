@@ -4658,6 +4658,9 @@ function aquarelleEventsFromScript(script: RotoPaintScript): AquarellePayloadEve
       ...(stored?.solidPressureSize !== undefined
         ? { solidPressureSize: stored.solidPressureSize }
         : {}),
+      // quick 261227-ikj: the recorded colour stops ride the same conditional
+      // spread — the fallback bake replays the recorded colour segments.
+      ...(stored?.colorStops !== undefined && stored.colorStops.length > 0 ? { colorStops: stored.colorStops.map((stop) => ({ i: stop.i, color: stop.color })) } : {}),
       // 56-11: prefer the recorded aquarelle stroke's own points (the live
       // surface is the record source of truth). Fall back to the script's
       // points only when no aquarelle stroke was recorded for this id.

@@ -71,15 +71,26 @@ export const AUTO_COLOR_SOURCE_VALUES: readonly AutoColorSource[] = ['canvas', '
 
 export const AUTO_COLOR_SOURCE_DEFAULT: AutoColorSource = 'canvas';
 
+/**
+ * quick 261227-ikj: the continuous auto-color re-sample distance — CSS px of
+ * pointer travel between re-samples. 0 = OFF, the default (the shipped
+ * press-only law); N > 0 = re-sample every N CSS px.
+ */
+export const AUTO_COLOR_RESAMPLE_PX_DEFAULT = 0;
+
+export const AUTO_COLOR_RESAMPLE_PX_MAX = 200;
+
 export interface AutoColorPreferences {
   enabled: boolean;
   gridPx: AutoColorGridPx;
   source: AutoColorSource;
+  resamplePx: number;
 }
 
 const AUTO_COLOR_ENABLED_KEY = 'autoColorEnabled';
 const AUTO_COLOR_GRID_PX_KEY = 'autoColorGridPx';
 const AUTO_COLOR_SOURCE_KEY = 'autoColorSource';
+const AUTO_COLOR_RESAMPLE_PX_KEY = 'autoColorResamplePx';
 
 export function normalizeAutoColorGridPx(value: unknown): AutoColorGridPx {
   return value === 2 || value === 4 || value === 16 ? value : AUTO_COLOR_GRID_PX_DEFAULT;
@@ -89,15 +100,25 @@ export function normalizeAutoColorSource(value: unknown): AutoColorSource {
   return value === 'canvas' || value === 'photo' ? value : AUTO_COLOR_SOURCE_DEFAULT;
 }
 
+/** quick 261227-ikj: a CSS-px integer band 0..200 (0 = off); a bad value is 0. */
+export function normalizeAutoColorResamplePx(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return AUTO_COLOR_RESAMPLE_PX_DEFAULT;
+  }
+  return Math.min(AUTO_COLOR_RESAMPLE_PX_MAX, Math.max(0, Math.round(value)));
+}
+
 export async function loadAutoColorPreferences(): Promise<AutoColorPreferences> {
   const enabled = (await store.get<boolean>(AUTO_COLOR_ENABLED_KEY)) === true;
   const gridPx = normalizeAutoColorGridPx(await store.get<number>(AUTO_COLOR_GRID_PX_KEY));
   const source = normalizeAutoColorSource(await store.get<string>(AUTO_COLOR_SOURCE_KEY));
-  return { enabled, gridPx, source };
+  const resamplePx = normalizeAutoColorResamplePx(await store.get<number>(AUTO_COLOR_RESAMPLE_PX_KEY));
+  return { enabled, gridPx, source, resamplePx };
 }
 
 export async function saveAutoColorPreferences(prefs: AutoColorPreferences): Promise<void> {
   await store.set(AUTO_COLOR_ENABLED_KEY, prefs.enabled === true);
   await store.set(AUTO_COLOR_GRID_PX_KEY, normalizeAutoColorGridPx(prefs.gridPx));
   await store.set(AUTO_COLOR_SOURCE_KEY, normalizeAutoColorSource(prefs.source));
+  await store.set(AUTO_COLOR_RESAMPLE_PX_KEY, normalizeAutoColorResamplePx(prefs.resamplePx));
 }

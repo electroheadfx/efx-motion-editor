@@ -9,14 +9,14 @@
 //  1. JSON baseline — JSON.stringify / JSON.parse, UTF-8.
 //     Exact and simple; repeats keys and writes decimal numbers.
 //
-//  2. AQTL v13 packed binary (61-05; textureId in 63-15; textureRotation in
+//  2. AQTL v14 packed binary (61-05; textureId in 63-15; textureRotation in
 //     quick 261116-inu; the hidden-stroke marker in quick 261130-rvr; the
 //     stroke-anchored tip marker in quick 261203-h8x; the photo placement
 //     event kind in quick 261217-s2u; the photo blend byte in quick
 //     261218-vgz; the photo reliefDepth f64 in phase 67; the photo colour
 //     grade (hue, contrast, exposure f64s) in 67-UAT-2; the photo saturation
 //     f64 in 67-UAT-2; the per-stroke solid Pressure size in
-//     pressure-size-rerender) —
+//     pressure-size-rerender; the per-stroke colorStops in quick 261227-ikj) —
 //     little-endian, 24-byte fixed header, packed stroke metadata, quantized
 //     point records, the vector path block, the texture axis, the
 //     visibility marker and the tip-law marker.
@@ -66,7 +66,10 @@
 //      solidPressureSize value when present (pressure-size-rerender;
 //      integer 0..SOLID_PRESSURE_SIZE_MAX, the per-stroke Pressure size a
 //      Solid-family stroke was painted with — absent means a legacy stroke
-//      whose engine falls back to the live tuning mirror).
+//      whose engine falls back to the live tuning mirror), then u8
+//      colorStops presence + u16 count + per stop u32 i + u8 r, u8 g, u8 b
+//      when present (quick 261227-ikj; non-empty, strictly ascending i,
+//      lowercase-hex round-trip).
 //      The AQTL body
 //      is the ONE hundredths boundary in the feature: `Math.round(degrees*100)`
 //      here, `value/100` on read; every JSON carrier stays in integer DEGREES.
@@ -115,7 +118,9 @@
 //      tipStrokeAnchored — same law, an 11th marker bumps the format, not
 //      claims a value. The twelfth marker (the solidPressureSize presence
 //      byte + its u16 value, pressure-size-rerender) bumped the format to
-//      v13 and sits right after tipOffset — same law.
+//      v13 and sits right after tipOffset — same law. The thirteenth marker
+//      (the colorStops presence byte + its stop table, quick 261227-ikj)
+//      bumped the format to v14 and sits right after solidPressureSize.
 //    Point record (16 bytes): u16 x, u16 y, u16 p, i16 tx, i16 ty,
 //      i16 tw, u32 tick.
 //
@@ -136,9 +141,11 @@
 //  BEFORE allocating or reading. Every failure is a typed
 //  ScriptTimelineCodecError — never a raw RangeError.
 //
-//  VERSION LAW: v13 is the ONE encoded version (pressure-size-rerender: the
-//  engine block appends the per-stroke `solidPressureSize` marker after
-//  tipOffset). The decoder reads v3..v13: v12 is the pressure-size-less
+//  VERSION LAW: v14 is the ONE encoded version (quick 261227-ikj: the
+//  engine block appends the per-stroke `colorStops` marker after
+//  solidPressureSize). The decoder reads v3..v14: v13 is the
+//  color-stops-less predecessor whose only wire difference is the absent
+//  `engine.colorStops` presence byte; v12 is the pressure-size-less
 //  predecessor whose only wire difference is the absent
 //  `engine.solidPressureSize` presence byte; v11 is the saturation-less
 //  predecessor whose only wire difference
@@ -160,7 +167,7 @@
 //  `engine.hidden` presence byte (quick 261130-rvr); v3 lacks both that byte
 //  and the `engine.textureRotation` presence byte (quick 261116-inu).
 //  Snapshots saved before those quicks still carry the older bodies. Reading
-//  v3..v12 is not a migration — the next save re-encodes as v13.
+//  v3..v13 is not a migration — the next save re-encodes as v14.
 //  Versions 1 and 2 remain refused with `unsupported-version`: they predate
 //  the texture format and have no reader (project law: no backward
 //  compatibility for retired payloads).
@@ -188,11 +195,13 @@ import { SOLID_PRESSURE_SIZE_MAX, TIP_OFFSET_MAX } from '@efxlab/efx-watercolor'
 /** ASCII magic carried by every AQTL buffer. */
 export const SCRIPT_TIMELINE_BINARY_MAGIC = 'AQTL';
 
-/** The binary version this module always encodes (pressure-size-rerender: v13). */
-export const SCRIPT_TIMELINE_BINARY_VERSION = 13;
+/** The binary version this module always encodes (quick 261227-ikj: v14). */
+export const SCRIPT_TIMELINE_BINARY_VERSION = 14;
 
 /**
- * Versions this decoder reads. v12 differs from v13 by the absent per-stroke
+ * Versions this decoder reads. v13 differs from v14 by the absent per-stroke
+ * colorStops marker (a v13 stroke has no `colorStops` and stays absent), v12
+ * differs from v13 by the absent per-stroke
  * solid Pressure size marker (a v12 stroke has no `solidPressureSize` and
  * stays absent), v11 differs from v12 by the absent photo
  * saturation f64 (a v11 photo decodes as saturation 0), v10 differs from v11
@@ -205,9 +214,9 @@ export const SCRIPT_TIMELINE_BINARY_VERSION = 13;
  * 3), v6 by the absent tip-offset marker, v5 by the absent tip-anchored
  * presence byte too, v4 by the absent hidden presence byte and v3 by the
  * absent rotation byte as well, so version-aware branches read them; the
- * encoder still writes v13, upgrading the body on the next save.
+ * encoder still writes v14, upgrading the body on the next save.
  */
-const SCRIPT_TIMELINE_BINARY_READ_VERSIONS = new Set([3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+const SCRIPT_TIMELINE_BINARY_READ_VERSIONS = new Set([3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
 
 /** Photo blend mode wire codes (v9+ trailing u8, before the v10 reliefDepth f64): 0 normal .. 4 add. */
 const PHOTO_BLEND_CODES: Record<AquarellePhotoBlendMode, number> = {
@@ -1018,6 +1027,44 @@ function encodeStroke(writer: BinaryWriter, stroke: StudioStroke<AquarelleStroke
     writer.u16(solidPressureSize);
   }
 
+  // quick 261227-ikj: the thirteenth marker — u8 presence, then a u16 count
+  // and per stop u32 i + u8 r, u8 g, u8 b when present. The whole field is
+  // validated fail-closed before any byte is written.
+  const colorStops = engine.colorStops;
+  if (colorStops === undefined) {
+    writer.u8(0);
+  } else {
+    if (!Array.isArray(colorStops) || colorStops.length < 1 || colorStops.length > 0xffff) {
+      fail('invalid-value', 'engine.colorStops must be a non-empty array of at most 65535 stops');
+    }
+    let previousStop = -1;
+    for (const stop of colorStops) {
+      if (stop === null || typeof stop !== 'object') {
+        fail('invalid-value', 'engine.colorStops entries must be { i, color } stops');
+      }
+      const i = stop.i;
+      const color = stop.color;
+      if (typeof i !== 'number' || !Number.isInteger(i) || i < 0 || i > 0xffffffff) {
+        fail('invalid-value', 'engine.colorStops i must be an unsigned 32-bit integer');
+      }
+      if (typeof color !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(color)) {
+        fail('invalid-value', 'engine.colorStops color must be #rrggbb');
+      }
+      if (i <= previousStop) {
+        fail('invalid-value', 'engine.colorStops i must be strictly ascending');
+      }
+      previousStop = i;
+    }
+    writer.u8(1);
+    writer.u16(colorStops.length);
+    for (const stop of colorStops) {
+      writer.u32(stop.i);
+      writer.u8(parseInt(stop.color.slice(1, 3), 16));
+      writer.u8(parseInt(stop.color.slice(3, 5), 16));
+      writer.u8(parseInt(stop.color.slice(5, 7), 16));
+    }
+  }
+
   const pts = stroke.pts;
   if (!Array.isArray(pts)) fail('invalid-value', 'stroke.pts must be an array');
   writer.u32(assertUint(pts.length, 'stroke.pts length'));
@@ -1462,6 +1509,37 @@ function decodeStroke(reader: BinaryReader, version: number): {
     }
   }
 
+  // quick 261227-ikj: the colour-stops marker (v14+). v13 bodies predate the
+  // field — no presence byte; absence stays absent so a plain stroke never
+  // gains a `colorStops: undefined` residue.
+  let colorStops: { i: number; color: string }[] | undefined;
+  if (version >= 14) {
+    const hasColorStops = reader.presence('engine.colorStops');
+    if (hasColorStops) {
+      const count = reader.u16();
+      if (count === 0) {
+        fail('invalid-value', 'engine.colorStops must be a non-empty array', reader.offset);
+      }
+      if (count * 7 > reader.remaining) {
+        fail('invalid-count', 'engine.colorStops table exceeds the remaining body bytes', reader.offset);
+      }
+      colorStops = [];
+      let previousStop = -1;
+      for (let index = 0; index < count; index += 1) {
+        const i = reader.u32();
+        const r = reader.u8();
+        const g = reader.u8();
+        const b = reader.u8();
+        if (i <= previousStop) {
+          fail('invalid-value', 'engine.colorStops i must be strictly ascending', reader.offset);
+        }
+        previousStop = i;
+        const color = `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
+        colorStops.push({ i, color });
+      }
+    }
+  }
+
   const pointCount = reader.u32();
   if (pointCount * POINT_RECORD_BYTE_LENGTH > reader.remaining) {
     fail('invalid-count', 'point count exceeds the remaining body bytes', reader.offset);
@@ -1494,6 +1572,7 @@ function decodeStroke(reader: BinaryReader, version: number): {
     ...(tipStrokeAnchored ? { tipStrokeAnchored: true as const } : {}),
     ...(tipOffset !== undefined ? { tipOffset } : {}),
     ...(solidPressureSize !== undefined ? { solidPressureSize } : {}),
+    ...(colorStops !== undefined ? { colorStops } : {}),
   };
 
   return {

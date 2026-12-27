@@ -618,6 +618,28 @@ export function pushAquarelleLivePigment(hex: string): void {
 }
 
 /**
+ * quick 261227-ikj — the color-stop twin of the live-pigment door. A
+ * continuous Auto-color re-sample pushes the new hex here right beside the
+ * pigment swap; the canvas layer's sink records the stop index from the
+ * drained sample count. Same sink idiom: last registration wins, and
+ * unregister clears only if still the registered sink.
+ */
+export type AquarelleColorStopSink = (hex: string) => void;
+
+let colorStopSink: AquarelleColorStopSink | null = null;
+
+export function registerAquarelleColorStopSink(sink: AquarelleColorStopSink): () => void {
+  colorStopSink = sink;
+  return () => {
+    if (colorStopSink === sink) colorStopSink = null;
+  };
+}
+
+export function pushAquarelleColorStop(hex: string): void {
+  colorStopSink?.(hex);
+}
+
+/**
  * quick 261122-gys — the session family memory, studio-only, NEVER persisted.
  * `aquarelleLastTipByGroup` remembers the last preset picked in each medium
  * group; `aquarelleLastBrushFamilyTipId` remembers the Brush family's last
@@ -3335,6 +3357,9 @@ export function restoreAquarelleRecordTimeline(
     // the same conditional law — a reopened Solid stroke replays the exact
     // footprint it was painted with.
     const solidPressureSize = engine.solidPressureSize;
+    // quick 261227-ikj: a reopened auto-color continuous stroke replays its
+    // colour segments; absent stays absent.
+    const colorStops = engine.colorStops !== undefined && engine.colorStops.length > 0 ? engine.colorStops.map((stop) => ({ i: stop.i, color: stop.color })) : undefined;
     const stroke: AquarelleStroke = {
       tool: engine.tool,
       color: engine.color,
@@ -3367,6 +3392,7 @@ export function restoreAquarelleRecordTimeline(
       ...(tipStrokeAnchored !== undefined ? { tipStrokeAnchored } : {}),
       ...(tipOffset !== undefined ? { tipOffset } : {}),
       ...(solidPressureSize !== undefined ? { solidPressureSize } : {}),
+      ...(colorStops !== undefined ? { colorStops } : {}),
     };
     const entry = toStudioStroke(stroke);
     payloadTimeline.push(entry);
@@ -3650,6 +3676,11 @@ export function getRecordedAquarellePayload(
     // painted.
     ...(stroke.solidPressureSize !== undefined
       ? { solidPressureSize: stroke.solidPressureSize }
+      : {}),
+    // quick 261227-ikj: a stop-free stroke gains no key; a stopped stroke
+    // carries a fresh copy.
+    ...(stroke.colorStops !== undefined && stroke.colorStops.length > 0
+      ? { colorStops: stroke.colorStops.map((stop) => ({ i: stop.i, color: stop.color })) }
       : {}),
     mutationId: stroke.mutationId,
     diffusionFrames: stroke.diffusionFrames,

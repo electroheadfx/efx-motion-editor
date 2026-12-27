@@ -235,6 +235,9 @@ export function aquarelleStrokeFromScriptEvent(
     ...(engine.solidPressureSize !== undefined
       ? { solidPressureSize: engine.solidPressureSize }
       : {}),
+    // quick 261227-ikj: a copied auto-color continuous stroke keeps its
+    // recorded colour stops as a fresh copy; absent stays absent.
+    ...(engine.colorStops !== undefined && engine.colorStops.length > 0 ? { colorStops: engine.colorStops.map((stop) => ({ i: stop.i, color: stop.color })) } : {}),
   };
 }
 

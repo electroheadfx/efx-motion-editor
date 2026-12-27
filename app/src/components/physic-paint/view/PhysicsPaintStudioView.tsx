@@ -102,6 +102,17 @@ interface PhysicsPaintCanvasStackViewProps {
    */
   onAutoColorSample?: (event: PointerEvent, stack: HTMLElement) => void;
   /**
+   * Quick 261227-ikj: continuous Auto-color. Samples the frozen pick source
+   * under the pointer at the capture phase (before the engine's own
+   * pointermove) — NON-consuming: the engine still sees every move.
+   */
+  onAutoColorMoveSample?: (event: PointerEvent, stack: HTMLElement) => void;
+  /**
+   * Quick 261227-ikj: continuous Auto-color stroke end — clears the frozen
+   * pick source and the anchor on pointerup/pointercancel.
+   */
+  onAutoColorStrokeEnd?: () => void;
+  /**
    * Phase 48-05 (D-05): the program monitor config. Present when the Studio
    * has a launch layer. The monitor is mounted BELOW the engine canvas (the
    * engine supplies the active track's live pixels; the monitor draws the
@@ -310,7 +321,7 @@ function PhysicsPaintCanvasStackImpl(props: PhysicsPaintCanvasStackViewProps) {
         // BEFORE the intent, never consuming the press (the stroke still paints).
         props.onAutoColorSample?.(event, event.currentTarget as HTMLElement);
         props.onInputIntent?.(event);
-      }}>
+      }} onPointerMoveCapture={(event) => { props.onAutoColorMoveSample?.(event, event.currentTarget as HTMLElement); }} onPointerUpCapture={() => { props.onAutoColorStrokeEnd?.(); }} onPointerCancelCapture={() => { props.onAutoColorStrokeEnd?.(); }}>
       {/* 48-06 (UAT-C): the paper fond lives on its OWN layer beneath the
           isolated tracks group — the monitor reads the fond-less composite, so
           the active track's CSS blend (the engine shell inside the group) never

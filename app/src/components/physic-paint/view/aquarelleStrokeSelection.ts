@@ -1242,6 +1242,9 @@ export function cloneAquarelleStrokeForDuplicate(
     ...(stroke.solidPressureSize !== undefined
       ? { solidPressureSize: stroke.solidPressureSize }
       : {}),
+    // quick 261227-ikj: a duplicated auto-color continuous stroke keeps its
+    // recorded colour stops as a fresh copy; absent stays absent.
+    ...(stroke.colorStops !== undefined && stroke.colorStops.length > 0 ? { colorStops: stroke.colorStops.map((stop) => ({ i: stop.i, color: stop.color })) } : {}),
   };
 }
 

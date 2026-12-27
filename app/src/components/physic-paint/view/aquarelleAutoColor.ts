@@ -16,10 +16,13 @@ import { signal } from '@preact/signals';
 import {
   AUTO_COLOR_GRID_PX_DEFAULT,
   AUTO_COLOR_GRID_PX_VALUES,
+  AUTO_COLOR_RESAMPLE_PX_DEFAULT,
+  AUTO_COLOR_RESAMPLE_PX_MAX,
   AUTO_COLOR_SOURCE_DEFAULT,
   AUTO_COLOR_SOURCE_VALUES,
   loadAutoColorPreferences,
   normalizeAutoColorGridPx,
+  normalizeAutoColorResamplePx,
   normalizeAutoColorSource,
   saveAutoColorPreferences,
   type AutoColorGridPx,
@@ -29,9 +32,12 @@ import {
 export {
   AUTO_COLOR_GRID_PX_DEFAULT,
   AUTO_COLOR_GRID_PX_VALUES,
+  AUTO_COLOR_RESAMPLE_PX_DEFAULT,
+  AUTO_COLOR_RESAMPLE_PX_MAX,
   AUTO_COLOR_SOURCE_DEFAULT,
   AUTO_COLOR_SOURCE_VALUES,
   normalizeAutoColorGridPx,
+  normalizeAutoColorResamplePx,
   normalizeAutoColorSource,
 };
 export type { AutoColorGridPx, AutoColorSource };
@@ -41,6 +47,9 @@ export const aquarelleAutoColorEnabled = signal(false);
 export const aquarelleAutoColorGridPx = signal<AutoColorGridPx>(AUTO_COLOR_GRID_PX_DEFAULT);
 
 export const aquarelleAutoColorSource = signal<AutoColorSource>(AUTO_COLOR_SOURCE_DEFAULT);
+
+/** quick 261227-ikj: continuous re-sample distance in CSS px (0 = off, the default). */
+export const aquarelleAutoColorResamplePx = signal<number>(AUTO_COLOR_RESAMPLE_PX_DEFAULT);
 
 export function setAquarelleAutoColorEnabled(next: boolean): void {
   if (aquarelleAutoColorEnabled.peek() === next) return;
@@ -57,6 +66,25 @@ export function setAquarelleAutoColorSource(next: AutoColorSource): void {
   const normalized = normalizeAutoColorSource(next);
   if (aquarelleAutoColorSource.peek() === normalized) return;
   aquarelleAutoColorSource.value = normalized;
+}
+
+export function setAquarelleAutoColorResamplePx(next: number): void {
+  const normalized = normalizeAutoColorResamplePx(next);
+  if (aquarelleAutoColorResamplePx.peek() === normalized) return;
+  aquarelleAutoColorResamplePx.value = normalized;
+}
+
+/**
+ * quick 261227-ikj: the pure distance trigger — true when a stroke is in
+ * flight (non-null anchor), the distance is set (resamplePx > 0) and the
+ * pointer has travelled at least N CSS px from the last sample anchor.
+ */
+export function autoColorResampleDue(
+  anchor: { x: number; y: number } | null,
+  point: { x: number; y: number },
+  resamplePx: number,
+): boolean {
+  return resamplePx > 0 && anchor !== null && Math.hypot(point.x - anchor.x, point.y - anchor.y) >= resamplePx;
 }
 
 // quick 261218-qrc: the canvas-toolbar Auto-color dropdown open state — a
@@ -93,6 +121,7 @@ export function hydrateAquarelleAutoColorOnce(): Promise<void> {
       setAquarelleAutoColorEnabled(prefs.enabled);
       setAquarelleAutoColorGridPx(prefs.gridPx);
       setAquarelleAutoColorSource(prefs.source);
+      setAquarelleAutoColorResamplePx(prefs.resamplePx);
     })
     .catch((loadError) => {
       hydration = null;
@@ -109,6 +138,7 @@ export function persistAquarelleAutoColor(): void {
     enabled: aquarelleAutoColorEnabled.peek(),
     gridPx: aquarelleAutoColorGridPx.peek(),
     source: aquarelleAutoColorSource.peek(),
+    resamplePx: aquarelleAutoColorResamplePx.peek(),
   };
   saveQueue = saveQueue
     .then(() => saveAutoColorPreferences(prefs))

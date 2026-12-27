@@ -7,8 +7,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const prefsBridge = vi.hoisted(() => ({
-  load: vi.fn<() => Promise<{ enabled: boolean; gridPx: 2 | 4 | 16; source: 'canvas' | 'photo' }>>(),
-  save: vi.fn<(prefs: { enabled: boolean; gridPx: 2 | 4 | 16; source: 'canvas' | 'photo' }) => Promise<void>>(),
+  load: vi.fn<() => Promise<{ enabled: boolean; gridPx: 2 | 4 | 16; source: 'canvas' | 'photo'; resamplePx: number }>>(),
+  save: vi.fn<(prefs: { enabled: boolean; gridPx: 2 | 4 | 16; source: 'canvas' | 'photo'; resamplePx: number }) => Promise<void>>(),
 }));
 
 vi.mock('../../../lib/paintPreferences', async (importOriginal) => {
@@ -21,13 +21,17 @@ vi.mock('../../../lib/paintPreferences', async (importOriginal) => {
 });
 
 import {
+  AUTO_COLOR_RESAMPLE_PX_MAX,
   aquarelleAutoColorEnabled,
   aquarelleAutoColorGridPx,
+  aquarelleAutoColorResamplePx,
   aquarelleAutoColorSource,
+  autoColorResampleDue,
   hydrateAquarelleAutoColorOnce,
   persistAquarelleAutoColor,
   setAquarelleAutoColorEnabled,
   setAquarelleAutoColorGridPx,
+  setAquarelleAutoColorResamplePx,
   setAquarelleAutoColorSource,
 } from './aquarelleAutoColor';
 
@@ -37,16 +41,18 @@ beforeEach(() => {
   setAquarelleAutoColorEnabled(false);
   setAquarelleAutoColorGridPx(4);
   setAquarelleAutoColorSource('canvas');
+  setAquarelleAutoColorResamplePx(0);
 });
 
 describe('aquarelleAutoColor hydration + persistence (WR-01)', () => {
   it('hydrates once — a second call never re-reads or overwrites a newer toggle', async () => {
-    prefsBridge.load.mockResolvedValue({ enabled: true, gridPx: 16, source: 'photo' });
+    prefsBridge.load.mockResolvedValue({ enabled: true, gridPx: 16, source: 'photo', resamplePx: 60 });
     await hydrateAquarelleAutoColorOnce();
     expect(prefsBridge.load).toHaveBeenCalledTimes(1);
     expect(aquarelleAutoColorEnabled.peek()).toBe(true);
     expect(aquarelleAutoColorGridPx.peek()).toBe(16);
     expect(aquarelleAutoColorSource.peek()).toBe('photo');
+    expect(aquarelleAutoColorResamplePx.peek()).toBe(60);
 
     setAquarelleAutoColorEnabled(false);
     setAquarelleAutoColorSource('canvas');
@@ -60,7 +66,7 @@ describe('aquarelleAutoColor hydration + persistence (WR-01)', () => {
     vi.resetModules();
     prefsBridge.load.mockReset();
     prefsBridge.load.mockRejectedValueOnce(new Error('store offline'));
-    prefsBridge.load.mockResolvedValueOnce({ enabled: true, gridPx: 16, source: 'photo' });
+    prefsBridge.load.mockResolvedValueOnce({ enabled: true, gridPx: 16, source: 'photo', resamplePx: 60 });
     const fresh = await import('./aquarelleAutoColor');
 
     await expect(fresh.hydrateAquarelleAutoColorOnce()).rejects.toThrow('store offline');
@@ -71,6 +77,7 @@ describe('aquarelleAutoColor hydration + persistence (WR-01)', () => {
     expect(fresh.aquarelleAutoColorEnabled.peek()).toBe(true);
     expect(fresh.aquarelleAutoColorGridPx.peek()).toBe(16);
     expect(fresh.aquarelleAutoColorSource.peek()).toBe('photo');
+    expect(fresh.aquarelleAutoColorResamplePx.peek()).toBe(60);
   });
 
   it('serializes saves — the second write starts only after the first resolves', async () => {
@@ -118,7 +125,7 @@ describe('deactivateAquarelleAutoColorForManualPick (quick 261218-qrc)', () => {
     (deactivate as () => void)();
     expect(fresh.aquarelleAutoColorEnabled.peek()).toBe(false);
     await vi.waitFor(() => expect(prefsBridge.save).toHaveBeenCalledTimes(1));
-    expect(prefsBridge.save).toHaveBeenCalledWith({ enabled: false, gridPx: 16, source: 'photo' });
+    expect(prefsBridge.save).toHaveBeenCalledWith({ enabled: false, gridPx: 16, source: 'photo', resamplePx: 0 });
   });
 
   it('is a no-op while Auto-color is already OFF', async () => {
@@ -167,5 +174,56 @@ describe('aquarelleAutoColorMenuOpen (quick 261218-qrc)', () => {
     } finally {
       unsubscribe();
     }
+  });
+});
+
+// Quick 261227-ikj — continuous auto-color re-sample distance.
+describe('aquarelleAutoColorResamplePx + autoColorResampleDue (quick 261227-ikj)', () => {
+  it('the signal defaults to 0 and setAquarelleAutoColorResamplePx is compare-then-write', async () => {
+    vi.resetModules();
+    const fresh = await import('./aquarelleAutoColor');
+    expect(fresh.aquarelleAutoColorResamplePx.peek()).toBe(0);
+    let writes = 0;
+    const unsubscribe = fresh.aquarelleAutoColorResamplePx.subscribe(() => {
+      writes += 1;
+    });
+    // subscribe() runs its effect once on registration — the baseline is the
+    // count AFTER subscribing; only a real value change may move it.
+    const baseline = writes;
+    try {
+      fresh.setAquarelleAutoColorResamplePx(60);
+      expect(fresh.aquarelleAutoColorResamplePx.peek()).toBe(60);
+      expect(writes - baseline, 'a real change notifies once').toBe(1);
+      fresh.setAquarelleAutoColorResamplePx(60);
+      expect(writes - baseline, 'a same-value write never notifies').toBe(1);
+      fresh.setAquarelleAutoColorResamplePx(999);
+      expect(fresh.aquarelleAutoColorResamplePx.peek()).toBe(AUTO_COLOR_RESAMPLE_PX_MAX);
+      expect(writes - baseline, 'clamping to the max is a real change').toBe(2);
+      fresh.setAquarelleAutoColorResamplePx(999);
+      expect(writes - baseline, 'a same clamped value never notifies').toBe(2);
+      fresh.setAquarelleAutoColorResamplePx(-5);
+      expect(fresh.aquarelleAutoColorResamplePx.peek()).toBe(0);
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  it('persistAquarelleAutoColor sends the current resamplePx', async () => {
+    prefsBridge.save.mockResolvedValue(undefined);
+    setAquarelleAutoColorResamplePx(60);
+    persistAquarelleAutoColor();
+    await vi.waitFor(() => expect(prefsBridge.save).toHaveBeenCalledTimes(1));
+    expect(prefsBridge.save).toHaveBeenCalledWith({ enabled: false, gridPx: 4, source: 'canvas', resamplePx: 60 });
+  });
+
+  it('autoColorResampleDue is the pure distance trigger', () => {
+    const anchor = { x: 100, y: 100 };
+    expect(autoColorResampleDue(anchor, { x: 250, y: 100 }, 0)).toBe(false);
+    expect(autoColorResampleDue(anchor, { x: 250, y: 100 }, -10)).toBe(false);
+    expect(autoColorResampleDue(null, { x: 250, y: 100 }, 10)).toBe(false);
+    expect(autoColorResampleDue(anchor, { x: 109.9, y: 100 }, 10)).toBe(false);
+    expect(autoColorResampleDue(anchor, { x: 110, y: 100 }, 10)).toBe(true);
+    expect(autoColorResampleDue(anchor, { x: 130, y: 140 }, 10)).toBe(true);
+    expect(autoColorResampleDue(anchor, { x: 100, y: 100 }, 1)).toBe(false);
   });
 });

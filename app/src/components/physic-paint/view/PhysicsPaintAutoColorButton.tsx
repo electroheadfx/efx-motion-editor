@@ -21,17 +21,21 @@
 
 import { useEffect, useRef } from 'preact/hooks';
 import { Palette } from 'lucide-preact';
+import { SliderStepper } from '../../shared/SliderStepper';
 import {
   AUTO_COLOR_GRID_PX_VALUES,
+  AUTO_COLOR_RESAMPLE_PX_MAX,
   AUTO_COLOR_SOURCE_VALUES,
   aquarelleAutoColorEnabled,
   aquarelleAutoColorGridPx,
   aquarelleAutoColorMenuOpen,
+  aquarelleAutoColorResamplePx,
   aquarelleAutoColorSource,
   persistAquarelleAutoColor,
   setAquarelleAutoColorEnabled,
   setAquarelleAutoColorGridPx,
   setAquarelleAutoColorMenuOpen,
+  setAquarelleAutoColorResamplePx,
   setAquarelleAutoColorSource,
 } from './aquarelleAutoColor';
 
@@ -51,6 +55,7 @@ export function PhysicsPaintAutoColorButton({
   const open = aquarelleAutoColorMenuOpen.value;
   const gridPx = aquarelleAutoColorGridPx.value;
   const source = aquarelleAutoColorSource.value;
+  const resamplePx = aquarelleAutoColorResamplePx.value;
   const effectiveSource = photoSourceAvailable ? source : 'canvas';
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -164,6 +169,18 @@ export function PhysicsPaintAutoColorButton({
               );
             })}
           </div>
+          <SliderStepper
+            label="Re-sample"
+            value={resamplePx}
+            min={0}
+            max={AUTO_COLOR_RESAMPLE_PX_MAX}
+            step={1}
+            precision={0}
+            ariaLabel="Auto-color re-sample distance"
+            disabled={disabled}
+            onChange={(value) => setAquarelleAutoColorResamplePx(value)}
+            onCommit={() => persistAquarelleAutoColor()}
+          />
         </div>
       ) : null}
     </div>

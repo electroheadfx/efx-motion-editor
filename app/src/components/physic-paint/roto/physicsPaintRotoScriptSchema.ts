@@ -630,6 +630,9 @@ function describeEngineRefusal(value: unknown): string {
       || value.solidPressureSize < 0
       || value.solidPressureSize > SOLID_PRESSURE_SIZE_MAX)
   ) return 'engine.solidPressureSize';
+  // quick 261227-ikj: the colour-stops present-rule — a non-empty array of
+  // strictly ascending { i, color } stops; absent is valid.
+  if (value.colorStops !== undefined && !isValidColorStops(value.colorStops)) return 'engine.colorStops';
   return 'engine';
 }
 
@@ -775,6 +778,11 @@ function isEnginePayloadAquarelleStroke(value: unknown): value is AquarelleStrok
       || value.solidPressureSize < 0
       || value.solidPressureSize > SOLID_PRESSURE_SIZE_MAX)
   ) return false;
+  // quick 261227-ikj: the colour-stops rule, same as the payload codec's
+  // `isStrokeShape` — absent is valid, present must be a non-empty array of
+  // strictly ascending { i, color } stops. Duplicated deliberately: a saved
+  // Roto script can reach this guard without ever calling the codec.
+  if (value.colorStops !== undefined && !isValidColorStops(value.colorStops)) return false;
   return true;
 }
 
@@ -952,3 +960,21 @@ function positiveInteger(value: unknown, max: number): value is number { return 
 function safeInteger(value: unknown): value is number { return Number.isSafeInteger(value) && (value as number) >= 0; }
 function finiteRange(value: unknown, min: number, max: number): value is number { return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max; }
 function isRecord(value: unknown): value is Record<string, any> { return Boolean(value) && typeof value === 'object' && !Array.isArray(value); }
+// quick 261227-ikj: the colorStops shape rule — a non-empty array of
+// { i, color } stops with a safe-integer i >= 0, a strict #rrggbb colour and
+// strictly ascending i values.
+const COLOR_STOP_HEX = /^#[0-9a-fA-F]{6}$/;
+function isValidColorStops(value: unknown): boolean {
+  if (!Array.isArray(value) || value.length < 1 || value.length > 0xffff) return false;
+  let previous = -1;
+  for (const entry of value) {
+    if (!isRecord(entry)) return false;
+    const i = entry.i;
+    const color = entry.color;
+    if (!nonNegativeInteger(i)) return false;
+    if (typeof color !== 'string' || !COLOR_STOP_HEX.test(color)) return false;
+    if (i <= previous) return false;
+    previous = i;
+  }
+  return true;
+}

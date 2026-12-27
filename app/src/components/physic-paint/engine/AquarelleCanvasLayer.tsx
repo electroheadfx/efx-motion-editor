@@ -71,6 +71,7 @@ import {
   clearAquarelleStrokeClone,
   getRecordedAquarelleStrokeEntries,
   onAquarelleDry,
+  registerAquarelleColorStopSink,
   registerAquarelleLivePigmentSink,
   snapshotAquarelleRecord,
 } from '../view/aquarelleRecordState';
@@ -830,6 +831,12 @@ export function AquarelleCanvasLayer(props: {
     };
 
     let painting = false;
+    // quick 261227-ikj: the press colour pushed while no stroke is in flight,
+    // the press base colour captured on the first sample, and the stops
+    // recorded for the stroke in flight.
+    let pendingPressColor: string | null = null;
+    let strokeBaseColor: string | null = null;
+    let strokeColorStops: { i: number; color: string }[] = [];
 
     let engine: WatercolorEngine;
     try {
@@ -838,6 +845,10 @@ export function AquarelleCanvasLayer(props: {
         null,
         {
           onStrokeSample(sample) {
+            if (!painting) {
+              strokeBaseColor = pendingPressColor ?? colorRef.current;
+              pendingPressColor = null;
+            }
             painting = true;
             const sink = (engine as unknown as { __samples?: RawSample[] }).__samples;
             if (sink) sink.push(sample);
@@ -853,6 +864,11 @@ export function AquarelleCanvasLayer(props: {
             const carrier = engine as unknown as { __samples?: RawSample[] };
             const raw = carrier.__samples ?? [];
             carrier.__samples = [];
+            const stops = strokeColorStops;
+            strokeColorStops = [];
+            const baseColor = strokeBaseColor;
+            strokeBaseColor = null;
+            pendingPressColor = null;
             const recorded = recordRawSamples(raw);
             if (recorded.points.length === 0) {
               // An interrupted gesture with no samples never reaches the
@@ -876,7 +892,7 @@ export function AquarelleCanvasLayer(props: {
               // replays a brush where the user erased. Never carry it across
               // strokes: the engine emits only on a change.
               tool: recordedTool,
-              color: colorRef.current,
+              color: stops.length > 0 && baseColor !== null ? baseColor : colorRef.current,
               // CANONICAL AQUA-04 globals — never the mapped bag.
               params: { ...snap.params },
               brushId: recordedBrushId,
@@ -921,6 +937,9 @@ export function AquarelleCanvasLayer(props: {
               ...(recordedTool !== 'lift' && snap.solidPressureSize !== undefined
                 ? { solidPressureSize: snap.solidPressureSize }
                 : {}),
+              // quick 261227-ikj: the recorded colour stops of an auto-color
+              // continuous stroke — no stops → no key (byte-identical record).
+              ...(stops.length > 0 ? { colorStops: stops } : {}),
               toolOverrides: { ...snap.toolOverrides },
               // Visible settle window (D-19, cap 600) — the SAME cap the live
               // sheet force-dries at and the bake replays.
@@ -997,7 +1016,27 @@ export function AquarelleCanvasLayer(props: {
     // quick 261217-lze: Auto-color pushes the sampled hex synchronously at the
     // press (before the engine's pointerdown completes) so the first dab reads
     // the sampled pigment — never a stale one from a flipped rAF order.
-    const unregisterLivePigmentSink = registerAquarelleLivePigmentSink((hex) => engine.setPigment(pigmentFromHex(hex)));
+    // quick 261227-ikj: while no stroke is in flight the pushed colour is the
+    // press colour — kept as the stroke's base colour for the stop record.
+    const unregisterLivePigmentSink = registerAquarelleLivePigmentSink((hex) => {
+      if (!painting) pendingPressColor = hex;
+      engine.setPigment(pigmentFromHex(hex));
+    });
+    // quick 261227-ikj: a continuous re-sample pushes the new colour beside
+    // the pigment swap; the stop index is the drained sample count (the index
+    // of the first sample that will paint in the new pigment — the capture
+    // seam fires before the engine's own pointermove, so the pushed sample is
+    // still queued). A re-sample on the same index replaces the previous stop;
+    // a colour already in effect is not recorded.
+    const unregisterColorStopSink = registerAquarelleColorStopSink((hex) => {
+      const samples = (engine as unknown as { __samples?: RawSample[] }).__samples;
+      const pending = engine.pendingSampleCount();
+      const stopIndex = Math.max(0, (samples?.length ?? 0) - pending);
+      const currentColour = (strokeColorStops.length > 0 ? strokeColorStops[strokeColorStops.length - 1]!.color : (strokeBaseColor ?? colorRef.current)).toLowerCase();
+      if (currentColour === hex.toLowerCase()) return;
+      if (strokeColorStops.length > 0 && strokeColorStops[strokeColorStops.length - 1]!.i === stopIndex) strokeColorStops.pop();
+      strokeColorStops.push({ i: stopIndex, color: hex });
+    });
     // F3: deposit grain follows the Studio paper (R2.3) — never the vendor
     // default. 261027 UAT round 9: the STRENGTH is half of that law; the bake
     // applies it, so the live sheet must too or a re-bake changes the wash.
@@ -1536,6 +1575,7 @@ export function AquarelleCanvasLayer(props: {
     cleanupRef.current = () => {
       // AUTO-COLOR (261217-lze): drop the live-pigment sink with the engine.
       unregisterLivePigmentSink();
+      unregisterColorStopSink();
       // Unregister the flush seam: the engine is about to die, and a stale
       // closure accessing it would fail the save/close flush.
       onFlushCaptureReadyRef.current?.(null);
