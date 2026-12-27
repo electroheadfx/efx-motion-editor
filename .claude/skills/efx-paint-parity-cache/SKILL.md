@@ -37,7 +37,20 @@ reference).
    sheet. The base term is floored at `fromSRGB(1/255)` before the pow
    (zero-base floor, 261220-f3y — an exact-zero base annihilates the paint and
    GLSL `pow(0.0, 0.0)` is undefined). Never bind the base under a RESTORED
-   sheet — that counts the committed paint twice.
+   sheet — that counts the committed paint twice. Base PICKUP is
+   stroke-scoped (quick 261227-e2b): the underlay base converts whenever
+   the underlay exists, and `basePickupActive()` = underlayBase exists AND
+   (underlayPickup OR the active dab is the pigment-free Blend, `dabBlend`).
+   A photo frame binds the underlay with `basePickup = false`: the photo
+   base converts, but only the Blend dab picks the photo's colours up and
+   re-deposits them locally with the brush tip and relief — pigment-bearing
+   dabs on a photo frame keep the neutral programs (261220-f3y, no photo
+   pickup). The bake binds the app-supplied `photoBaseRaster` at the
+   placement's script position through the adapter `setUnderlay(raster,
+   false)` seam (cumulative active placements, cleared at bake start and
+   after an ON resetSheet replay, Blend-before-placement never picks it up,
+   missing seam fails closed) — live = committed (`--scenario photo-blend`,
+   `baselines/photo-blend.json`).
 4. **Capture: export the sheet, then merge only what it does not contain.**
    Restored sheet (`aquarelleSheetSeeded`): the exported sheet ALREADY carries
    the committed paint, so the capture merges with `base: null` — the sheet

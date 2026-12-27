@@ -1846,8 +1846,12 @@ describe('the texture-tip A/B (64-29 task 3)', () => {
       expectContains(PROBE, 'registerMask(TIP_PROBE_ID, probeTipMask())')
       expectContains(PROBE, 'bristle-tip: registerMask refused')
       // quick 261225-hvk: the blender scene's tip-footprint row stamps the same
-      // probe mask, so the registry arm joins the blender scene (new truth).
-      expectContains(PROBE, 'if (scenario === \'bristle-tip\' || scenario === \'blender\') registerProbeTip()')
+      // probe mask, so the registry arm joins the blender scene; quick
+      // 261227-e2b: the photo-blend scene rides the same Blend helpers.
+      expectContains(
+        PROBE,
+        "if (scenario === 'bristle-tip' || scenario === 'blender' || scenario === 'photo-blend') registerProbeTip()",
+      )
     })
 
     it('carries textureId and pickup only when an entry sets them', () => {
@@ -3555,8 +3559,8 @@ describe('the edge-blur scene registration (261128-r9p)', () => {
     // relaxed).
     expectContains(PROBE, "raw !== 'relief-blur' && raw !== 'edge-blur' && raw !== 'solid-mixed'")
     expectContains(RUN, "scenarioRaw !== 'relief-blur' && scenarioRaw !== 'edge-blur' && scenarioRaw !== 'solid-mixed'")
-    expectContains(PROBE, "raw !== 'edge-blur' && raw !== 'solid-mixed' && raw !== 'solid-twin' && raw !== 'solid-parity' && raw !== 'solid-emboss-pair' && raw !== 'relief-replace-pair' && raw !== 'tooth-burial' && raw !== 'blender')")
-    expectContains(RUN, "scenarioRaw !== 'edge-blur' && scenarioRaw !== 'solid-mixed' && scenarioRaw !== 'solid-twin' && scenarioRaw !== 'solid-parity' && scenarioRaw !== 'solid-emboss-pair' && scenarioRaw !== 'relief-replace-pair' && scenarioRaw !== 'tooth-burial' && scenarioRaw !== 'blender')")
+    expectContains(PROBE, "raw !== 'edge-blur' && raw !== 'solid-mixed' && raw !== 'solid-twin' && raw !== 'solid-parity' && raw !== 'solid-emboss-pair' && raw !== 'relief-replace-pair' && raw !== 'tooth-burial' && raw !== 'blender' && raw !== 'photo-blend')")
+    expectContains(RUN, "scenarioRaw !== 'edge-blur' && scenarioRaw !== 'solid-mixed' && scenarioRaw !== 'solid-twin' && scenarioRaw !== 'solid-parity' && scenarioRaw !== 'solid-emboss-pair' && scenarioRaw !== 'relief-replace-pair' && scenarioRaw !== 'tooth-burial' && scenarioRaw !== 'blender' && scenarioRaw !== 'photo-blend')")
     // The message name sits BEFORE the pinned tail: the khp adjacency
     // `"edge-rim", "pickup-under" or "bristle-tip"` and the terminal
     // `or "bristle-tip")` clause both survive untouched.
@@ -3934,7 +3938,7 @@ describe('the solid scenes registration (261206-gjh Q2b)', () => {
     expectContains(PROBE, "if (scenario === 'solid-parity') {")
     expectContains(
       RUN,
-      'relief-blur|edge-blur|solid-mixed|solid-twin|solid-parity|solid-emboss-pair|relief-replace-pair|tooth-burial|blender]',
+      'relief-blur|edge-blur|solid-mixed|solid-twin|solid-parity|solid-emboss-pair|relief-replace-pair|tooth-burial|blender|photo-blend]',
     )
     // The shared stroke loop is a no-op for the scenes that drive themselves.
     expectContains(
@@ -4136,7 +4140,7 @@ describe('the relief-replace-pair scene registration (quick 261220-owk)', () => 
     expectContains(COMPARE, "data.scenario === 'relief-replace-pair'")
     expectContains(RUN, '"relief-replace-pair", ')
     expectContains(PROBE, '"relief-replace-pair", ')
-    expectContains(RUN, 'solid-emboss-pair|relief-replace-pair|tooth-burial|blender]')
+    expectContains(RUN, 'solid-emboss-pair|relief-replace-pair|tooth-burial|blender|photo-blend]')
     expectContains(RUN, "scenarioRaw === 'relief-replace-pair' && sizeRaw === undefined")
     // quick 261225-hvk: the blender scene's tail follows tooth-burial; the
     // tooth-burial pins above keep their boundary and the blender block below
@@ -4177,7 +4181,7 @@ describe('the tooth-burial v3 scene registration (quick 261222-fhh)', () => {
     expectContains(COMPARE, "data.scenario === 'tooth-burial'")
     expectContains(RUN, '"tooth-burial", ')
     expectContains(PROBE, '"tooth-burial", ')
-    expectContains(RUN, 'relief-replace-pair|tooth-burial|blender]')
+    expectContains(RUN, 'relief-replace-pair|tooth-burial|blender|photo-blend]')
     expectContains(RUN, "scenarioRaw === 'tooth-burial' && sizeRaw === undefined")
     // The probe reads the SHIPPED Law 1 / Law 2 constants, never a private copy.
     expectContains(PROBE, "from '../../src/playground/toothGate'")
@@ -4408,10 +4412,10 @@ describe('the blender scene registration (quick 261226-qeu, pigment-free Medium 
     expectContains(PROBE, "raw !== 'blender'")
     expectContains(RUN, '"blender", ')
     expectContains(PROBE, '"blender", ')
-    expectContains(RUN, '|tooth-burial|blender]')
+    expectContains(RUN, '|tooth-burial|blender|photo-blend]')
     expectContains(RUN, "scenarioRaw === 'blender' && sizeRaw === undefined")
     // The blender scene still registers the probe tip mask — the registry arm joins.
-    expectContains(PROBE, "if (scenario === 'bristle-tip' || scenario === 'blender') registerProbeTip()")
+    expectContains(PROBE, "if (scenario === 'bristle-tip' || scenario === 'blender' || scenario === 'photo-blend') registerProbeTip()")
     // The scene reads the SHIPPED blend law, never a private copy.
     const blenderLawImport = PROBE.slice(
       PROBE.indexOf(
@@ -4648,6 +4652,7 @@ describe('the blender scene registration (quick 261226-qeu, pigment-free Medium 
       'edge-layer-neutral.json',
       'neutral-identity.json',
       'neutral-pigment.json',
+      'photo-blend.json',
       'red-over-blue-50.json',
       'tip-law-off-plain.json',
       'tip-law-off-textured.json',
@@ -4660,5 +4665,141 @@ describe('the blender scene registration (quick 261226-qeu, pigment-free Medium 
     expect(neutral.digestTransparent).toBe('291d4a11')
     expect(neutral.digestWhite).toBe('6ba88334')
     expect(neutral.digestPigment).toBe('13b8af1d')
+  })
+})
+
+// ============================================================
+//  quick 261227-e2b — the photo-blend scene: the Blend over a
+//  placed photo base. A photo placement (Reference Paint on the
+//  current key) is the Blend's pickup canvas: on a photo frame the
+//  underlay base converts and the pigment-free Blend dab selects
+//  it through the stroke-scoped basePickupActive() (`dabBlend`),
+//  picking the photo's colours up and re-depositing them locally
+//  through the convex lerp with the brush's tip and relief. A
+//  pigment-bearing Medium over the same photo stays on 261220-f3y
+//  (no photo pickup); a Blend recorded BEFORE the placement never
+//  picks the photo up.
+//
+//  The scenario drives three rows on a 512 synthetic photo base
+//  (white mat, a red band left, a blue band right):
+//    blendOverPhoto   live arm vs committed bake (photoBaseRaster)
+//                     digest parity; the red rect stays red and the
+//                     blue rect turns blue-dominant; a far-blank
+//                     rect stays all zero
+//    pigmentControl   the pigment brush on the same photo and on a
+//                     bare sheet: identical digest + fields
+//    beforePlacement  [blend, photoEvent]: the photoBaseRaster spy
+//                     is never called and the bake equals the
+//                     option-less blank bake
+// ============================================================
+
+describe('the photo-blend scene registration (quick 261227-e2b)', () => {
+  const BASELINES = resolve(HERE, 'baselines')
+  const PHOTO_BLEND = JSON.parse(readFileSync(resolve(BASELINES, 'photo-blend.json'), 'utf8'))
+  const PHOTO_BLEND_ROWS = ['blendOverPhoto', 'pigmentControl', 'beforePlacement']
+
+  it('registers the additive photo-blend scene in both closed lists and the usage', () => {
+    expectContains(PROBE, "if (scenario === 'photo-blend') {")
+    expectContains(PROBE, "if (scenario === 'photo-blend') return")
+    expectContains(PROBE, 'let photoBlendCapture')
+    expectContains(
+      PROBE,
+      "const photoBlendReport = scenario === 'photo-blend' && photoBlendCapture !== null ? photoBlendCapture : {}",
+    )
+    expectContains(PROBE, '...photoBlendReport,')
+    expectContains(RUN, "scenarioRaw !== 'photo-blend'")
+    expectContains(PROBE, "raw !== 'photo-blend'")
+    expectContains(RUN, '"photo-blend", ')
+    expectContains(PROBE, '"photo-blend", ')
+    expectContains(RUN, '|tooth-burial|blender|photo-blend]')
+    expectContains(RUN, "scenarioRaw === 'photo-blend' && sizeRaw === undefined")
+    // The probe tip mask registry arm joins, and the closed-list message
+    // names the scene BEFORE the pinned tail clause.
+    expectContains(
+      PROBE,
+      "if (scenario === 'bristle-tip' || scenario === 'blender' || scenario === 'photo-blend') registerProbeTip()",
+    )
+    expectContains(PROBE, '"edge-rim", "pickup-under" or "bristle-tip")')
+    expectContains(RUN, '"edge-rim", "pickup-under" or "bristle-tip")')
+    // The scenario builds its placement through the shipped factory and the
+    // bake through the shipped createAquarelleBake; the live arm binds the
+    // photo as the underlay base with basePickup false (the photo frame's
+    // convertUnderlay law).
+    expectContains(PROBE, "import { createAquarelleBake } from '../../src/bake/aquarelleBake'")
+    expectContains(
+      PROBE,
+      "import { createPhotoEvent, type AquarellePhotoEvent } from '../../src/payload/photoEvent'",
+    )
+    expectContains(PROBE, 'const photoEvent: AquarellePhotoEvent = createPhotoEvent({')
+    expectContains(PROBE, 'photoBaseRaster: () => {')
+    expectContains(PROBE, 'adapter.setUnderlay(photoCanvas, false)')
+  })
+
+  it('carries the scene helpers and the three rows in the baseline', () => {
+    expect(Object.keys(PHOTO_BLEND.rows)).toEqual(PHOTO_BLEND_ROWS)
+    expect(PHOTO_BLEND.gate).toBe('photo-blend')
+    expect(PHOTO_BLEND.scenario).toBe('photo-blend')
+    expect(PHOTO_BLEND.brush).toBe('bristle-round')
+    expect(PHOTO_BLEND.width).toBe(512)
+    expect(PHOTO_BLEND.height).toBe(512)
+    expect(PHOTO_BLEND.pass).toBe(true)
+    expect(PHOTO_BLEND.verdict).toBe('MEDIUM-ENGINE CAPTURED')
+    for (const row of PHOTO_BLEND_ROWS) {
+      expect(PHOTO_BLEND.rows[row].pass, `${row} must pass in the baseline`).toBe(true)
+    }
+  })
+
+  it('echoes the measured thresholds in the baseline', () => {
+    expect(PHOTO_BLEND.thresholds).toEqual({
+      fieldZeroMax: 0.000001,
+      redBandColourMin: 7000,
+      blueBandColourMin: 50000,
+      redDominanceMin: 0.5,
+      blueDominanceMin: 0.35,
+      pigmentColourMin: 40000,
+    })
+  })
+
+  it('records the Blend-over-photo evidence (colour position, live = bake, far blank zero)', () => {
+    const T = PHOTO_BLEND.thresholds
+    const row = PHOTO_BLEND.rows.blendOverPhoto
+    expect(row.pass).toBe(true)
+    expect(row.liveBakeDigestEqual).toBe(true)
+    expect(row.live.digest).toBe(row.bake.digest)
+    expect(row.bake.ok).toBe(true)
+    expect(row.bake.encodeCalls).toBe(1)
+    expect(row.bake.rasterCalls).toBe(1)
+    expect(row.bake.diagnostics.path).toBe('fallback')
+    expect(row.live.red.rect.x1).toBeGreaterThan(row.live.red.rect.x0)
+    expect(row.live.blue.rect.x1).toBeGreaterThan(row.live.blue.rect.x0)
+    expect(row.live.red.sums.colour).toBeGreaterThanOrEqual(T.redBandColourMin)
+    expect(row.live.blue.sums.colour).toBeGreaterThanOrEqual(T.blueBandColourMin)
+    expect(row.live.red.redShare).toBeGreaterThanOrEqual(T.redDominanceMin)
+    expect(row.live.blue.blueShare).toBeGreaterThanOrEqual(T.blueDominanceMin)
+    expect(row.live.red.redShare).toBeGreaterThan(row.live.red.blueShare)
+    expect(row.live.blue.blueShare).toBeGreaterThan(row.live.blue.redShare)
+    for (const key of ['colour', 'relief', 'cover', 'wet']) {
+      expect(Math.abs(row.live.far[key])).toBeLessThanOrEqual(T.fieldZeroMax)
+    }
+  })
+
+  it('records the pigment no-pickup control (261220-f3y) and the Blend-before-placement control', () => {
+    const T = PHOTO_BLEND.thresholds
+    const pigment = PHOTO_BLEND.rows.pigmentControl
+    expect(pigment.pass).toBe(true)
+    expect(pigment.digestsEqual).toBe(true)
+    expect(pigment.fieldsEqual).toBe(true)
+    expect(pigment.withPhoto.digest).toBe(pigment.bare.digest)
+    expect(pigment.withPhoto.fields).toBe(pigment.bare.fields)
+    expect(pigment.bare.rect.colour).toBeGreaterThanOrEqual(T.pigmentColourMin)
+    const before = PHOTO_BLEND.rows.beforePlacement
+    expect(before.pass).toBe(true)
+    expect(before.sameDigest).toBe(true)
+    expect(before.equalsBlank).toBe(true)
+    expect(before.withOption.ok).toBe(true)
+    expect(before.withOption.rasterCalls).toBe(0)
+    expect(before.withOption.diagnostics.path).toBe('fallback')
+    expect(before.withOption.digest).toBe(before.withoutOption.digest)
+    expect(before.withOption.digest).toBe(before.blankDigest)
   })
 })

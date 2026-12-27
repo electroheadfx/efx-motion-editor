@@ -246,6 +246,8 @@ import { PAPERS, type PaperPreset } from '../../src/playground/papers'
 import { MEDIUMS } from '../../src/playground/mediums'
 import { fromHalf, toHalf } from '../../src/playground/half'
 import { createAquarelleEngineAdapter } from '../../src/adapter/engineAdapter'
+import { createAquarelleBake } from '../../src/bake/aquarelleBake'
+import { createPhotoEvent, type AquarellePhotoEvent } from '../../src/payload/photoEvent'
 // 64-29: the texture-tip A/B registers its own deterministic mask through the
 // SHIPPED registry (never a probe-private path), so the length contract the
 // engine trusts is the one the gate exercises.
@@ -12627,7 +12629,7 @@ function writeResult(report: Record<string, unknown>): void {
 
 // --- main -------------------------------------------------------------------
 
-function run(
+async function run(
   gate: string,
   renderer: string,
   scenario: string,
@@ -12638,7 +12640,7 @@ function run(
   light?: number,
   wetMode: 0 | 1 = 1,
   strokeSize: number = STROKE_PARAMS['size']!,
-): void {
+): Promise<void> {
   if (!COLD) throw new Error("paper preset 'cold' is not in PAPERS")
   // 64-16: the resolved brush — the operand when given, `chalk` as the
   // textured-tip scenario's documented default, `bristle-round` for 64-29's
@@ -12751,7 +12753,7 @@ function run(
   // the adapter resolves the tip once per stroke, not per frame. A refused
   // registration throws out of run(), so a capture can never photograph the
   // fallback and call it the mask.
-  if (scenario === 'bristle-tip' || scenario === 'blender') registerProbeTip()
+  if (scenario === 'bristle-tip' || scenario === 'blender' || scenario === 'photo-blend') registerProbeTip()
   // quick 261206-bz1: the bundled-mask arm rides the same pre-stroke window;
   // no bundle travelled means no call, so the 64-29 path stays byte-identical.
   registerBundledProbeTip()
@@ -12765,7 +12767,7 @@ function run(
   // canvas off-screen for the solid scenes only (headless dpr 1), so every
   // existing scenario's construction stays byte-identical.
   const solidScene =
-    scenario === 'solid-mixed' || scenario === 'solid-twin' || scenario === 'solid-parity' || scenario === 'solid-emboss-pair' || scenario === 'relief-replace-pair' || scenario === 'tooth-burial' || scenario === 'blender'
+    scenario === 'solid-mixed' || scenario === 'solid-twin' || scenario === 'solid-parity' || scenario === 'solid-emboss-pair' || scenario === 'relief-replace-pair' || scenario === 'tooth-burial' || scenario === 'blender' || scenario === 'photo-blend'
   let solidCanvas: HTMLCanvasElement | null = null
   if (solidScene) {
     solidCanvas = document.createElement('canvas')
@@ -13373,6 +13375,9 @@ function run(
     // quick 261225-hvk: the Blender scene's rows (raw measured numbers; the
     // pass flags carry the acceptance bar and the thresholds are echoed).
     let blenderCapture: Record<string, unknown> | null = null
+    // quick 261227-e2b: the photo-blend scene's rows (raw measured numbers;
+    // the pass flags carry the acceptance bar and the thresholds are echoed).
+    let photoBlendCapture: Record<string, unknown> | null = null
     if (scenario === 'solid-mixed' || scenario === 'solid-twin') {
       pinStrokeStart(engine)
       for (const entry of solidPairScript()) {
@@ -17146,6 +17151,336 @@ function run(
           rowReplay.pass,
       }
     }
+    // quick 261227-e2b: the photo-blend scene — the Blend over a photo base
+    // (the photo placement is the Blend's pickup canvas). Rows: (1) a Blend
+    // over a photo base picks up the photo's colours locally and deposits them
+    // (live = committed bake digest); (2) a pigment-bearing Medium over the
+    // same photo base is unchanged (261220-f3y — no photo pickup); (3) a Blend
+    // recorded BEFORE the photo placement never picks the photo up (the
+    // bake's photoBaseRaster spy is never called). The synthetic photo base
+    // is a white-matted sheet with a saturated red band (left) and a blue
+    // band (right) — the white mat carries zero absorbance.
+    if (scenario === 'photo-blend') {
+      // Pin the Pressure-size addition to 0, exactly like the blender scene,
+      // so the footprint is the size × dilution law only.
+      engine.setSolidTuning({ pressureSize: 0 })
+      const photoMut = {
+        blend: BLENDER_MUTATION_BASE + 0x80,
+        pigment: BLENDER_MUTATION_BASE + 0x81,
+        beforePlacement: BLENDER_MUTATION_BASE + 0x82,
+      } as const
+      const photoCanvas = document.createElement('canvas')
+      photoCanvas.width = sheet
+      photoCanvas.height = sheet
+      const photoCtx = photoCanvas.getContext('2d')
+      if (!photoCtx) throw new Error('photo-blend: photo canvas has no 2D context')
+      photoCtx.fillStyle = '#ffffff'
+      photoCtx.fillRect(0, 0, sheet, sheet)
+      const redBandX0 = Math.round(0.2 * sheet)
+      const redBandX1 = Math.round(0.36 * sheet)
+      const blueBandX0 = Math.round(0.62 * sheet)
+      const blueBandX1 = Math.round(0.78 * sheet)
+      photoCtx.fillStyle = BLENDER_MIX_RED
+      photoCtx.fillRect(redBandX0, 0, redBandX1 - redBandX0, sheet)
+      photoCtx.fillStyle = BLENDER_MIX_BLUE
+      photoCtx.fillRect(blueBandX0, 0, blueBandX1 - blueBandX0, sheet)
+      // The placement event goes through the shipped factory the app uses;
+      // tick 0 / recordedOrder 0 keeps the bake on the fallback path (the same
+      // law the live arm's replay mirrors).
+      const photoEvent: AquarellePhotoEvent = createPhotoEvent({
+        tick: 0,
+        recordedOrder: 0,
+        photoId: 1,
+        playFrame: 0,
+        keyId: 'photo-blend-key',
+        sourceRef: 'photo-blend-ref',
+        transform: { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 },
+        opacity: 1,
+        projectWidth: sheet,
+        blendMode: 'normal',
+        reliefDepth: 1,
+        hue: 0,
+        saturation: 0,
+        contrast: 0,
+        exposure: 0,
+      })
+      const blendEntry: ScriptEntry = blenderEntry({
+        points: blenderRun(BLENDER_ROW_Y, 0.24, 0.84, 1),
+        color: STROKE_COLOR,
+        params: blenderStrokeParams({ size: 32, blendStrength: 100, dilution: 50 }),
+        mutationId: photoMut.blend,
+      })
+      const pigmentEntry: ScriptEntry = blenderEntry({
+        points: blenderRun(BLENDER_ROW_Y, 0.3, 0.7, 1),
+        color: STROKE_COLOR,
+        tool: 'brush',
+        params: blenderStrokeParams({ size: 12, emboss: 0 }),
+        mutationId: photoMut.pigment,
+      })
+      const beforePlacementEntry: ScriptEntry = blenderEntry({
+        points: blenderRun(BLENDER_ROW_Y, 0.24, 0.84, 1),
+        color: STROKE_COLOR,
+        params: blenderStrokeParams({ size: 32, blendStrength: 100, dilution: 50 }),
+        mutationId: photoMut.beforePlacement,
+      })
+      const blendStroke = makeStroke(blendEntry)
+      const pigmentStroke = makeStroke(pigmentEntry)
+      const beforePlacementStroke = makeStroke(beforePlacementEntry)
+      const redBandRect: EdgeRect = {
+        x0: Math.round(0.27 * sheet),
+        x1: Math.round(0.35 * sheet),
+        y0: Math.round(0.46 * sheet),
+        y1: Math.round(0.54 * sheet),
+      }
+      const blueBandRect: EdgeRect = {
+        x0: Math.round(0.64 * sheet),
+        x1: Math.round(0.72 * sheet),
+        y0: Math.round(0.46 * sheet),
+        y1: Math.round(0.54 * sheet),
+      }
+      const pigmentRect: EdgeRect = {
+        x0: Math.round(0.34 * sheet),
+        x1: Math.round(0.66 * sheet),
+        y0: Math.round(0.46 * sheet),
+        y1: Math.round(0.54 * sheet),
+      }
+      const farBlankRect: EdgeRect = {
+        x0: Math.round(0.02 * sheet),
+        x1: Math.round(0.14 * sheet),
+        y0: Math.round(0.04 * sheet),
+        y1: Math.round(0.16 * sheet),
+      }
+      // Thresholds re-derived from the measured capture (261227-e2b SUMMARY):
+      // minima sit at ~half the measured evidence (the 261227-ctf precedent);
+      // never loosened to pass. Measured: red-band colour sum 15352.86 (min
+      // 7000), blue-band colour sum 105400.30 (min 50000), red-band red share
+      // 0.9996 (min 0.5), blue-band blue share 0.7137 (min 0.35), pigment
+      // rect colour sum 88681.79 (min 40000), far-blank sums 0 (max 1e-6).
+      const thresholds = {
+        fieldZeroMax: 0.000001,
+        redBandColourMin: 7000,
+        blueBandColourMin: 50000,
+        redDominanceMin: 0.5,
+        blueDominanceMin: 0.35,
+        pigmentColourMin: 40000,
+      }
+      const blankAllZero = (s: { colour: number; relief: number; cover: number; wet: number }) =>
+        Math.abs(s.colour) <= thresholds.fieldZeroMax &&
+        Math.abs(s.relief) <= thresholds.fieldZeroMax &&
+        Math.abs(s.cover) <= thresholds.fieldZeroMax &&
+        Math.abs(s.wet) <= thresholds.fieldZeroMax
+      const freshPhotoSheet = () => {
+        adapter.resetSheet()
+        // resetSheet() leaves the underlay pair — every arm clears it first.
+        adapter.setUnderlay(null)
+        pinStrokeStart(engine)
+        const internals = engine as unknown as Record<string, unknown>
+        internals['minAwakeUntil'] = 0
+        internals['growCarry'] = 0
+        internals['maskCounter'] = 0
+        internals['brushNow'] = { x: 0, y: 0, r: 0 }
+      }
+      // Mirror bakeProgressive's exact fallback replay: feed the whole stroke
+      // once, one window tick (tickBudget 1), then the settle isAwake loop
+      // (settleCapped is set only on the timed path — never call fix()).
+      const liveFallbackReplay = (stroke: StudioStroke<AquarelleStrokePayload>): void => {
+        adapter.renderPartialStrokes([{ stroke, pointCount: stroke.pts.length }])
+        adapter.stepTick(0)
+        let guard = 0
+        while (guard < 3600 && adapter.isAwake()) {
+          adapter.stepTick(guard)
+          guard += 1
+        }
+      }
+      const liveTransparentDigest = (): string =>
+        digestCanvas(engine.exportCanvas('transparent', true, true)).digest
+      const regionEvidence = (rect: EdgeRect) => {
+        const sums = blenderRectSums(engine, sheet, rect)
+        const split = blenderMixColumnSplit(engine, sheet, rect, BLENDER_MIX_RED, BLENDER_MIX_BLUE)
+        let red = 0
+        let blue = 0
+        for (let c = 0; c < split.red.length; c += 1) {
+          red += split.red[c]!
+          blue += split.blue[c]!
+        }
+        const total = red + blue
+        return {
+          rect,
+          sums,
+          red: round2(red),
+          blue: round2(blue),
+          redShare: total > 0 ? round4(red / total) : 0,
+          blueShare: total > 0 ? round4(blue / total) : 0,
+        }
+      }
+      const bakeArm = async (
+        events: readonly (StudioStroke<AquarelleStrokePayload> | AquarellePhotoEvent)[],
+        withRaster: boolean,
+      ) => {
+        let digest: string | null = null
+        let encodeCalls = 0
+        let rasterCalls = 0
+        const diagnostics: Record<string, unknown> = {}
+        // Built WITHOUT the shared solid canvas (detached) and mirrored on the
+        // live construction: same seeded paper, preset/strength, and solid
+        // tuning pressureSize 0.
+        const bakeAdapter = withSeededMathRandom(PAPER_SEED, () =>
+          createAquarelleEngineAdapter({
+            width: sheet,
+            height: sheet,
+            paperPreset: COLD,
+            paperStrength: PAPER_STRENGTH,
+            solidTuning: { ...DEFAULT_SOLID_TUNING, pressureSize: 0 },
+          }),
+        )
+        try {
+          const bake = createAquarelleBake(bakeAdapter, {
+            width: sheet,
+            height: sheet,
+            frameCount: 1,
+            encodeWebp: async (frame) => {
+              encodeCalls += 1
+              digest = digestCanvas(frame as HTMLCanvasElement).digest
+              return new Uint8Array([0])
+            },
+            onDiagnostics: (d) => {
+              diagnostics['path'] = d.path
+              diagnostics['timelineTicks'] = d.timelineTicks
+              diagnostics['simulatedTicks'] = d.simulatedTicks
+              diagnostics['skippedGapTicks'] = d.skippedGapTicks
+              diagnostics['gapCount'] = d.gapCount
+              diagnostics['settleTicks'] = d.settleTicks
+              diagnostics['paintSeedReplays'] = d.paintSeedReplays
+            },
+            ...(withRaster
+              ? {
+                  photoBaseRaster: () => {
+                    rasterCalls += 1
+                    return photoCanvas
+                  },
+                }
+              : {}),
+          })
+          try {
+            const result = await bake.bake(events)
+            const frame0 = result.ok ? result.frames[0] : undefined
+            return {
+              ok: result.ok,
+              reason: result.ok ? null : result.reason,
+              digest,
+              encodeCalls,
+              rasterCalls,
+              diagnostics,
+              frame: frame0
+                ? {
+                    width: frame0.width,
+                    height: frame0.height,
+                    tick: frame0.tick,
+                    eventIndex: frame0.eventIndex,
+                    strokeIndex: frame0.strokeIndex,
+                    byteLength: frame0.bytes.length,
+                  }
+                : null,
+            }
+          } finally {
+            bake.dispose()
+          }
+        } finally {
+          bakeAdapter.dispose()
+        }
+      }
+      freshPhotoSheet()
+      const blankDigest = liveTransparentDigest()
+      // Row (i) — Blend over a photo base: the photo is bound as the underlay
+      // base with basePickup false (the photo frame's convertUnderlay law);
+      // the Blend dab selects it through the stroke-scoped basePickupActive()
+      // (dabBlend) and deposits the picked-up photo colours locally.
+      freshPhotoSheet()
+      adapter.setUnderlay(photoCanvas, false)
+      liveFallbackReplay(blendStroke)
+      const blendLive = {
+        digest: liveTransparentDigest(),
+        fields: blenderFieldDigest(engine, sheet),
+        red: regionEvidence(redBandRect),
+        blue: regionEvidence(blueBandRect),
+        far: blenderRectSums(engine, sheet, farBlankRect),
+      }
+      const blendBake = await bakeArm([photoEvent, blendStroke], true)
+      const rowBlendOverPhoto = {
+        live: blendLive,
+        bake: blendBake,
+        liveBakeDigestEqual: blendBake.digest === blendLive.digest,
+        pass:
+          blendBake.ok &&
+          blendBake.encodeCalls === 1 &&
+          blendBake.rasterCalls === 1 &&
+          blendBake.diagnostics['path'] === 'fallback' &&
+          blendBake.digest === blendLive.digest &&
+          blendLive.red.sums.colour >= thresholds.redBandColourMin &&
+          blendLive.blue.sums.colour >= thresholds.blueBandColourMin &&
+          blendLive.red.redShare >= thresholds.redDominanceMin &&
+          blendLive.blue.blueShare >= thresholds.blueDominanceMin &&
+          blankAllZero(blendLive.far),
+      }
+      // Row (ii) — pigment-bearing Medium control (261220-f3y): the same
+      // pigment brush stroke on two fresh sheets — one with the photo base
+      // bound, one bare — must produce identical digests (no photo pickup).
+      freshPhotoSheet()
+      adapter.setUnderlay(photoCanvas, false)
+      liveFallbackReplay(pigmentStroke)
+      const pigmentWithPhoto = {
+        digest: liveTransparentDigest(),
+        fields: blenderFieldDigest(engine, sheet),
+        rect: blenderRectSums(engine, sheet, pigmentRect),
+      }
+      freshPhotoSheet()
+      liveFallbackReplay(pigmentStroke)
+      const pigmentBare = {
+        digest: liveTransparentDigest(),
+        fields: blenderFieldDigest(engine, sheet),
+        rect: blenderRectSums(engine, sheet, pigmentRect),
+      }
+      const rowPigmentControl = {
+        withPhoto: pigmentWithPhoto,
+        bare: pigmentBare,
+        digestsEqual: pigmentWithPhoto.digest === pigmentBare.digest,
+        fieldsEqual: pigmentWithPhoto.fields === pigmentBare.fields,
+        pass:
+          pigmentWithPhoto.digest === pigmentBare.digest &&
+          pigmentWithPhoto.fields === pigmentBare.fields &&
+          pigmentBare.rect.colour >= thresholds.pigmentColourMin,
+      }
+      // Row (iii) — Blend recorded BEFORE the photo placement: the bake's
+      // photoBaseRaster spy is never called (no placement preceded the stroke
+      // → no photoBaseBeforeStroke entry), and the bake equals the same events
+      // baked without the option (a blank sheet — the Blend stays inert).
+      const beforeEvents = [beforePlacementStroke, photoEvent] as const
+      const beforeWithRaster = await bakeArm(beforeEvents, true)
+      const beforeWithoutRaster = await bakeArm(beforeEvents, false)
+      const rowBeforePlacement = {
+        withOption: beforeWithRaster,
+        withoutOption: beforeWithoutRaster,
+        blankDigest,
+        sameDigest: beforeWithRaster.digest === beforeWithoutRaster.digest,
+        equalsBlank: beforeWithRaster.digest === blankDigest,
+        pass:
+          beforeWithRaster.ok &&
+          beforeWithoutRaster.ok &&
+          beforeWithRaster.rasterCalls === 0 &&
+          beforeWithRaster.digest === beforeWithoutRaster.digest &&
+          beforeWithRaster.digest === blankDigest,
+      }
+      photoBlendCapture = {
+        brush: BLENDER_SCENE_BRUSH,
+        thresholds,
+        rows: {
+          blendOverPhoto: rowBlendOverPhoto,
+          pigmentControl: rowPigmentControl,
+          beforePlacement: rowBeforePlacement,
+        },
+        pass: rowBlendOverPhoto.pass && rowPigmentControl.pass && rowBeforePlacement.pass,
+      }
+    }
     // 2026-12-07: the Render tab's sampler rows, applied BEFORE the paint so
     // the gather binds them. Absent operands write nothing (shipped look).
     if (scenario === 'bristle-tip') {
@@ -17178,6 +17513,8 @@ function run(
       if (scenario === 'tooth-burial') return
       // quick 261225-hvk: the Blender scene drives its own rows above.
       if (scenario === 'blender') return
+      // quick 261227-e2b: the photo-blend scene drives its own rows above.
+      if (scenario === 'photo-blend') return
       // 64-24: the acceptance's clock-only age — the virtual clock moves, the
       // fluid does not, so "thirty seconds old" and "just re-wetted" are
       // independent facts. Applied BEFORE the entry, so the entry's own dabs
@@ -17663,6 +18000,7 @@ function run(
     const toothBurialReport =
       scenario === 'tooth-burial' && toothBurialCapture !== null ? toothBurialCapture : {}
     const blenderReport = scenario === 'blender' && blenderCapture !== null ? blenderCapture : {}
+    const photoBlendReport = scenario === 'photo-blend' && photoBlendCapture !== null ? photoBlendCapture : {}
 
     writeResult({
       gate,
@@ -17708,6 +18046,7 @@ function run(
       ...reliefReplacePairReport,
       ...toothBurialReport,
       ...blenderReport,
+      ...photoBlendReport,
       ...solidCostBlock,
       ...embossSmoothReport,
       ...reliefBlurReport,
@@ -17811,14 +18150,14 @@ function readScenario(): string {
   // quick 261128-r9p: `edge-blur` is APPENDED LAST so every earlier adjacency
   // pin (bristle-line / bristle-blend / bristle-tip included) survives as a
   // prefix — the khp precedent.
-  if (raw !== 'cover' && raw !== 'cover-over-wet' && raw !== 'watercolor-50' && raw !== 'white-over-blue' && raw !== 'cover-advect' && raw !== 'cover-lift' && raw !== 'cover-textured' && raw !== 'red-over-blue-50' && raw !== 'bristle-edge' && raw !== 'bristle-wet' && raw !== 'bristle-line' && raw !== 'bristle-blend' && raw !== 'bristle-tip' && raw !== 'bristle-end' && raw !== 'emboss-smooth' && raw !== 'edge-layer' && raw !== 'edge-rim' && raw !== 'feather-noise' && raw !== 'pickup-under' && raw !== 'relief-blur' && raw !== 'edge-blur' && raw !== 'solid-mixed' && raw !== 'solid-twin' && raw !== 'solid-parity' && raw !== 'solid-emboss-pair' && raw !== 'relief-replace-pair' && raw !== 'tooth-burial' && raw !== 'blender') {
+  if (raw !== 'cover' && raw !== 'cover-over-wet' && raw !== 'watercolor-50' && raw !== 'white-over-blue' && raw !== 'cover-advect' && raw !== 'cover-lift' && raw !== 'cover-textured' && raw !== 'red-over-blue-50' && raw !== 'bristle-edge' && raw !== 'bristle-wet' && raw !== 'bristle-line' && raw !== 'bristle-blend' && raw !== 'bristle-tip' && raw !== 'bristle-end' && raw !== 'emboss-smooth' && raw !== 'edge-layer' && raw !== 'edge-rim' && raw !== 'feather-noise' && raw !== 'pickup-under' && raw !== 'relief-blur' && raw !== 'edge-blur' && raw !== 'solid-mixed' && raw !== 'solid-twin' && raw !== 'solid-parity' && raw !== 'solid-emboss-pair' && raw !== 'relief-replace-pair' && raw !== 'tooth-burial' && raw !== 'blender' && raw !== 'photo-blend') {
     throw new Error(
       // quick 261206-gjh (Q2b): the three solid scenes are APPENDED to the
       // chain tail and named BEFORE the pinned `"edge-rim", "pickup-under" or
       // "bristle-tip"` clause, so every existing message pin survives
       // verbatim (the r9p placement rule). quick 261225-hvk appends `blender`
       // the same way.
-      `invalid scenario "${raw}" (expected "cover", "cover-over-wet", "watercolor-50", "white-over-blue", "cover-advect", "cover-lift", "cover-textured", "red-over-blue-50", "bristle-edge", "bristle-wet", "bristle-line", "bristle-blend", "feather-noise", "bristle-end", "emboss-smooth", "relief-blur", "edge-blur", "edge-layer", "solid-mixed", "solid-twin", "solid-parity", "solid-emboss-pair", "relief-replace-pair", "tooth-burial", "blender", "edge-rim", "pickup-under" or "bristle-tip")`,
+      `invalid scenario "${raw}" (expected "cover", "cover-over-wet", "watercolor-50", "white-over-blue", "cover-advect", "cover-lift", "cover-textured", "red-over-blue-50", "bristle-edge", "bristle-wet", "bristle-line", "bristle-blend", "feather-noise", "bristle-end", "emboss-smooth", "relief-blur", "edge-blur", "edge-layer", "solid-mixed", "solid-twin", "solid-parity", "solid-emboss-pair", "relief-replace-pair", "tooth-burial", "blender", "photo-blend", "edge-rim", "pickup-under" or "bristle-tip")`,
     )
   }
   return raw
@@ -17848,7 +18187,7 @@ function readSize(): number {
   return value
 }
 
-function main(): void {
+async function main(): Promise<void> {
   const gate = new URLSearchParams(location.search).get('gate') ?? 'neutral-identity'
   let renderer = '(unknown)'
   let scenario = 'neutral'
@@ -17906,7 +18245,7 @@ function main(): void {
     LINE_BAND_PX = readBand()
     TIP_TEXTURE = readTipTexture()
     renderer = probeRenderer()
-    run(gate, renderer, scenario, sheet, brush, emboss, body, light, wetMode, strokeSize)
+    await run(gate, renderer, scenario, sheet, brush, emboss, body, light, wetMode, strokeSize)
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     writeResult({

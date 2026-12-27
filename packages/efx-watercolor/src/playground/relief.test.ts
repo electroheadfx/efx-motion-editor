@@ -852,11 +852,13 @@ describe('Cmd-held relief erosion (PROJ-16)', () => {
     expect(branchAt).toBeLessThan(brush.indexOf('isBristleResponse(b)'))
     // 261226-qeu: the case now opens with the Blend seam (the const blend line
     // plus the blend guard) — the dig branch is still the first branch, with
-    // no brush read or state write ahead of it.
+    // no brush read or state write ahead of it. quick 261227-e2b widens the
+    // guard's last conjunct with photoBaseBound() (a Blend runs on an
+    // untouched photo base).
     const prelude = brush.slice(0, branchAt)
     expect(prelude).toContain("const blend = s.tool === 'blender';")
     expect(prelude).toContain(
-      'if (blend && (!isSurfaceBristleResponse(this.brush) || P.blendStrength <= 0 || !(this.hasPaint || this.wetPeak > 0))) break;',
+      'if (blend && (!isSurfaceBristleResponse(this.brush) || P.blendStrength <= 0 || !(this.hasPaint || this.wetPeak > 0 || this.photoBaseBound()))) break;',
     )
     expect(prelude).not.toContain('const b = this.brush;')
     expect(prelude).not.toContain('this.beginBristles(')

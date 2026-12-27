@@ -1,0 +1,190 @@
+{
+  "gate": "photo-blend",
+  "scenario": "photo-blend",
+  "brush": "bristle-round",
+  "emboss": null,
+  "body": null,
+  "light": null,
+  "wetMode": 1,
+  "bakeMs": 2640,
+  "renderMs": 25,
+  "width": 512,
+  "height": 512,
+  "digestPaper": "2ef0cde0",
+  "digestTransparent": "72bd70df",
+  "digestWhite": "97c0dc09",
+  "digestPigment": "44e9fa5b",
+  "digestRelief": "6abc9dc5",
+  "byteLength": 1048576,
+  "opaqueExportMinAlpha": 255,
+  "opaqueExportMinAlphaSurface": "paper",
+  "visibleAlphaMaxDelta": 0,
+  "visibleAlphaSamples": 6039,
+  "visibleAlphaWorstAt": "x=158,y=239",
+  "thresholds": {
+    "fieldZeroMax": 0.000001,
+    "redBandColourMin": 7000,
+    "blueBandColourMin": 50000,
+    "redDominanceMin": 0.5,
+    "blueDominanceMin": 0.35,
+    "pigmentColourMin": 40000
+  },
+  "rows": {
+    "blendOverPhoto": {
+      "live": {
+        "digest": "7f5d6497",
+        "fields": "c0256e02",
+        "red": {
+          "rect": {
+            "x0": 138,
+            "x1": 179,
+            "y0": 236,
+            "y1": 276
+          },
+          "sums": {
+            "colour": 15352.862257,
+            "relief": 0,
+            "cover": 744.316162,
+            "wet": 0
+          },
+          "red": 5075.79,
+          "blue": 2.13,
+          "redShare": 0.9996,
+          "blueShare": 0.0004
+        },
+        "blue": {
+          "rect": {
+            "x0": 328,
+            "x1": 369,
+            "y0": 236,
+            "y1": 276
+          },
+          "sums": {
+            "colour": 105400.302264,
+            "relief": 0,
+            "cover": 699.964445,
+            "wet": 0
+          },
+          "red": 1731.09,
+          "blue": 4315.38,
+          "redShare": 0.2863,
+          "blueShare": 0.7137
+        },
+        "far": {
+          "colour": 0,
+          "relief": 0,
+          "cover": 0,
+          "wet": 0
+        }
+      },
+      "bake": {
+        "ok": true,
+        "reason": null,
+        "digest": "7f5d6497",
+        "encodeCalls": 1,
+        "rasterCalls": 1,
+        "diagnostics": {
+          "path": "fallback",
+          "timelineTicks": 1,
+          "simulatedTicks": 3,
+          "skippedGapTicks": 0,
+          "gapCount": 0,
+          "settleTicks": 2,
+          "paintSeedReplays": 0
+        },
+        "frame": {
+          "width": 512,
+          "height": 512,
+          "tick": 1,
+          "eventIndex": 0,
+          "strokeIndex": 0,
+          "byteLength": 1
+        }
+      },
+      "liveBakeDigestEqual": true,
+      "pass": true
+    },
+    "pigmentControl": {
+      "withPhoto": {
+        "digest": "a003f2a9",
+        "fields": "9c30fbf4",
+        "rect": {
+          "colour": 88681.79041,
+          "relief": 0,
+          "cover": 1932.672239,
+          "wet": 18.718633
+        }
+      },
+      "bare": {
+        "digest": "a003f2a9",
+        "fields": "9c30fbf4",
+        "rect": {
+          "colour": 88681.79041,
+          "relief": 0,
+          "cover": 1932.672239,
+          "wet": 18.718633
+        }
+      },
+      "digestsEqual": true,
+      "fieldsEqual": true,
+      "pass": true
+    },
+    "beforePlacement": {
+      "withOption": {
+        "ok": true,
+        "reason": null,
+        "digest": "4bec9dc5",
+        "encodeCalls": 1,
+        "rasterCalls": 0,
+        "diagnostics": {
+          "path": "fallback",
+          "timelineTicks": 1,
+          "simulatedTicks": 1,
+          "skippedGapTicks": 0,
+          "gapCount": 0,
+          "settleTicks": 0,
+          "paintSeedReplays": 0
+        },
+        "frame": {
+          "width": 512,
+          "height": 512,
+          "tick": 1,
+          "eventIndex": 0,
+          "strokeIndex": 0,
+          "byteLength": 1
+        }
+      },
+      "withoutOption": {
+        "ok": true,
+        "reason": null,
+        "digest": "4bec9dc5",
+        "encodeCalls": 1,
+        "rasterCalls": 0,
+        "diagnostics": {
+          "path": "fallback",
+          "timelineTicks": 1,
+          "simulatedTicks": 1,
+          "skippedGapTicks": 0,
+          "gapCount": 0,
+          "settleTicks": 0,
+          "paintSeedReplays": 0
+        },
+        "frame": {
+          "width": 512,
+          "height": 512,
+          "tick": 1,
+          "eventIndex": 0,
+          "strokeIndex": 0,
+          "byteLength": 1
+        }
+      },
+      "blankDigest": "4bec9dc5",
+      "sameDigest": true,
+      "equalsBlank": true,
+      "pass": true
+    }
+  },
+  "pass": true,
+  "renderer": "WebKit WebGL",
+  "verdict": "MEDIUM-ENGINE CAPTURED"
+}

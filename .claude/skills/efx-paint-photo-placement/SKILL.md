@@ -84,6 +84,26 @@ for the plain ghost; `drawDecalReliefGhostPreview` for the decal relief
 preview). Decal relief depth / normal / AO / the shade fold:
 `Skill("efx-paint-decal-relief")`.
 
+## Blend over the photo (quick 261227-e2b)
+
+- The placement is the Blend's pickup canvas: on a photo frame the underlay
+  base converts (the layer binds it with `basePickup = false`) and the
+  pigment-free Blend dab alone selects it (`basePickupActive()`, `dabBlend`)
+  — the Blend picks the photo's colours up and re-deposits them locally with
+  the brush tip and relief; `photoBaseBound()` widens the Blend guard so a
+  Blend runs on an untouched photo base. Pigment-bearing brushes are
+  UNCHANGED on a photo frame (261220-f3y — no photo pickup).
+- Bake seam: the `photoBaseRaster` bake option binds the app-supplied photo
+  raster at the placement's script position through the adapter
+  `setUnderlay(raster, false)` seam (cumulative active placements, cleared
+  at bake start and after an ON resetSheet replay; a Blend recorded BEFORE
+  the placement never picks the photo up; a missing seam fails closed) —
+  live = committed. Probe `probe/medium-engine --scenario photo-blend`
+  (`baselines/photo-blend.json`).
+- With Ignore paint mask OFF the photo counts as the mask: `uPhotoBase`
+  weights the blank-paper gate union (`cs + ba*(1-cs)`) in the 18
+  gate-bearing base consumers.
+
 ## UI and lifecycle
 
 - Studio overlay: the placement renders as a **wireframe placeholder**

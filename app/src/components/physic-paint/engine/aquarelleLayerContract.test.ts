@@ -688,13 +688,21 @@ describe('aquarelle layer is a compositor pigment layer (56-12)', () => {
   });
 
   it('PHOTO PICKUP GATE (261220-f3y): a photo frame binds the display underlay without the pickup conversion', () => {
-    // quick 261220-f3y: a Reference Paint photo placement is baked INTO the
-    // committed frame (coverage-composite), so the h8y base-pickup conversion
-    // would read the photo's dark pixels as always-wet paint and deposit the
-    // photo's own absorbance. A frame whose script holds a photo placement
-    // keeps the underlay as a DISPLAY base only: basePickup = false, so
-    // Engine.convertUnderlay() releases underlayBase and returns; the neutral
-    // programs stay selected while the display underlay stays bound.
+    // quick 261220-f3y + 261227-e2b: a Reference Paint photo placement is
+    // baked INTO the committed frame (coverage-composite), so the layer binds
+    // the underlay with basePickup = false. The engine's law is now
+    // stroke-scoped: on a photo frame the underlay base converts (a photo
+    // base), and `basePickupActive()` selects it ONLY for the pigment-free
+    // Blend dab (`dabBlend` — the Blend picks the photo's colours up and
+    // deposits them locally); a pigment-bearing Medium dab on a photo frame
+    // stays on 261220-f3y (the neutral programs stay selected — no photo
+    // pickup, the photo's dark pixels never read as always-wet paint). The
+    // Blend start guard widens through `photoBaseBound()` so a Blend can run
+    // on an untouched photo base, and `uPhotoBase` counts the photo base in
+    // the Ignore-paint-mask-OFF blank-paper gate union. The layer-side
+    // contract here is unchanged: a frame whose script holds a photo
+    // placement derives basePickup = false and re-derives it when the script
+    // revision changes.
     const importBlock = layer.slice(0, layer.indexOf("} from '@efxlab/efx-watercolor';"));
     expect(importBlock).toContain('\n  isAquarellePhotoEvent,\n');
     expect(layer).toContain('\n  aquarelleStrokesRevision,\n');

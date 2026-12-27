@@ -1,6 +1,6 @@
 ---
 name: efx-studio-paint
-description: EFX Motion Studio paint engine — entry point and skill router for every paint/compositing change (Physic Paint, Studio watercolor washes, acrylic bristle media). Owns the one dab law (pigment replacement with coverage, the Body cliff) and routes to the focused paint skills (router table in SKILL.md): efx-paint-edge-layer, efx-paint-fibers, efx-paint-emboss-light, efx-paint-solid-bristle, efx-paint-parity-cache, efx-paint-photo-placement, efx-paint-decal-relief, efx-paint-auto-color, efx-paint-editor-composite. Keywords: paint, Studio, Physic Paint, watercolor, acrylic, bristle, compositing, live vs committed, capture merge, auto-color, photo placement, Blend tool, Blender tool, blendStrength, dilution, blendLaw, blendSpread, uBlend, pigment-free Medium stroke, dabBlend, blendIgnoreMask, uBlendIgnoreMask, Ignore paint mask, relief, emboss, edge layer, parity. Load FIRST before touching the aquarelle engine (@efxlab/efx-watercolor), its Studio layers, the key/sheet path, the capture merge, brush/mutation recording, medium records, or anything that changes what the paint looks like.
+description: EFX Motion Studio paint engine — entry point and skill router for every paint/compositing change (Physic Paint, Studio watercolor washes, acrylic bristle media). Owns the one dab law (pigment replacement with coverage, the Body cliff) and routes to the focused paint skills (router table in SKILL.md): efx-paint-edge-layer, efx-paint-fibers, efx-paint-emboss-light, efx-paint-solid-bristle, efx-paint-parity-cache, efx-paint-photo-placement, efx-paint-decal-relief, efx-paint-auto-color, efx-paint-editor-composite. Keywords: paint, Studio, Physic Paint, watercolor, acrylic, bristle, compositing, live vs committed, capture merge, auto-color, photo placement, Blend tool, Blender tool, blendStrength, dilution, blendLaw, blendSpread, uBlend, pigment-free Medium stroke, dabBlend, blendIgnoreMask, uBlendIgnoreMask, Ignore paint mask, photo placement pickup canvas, photoBaseBound, uPhotoBase, photoBaseRaster, basePickupActive, relief, emboss, edge layer, parity. Load FIRST before touching the aquarelle engine (@efxlab/efx-watercolor), its Studio layers, the key/sheet path, the capture merge, brush/mutation recording, medium records, or anything that changes what the paint looks like.
 ---
 
 # EFX Studio Paint — core law and skill router
@@ -186,7 +186,9 @@ Consequences, and they are not negotiable:
   `carrierPass`, `bindGather`, `bristleInk` and the gather consumers read
   it). Guard: a Blend dab breaks before any work unless
   `isSurfaceBristleResponse(this.brush)` AND `P.blendStrength > 0` AND
-  `hasPaint || wetPeak > 0` (inert on a blank, dry sheet). The five
+  `hasPaint || wetPeak > 0 || photoBaseBound()` (inert on a blank, dry
+  sheet; `photoBaseBound()` is true only when the sole base is a photo
+  base — see the photo-base pickup paragraph below). The five
   `s.tool === 'brush'` gates widen only their tool clause for `'blender'`
   (processInput, trace, the motion-blur arm, the stroke-layer gate, the
   stamp/travel paths), and `spacingFrac('blender')` joins the brush arm —
@@ -254,7 +256,31 @@ Consequences, and they are not negotiable:
   `Tip spacing mode` switch. The o78 machinery is DELETED outright — the
   old blender law module, its five programs, the snapshot target and the
   footprint binder are gone (clean break, no back-compat); the Engine
-  `case 'blender'` draws nothing of its own. Probe
+  `case 'blender'` draws nothing of its own. **Photo-base pickup (quick
+  261227-e2b): a photo placement is the Blend's pickup canvas.** On a
+  photo frame the underlay base converts even though the layer binds it
+  with `basePickup = false`; `basePickupActive()` = underlayBase exists
+  AND (underlayPickup OR the active dab is the pigment-free Blend,
+  `dabBlend`), so the Blend dab alone picks the photo's colours up (the
+  convex lerp re-deposits them locally with the brush tip and relief)
+  while a pigment-bearing Medium on a photo frame stays on 261220-f3y (no
+  photo pickup); `photoBaseBound()` (underlayTex + underlayBase +
+  underlayPickup === false) widens the Blend start guard so a Blend runs
+  on an untouched photo base; Ignore paint mask OFF counts the photo base
+  as the mask through the `uPhotoBase`-weighted blank-paper gate union
+  (`cs + ba*(1-cs)`) in the 18 gate-bearing base consumers (the smear
+  union gate and the cover target stay the unweighted h8y union); the bake
+  binds the app-supplied `photoBaseRaster` at the placement's script
+  position through the adapter `setUnderlay(raster, false)` seam
+  (cumulative active placements, cleared at start and after an ON
+  resetSheet replay, Blend-before-placement never picks it up, missing
+  seam fails closed) — live = committed. Probe
+  `probe/medium-engine --scenario photo-blend`
+  (`baselines/photo-blend.json`): `blendOverPhoto` (live = bake digest,
+  red band stays red, blue band turns blue-dominant, far-blank zero),
+  `pigmentControl` (digest + fields equal with/without the photo),
+  `beforePlacement` (photoBaseRaster spy never called, digest equals the
+  blank bake). Probe
   `probe/medium-engine --scenario blender`
   (`BLENDER_SCENE_BRUSH` `bristle-round`, baseline `baselines/blender.json`,
   constants echo `{ diluteSpread: 0.5 }`) — 8 rows: `blankInert`

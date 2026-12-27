@@ -34,14 +34,19 @@ describe('bake photo compositor wiring', () => {
   });
 
   it('imports the compositor and resolves sources through the store decoded image', () => {
+    // quick 261227-e2b: the same import now also carries the photo-base
+    // raster builder (the bake's photoBaseRaster option).
     expect(source).toMatch(
-      /import \{ createAquarellePhotoCompositor \} from '\.\/physicsPaintPhotoPlacementBake';/,
+      /import \{ createAquarellePhotoBaseRaster, createAquarellePhotoCompositor \} from '\.\/physicsPaintPhotoPlacementBake';/,
     );
     expect(source).toMatch(
       /import \{ physicPaintStore \} from '\.\.\/\.\.\/\.\.\/stores\/physicPaintStore';/,
     );
     expect(source.match(/physicPaintStore\.getReferenceSourceBytes\(sourceRef\)/g)).toHaveLength(2);
     expect(source.match(/physicPaintStore\.getDecodedImage\(bytes\)/g)).toHaveLength(2);
-    expect(source.match(/resolveImage: \(sourceRef\) => \{/g)).toHaveLength(2);
+    // quick 261227-e2b: the source resolver is one shared closure per bake —
+    // compositePhotoPlacements and the photoBaseRaster option both read it.
+    expect(source.match(/const resolvePhotoImage = \(sourceRef: string\) => \{/g)).toHaveLength(2);
+    expect(source.match(/resolveImage: resolvePhotoImage/g)).toHaveLength(4);
   });
 });
