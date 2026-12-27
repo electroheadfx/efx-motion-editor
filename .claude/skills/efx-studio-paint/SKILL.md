@@ -1,6 +1,6 @@
 ---
 name: efx-studio-paint
-description: EFX Motion Studio paint engine — entry point and router for every paint/compositing change (Physic Paint, Studio watercolor washes, acrylic bristle media). Owns the one dab law (pigment replacement with coverage, the Body cliff) and routes to the focused paint skills: efx-paint-edge-layer (Opacity / Edge blur / Feather noise / stroke layer), efx-paint-fibers, efx-paint-emboss-light (emboss, light, relief, Replace), efx-paint-solid-bristle (Medium response, tips, SolidTuning, Pressure size), efx-paint-parity-cache (live = committed, bake, KEY = CACHE, capture merge), efx-paint-photo-placement, efx-paint-decal-relief (decal relief, tooth gate, relief grain leveling, pressure taper, pressure-thickness gain, paper emboss, edge-thickness ridge, water dilution, uPaperFond), efx-paint-auto-color, efx-paint-editor-composite (cache → editor flatten, paper pass, fond multiply). Keywords: paint, Studio, Physic Paint, watercolor, acrylic, bristle, compositing, relief depth, decal relief, paper tooth, paper grain, relief grain leveling, MEDIUM_BURIAL_THICKNESS, evalBase, reliefTaper, reliefPressure, thicknessGain, uReliefPressure, reliefEdge, uRidgeAmount, edge ridge, RIDGE_GLSL, RIDGE_GAIN, reliefDilute, uPaperFond, fondComp, live vs committed, capture merge, auto-color, photo placement, stroke end cap, end-cap tail, pen-lift collapse, uEndCap, Blend tool, Blender tool, blendStrength, dilution, blendLaw, blendSpread, blendWeight, BLEND_DILUTE_SPREAD, uBlend, pigment-free Medium stroke, dabBlend, Blend context, canvas pickup blend, Blend blank-paper gate. Load FIRST before touching the aquarelle engine (@efxlab/efx-watercolor), its Studio layers, the key/sheet path, the capture merge, brush/mutation recording, medium records, or anything that changes what the paint looks like.
+description: EFX Motion Studio paint engine — entry point and router for every paint/compositing change (Physic Paint, Studio watercolor washes, acrylic bristle media). Owns the one dab law (pigment replacement with coverage, the Body cliff) and routes to the focused paint skills: efx-paint-edge-layer (Opacity / Edge blur / Feather noise / stroke layer), efx-paint-fibers, efx-paint-emboss-light (emboss, light, relief, Replace), efx-paint-solid-bristle (Medium response, tips, SolidTuning, Pressure size), efx-paint-parity-cache (live = committed, bake, KEY = CACHE, capture merge), efx-paint-photo-placement, efx-paint-decal-relief (decal relief, tooth gate, relief grain leveling, pressure taper, pressure-thickness gain, paper emboss, edge-thickness ridge, water dilution, uPaperFond), efx-paint-auto-color, efx-paint-editor-composite (cache → editor flatten, paper pass, fond multiply). Keywords: paint, Studio, Physic Paint, watercolor, acrylic, bristle, compositing, relief depth, decal relief, paper tooth, paper grain, relief grain leveling, MEDIUM_BURIAL_THICKNESS, evalBase, reliefTaper, reliefPressure, thicknessGain, uReliefPressure, reliefEdge, uRidgeAmount, edge ridge, RIDGE_GLSL, RIDGE_GAIN, reliefDilute, uPaperFond, fondComp, live vs committed, capture merge, auto-color, photo placement, stroke end cap, end-cap tail, pen-lift collapse, uEndCap, Blend tool, Blender tool, blendStrength, dilution, blendLaw, blendSpread, blendWeight, BLEND_DILUTE_SPREAD, uBlend, pigment-free Medium stroke, dabBlend, Blend context, canvas pickup blend, Blend blank-paper gate, blendIgnoreMask, uBlendIgnoreMask, Ignore paint mask, paint mask. Load FIRST before touching the aquarelle engine (@efxlab/efx-watercolor), its Studio layers, the key/sheet path, the capture merge, brush/mutation recording, medium records, or anything that changes what the paint looks like.
 ---
 
 # EFX Studio Paint — core law and skill router
@@ -205,9 +205,9 @@ Consequences, and they are not negotiable:
   (`if (uBlend > 0.5 && uTravel <= 0.0) pickup = 1.0`); the three gather
   consumers (`bristleDepositFS`, `bristleCoverFS`, `bristleCoverLayerFS`)
   mix the smear wet argument to 1 (`mix(wetAt(vUv), 1.0, uBlend)`) and
-  gate the blank-paper deposit (`a *= smoothstep(0.55, 0.85,
-  clamp(texture(uSnapB, vUv).a / uBodyFloor, 0.0, 1.0))`) — carried colour
-  never lands on blank paper. No pigment print: `beginBristles` seeds the
+  carry the blank-paper gate (`a *= smoothstep(0.55, 0.85,
+  clamp(texture(uSnapB, vUv).a / uBodyFloor, 0.0, 1.0))`) — conditional on
+  the `blendIgnoreMask` option below. No pigment print: `beginBristles` seeds the
   two pigment rows (`a`, `b`) all zeros on a Blend dab (the state/shape
   rows stay the brush's; `this.pigment` never enters the reservoir), and
   both the carrier and `bindGather` bind `ZERO_PIGMENT` for
@@ -223,13 +223,31 @@ Consequences, and they are not negotiable:
   inherits the Medium's `emboss`, `reliefEdge`, `reliefPressure`), the
   replace erode and level/burial paths. No water, no splat, no fluid
   push. Canonical keys `blendStrength` and `dilution` 0..100 default 50
-  (engine 0.5). Blend context (quick 261226-qeu-02): top bar `Brush size`
+  (engine 0.5). **`blendIgnoreMask` (quick 261227-ctf): the Blend tool's
+  paint-mask option — canonical 0..100, default 100 (ON = ignore the
+  paint mask).** Engine `Params.blendIgnoreMask` 0..1 (default 1) via
+  `toEngineParams` (absent/non-finite → default 100 → 1; numeric key,
+  absent = ON). The `uBlendIgnoreMask` uniform (1 = ignore) is declared
+  in the three gather-consumer shaders (`bristleDepositFS`,
+  `bristleCoverFS`, `bristleCoverLayerFS` — NOT the carrier) and bound in
+  `bindGather` beside `uBlend` from `this.params.blendIgnoreMask`; the
+  gate condition is `if (uBlend > 0.5 && uBlendIgnoreMask < 0.5) a *=
+  smoothstep(0.55, 0.85, clamp(texture(uSnapB, vUv).a / uBodyFloor, 0.0,
+  1.0));` — ON skips the gate (the carried canvas colour deposits onto
+  blank pixels through the same convex lerp; blank far from paint stays
+  blank because the carried colour is 0 there), OFF runs the gate (the
+  261226-qeu masked law, byte-identical). The Blend context Paint tab
+  renders the "Ignore paint mask" switch row beside Blend strength /
+  Dilution (fixed, blender-only; the top bar keeps its three rows); the
+  option is recorded per stroke (medium records carry 100;
+  `AQUARELLE_GLOBAL_KEYS` + defaults 100). Blend context (quick 261226-qeu-02): top bar `Brush size`
   / `Blend strength` / `Dilution`; Paint tab = Tool dropdown, the Brush
   response dropdown (the Medium family — `brushGroupsForTool('blender')`
   returns the non-watercolor groups, `responseVisible` includes
   `'blender'`, a pick through `selectAquarelleTip` / `pickAquarelleBrush`
   keeps the Blend tool selected), the compact tip picker, `Brush size`,
-  `Blend strength`, `Dilution` and the Relief group rows (`Emboss`,
+  `Blend strength`, `Dilution`, the `Ignore paint mask` switch and the
+  Relief group rows (`Emboss`,
   `Edge thickness`, `Pressure thickness` — the Medium's own keys);
   hidden: `Pigment` (`load`), `Blend` (`pickup`), `Refill`, `Viscosity`,
   drying/noise/fibers/watercolor rows, the fixed Opacity / Grain rows, the
@@ -239,7 +257,7 @@ Consequences, and they are not negotiable:
   `case 'blender'` draws nothing of its own. Probe
   `probe/medium-engine --scenario blender`
   (`BLENDER_SCENE_BRUSH` `bristle-round`, baseline `baselines/blender.json`,
-  constants echo `{ diluteSpread: 0.5 }`) — 7 rows: `blankInert`
+  constants echo `{ diluteSpread: 0.5 }`) — 8 rows: `blankInert`
   (blendStrength-0 control digest equality), `borderBlend` (red|blue
   border mixes — overlap gain, mixed-texel census gain, bounded colour:
   post magnitude ≤ pre max, no darkening, band interiors keep their
@@ -248,7 +266,11 @@ Consequences, and they are not negotiable:
   RMS and structure ratio vs an isotropic blur — gather lanes are
   present, not a blur), `reliefDeposit` (thickness rise + edge-thickness
   ridge contrast, same texels), `coupled` (colour and relief share the
-  gather coverage), `replay` (digest equality), `screen` (live digest
+  gather coverage), `maskIgnore` (the ON/OFF paired-arm evidence: ON arm
+  omits the key — carried colour rises on the blank band past the bar;
+  OFF arm `blendIgnoreMask: 0` keeps it blank; a far-blank rect stays
+  zero; the legacy rows pin `blendIgnoreMask: 0` — the 261226-qeu masked
+  evidence), `replay` (digest equality), `screen` (live digest
   evidence).
 
 ## Paint skill family — load the focused skill(s) for the surface you touch

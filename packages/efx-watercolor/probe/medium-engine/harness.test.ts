@@ -4372,6 +4372,12 @@ describe('the --angle operand (261208-ize task 1)', () => {
 //                     0 vs 100 paired arms)
 //    coupled          colour and relief share the gather coverage (the
 //                     colour change map sits inside the relief footprint)
+//    maskIgnore       quick 261227-ctf: the Blend paint-mask option — ON arm
+//                     (key omitted, default-ON path) deposits carried colour
+//                     on the blank band past the bar, OFF arm (blendIgnoreMask
+//                     0) keeps it blank (the 261226-qeu gate), far-blank rect
+//                     stays zero. The legacy rows pin blendIgnoreMask 0 (the
+//                     masked-law evidence they were recorded for, byte-identical)
 //    replay           configure()/toEngineParams replays to identical digests
 //    screen           live/committed screen digests (evidence only, no pass)
 // ============================================================
@@ -4385,6 +4391,7 @@ describe('the blender scene registration (quick 261226-qeu, pigment-free Medium 
     'gatherStructure',
     'reliefDeposit',
     'coupled',
+    'maskIgnore',
     'replay',
     'screen',
   ]
@@ -4435,7 +4442,7 @@ describe('the blender scene registration (quick 261226-qeu, pigment-free Medium 
     }
   })
 
-  it('carries the scene helpers and all seven rows in the baseline', () => {
+  it('carries the scene helpers and all eight rows in the baseline', () => {
     for (const helper of [
       'function blenderStrokeParams(',
       'function blenderEntry(',
@@ -4474,7 +4481,7 @@ describe('the blender scene registration (quick 261226-qeu, pigment-free Medium 
     expect(BLENDER.verdict).toBe('MEDIUM-ENGINE CAPTURED')
     expect(BLENDER.visibleAlphaSamples).toBeGreaterThan(0)
     expect(BLENDER.visibleAlphaMaxDelta).toBe(0)
-    for (const row of BLENDER_ROWS.slice(0, 6)) {
+    for (const row of BLENDER_ROWS.slice(0, 7)) {
       expect(BLENDER.rows[row].pass, `${row} must pass in the baseline`).toBe(true)
     }
     // The screen row is evidence only — its digest pair differs by
@@ -4504,6 +4511,8 @@ describe('the blender scene registration (quick 261226-qeu, pigment-free Medium 
       coupledShare: 0.05,
       coupledMinTexels: 10,
       coupledWithinMin: 0.5,
+      maskColourRiseMin: 20000,
+      maskCoverRiseMin: 180,
     })
   })
 
@@ -4521,7 +4530,7 @@ describe('the blender scene registration (quick 261226-qeu, pigment-free Medium 
     expect(row.before.digest).toBe(row.after.digest)
   })
 
-  it('records the new-law row evidence (border blend, gather structure, relief, coupled, replay)', () => {
+  it('records the new-law row evidence (border blend, gather structure, relief, coupled, maskIgnore, replay)', () => {
     const T = BLENDER.thresholds
     // border-blend: the seam stroke mixes the two colours with BOUNDED
     // colour — the overlap and the mixed census grow, neither the per-texel
@@ -4584,6 +4593,34 @@ describe('the blender scene registration (quick 261226-qeu, pigment-free Medium 
     expect(coupled.relief.changed).toBeGreaterThanOrEqual(T.coupledMinTexels)
     expect(coupled.overlap.colourWithinRelief).toBeGreaterThanOrEqual(T.coupledWithinMin)
     expect(coupled.pass).toBe(true)
+    // maskIgnore (quick 261227-ctf): the Blend paint-mask option — the ON arm
+    // (blendIgnoreMask omitted, the default-ON path) deposits carried colour
+    // on the blank band past the bar; the OFF arm (blendIgnoreMask 0) keeps
+    // the band blank (the 261226-qeu gate); a far-blank rect stays zero.
+    const mask = BLENDER.rows.maskIgnore
+    expect(mask.rect.x1).toBeGreaterThan(mask.rect.x0)
+    expect(mask.farRect.x1).toBeGreaterThan(mask.farRect.x0)
+    for (const arm of [mask.on, mask.off]) {
+      expect(arm.pre.colour).toBeLessThanOrEqual(T.fieldZeroMax)
+      expect(arm.pre.cover).toBeLessThanOrEqual(T.fieldZeroMax)
+    }
+    expect(mask.on.colourRise).toBeGreaterThanOrEqual(T.maskColourRiseMin)
+    expect(mask.on.coverRise).toBeGreaterThanOrEqual(T.maskCoverRiseMin)
+    expect(mask.on.colourRise).toBeCloseTo(mask.on.post.colour - mask.on.pre.colour, 6)
+    expect(mask.on.coverRise).toBeCloseTo(mask.on.post.cover - mask.on.pre.cover, 6)
+    expect(mask.on.post.colour).toBeGreaterThan(mask.on.pre.colour)
+    expect(mask.on.post.cover).toBeGreaterThan(mask.on.pre.cover)
+    expect(mask.off.post.colour).toBeLessThanOrEqual(T.fieldZeroMax)
+    expect(mask.off.post.cover).toBeLessThanOrEqual(T.fieldZeroMax)
+    expect(mask.far.colour).toBeLessThanOrEqual(T.fieldZeroMax)
+    expect(mask.far.cover).toBeLessThanOrEqual(T.fieldZeroMax)
+    expect(mask.pass).toBe(true)
+    // The paired arms differ only by the option: the ON arm OMITS the key (the
+    // missing-key path), the OFF arm passes 0; blendIgnoreMask folds only when
+    // defined (an undefined fold would leak the key into the ON arm).
+    expectContains(PROBE, "if (opts.blendIgnoreMask !== undefined) bag['blendIgnoreMask'] = opts.blendIgnoreMask")
+    expectContains(PROBE, 'const maskOn = maskArm({})')
+    expectContains(PROBE, 'const maskOff = maskArm({ blendIgnoreMask: 0 })')
     // replay: identical digests on every gate and per-lane byte diff 0.
     const replay = BLENDER.rows.replay
     expect(replay.a).toEqual(replay.b)

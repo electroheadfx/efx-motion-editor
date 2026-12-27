@@ -10145,6 +10145,7 @@ interface BlenderStrokeOpts {
   readonly reliefPressure?: number
   readonly blendStrength?: number
   readonly dilution?: number
+  readonly blendIgnoreMask?: number
   readonly params?: Readonly<Record<string, number>>
 }
 
@@ -10157,6 +10158,9 @@ function blenderStrokeParams(opts: BlenderStrokeOpts = {}): Record<string, numbe
   if (opts.reliefPressure !== undefined) bag['reliefPressure'] = opts.reliefPressure
   if (opts.blendStrength !== undefined) bag['blendStrength'] = opts.blendStrength
   if (opts.dilution !== undefined) bag['dilution'] = opts.dilution
+  // 261227-ctf: folded ONLY when defined — the ON arm omits the key entirely
+  // (the absent-key path through toEngineParams -> default 100 -> engine 1).
+  if (opts.blendIgnoreMask !== undefined) bag['blendIgnoreMask'] = opts.blendIgnoreMask
   return bag
 }
 
@@ -16467,6 +16471,8 @@ function run(
         coupledBlend: BLENDER_MUTATION_BASE + 0x52,
         screenUnderlay: BLENDER_MUTATION_BASE + 0x60,
         screenBlend: BLENDER_MUTATION_BASE + 0x61,
+        maskUnderlay: BLENDER_MUTATION_BASE + 0x70,
+        maskBlend: BLENDER_MUTATION_BASE + 0x71,
       } as const
       const brushEntry = (
         points: readonly AquarellePoint[],
@@ -16503,6 +16509,11 @@ function run(
         coupledShare: 0.05,
         coupledMinTexels: 10,
         coupledWithinMin: 0.5,
+        // 261227-ctf: measured ON rises on the blank band = colour 40920.78 /
+        // cover 372.16 (rect 61x62); the minima sit at ~half the measured
+        // evidence (a real deposit passes with ~2x margin), never loosened.
+        maskColourRiseMin: 20000,
+        maskCoverRiseMin: 180,
       }
 
       const blankAllZero = (s: { colour: number; relief: number; cover: number; wet: number }) =>
@@ -16566,6 +16577,15 @@ function run(
           controlBefore.digest === controlAfter.digest,
       }
 
+      // quick 261227-ctf: rows (i)-(v), (vii) and (viii) below are the
+      // 261226-qeu masked-law evidence, recorded under the blank-paper gate.
+      // The new default is blendIgnoreMask 100 (ON = ignore the paint mask), so
+      // each legacy Blend stroke that draws pins blendIgnoreMask 0 explicitly:
+      // OFF reproduces the recorded baseline byte-identically (measured), while
+      // the maskIgnore row (its ON arm OMITS the key — the default-ON path)
+      // owns the new-option evidence. The mask gate is active at Body 0 (the
+      // cover ceiling is 0.5, not 1), so the legacy numbers do NOT hold on the
+      // default-ON path (e.g. borderBlend overlap gain -0.1777 vs 0.02 min).
       // Row (ii) — border-blend: two dry bands meet at the seam x = 0.5 (red
       // centred at 0.44, blue at 0.56, size 32, brush = bristle-round — their
       // soft edges abut across x = 0.5 so the seam carries both pigments).
@@ -16641,7 +16661,7 @@ function run(
       paint(
         blendEntry(
           blenderRunVertical(BLENDER_SOURCE_X, BLENDER_ROW_Y - 0.08, BLENDER_ROW_Y + 0.08, 1),
-          { size: 12, blendStrength: 50, dilution: 50 },
+          { size: 12, blendStrength: 50, dilution: 50, blendIgnoreMask: 0 },
           mut.borderBlend,
         ),
       )
@@ -16775,7 +16795,7 @@ function run(
       paint(
         blendEntry(
           blenderRun(BLENDER_ROW_Y, 0.25, 0.75, 1),
-          { size: 32, emboss: 100, blendStrength: 50, dilution: 0 },
+          { size: 32, emboss: 100, blendStrength: 50, dilution: 0, blendIgnoreMask: 0 },
           mut.gsBlend,
         ),
       )
@@ -16822,7 +16842,7 @@ function run(
       paint(
         blendEntry(
           blenderRun(BLENDER_ROW_Y, 0.25, 0.75, 1),
-          { size: 32, emboss: 100, blendStrength: 50, dilution: 0 },
+          { size: 32, emboss: 100, blendStrength: 50, dilution: 0, blendIgnoreMask: 0 },
           mut.reliefBlend,
         ),
       )
@@ -16836,7 +16856,7 @@ function run(
         paint(
           blendEntry(
             blenderRun(BLENDER_ROW_Y, 0.25, 0.75, 1),
-            { size: 32, emboss: 100, blendStrength: 50, dilution: 0, reliefEdge },
+            { size: 32, emboss: 100, blendStrength: 50, dilution: 0, reliefEdge, blendIgnoreMask: 0 },
             mut.ridgeBlend,
           ),
         )
@@ -16918,7 +16938,7 @@ function run(
       paint(
         blendEntry(
           blenderRun(BLENDER_ROW_Y, 0.38, 0.62, 1),
-          { size: 32, emboss: 100, blendStrength: 50, dilution: 0 },
+          { size: 32, emboss: 100, blendStrength: 50, dilution: 0, blendIgnoreMask: 0 },
           mut.coupledBlend,
         ),
       )
@@ -16951,7 +16971,80 @@ function run(
           coupledOverlap.colourWithinRelief >= thresholds.coupledWithinMin,
       }
 
-      // Row (vi) — replay: the same recorded source + Blend sequence driven
+      // Row (vi) — maskIgnore: the Blend tool's paint-mask option (261227-ctf).
+      // Paired arms on a fresh sheet each, the SAME underlay and Blend mutation
+      // ids (identical trace seed — the only variable is the option): a size-32
+      // painted bar, then a size-32 Blend stroke that enters over the bar and
+      // carries its picked-up colour past the bar's end onto blank paper. ON arm
+      // omits blendIgnoreMask (the default-ON path) — the carried canvas colour
+      // deposits on the blank band past the bar; OFF arm passes
+      // blendIgnoreMask 0 — the 261226-qeu gate keeps that band blank. A
+      // far-blank rect (outside both footprints) stays zero on the ON arm.
+      const maskRect: EdgeRect = {
+        x0: Math.round(0.64 * sheet),
+        x1: Math.round(0.76 * sheet),
+        y0: Math.round(0.44 * sheet),
+        y1: Math.round(0.56 * sheet),
+      }
+      const maskFarRect: EdgeRect = {
+        x0: Math.round(0.04 * sheet),
+        x1: Math.round(0.2 * sheet),
+        y0: Math.round(0.02 * sheet),
+        y1: Math.round(0.14 * sheet),
+      }
+      const maskArm = (opts: BlenderStrokeOpts) => {
+        freshSheet()
+        paint(brushEntry(blenderRun(BLENDER_ROW_Y, 0.2, 0.48, 1), STROKE_COLOR, { size: 32, emboss: 0 }, mut.maskUnderlay))
+        const pre = blenderRectSums(engine, sheet, maskRect)
+        paint(
+          blendEntry(
+            blenderRun(BLENDER_ROW_Y, 0.16, 0.78, 1),
+            { size: 32, blendStrength: 50, dilution: 50, ...opts },
+            mut.maskBlend,
+          ),
+        )
+        const post = blenderRectSums(engine, sheet, maskRect)
+        const far = blenderRectSums(engine, sheet, maskFarRect)
+        return {
+          pre,
+          post,
+          colourRise: round6(post.colour - pre.colour),
+          coverRise: round6(post.cover - pre.cover),
+          far,
+        }
+      }
+      const maskOn = maskArm({})
+      const maskOff = maskArm({ blendIgnoreMask: 0 })
+      const rowMaskIgnore = {
+        rect: maskRect,
+        farRect: maskFarRect,
+        on: {
+          pre: maskOn.pre,
+          post: maskOn.post,
+          colourRise: maskOn.colourRise,
+          coverRise: maskOn.coverRise,
+        },
+        off: {
+          pre: maskOff.pre,
+          post: maskOff.post,
+          colourRise: maskOff.colourRise,
+          coverRise: maskOff.coverRise,
+        },
+        far: maskOn.far,
+        pass:
+          Math.abs(maskOn.pre.colour) <= thresholds.fieldZeroMax &&
+          Math.abs(maskOn.pre.cover) <= thresholds.fieldZeroMax &&
+          Math.abs(maskOff.pre.colour) <= thresholds.fieldZeroMax &&
+          Math.abs(maskOff.pre.cover) <= thresholds.fieldZeroMax &&
+          maskOn.colourRise >= thresholds.maskColourRiseMin &&
+          maskOn.coverRise >= thresholds.maskCoverRiseMin &&
+          Math.abs(maskOff.post.colour) <= thresholds.fieldZeroMax &&
+          Math.abs(maskOff.post.cover) <= thresholds.fieldZeroMax &&
+          Math.abs(maskOn.far.colour) <= thresholds.fieldZeroMax &&
+          Math.abs(maskOn.far.cover) <= thresholds.fieldZeroMax,
+      }
+
+      // Row (vii) — replay: the same recorded source + Blend sequence driven
       // twice (fresh sheet each) through configure()/toEngineParams — every
       // digest must be identical.
       const replaySource = brushEntry(
@@ -16962,7 +17055,7 @@ function run(
       )
       const replayBlend = blendEntry(
         blenderRun(BLENDER_ROW_Y, BLENDER_SWEEP_X0, BLENDER_SWEEP_X1, 1),
-        { size: 12, blendStrength: 100, dilution: 50 },
+        { size: 12, blendStrength: 100, dilution: 50, blendIgnoreMask: 0 },
         mut.replayBlend,
       )
       const replaySeq = () => {
@@ -17004,7 +17097,7 @@ function run(
           replayA.digests.fields === replayB.digests.fields,
       }
 
-      // Row (vii) — live/committed screen digests: an open Blend stroke on the
+      // Row (viii) — live/committed screen digests: an open Blend stroke on the
       // solid canvas, read live (before the last sample + scriptEnd) and
       // committed, with their per-byte diff. Leaves the sheet painted for the
       // report's own exports (a non-bristle capture must carry visible ink).
@@ -17013,7 +17106,7 @@ function run(
       const screenStroke = makeStroke(
         blendEntry(
           blenderRun(BLENDER_ROW_Y, BLENDER_SWEEP_X0, BLENDER_SWEEP_X1, 1),
-          { size: 12, blendStrength: 100, dilution: 25 },
+          { size: 12, blendStrength: 100, dilution: 25, blendIgnoreMask: 0 },
           mut.screenBlend,
         ),
       )
@@ -17034,6 +17127,7 @@ function run(
         gatherStructure: rowGatherStructure,
         reliefDeposit: rowReliefDeposit,
         coupled: rowCoupled,
+        maskIgnore: rowMaskIgnore,
         replay: rowReplay,
         screen: rowScreen,
       }
@@ -17048,6 +17142,7 @@ function run(
           rowGatherStructure.pass &&
           rowReliefDeposit.pass &&
           rowCoupled.pass &&
+          rowMaskIgnore.pass &&
           rowReplay.pass,
       }
     }

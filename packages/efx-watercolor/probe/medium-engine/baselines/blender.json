@@ -6,8 +6,8 @@
   "body": null,
   "light": null,
   "wetMode": 1,
-  "bakeMs": 3984,
-  "renderMs": 32,
+  "bakeMs": 4237,
+  "renderMs": 24,
   "width": 512,
   "height": 512,
   "digestPaper": "1a37a3b7",
@@ -41,7 +41,9 @@
     "ridgeContrastMin": 0.1,
     "coupledShare": 0.05,
     "coupledMinTexels": 10,
-    "coupledWithinMin": 0.5
+    "coupledWithinMin": 0.5,
+    "maskColourRiseMin": 20000,
+    "maskCoverRiseMin": 180
   },
   "rows": {
     "blankInert": {
@@ -730,6 +732,59 @@
         "colourWithinRelief": 1,
         "reliefWithinColour": 0.8583,
         "jaccard": 0.8583
+      },
+      "pass": true
+    },
+    "maskIgnore": {
+      "rect": {
+        "x0": 328,
+        "x1": 389,
+        "y0": 225,
+        "y1": 287
+      },
+      "farRect": {
+        "x0": 20,
+        "x1": 102,
+        "y0": 10,
+        "y1": 72
+      },
+      "on": {
+        "pre": {
+          "colour": 0,
+          "relief": 0,
+          "cover": 0,
+          "wet": 0
+        },
+        "post": {
+          "colour": 40920.781245,
+          "relief": 0,
+          "cover": 372.163877,
+          "wet": 0
+        },
+        "colourRise": 40920.781245,
+        "coverRise": 372.163877
+      },
+      "off": {
+        "pre": {
+          "colour": 0,
+          "relief": 0,
+          "cover": 0,
+          "wet": 0
+        },
+        "post": {
+          "colour": 0,
+          "relief": 0,
+          "cover": 0,
+          "wet": 0
+        },
+        "colourRise": 0,
+        "coverRise": 0
+      },
+      "far": {
+        "colour": 0,
+        "relief": 0,
+        "cover": 0,
+        "wet": 0
       },
       "pass": true
     },
