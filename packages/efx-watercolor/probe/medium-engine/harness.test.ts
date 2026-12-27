@@ -3559,8 +3559,8 @@ describe('the edge-blur scene registration (261128-r9p)', () => {
     // relaxed).
     expectContains(PROBE, "raw !== 'relief-blur' && raw !== 'edge-blur' && raw !== 'solid-mixed'")
     expectContains(RUN, "scenarioRaw !== 'relief-blur' && scenarioRaw !== 'edge-blur' && scenarioRaw !== 'solid-mixed'")
-    expectContains(PROBE, "raw !== 'edge-blur' && raw !== 'solid-mixed' && raw !== 'solid-twin' && raw !== 'solid-parity' && raw !== 'solid-emboss-pair' && raw !== 'relief-replace-pair' && raw !== 'tooth-burial' && raw !== 'blender' && raw !== 'photo-blend')")
-    expectContains(RUN, "scenarioRaw !== 'edge-blur' && scenarioRaw !== 'solid-mixed' && scenarioRaw !== 'solid-twin' && scenarioRaw !== 'solid-parity' && scenarioRaw !== 'solid-emboss-pair' && scenarioRaw !== 'relief-replace-pair' && scenarioRaw !== 'tooth-burial' && scenarioRaw !== 'blender' && scenarioRaw !== 'photo-blend')")
+    expectContains(PROBE, "raw !== 'edge-blur' && raw !== 'solid-mixed' && raw !== 'solid-twin' && raw !== 'solid-parity' && raw !== 'solid-emboss-pair' && raw !== 'relief-replace-pair' && raw !== 'tooth-burial' && raw !== 'blender' && raw !== 'photo-blend' && raw !== 'color-stops')")
+    expectContains(RUN, "scenarioRaw !== 'edge-blur' && scenarioRaw !== 'solid-mixed' && scenarioRaw !== 'solid-twin' && scenarioRaw !== 'solid-parity' && scenarioRaw !== 'solid-emboss-pair' && scenarioRaw !== 'relief-replace-pair' && scenarioRaw !== 'tooth-burial' && scenarioRaw !== 'blender' && scenarioRaw !== 'photo-blend' && scenarioRaw !== 'color-stops')")
     // The message name sits BEFORE the pinned tail: the khp adjacency
     // `"edge-rim", "pickup-under" or "bristle-tip"` and the terminal
     // `or "bristle-tip")` clause both survive untouched.
@@ -3938,7 +3938,7 @@ describe('the solid scenes registration (261206-gjh Q2b)', () => {
     expectContains(PROBE, "if (scenario === 'solid-parity') {")
     expectContains(
       RUN,
-      'relief-blur|edge-blur|solid-mixed|solid-twin|solid-parity|solid-emboss-pair|relief-replace-pair|tooth-burial|blender|photo-blend]',
+      'relief-blur|edge-blur|solid-mixed|solid-twin|solid-parity|solid-emboss-pair|relief-replace-pair|tooth-burial|blender|photo-blend|color-stops]',
     )
     // The shared stroke loop is a no-op for the scenes that drive themselves.
     expectContains(
@@ -4140,7 +4140,7 @@ describe('the relief-replace-pair scene registration (quick 261220-owk)', () => 
     expectContains(COMPARE, "data.scenario === 'relief-replace-pair'")
     expectContains(RUN, '"relief-replace-pair", ')
     expectContains(PROBE, '"relief-replace-pair", ')
-    expectContains(RUN, 'solid-emboss-pair|relief-replace-pair|tooth-burial|blender|photo-blend]')
+    expectContains(RUN, 'solid-emboss-pair|relief-replace-pair|tooth-burial|blender|photo-blend|color-stops]')
     expectContains(RUN, "scenarioRaw === 'relief-replace-pair' && sizeRaw === undefined")
     // quick 261225-hvk: the blender scene's tail follows tooth-burial; the
     // tooth-burial pins above keep their boundary and the blender block below
@@ -4181,7 +4181,7 @@ describe('the tooth-burial v3 scene registration (quick 261222-fhh)', () => {
     expectContains(COMPARE, "data.scenario === 'tooth-burial'")
     expectContains(RUN, '"tooth-burial", ')
     expectContains(PROBE, '"tooth-burial", ')
-    expectContains(RUN, 'relief-replace-pair|tooth-burial|blender|photo-blend]')
+    expectContains(RUN, 'relief-replace-pair|tooth-burial|blender|photo-blend|color-stops]')
     expectContains(RUN, "scenarioRaw === 'tooth-burial' && sizeRaw === undefined")
     // The probe reads the SHIPPED Law 1 / Law 2 constants, never a private copy.
     expectContains(PROBE, "from '../../src/playground/toothGate'")
@@ -4412,7 +4412,7 @@ describe('the blender scene registration (quick 261226-qeu, pigment-free Medium 
     expectContains(PROBE, "raw !== 'blender'")
     expectContains(RUN, '"blender", ')
     expectContains(PROBE, '"blender", ')
-    expectContains(RUN, '|tooth-burial|blender|photo-blend]')
+    expectContains(RUN, '|tooth-burial|blender|photo-blend|color-stops]')
     expectContains(RUN, "scenarioRaw === 'blender' && sizeRaw === undefined")
     // The blender scene still registers the probe tip mask — the registry arm joins.
     expectContains(PROBE, "if (scenario === 'bristle-tip' || scenario === 'blender' || scenario === 'photo-blend') registerProbeTip()")
@@ -4643,6 +4643,7 @@ describe('the blender scene registration (quick 261226-qeu, pigment-free Medium 
       'bristle-edge-1080.json',
       'bristle-round-body0-1080.json',
       'bristle-wet-1080.json',
+      'color-stops.json',
       'cover-advect.json',
       'cover-lift.json',
       'cover-over-wet-prefix.json',
@@ -4711,7 +4712,7 @@ describe('the photo-blend scene registration (quick 261227-e2b)', () => {
     expectContains(PROBE, "raw !== 'photo-blend'")
     expectContains(RUN, '"photo-blend", ')
     expectContains(PROBE, '"photo-blend", ')
-    expectContains(RUN, '|tooth-burial|blender|photo-blend]')
+    expectContains(RUN, '|tooth-burial|blender|photo-blend|color-stops]')
     expectContains(RUN, "scenarioRaw === 'photo-blend' && sizeRaw === undefined")
     // The probe tip mask registry arm joins, and the closed-list message
     // names the scene BEFORE the pinned tail clause.
@@ -4801,5 +4802,106 @@ describe('the photo-blend scene registration (quick 261227-e2b)', () => {
     expect(before.withOption.diagnostics.path).toBe('fallback')
     expect(before.withOption.digest).toBe(before.withoutOption.digest)
     expect(before.withOption.digest).toBe(before.blankDigest)
+  })
+})
+
+// ============================================================
+//  quick 261227-ikj — the color-stops scene: the per-stroke
+//  auto-colour continuous stops. One brush stroke in red whose
+//  colour steps to blue at sample 8 through the payload's
+//  colorStops slot (the same toStudioStroke chain the app
+//  records).
+//
+//  The scenario drives three rows on a 512 sheet:
+//    segmentColour  the left rect stays red, the right rect turns
+//                   blue-dominant, a far-blank rect stays zero
+//    replayDigest   two fresh replays of the stops stroke produce
+//                   equal digests; the no-stops control differs
+//    liveVsReplay   the live pigment-swap arm (setPigment at the
+//                   stop sample) equals the replay digest and the
+//                   right rect stays blue-dominant
+// ============================================================
+
+describe('medium-engine probe — color-stops scenario', () => {
+  const BASELINES = resolve(HERE, 'baselines')
+  const COLOR_STOPS = JSON.parse(readFileSync(resolve(BASELINES, 'color-stops.json'), 'utf8'))
+  const COLOR_STOPS_ROWS = ['segmentColour', 'replayDigest', 'liveVsReplay']
+
+  it('registers the additive color-stops scene in both closed lists and the usage', () => {
+    expectContains(PROBE, "if (scenario === 'color-stops') {")
+    expectContains(PROBE, "if (scenario === 'color-stops') return")
+    expectContains(PROBE, 'let colorStopsCapture')
+    expectContains(
+      PROBE,
+      "const colorStopsReport = scenario === 'color-stops' && colorStopsCapture !== null ? colorStopsCapture : {}",
+    )
+    expectContains(PROBE, '...colorStopsReport,')
+    expectContains(PROBE, 'readonly colorStops?: readonly AquarelleColorStop[]')
+    expectContains(PROBE, '...(entry.colorStops !== undefined ? { colorStops: entry.colorStops } : {}),')
+    expectContains(PROBE, "|| scenario === 'color-stops'")
+    expectContains(PROBE, "&& raw !== 'color-stops'")
+    expectContains(RUN, "scenarioRaw !== 'color-stops'")
+    expectContains(RUN, '"color-stops", ')
+    expectContains(RUN, '|photo-blend|color-stops]')
+    expectContains(RUN, "scenarioRaw === 'color-stops' && sizeRaw === undefined")
+  })
+
+  it('carries the scene helpers and the three rows in the baseline', () => {
+    expect(Object.keys(COLOR_STOPS.rows)).toEqual(COLOR_STOPS_ROWS)
+    expect(COLOR_STOPS.gate).toBe('color-stops')
+    expect(COLOR_STOPS.scenario).toBe('color-stops')
+    expect(COLOR_STOPS.brush).toBe('bristle-round')
+    expect(COLOR_STOPS.width).toBe(512)
+    expect(COLOR_STOPS.height).toBe(512)
+    expect(COLOR_STOPS.pass).toBe(true)
+    expect(COLOR_STOPS.verdict).toBe('MEDIUM-ENGINE CAPTURED')
+    for (const row of COLOR_STOPS_ROWS) {
+      expect(COLOR_STOPS.rows[row].pass, `${row} must pass in the baseline`).toBe(true)
+    }
+  })
+
+  it('echoes the measured thresholds in the baseline', () => {
+    expect(COLOR_STOPS.thresholds).toEqual({
+      fieldZeroMax: 0.000001,
+      leftRedShareMin: 0.5,
+      rightBlueShareMin: 0.26,
+      leftColourMin: 2700,
+      rightColourMin: 5500,
+    })
+  })
+
+  it('records the segment-colour evidence (left red, right blue, far blank zero)', () => {
+    const T = COLOR_STOPS.thresholds
+    const row = COLOR_STOPS.rows.segmentColour
+    expect(row.pass).toBe(true)
+    expect(row.left.rect.x1).toBeGreaterThan(row.left.rect.x0)
+    expect(row.right.rect.x1).toBeGreaterThan(row.right.rect.x0)
+    expect(row.left.redShare).toBeGreaterThanOrEqual(T.leftRedShareMin)
+    expect(row.left.redShare).toBeGreaterThan(row.left.blueShare)
+    expect(row.right.blueShare).toBeGreaterThanOrEqual(T.rightBlueShareMin)
+    expect(row.right.blueShare).toBeGreaterThan(row.right.redShare)
+    expect(row.left.sums.colour).toBeGreaterThanOrEqual(T.leftColourMin)
+    expect(row.right.sums.colour).toBeGreaterThanOrEqual(T.rightColourMin)
+    for (const key of ['colour', 'relief', 'cover', 'wet']) {
+      expect(Math.abs(row.far.sums[key])).toBeLessThanOrEqual(T.fieldZeroMax)
+    }
+    expect(Math.abs(row.far.red)).toBeLessThanOrEqual(T.fieldZeroMax)
+    expect(Math.abs(row.far.blue)).toBeLessThanOrEqual(T.fieldZeroMax)
+  })
+
+  it('records the replay digest and the live-swap parity', () => {
+    const T = COLOR_STOPS.thresholds
+    const replay = COLOR_STOPS.rows.replayDigest
+    expect(replay.pass).toBe(true)
+    expect(replay.replaysEqual).toBe(true)
+    expect(replay.digestA).toBe(replay.digestB)
+    expect(replay.noStopsDiffers).toBe(true)
+    expect(replay.digestNoStops).not.toBe(replay.digestA)
+    const live = COLOR_STOPS.rows.liveVsReplay
+    expect(live.pass).toBe(true)
+    expect(live.digestsEqual).toBe(true)
+    expect(live.liveDigest).toBe(live.replayDigest)
+    expect(live.liveRight.blueShare).toBeGreaterThanOrEqual(T.rightBlueShareMin)
+    expect(live.liveRight.blueShare).toBeGreaterThan(live.liveRight.redShare)
   })
 })

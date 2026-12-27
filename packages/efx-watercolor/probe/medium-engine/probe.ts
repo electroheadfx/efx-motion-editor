@@ -301,6 +301,7 @@ import { SCATTER_EPSILON } from '../../src/playground/scattering'
 import { hashMutationId } from '@efxlab/efx-paint-host'
 import {
   toStudioStroke,
+  type AquarelleColorStop,
   type AquarellePoint,
   type AquarelleStrokePayload,
 } from '../../src/payload/toStudioStroke'
@@ -898,6 +899,10 @@ interface ScriptEntry {
    *  `toStudioStroke` slot the app records; omitted adds no key, so every
    *  pre-existing script records its exact pre-change stroke. */
   readonly tipOffset?: number
+  /** quick 261227-ikj: the per-stroke auto-colour continuous stops — the same
+   *  `toStudioStroke` payload slot the app records. Omitted adds no key, so
+   *  every pre-existing script records its exact pre-change stroke. */
+  readonly colorStops?: readonly AquarelleColorStop[]
 }
 
 /** The canonical bag as the app records it (0..100). A knob adds its key;
@@ -947,6 +952,9 @@ function makeStroke(entry: ScriptEntry): StudioStroke<AquarelleStrokePayload> {
     // quick 261213-tpo: the tip offset period — the same conditional
     // projection shape, so the probe exercises the payload chain the app uses.
     ...(entry.tipOffset !== undefined ? { tipOffset: entry.tipOffset } : {}),
+    // quick 261227-ikj: the colorStops payload slot — the same conditional
+    // projection shape, so the probe exercises the payload chain the app uses.
+    ...(entry.colorStops !== undefined ? { colorStops: entry.colorStops } : {}),
   })
 }
 
@@ -10175,6 +10183,7 @@ function blenderEntry(entry: {
   readonly mutationId: number
   readonly tool?: 'brush' | 'blender' | 'water'
   readonly textureId?: string
+  readonly colorStops?: readonly AquarelleColorStop[]
 }): ScriptEntry {
   return {
     color: entry.color,
@@ -10184,6 +10193,7 @@ function blenderEntry(entry: {
     params: entry.params,
     brushId: BLENDER_SCENE_BRUSH,
     ...(entry.textureId !== undefined ? { textureId: entry.textureId } : {}),
+    ...(entry.colorStops !== undefined ? { colorStops: entry.colorStops } : {}),
   }
 }
 
@@ -12767,7 +12777,7 @@ async function run(
   // canvas off-screen for the solid scenes only (headless dpr 1), so every
   // existing scenario's construction stays byte-identical.
   const solidScene =
-    scenario === 'solid-mixed' || scenario === 'solid-twin' || scenario === 'solid-parity' || scenario === 'solid-emboss-pair' || scenario === 'relief-replace-pair' || scenario === 'tooth-burial' || scenario === 'blender' || scenario === 'photo-blend'
+    scenario === 'solid-mixed' || scenario === 'solid-twin' || scenario === 'solid-parity' || scenario === 'solid-emboss-pair' || scenario === 'relief-replace-pair' || scenario === 'tooth-burial' || scenario === 'blender' || scenario === 'photo-blend' || scenario === 'color-stops'
   let solidCanvas: HTMLCanvasElement | null = null
   if (solidScene) {
     solidCanvas = document.createElement('canvas')
@@ -13378,6 +13388,9 @@ async function run(
     // quick 261227-e2b: the photo-blend scene's rows (raw measured numbers;
     // the pass flags carry the acceptance bar and the thresholds are echoed).
     let photoBlendCapture: Record<string, unknown> | null = null
+    // quick 261227-ikj: the color-stops scene's rows (raw measured numbers;
+    // the pass flags carry the acceptance bar and the thresholds are echoed).
+    let colorStopsCapture: Record<string, unknown> | null = null
     if (scenario === 'solid-mixed' || scenario === 'solid-twin') {
       pinStrokeStart(engine)
       for (const entry of solidPairScript()) {
@@ -17481,6 +17494,206 @@ async function run(
         pass: rowBlendOverPhoto.pass && rowPigmentControl.pass && rowBeforePlacement.pass,
       }
     }
+    // quick 261227-ikj: the color-stops scene — the per-stroke auto-colour
+    // continuous stops. One brush stroke in red whose colour steps to blue at
+    // sample 8 (the payload's colorStops slot — the same toStudioStroke chain
+    // the app records). Rows: (1) segmentColour — the left segment paints red
+    // and the right segment blue, the far corner blank; (2) replayDigest — two
+    // fresh replays of the stops stroke produce equal digests, and the no-stops
+    // control differs; (3) liveVsReplay — the live pigment-swap arm (a
+    // setPigment swap at the stop sample, the SCRIPTED branch so corners trace
+    // identically) produces the replay's exact digest and a blue-dominant
+    // right segment.
+    if (scenario === 'color-stops') {
+      // Pin the Pressure-size addition to 0, exactly like the blender scene.
+      engine.setSolidTuning({ pressureSize: 0 })
+      const points = blenderRun(BLENDER_ROW_Y, 0.3, 0.7, 1, 17)
+      const stopsEntry: ScriptEntry = blenderEntry({
+        points,
+        color: BLENDER_MIX_RED,
+        tool: 'brush',
+        params: blenderStrokeParams({ size: 12, emboss: 0 }),
+        mutationId: BLENDER_MUTATION_BASE + 0x90,
+        colorStops: [{ i: 8, color: BLENDER_MIX_BLUE }],
+      })
+      const noStopsEntry: ScriptEntry = blenderEntry({
+        points,
+        color: BLENDER_MIX_RED,
+        tool: 'brush',
+        params: blenderStrokeParams({ size: 12, emboss: 0 }),
+        mutationId: BLENDER_MUTATION_BASE + 0x90,
+      })
+      const settleAll = () => {
+        for (let tick = 0; tick <= SETTLE_TICKS; tick += 1) adapter.stepTick(tick)
+        adapter.fix()
+        let settleDrain = 0
+        while (adapter.isAwake() && settleDrain < 1200) {
+          adapter.stepTick(0)
+          settleDrain += 1
+        }
+        adapter.stepTick(0)
+      }
+      const freshSheet = () => {
+        adapter.resetSheet()
+        pinStrokeStart(engine)
+        // The same pins the blender / photo-blend fresh sheets use: resetSheet()
+        // leaves the previous visit's sim residue — pin the four fields.
+        const internals = engine as unknown as Record<string, unknown>
+        internals['minAwakeUntil'] = 0
+        internals['growCarry'] = 0
+        internals['maskCounter'] = 0
+        internals['brushNow'] = { x: 0, y: 0, r: 0 }
+      }
+      const rectUV = (u0: number, v0: number, u1: number, v1: number): EdgeRect => ({
+        x0: Math.round(u0 * sheet),
+        y0: Math.round(v0 * sheet),
+        x1: Math.round(u1 * sheet),
+        y1: Math.round(v1 * sheet),
+      })
+      const left = rectUV(0.33, 0.46, 0.44, 0.54)
+      const right = rectUV(0.56, 0.46, 0.67, 0.54)
+      const far = rectUV(0.02, 0.04, 0.14, 0.16)
+      // Thresholds re-derived from the measured capture (261227-ikj SUMMARY):
+      // minima sit at ~half the measured evidence (the 261227-ctf / 261227-e2b
+      // precedent); never loosened to pass. Measured: left red share 0.9947
+      // (min 0.5), right blue share 0.5328 (min 0.26), left colour sum
+      // 5581.26 (min 2700), right colour sum 11046.85 (min 5500), far-blank
+      // sums 0 (max 1e-6).
+      const thresholds = {
+        fieldZeroMax: 0.000001,
+        leftRedShareMin: 0.5,
+        rightBlueShareMin: 0.26,
+        leftColourMin: 2700,
+        rightColourMin: 5500,
+      }
+      const colorStopsRegion = (rect: EdgeRect) => {
+        const sums = blenderRectSums(engine, sheet, rect)
+        const split = blenderMixColumnSplit(engine, sheet, rect, BLENDER_MIX_RED, BLENDER_MIX_BLUE)
+        let red = 0
+        let blue = 0
+        for (let c = 0; c < split.red.length; c += 1) {
+          red += split.red[c]!
+          blue += split.blue[c]!
+        }
+        const total = red + blue
+        return {
+          rect,
+          sums,
+          red: round2(red),
+          blue: round2(blue),
+          redShare: total > 0 ? round4(red / total) : 0,
+          blueShare: total > 0 ? round4(blue / total) : 0,
+        }
+      }
+      const liveDigest = (): string =>
+        digestCanvas(engine.exportCanvas('transparent', true, true)).digest
+      const blankAllZero = (region: ReturnType<typeof colorStopsRegion>) =>
+        Math.abs(region.sums.colour) <= thresholds.fieldZeroMax &&
+        Math.abs(region.sums.relief) <= thresholds.fieldZeroMax &&
+        Math.abs(region.sums.cover) <= thresholds.fieldZeroMax &&
+        Math.abs(region.sums.wet) <= thresholds.fieldZeroMax &&
+        Math.abs(region.red) <= thresholds.fieldZeroMax &&
+        Math.abs(region.blue) <= thresholds.fieldZeroMax
+      // Row (a) — segment colour: the left segment paints red, the right
+      // segment blue, and the far corner stays blank.
+      freshSheet()
+      adapter.applyStroke(makeStroke(stopsEntry))
+      settleAll()
+      const segLeft = colorStopsRegion(left)
+      const segRight = colorStopsRegion(right)
+      const segFar = colorStopsRegion(far)
+      const rowSegmentColour = {
+        left: segLeft,
+        right: segRight,
+        far: segFar,
+        pass:
+          segLeft.redShare >= thresholds.leftRedShareMin &&
+          segLeft.redShare > segLeft.blueShare &&
+          segRight.blueShare >= thresholds.rightBlueShareMin &&
+          segRight.blueShare > segRight.redShare &&
+          segLeft.sums.colour >= thresholds.leftColourMin &&
+          segRight.sums.colour >= thresholds.rightColourMin &&
+          blankAllZero(segFar),
+      }
+      // Row (b) — replay digest: two fresh replays of the stops stroke produce
+      // EQUAL digests, and the same stroke without stops differs.
+      freshSheet()
+      adapter.applyStroke(makeStroke(stopsEntry))
+      settleAll()
+      const digestA = liveDigest()
+      freshSheet()
+      adapter.applyStroke(makeStroke(stopsEntry))
+      settleAll()
+      const digestB = liveDigest()
+      freshSheet()
+      adapter.applyStroke(makeStroke(noStopsEntry))
+      settleAll()
+      const digestNoStops = liveDigest()
+      const rowReplayDigest = {
+        digestA,
+        digestB,
+        digestNoStops,
+        replaysEqual: digestA === digestB,
+        noStopsDiffers: digestNoStops !== digestA,
+        pass: digestA === digestB && digestNoStops !== digestA,
+      }
+      // Row (c) — live vs replay: the replay arm feeds the stops stroke through
+      // the adapter; the live-swap arm mirrors feedDueSample's exact cadence
+      // with a setPigment swap at the stop sample (never a fake pointer
+      // re-label — the SCRIPTED branch keeps corners identical to replay).
+      freshSheet()
+      adapter.applyStroke(makeStroke(stopsEntry))
+      settleAll()
+      const replayDigestArm = liveDigest()
+      const replayRight = colorStopsRegion(right)
+      freshSheet()
+      configureLiveEnd(
+        engine,
+        blenderStrokeParams({ size: 12, emboss: 0 }),
+        stopsEntry.mutationId,
+        BLENDER_SCENE_BRUSH,
+        BLENDER_MIX_RED,
+      )
+      const live = engine as unknown as EndLiveEngine
+      const first = points[0]!
+      adapter.advanceClock(END_TICK_MS)
+      engine.scriptBegin('brush', first.x, first.y, first.p, 'Stroke')
+      engine.tick(END_DT)
+      for (let i = 1; i < points.length; i += 1) {
+        if (i === 8) engine.setPigment(pigmentFromHex(BLENDER_MIX_BLUE))
+        adapter.advanceClock(END_TICK_MS)
+        const pt = points[i]!
+        live.queue.push({ x: pt.x, y: pt.y, p: pt.p, t: live.clock(), tx: 0, ty: 0, w: 1 })
+        engine.tick(END_DT)
+      }
+      engine.scriptEnd()
+      adapter.advanceClock(END_TICK_MS)
+      engine.tick(END_DT)
+      settleAll()
+      const liveDigestArm = liveDigest()
+      const liveRight = colorStopsRegion(right)
+      const rowLiveVsReplay = {
+        replayDigest: replayDigestArm,
+        liveDigest: liveDigestArm,
+        digestsEqual: liveDigestArm === replayDigestArm,
+        replayRight,
+        liveRight,
+        pass:
+          liveDigestArm === replayDigestArm &&
+          liveRight.blueShare >= thresholds.rightBlueShareMin &&
+          liveRight.blueShare > liveRight.redShare,
+      }
+      colorStopsCapture = {
+        brush: BLENDER_SCENE_BRUSH,
+        thresholds,
+        rows: {
+          segmentColour: rowSegmentColour,
+          replayDigest: rowReplayDigest,
+          liveVsReplay: rowLiveVsReplay,
+        },
+        pass: rowSegmentColour.pass && rowReplayDigest.pass && rowLiveVsReplay.pass,
+      }
+    }
     // 2026-12-07: the Render tab's sampler rows, applied BEFORE the paint so
     // the gather binds them. Absent operands write nothing (shipped look).
     if (scenario === 'bristle-tip') {
@@ -17515,6 +17728,8 @@ async function run(
       if (scenario === 'blender') return
       // quick 261227-e2b: the photo-blend scene drives its own rows above.
       if (scenario === 'photo-blend') return
+      // quick 261227-ikj: the color-stops scene drives its own rows above.
+      if (scenario === 'color-stops') return
       // 64-24: the acceptance's clock-only age — the virtual clock moves, the
       // fluid does not, so "thirty seconds old" and "just re-wetted" are
       // independent facts. Applied BEFORE the entry, so the entry's own dabs
@@ -18001,6 +18216,7 @@ async function run(
       scenario === 'tooth-burial' && toothBurialCapture !== null ? toothBurialCapture : {}
     const blenderReport = scenario === 'blender' && blenderCapture !== null ? blenderCapture : {}
     const photoBlendReport = scenario === 'photo-blend' && photoBlendCapture !== null ? photoBlendCapture : {}
+    const colorStopsReport = scenario === 'color-stops' && colorStopsCapture !== null ? colorStopsCapture : {}
 
     writeResult({
       gate,
@@ -18047,6 +18263,7 @@ async function run(
       ...toothBurialReport,
       ...blenderReport,
       ...photoBlendReport,
+      ...colorStopsReport,
       ...solidCostBlock,
       ...embossSmoothReport,
       ...reliefBlurReport,
@@ -18150,14 +18367,14 @@ function readScenario(): string {
   // quick 261128-r9p: `edge-blur` is APPENDED LAST so every earlier adjacency
   // pin (bristle-line / bristle-blend / bristle-tip included) survives as a
   // prefix — the khp precedent.
-  if (raw !== 'cover' && raw !== 'cover-over-wet' && raw !== 'watercolor-50' && raw !== 'white-over-blue' && raw !== 'cover-advect' && raw !== 'cover-lift' && raw !== 'cover-textured' && raw !== 'red-over-blue-50' && raw !== 'bristle-edge' && raw !== 'bristle-wet' && raw !== 'bristle-line' && raw !== 'bristle-blend' && raw !== 'bristle-tip' && raw !== 'bristle-end' && raw !== 'emboss-smooth' && raw !== 'edge-layer' && raw !== 'edge-rim' && raw !== 'feather-noise' && raw !== 'pickup-under' && raw !== 'relief-blur' && raw !== 'edge-blur' && raw !== 'solid-mixed' && raw !== 'solid-twin' && raw !== 'solid-parity' && raw !== 'solid-emboss-pair' && raw !== 'relief-replace-pair' && raw !== 'tooth-burial' && raw !== 'blender' && raw !== 'photo-blend') {
+  if (raw !== 'cover' && raw !== 'cover-over-wet' && raw !== 'watercolor-50' && raw !== 'white-over-blue' && raw !== 'cover-advect' && raw !== 'cover-lift' && raw !== 'cover-textured' && raw !== 'red-over-blue-50' && raw !== 'bristle-edge' && raw !== 'bristle-wet' && raw !== 'bristle-line' && raw !== 'bristle-blend' && raw !== 'bristle-tip' && raw !== 'bristle-end' && raw !== 'emboss-smooth' && raw !== 'edge-layer' && raw !== 'edge-rim' && raw !== 'feather-noise' && raw !== 'pickup-under' && raw !== 'relief-blur' && raw !== 'edge-blur' && raw !== 'solid-mixed' && raw !== 'solid-twin' && raw !== 'solid-parity' && raw !== 'solid-emboss-pair' && raw !== 'relief-replace-pair' && raw !== 'tooth-burial' && raw !== 'blender' && raw !== 'photo-blend' && raw !== 'color-stops') {
     throw new Error(
       // quick 261206-gjh (Q2b): the three solid scenes are APPENDED to the
       // chain tail and named BEFORE the pinned `"edge-rim", "pickup-under" or
       // "bristle-tip"` clause, so every existing message pin survives
       // verbatim (the r9p placement rule). quick 261225-hvk appends `blender`
       // the same way.
-      `invalid scenario "${raw}" (expected "cover", "cover-over-wet", "watercolor-50", "white-over-blue", "cover-advect", "cover-lift", "cover-textured", "red-over-blue-50", "bristle-edge", "bristle-wet", "bristle-line", "bristle-blend", "feather-noise", "bristle-end", "emboss-smooth", "relief-blur", "edge-blur", "edge-layer", "solid-mixed", "solid-twin", "solid-parity", "solid-emboss-pair", "relief-replace-pair", "tooth-burial", "blender", "photo-blend", "edge-rim", "pickup-under" or "bristle-tip")`,
+      `invalid scenario "${raw}" (expected "cover", "cover-over-wet", "watercolor-50", "white-over-blue", "cover-advect", "cover-lift", "cover-textured", "red-over-blue-50", "bristle-edge", "bristle-wet", "bristle-line", "bristle-blend", "feather-noise", "bristle-end", "emboss-smooth", "relief-blur", "edge-blur", "edge-layer", "solid-mixed", "solid-twin", "solid-parity", "solid-emboss-pair", "relief-replace-pair", "tooth-burial", "blender", "photo-blend", "color-stops", "edge-rim", "pickup-under" or "bristle-tip")`,
     )
   }
   return raw

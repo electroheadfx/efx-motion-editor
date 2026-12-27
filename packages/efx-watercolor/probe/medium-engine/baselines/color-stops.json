@@ -1,0 +1,143 @@
+{
+  "gate": "color-stops",
+  "scenario": "color-stops",
+  "brush": "bristle-round",
+  "emboss": null,
+  "body": null,
+  "light": null,
+  "wetMode": 1,
+  "bakeMs": 1504,
+  "renderMs": 35,
+  "width": 512,
+  "height": 512,
+  "digestPaper": "8ec8ede5",
+  "digestTransparent": "3069831d",
+  "digestWhite": "4deccc1e",
+  "digestPigment": "8bc551f0",
+  "digestRelief": "6abc9dc5",
+  "byteLength": 1048576,
+  "opaqueExportMinAlpha": 255,
+  "opaqueExportMinAlphaSurface": "paper",
+  "visibleAlphaMaxDelta": 0,
+  "visibleAlphaSamples": 6170,
+  "visibleAlphaWorstAt": "x=145,y=239",
+  "thresholds": {
+    "fieldZeroMax": 0.000001,
+    "leftRedShareMin": 0.5,
+    "rightBlueShareMin": 0.26,
+    "leftColourMin": 2700,
+    "rightColourMin": 5500
+  },
+  "rows": {
+    "segmentColour": {
+      "left": {
+        "rect": {
+          "x0": 169,
+          "y0": 236,
+          "x1": 225,
+          "y1": 276
+        },
+        "sums": {
+          "colour": 5581.258461,
+          "relief": 0,
+          "cover": 926.948518,
+          "wet": 0.332526
+        },
+        "red": 1810.53,
+        "blue": 9.58,
+        "redShare": 0.9947,
+        "blueShare": 0.0053
+      },
+      "right": {
+        "rect": {
+          "x0": 287,
+          "y0": 236,
+          "x1": 343,
+          "y1": 276
+        },
+        "sums": {
+          "colour": 11046.850098,
+          "relief": 0,
+          "cover": 408.339117,
+          "wet": 0.332306
+        },
+        "red": 374.67,
+        "blue": 427.22,
+        "redShare": 0.4672,
+        "blueShare": 0.5328
+      },
+      "far": {
+        "rect": {
+          "x0": 10,
+          "y0": 20,
+          "x1": 72,
+          "y1": 82
+        },
+        "sums": {
+          "colour": 0,
+          "relief": 0,
+          "cover": 0,
+          "wet": 0
+        },
+        "red": 0,
+        "blue": 0,
+        "redShare": 0,
+        "blueShare": 0
+      },
+      "pass": true
+    },
+    "replayDigest": {
+      "digestA": "32675d53",
+      "digestB": "32675d53",
+      "digestNoStops": "4fd40422",
+      "replaysEqual": true,
+      "noStopsDiffers": true,
+      "pass": true
+    },
+    "liveVsReplay": {
+      "replayDigest": "32675d53",
+      "liveDigest": "32675d53",
+      "digestsEqual": true,
+      "replayRight": {
+        "rect": {
+          "x0": 287,
+          "y0": 236,
+          "x1": 343,
+          "y1": 276
+        },
+        "sums": {
+          "colour": 11046.850098,
+          "relief": 0,
+          "cover": 408.339117,
+          "wet": 0.332306
+        },
+        "red": 374.67,
+        "blue": 427.22,
+        "redShare": 0.4672,
+        "blueShare": 0.5328
+      },
+      "liveRight": {
+        "rect": {
+          "x0": 287,
+          "y0": 236,
+          "x1": 343,
+          "y1": 276
+        },
+        "sums": {
+          "colour": 11046.850098,
+          "relief": 0,
+          "cover": 408.339117,
+          "wet": 0.332306
+        },
+        "red": 374.67,
+        "blue": 427.22,
+        "redShare": 0.4672,
+        "blueShare": 0.5328
+      },
+      "pass": true
+    }
+  },
+  "pass": true,
+  "renderer": "WebKit WebGL",
+  "verdict": "MEDIUM-ENGINE CAPTURED"
+}

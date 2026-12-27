@@ -71,13 +71,94 @@ Its `useCallback` deps are
   gridPx, source, paintCanvas, beneathCanvas, photoSampler })`; then active
   colour + foreground + live pigment.
 
+## Continuous re-sample (quick 261227-ikj)
+
+While the pen is down, Auto-color re-samples the colour every N CSS px the
+pointer travels and the stroke changes colour in segments (live UAT pending).
+
+- **Prefs** (`lib/paintPreferences.ts`): `AUTO_COLOR_RESAMPLE_PX_DEFAULT = 0`
+  (off = the press-only law, byte-identical), `AUTO_COLOR_RESAMPLE_PX_MAX =
+  200`, `AUTO_COLOR_RESAMPLE_PX_KEY = 'autoColorResamplePx'`,
+  `normalizeAutoColorResamplePx` (finite number → round clamp 0..200; bad →
+  default 0). `AutoColorPreferences.resamplePx` is loaded by
+  `loadAutoColorPreferences` and written by `saveAutoColorPreferences` (the
+  load/save pair).
+- **State** (`view/aquarelleAutoColor.ts`): `aquarelleAutoColorResamplePx`
+  signal (default 0); `setAquarelleAutoColorResamplePx(next)` normalizes then
+  compare-then-writes; `autoColorResampleDue(anchor, point, resamplePx)` =
+  `resamplePx > 0 && anchor !== null && Math.hypot(point.x - anchor.x, point.y - anchor.y) >= resamplePx`.
+  Hydration sets the signal from `prefs.resamplePx`; persistence reads it.
+- **Capture seams** (`view/PhysicsPaintStudioView.tsx`): `onPointerDownCapture`
+  calls `props.onAutoColorSample?.(event, stack)`; `onPointerMoveCapture`
+  calls `props.onAutoColorMoveSample?.(event, stack)`; `onPointerUpCapture`
+  and `onPointerCancelCapture` call `props.onAutoColorStrokeEnd?.()`. The move
+  seam is a sibling of the press seam and runs BEFORE the engine's
+  pointermove; it never preventDefaults, stops propagation, captures the
+  pointer, or writes colour state on a null sample.
+- **Studio move handler** (`PhysicsPaintStudio.tsx`
+  `handleAquarelleAutoColorMoveSample`): same guard set as the press handler
+  (Auto-color ON, Re-sample > 0, primary button, not Select mode, not
+  playing, not lift / pen-eraser, not vector pen, stroke in flight via the
+  anchor ref); `autoColorResampleDue` gates the re-sample; the anchor re-sets
+  BEFORE sampling (a null sample keeps the colour and still re-anchors);
+  sampling reuses the optional photo path (`frozen.photoSourceSampler`, photo
+  wins where the photo has a pixel, canvas law elsewhere). On a non-null hex:
+  `handleActiveColorChanged(hex)`, `paintStore.setForeground(hex)`,
+  `pushAquarelleLivePigment(hex)`, `pushAquarelleColorStop(hex)`.
+- **Frozen pick source** (the stroke never samples its own paint): at press
+  `handleAquarelleAutoColorSample` builds `buildAquarellePickSource()` ONCE
+  and freezes it in `autoColorFrozenRef` (only when `resamplePx > 0`), with
+  `autoColorAnchorRef = { x: event.clientX, y: event.clientY }`. The frozen
+  `paintCanvas` snapshot is the pre-stroke sheet; DOM layers (beneath / cached
+  base / ghost / photo sampler) composite live. `handleAquarelleAutoColorStrokeEnd`
+  (view pointerup / pointercancel) clears both refs — one sheet snapshot per
+  stroke.
+- **Stop sink** (`view/aquarelleRecordState.ts`): `registerAquarelleColorStopSink(sink)`
+  (last-registration-wins, same idiom as the live pigment sink) and
+  `pushAquarelleColorStop(hex)`. `engine/AquarelleCanvasLayer.tsx` registers
+  the sink: stop index = `Math.max(0, (samples?.length ?? 0) - pending)` with
+  `pending = engine.pendingSampleCount()` (drained sample count at the
+  re-sample); a same-colour re-sample (case-insensitive) is skipped, a
+  same-index re-sample replaces the previous stop. The recorded stroke carries
+  `colorStops: [{ i, color }]` only when there is at least one stop (absent
+  stays absent).
+- **`colorStops` validation at the three boundaries** (fail-closed: non-empty
+  array, safe integer `i >= 0`, `color` `/^#[0-9a-fA-F]{6}$/`, strictly
+  ascending `i`; absent stays valid):
+  - payload `codec.ts` (`isValidColorStops`, `engine.colorStops`),
+  - Roto `physicsPaintRotoScriptSchema.ts` (`isValidColorStops`,
+    `engine.colorStops`),
+  - AQTL v14 (`performance/scriptTimelineCodec.ts`): the engine block appends
+    a per-stroke `colorStops` presence byte after `solidPressureSize` and
+    before `pointCount` (presence 0 costs one byte and invents no key;
+    presence 1 = u16 count + per stop u32 i, u8 r, u8 g, u8 b). The decoder
+    reads v3..v14 (a v13 body still decodes and upgrades on re-encode) and
+    refuses a presence not 0/1, a zero count, a table that runs past the body
+    (`invalid-count`) and non-ascending `i`.
+- **Per-sample pigment replay** (`resolveStrokeColorFeed`,
+  `adapter/engineAdapter.ts`): pure, derived once per active stroke. With
+  `colorStops` and no vector anchors it returns a per-sample `Pigment[]`
+  (sample `i` takes the latest stop with `stop.i <= i`, else the base colour)
+  plus `step = true`. The adapter passes `pigmentStep` as the 12th argument of
+  `scriptBegin` / `scriptMove`, and the engine's `advanceSample` applies the
+  **`pigStep` hold-step law**: `if (q.pigStep === true) { s.pigFrom = s.pigTo = q.pig ?? null; } else { s.pigFrom = s.pigTo; s.pigTo = q.pig ?? null; }`
+  — a colorStops segment holds a constant pigment per sample (no 261111-wd6
+  ramp), so live = committed. A vector-anchor stroke or no stops keeps the
+  old path (`step: false`).
+- **Probe scene** `color-stops` (`packages/efx-watercolor/probe/medium-engine/`,
+  baseline `baselines/color-stops.json`): rows `segmentColour` (left red
+  dominant, right blue dominant, far blank zero), `replayDigest` (two equal
+  replays; a no-stops control differs), `liveVsReplay` (scripted live pigment
+  swap arm digest-equal to the replay and the right rect blue-dominant).
+
 ## Persistence (`lib/paintPreferences.ts`)
 
-`autoColorEnabled`, `autoColorGridPx`, `autoColorSource`;
+`autoColorEnabled`, `autoColorGridPx`, `autoColorSource`, `autoColorResamplePx`
+(band 0..200, default 0);
 `AUTO_COLOR_GRID_PX_VALUES = [2, 4, 16]`,
 `AUTO_COLOR_SOURCE_VALUES = ['canvas', 'photo']`, `normalizeAutoColorGridPx`,
-`normalizeAutoColorSource`, `loadAutoColorPreferences`,
-`saveAutoColorPreferences` (serialized saves).
+`normalizeAutoColorSource`, `normalizeAutoColorResamplePx`,
+`loadAutoColorPreferences`, `saveAutoColorPreferences` (serialized saves).
 
 ## UAT history
 
@@ -92,3 +173,6 @@ Its `useCallback` deps are
   vs #B1672F); the document source keeps its graded sample
   (`readImagePixelHex(..., grade)`); the `designatedPhoto` sampler option is
   gone.
+- 2026-12-27 (quick 261227-ikj): continuous re-sample shipped (Re-sample row
+  0..200 px, default 0 = press-only law, colorStops v14 payload + replay);
+  live UAT PENDING.
