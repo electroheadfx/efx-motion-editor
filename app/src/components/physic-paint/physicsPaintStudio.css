@@ -9892,6 +9892,22 @@ button.destructive {
   height: 100%;
 }
 
+/* quick 261227-qi8: the hold-to-peek photo overlay — same seat family as the
+   reference ghost, above the composite, display-only; pointer-events none so
+   painting passes through. */
+.physics-paint-photo-peek {
+  position: absolute;
+  z-index: 5;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.physics-paint-photo-peek > canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
 /* 50-05 (Task 2, S4): the reference transform handles overlay — a sibling of
    the ghost layer, ABOVE it (z-index 6) so the handles are visible and
    interactive. The overlay owns pointer events ONLY on its own interactive

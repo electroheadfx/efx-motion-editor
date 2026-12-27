@@ -2448,6 +2448,37 @@ describe('Physics Paint reference ghost mount + missing-source capsule (50-04, S
   });
 });
 
+describe('Physics Paint hold-to-peek photo overlay mount (quick 261227-qi8, D-06)', () => {
+  it('mounts the hold-to-peek photo overlay seat beside the reference ghost above the composite (D-06)', () => {
+    // The Studio threads a photoPeek config into the canvas stack and calls
+    // the hold hook; the view renders the layer as a sibling of the reference
+    // ghost seat (same z-index 5 family, above the composite).
+    expect(countOccurrences(studio, 'useAquarellePhotoPeek();')).toBe(1);
+    expect(studio).toContain('photoPeek: programMonitorLayerId ? {');
+    expect(studioView).toContain('photoPeek?: ComponentProps<typeof PhysicsPaintPhotoPeekLayer> | null;');
+    expect(studioView).toContain('{canvasBounds && props.photoPeek ? (');
+    expect(studioView).toContain('<PhysicsPaintPhotoPeekLayer {...props.photoPeek} />');
+    // The peek seat renders AFTER the tracks group and the reference ghost.
+    const tracksGroupIndex = studioView.indexOf('physics-paint-tracks-group');
+    const ghostIndex = studioView.indexOf('physics-paint-reference-ghost');
+    const peekIndex = studioView.indexOf('physics-paint-photo-peek');
+    expect(tracksGroupIndex).toBeGreaterThanOrEqual(0);
+    expect(ghostIndex).toBeGreaterThan(tracksGroupIndex);
+    expect(peekIndex).toBeGreaterThan(ghostIndex);
+  });
+
+  it('keeps the peek overlay monitor-paint only — display-only D-06 pins', () => {
+    expect(compositor).not.toContain('PhysicsPaintPhotoPeekLayer');
+    expect(flattenedCache).not.toContain('PhysicsPaintPhotoPeekLayer');
+    expect(previewRenderer).not.toContain('PhysicsPaintPhotoPeekLayer');
+    expect(exportRenderer).not.toContain('PhysicsPaintPhotoPeekLayer');
+    expect(compositor).not.toContain('aquarellePhotoPeek');
+    expect(flattenedCache).not.toContain('aquarellePhotoPeek');
+    expect(previewRenderer).not.toContain('aquarellePhotoPeek');
+    expect(exportRenderer).not.toContain('aquarellePhotoPeek');
+  });
+});
+
 describe('Physics Paint reference transform handles (50-05, S4/D-13/D-06)', () => {
   it('writes the transform to the display property setter, never layerStore/keyframeStore (D-13)', () => {
     // The reference is not a layer: the handles write to setPhotoReferenceTransform

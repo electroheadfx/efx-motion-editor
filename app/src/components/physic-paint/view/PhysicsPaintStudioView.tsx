@@ -34,6 +34,7 @@ import { PhysicsPaintCanvasZoomViewport } from './PhysicsPaintCanvasZoomViewport
 import { BackgroundAssetPickerView } from './BackgroundAssetPickerView';
 import { PhysicsPaintAudioModalView } from './PhysicsPaintAudioModalView';
 import { PhysicsPaintReferenceGhostLayer } from './PhysicsPaintReferenceGhostLayer';
+import { PhysicsPaintPhotoPeekLayer } from './PhysicsPaintPhotoPeekLayer';
 import { PhysicsPaintReferenceTransformHandles } from './PhysicsPaintReferenceTransformHandles';
 import { PhysicsPaintWorkflowStrip } from '../view/PhysicsPaintWorkflowStrip';
 import type { PhysicsPaintWorkflowRotoScriptState } from '../view/PhysicsPaintWorkflowStrip';
@@ -169,6 +170,12 @@ interface PhysicsPaintCanvasStackViewProps {
    * drawing (D-14).
    */
   referenceGhost?: ComponentProps<typeof PhysicsPaintReferenceGhostLayer> | null;
+  /**
+   * quick 261227-qi8: the hold-to-peek photo overlay — a sibling of the
+   * reference ghost ABOVE the composite; display-only, pointer-events none,
+   * never in the flattened raster, preview or export (D-06).
+   */
+  photoPeek?: ComponentProps<typeof PhysicsPaintPhotoPeekLayer> | null;
   /**
    * 50-05 (Task 2, S4): the reference transform handles overlay — a sibling of
    * the ghost layer, ABOVE it (z-index 6). Present whenever the Studio has a
@@ -410,6 +417,20 @@ function PhysicsPaintCanvasStackImpl(props: PhysicsPaintCanvasStackViewProps) {
           style={{ left: canvasBounds.left, top: canvasBounds.top, width: canvasBounds.width, height: canvasBounds.height, mixBlendMode: TRACK_BLEND_TO_CSS_MIX[props.referenceGhost.blendMode ?? 'normal'], }}
         >
           <PhysicsPaintReferenceGhostLayer {...props.referenceGhost} />
+        </div>
+      ) : null}
+      {/* quick 261227-qi8: the hold-to-peek photo overlay — a sibling of the
+          reference ghost seat (same z-index 5 family, above the composite,
+          display-only D-06). Pointer-events none so painting passes through;
+          no mixBlendMode on the wrapper (the placement draw carries its own
+          grade and opacity). */}
+      {canvasBounds && props.photoPeek ? (
+        <div
+          class="physics-paint-photo-peek"
+          aria-hidden="true"
+          style={{ left: canvasBounds.left, top: canvasBounds.top, width: canvasBounds.width, height: canvasBounds.height }}
+        >
+          <PhysicsPaintPhotoPeekLayer {...props.photoPeek} />
         </div>
       ) : null}
       {/* 50-05 (Task 2, S4): the reference transform handles overlay — a sibling

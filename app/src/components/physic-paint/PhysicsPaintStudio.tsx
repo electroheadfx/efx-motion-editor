@@ -120,6 +120,7 @@ import {
 } from './view/aquarelleColorPicker';
 import { aquarelleAutoColorEnabled, aquarelleAutoColorGridPx, aquarelleAutoColorResamplePx, aquarelleAutoColorSource, aquarellePhotoRevealEnabled, autoColorResampleDue, deactivateAquarelleAutoColorForManualPick, lerpAutoColorHex, toggleAquarellePhotoReveal } from './view/aquarelleAutoColor';
 import { useAquarelleColorPicker } from './hooks/useAquarelleColorPicker';
+import { useAquarellePhotoPeek } from './hooks/useAquarellePhotoPeek';
 import { createPhotoPickSampler, createPlacementPickSampler } from './view/aquarellePhotoPick';
 import {
   DOCUMENT_PHOTO_DESIGNATION,
@@ -852,6 +853,9 @@ export function PhysicsPaintStudio() {
   // 261030-cnq: the Alt-hold arming hook (window keydown/keyup/blur + document
   // hide). Declared BELOW the engine-port ref: the pick handler reads the port.
   useAquarelleColorPicker();
+  // quick 261227-qi8: the hold-to-peek photo hook — window keydown/keyup/blur
+  // + document hide.
+  useAquarellePhotoPeek();
   const [isPlaying, setIsPlaying] = useState(false);
   // 38.1-D-01/D-08: the playback per-tick surface is signal-backed — written
   // by onStart/onFrame per tick and read ONLY via .peek() (statusMessage) or
@@ -12395,6 +12399,10 @@ export function PhysicsPaintStudio() {
         onMissingSourceChange: handleReferenceMissingSourceChange,
         blendMode: stackDocument?.photoReference?.blendMode ?? 'normal',
       } : null,
+      // quick 261227-qi8: the hold-to-peek photo overlay — concrete values
+      // only; the layer subscribes to the store clocks and aquarellePhotoPeekHeld
+      // in its OWN effect (the peek signal is never read in the Studio root).
+      photoPeek: programMonitorLayerId ? { currentFrame, isPlaying, width: canvasWidth, height: canvasHeight } : null,
       // 50-05 (Task 2, S4): the reference transform handles overlay — concrete
       // values only. The handles component subscribes to the store version
       // clocks in its OWN effect; this memo re-resolves on document changes
