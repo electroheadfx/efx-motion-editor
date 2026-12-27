@@ -1,7 +1,7 @@
 // ============================================================
 //  Medium records (Phase 64, MED-07 / MED-08 / MED-09).
 //
-//  The two built-ins are plain frozen data over exactly the twenty-five
+//  The two built-ins are plain frozen data over exactly the twenty-six
 //  medium keys. Everything here is restated as literals — the
 //  amendment table, the key list, the display names — so a dropped
 //  key or a drifted number fails the pin instead of moving it.
@@ -12,11 +12,12 @@ import { DEFAULT_CANONICAL_PARAMS } from './params'
 import { DEFAULT_MEDIUM_ID, MEDIUM_IDS, MEDIUMS, mediumById } from './mediums'
 import { bodyCurve } from './scattering'
 
-// The twenty-five medium keys: the amendment table's column order, then
+// The twenty-six medium keys: the amendment table's column order, then
 // 64-22's four (D-22 / §3.1 / §6), Spec 10's pair, quick 261128-r9p's
 // edge-blur pair, Spec 11's pair, quick 261220-owk's progressive Replace,
 // quick 261222-vo7's Medium edge-thickness ridge, quick 261225-gdd's
-// pressure→thickness gain and quick 261225-hvk's Blender pair.
+// pressure→thickness gain, quick 261225-hvk's Blender pair and quick
+// 261227-ctf's Blend paint-mask option.
 const MEDIUM_KEYS = [
   'water',
   'load',
@@ -33,6 +34,7 @@ const MEDIUM_KEYS = [
   'reliefPressure',
   'blendStrength',
   'dilution',
+  'blendIgnoreMask',
   'feather',
   'pickup',
   'refill',
@@ -72,7 +74,7 @@ describe('medium records', () => {
     expect(mediumById('graphite')).toBeNull()
   })
 
-  it('carries exactly the twenty-five medium keys and never size or lift', () => {
+  it('carries exactly the twenty-six medium keys and never size or lift', () => {
     expect(MEDIUMS).toHaveLength(2)
     for (const medium of MEDIUMS) {
       expect(Object.keys(medium.params).sort(), `${medium.id} keys`).toEqual(
@@ -105,6 +107,8 @@ describe('medium records', () => {
       // Quick 261225-hvk (Quick Prompt 03): half strength, half dilution.
       blendStrength: 50,
       dilution: 50,
+      // Quick 261227-ctf: the Blend paint-mask option defaults ON.
+      blendIgnoreMask: 100,
       feather: 0,
       // 261119-pod (D-A): the watercolor record derives the canonical
       // default, which now opens Pickup at 100.
@@ -143,6 +147,8 @@ describe('medium records', () => {
       reliefPressure: 50,
       blendStrength: 50,
       dilution: 50,
+      // Quick 261227-ctf: the Blend paint-mask option defaults ON.
+      blendIgnoreMask: 100,
       feather: 85,
       pickup: 100,
       refill: 0,
@@ -227,6 +233,12 @@ describe('medium records', () => {
     expect(recordOf('watercolor').params.reliefPressure).toBe(DEFAULT_CANONICAL_PARAMS.reliefPressure)
     expect(recordOf('watercolor').params.blendStrength).toBe(DEFAULT_CANONICAL_PARAMS.blendStrength)
     expect(recordOf('watercolor').params.dilution).toBe(DEFAULT_CANONICAL_PARAMS.dilution)
+    // quick 261227-ctf: the Blend paint-mask option derives from the canonical
+    // default (100 = ON) on watercolor; the acrylic record states it literally.
+    expect(recordOf('watercolor').params.blendIgnoreMask).toBe(
+      DEFAULT_CANONICAL_PARAMS.blendIgnoreMask,
+    )
+    expect(recordOf('acrylic').params.blendIgnoreMask).toBe(100)
     // 64-22: the four new keys derive from the canonical defaults too.
     expect(recordOf('watercolor').params.feather).toBe(DEFAULT_CANONICAL_PARAMS.feather)
     expect(recordOf('watercolor').params.pickup).toBe(DEFAULT_CANONICAL_PARAMS.pickup)

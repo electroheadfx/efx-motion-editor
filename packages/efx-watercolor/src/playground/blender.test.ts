@@ -18,6 +18,11 @@
 //  blank-inert row and the replay/screen digests) lives in
 //  probe/medium-engine against baselines/blender.json; what a source scan
 //  CAN prove is pinned here.
+//
+//  Quick 261227-ctf: the Blend option `blendIgnoreMask` (canonical 0..100,
+//  default 100 = ON) — ON skips the blank-paper gate in the three gather
+//  consumers via the uBlendIgnoreMask uniform bound in bindGather; OFF (0)
+//  reduces the gate to the 261226-qeu literal.
 // ============================================================
 
 import { readFileSync } from 'node:fs'
@@ -74,8 +79,13 @@ const BLEND_GUARD =
   'if (blend && (!isSurfaceBristleResponse(this.brush) || P.blendStrength <= 0 || !(this.hasPaint || this.wetPeak > 0))) break;'
 const WET_MIX = 'wet = mix(wet, 1.0, uBlend);'
 const FIRST_DAB_SEED = 'if (uBlend > 0.5 && uTravel <= 0.0) pickup = 1.0;'
+// 261227-ctf: the blank-paper gate now runs unless the ignore-mask option is on
+// (uBlendIgnoreMask < 0.5). With the option OFF (uniform 0) the condition
+// reduces to the 261226-qeu literal `uBlend > 0.5`.
 const BLANK_GATE =
-  'if (uBlend > 0.5) a *= smoothstep(0.55, 0.85, clamp(texture(uSnapB, vUv).a / uBodyFloor, 0.0, 1.0));'
+  'if (uBlend > 0.5 && uBlendIgnoreMask < 0.5) a *= smoothstep(0.55, 0.85, clamp(texture(uSnapB, vUv).a / uBodyFloor, 0.0, 1.0));'
+const BLEND_IGNORE_MASK_UNIFORM = 'uniform float uBlendIgnoreMask;'
+const OLD_BLANK_GATE = 'if (uBlend > 0.5) a *= '
 const SMEAR_MIX =
   'float smear = smearWeight(g.nearest, uAlongPx + q.y * uHalfWidthPx, mix(wetAt(vUv), 1.0, uBlend));'
 
@@ -142,6 +152,8 @@ describe('Blend shaders', () => {
   it('bristleCarrierFS declares uBlend, mixes the wet sample to 1 and seeds the first dab', () => {
     const carrier = shaderSource('bristleCarrierFS')
     expect(carrier).toContain('uniform float uBlend;')
+    // 261227-ctf: the ignore-mask uniform is a gather-consumer gate only.
+    expect(carrier).not.toContain('uBlendIgnoreMask')
     expect(carrier).toContain(WET_MIX)
     expect(carrier).toContain(FIRST_DAB_SEED)
     const wetSampleAt = carrier.indexOf(
@@ -162,6 +174,7 @@ describe('Blend shaders', () => {
     for (const name of ['bristleDepositFS', 'bristleCoverFS', 'bristleCoverLayerFS']) {
       const src = shaderSource(name)
       expect(src, name).toContain('uniform float uBlend;')
+      expect(src, name).toContain(BLEND_IGNORE_MASK_UNIFORM)
       expect(src, name).toContain(SMEAR_MIX)
       expect(src, name).toContain(BLANK_GATE)
       const aAt = src.indexOf('float a = clamp(g.coverage, 0.0, 1.0);')
@@ -173,10 +186,19 @@ describe('Blend shaders', () => {
     }
   })
 
+  it('the conditional blank-paper gate replaces the unconditional literal in exactly the three gather consumers', () => {
+    expect(SHADERS_SOURCE.split(BLANK_GATE).length - 1, 'new gate literal count').toBe(3)
+    expect(SHADERS_SOURCE).not.toContain(OLD_BLANK_GATE)
+    expect(SHADERS_SOURCE.split(BLEND_IGNORE_MASK_UNIFORM).length - 1, 'uniform declaration count').toBe(3)
+  })
+
   it('leaves the gather, wetAt and smearWeight untouched (no uBlend in the gather)', () => {
     // 261226-qeu: the neutral gather source stays byte-identical.
     expect(BRISTLE_GATHER).not.toContain('uBlend')
     expect(BRISTLE_GATHER_NEUTRAL).not.toContain('uBlend')
+    // 261227-ctf: the ignore-mask uniform stays out of the gather sources too.
+    expect(BRISTLE_GATHER).not.toContain('uBlendIgnoreMask')
+    expect(BRISTLE_GATHER_NEUTRAL).not.toContain('uBlendIgnoreMask')
     expect(BRISTLE_GATHER).toContain('return exp(-age / max(uWetSeconds, 1.0)) * min(texture(uSnapB, uv).a / uBodyFloor, 1.0);')
     expect(BRISTLE_GATHER).toContain('float k = uSmear * wet;')
     expect(BRISTLE_GATHER_NEUTRAL).toContain('float k = uSmear * wet;')
@@ -308,6 +330,8 @@ describe('Blend Engine wiring', () => {
     expect(carrier).toContain('gl.uniform1f(p.u.uRefillRate!, this.params.refill);')
     expect(carrier).toContain('const c = this.dabBlend ? ZERO_PIGMENT : this.pigment.coeffs;')
     expect(carrier).toContain('gl.uniform1f(p.u.uBlend!, this.dabBlend ? 1 : 0);')
+    // 261227-ctf: the ignore-mask uniform is bound in bindGather only.
+    expect(carrier).not.toContain('uBlendIgnoreMask')
   })
 
   it('bindGather binds the Blend weight and zero pigment coefficients with uBlend 1', () => {
@@ -318,6 +342,12 @@ describe('Blend Engine wiring', () => {
     expect(gather).toContain('gl.uniform1f(p.u.uSmear!, this.pickupResponse(this.params.pickup));')
     expect(gather).toContain('const pc = this.dabBlend ? ZERO_PIGMENT : this.pigment.coeffs;')
     expect(gather).toContain('gl.uniform1f(p.u.uBlend!, this.dabBlend ? 1 : 0);')
+    // 261227-ctf: the ignore-mask option (1 = skip the blank-paper gate) is
+    // bound from the current dab's params immediately after uBlend.
+    expect(gather).toContain('gl.uniform1f(p.u.uBlendIgnoreMask!, this.params.blendIgnoreMask);')
+    const uBlendAt = gather.indexOf('gl.uniform1f(p.u.uBlend!, this.dabBlend ? 1 : 0);')
+    const maskAt = gather.indexOf('gl.uniform1f(p.u.uBlendIgnoreMask!, this.params.blendIgnoreMask);')
+    expect(maskAt).toBeGreaterThan(uBlendAt)
   })
 
   it('deletes the o78 Blender machinery from Engine.ts', () => {
@@ -375,6 +405,31 @@ describe('blendStrength and dilution params', () => {
     }
     expect(mediumById('watercolor')?.params.blendStrength).toBe(50)
     expect(mediumById('acrylic')?.params.dilution).toBe(50)
+  })
+
+  it('declares blendIgnoreMask at 100 canonical (ON) and 1 engine (quick 261227-ctf)', () => {
+    expect(DEFAULT_CANONICAL_PARAMS.blendIgnoreMask).toBe(100)
+    expect(DEFAULT_PARAMS.blendIgnoreMask).toBe(1)
+  })
+
+  it('maps blendIgnoreMask 0..100 onto 0..1 with an ON (1) fallback for absent or non-finite input', () => {
+    expect(toEngineParams({ blendIgnoreMask: 0 }).blendIgnoreMask).toBe(0)
+    expect(toEngineParams({ blendIgnoreMask: 50 }).blendIgnoreMask).toBe(0.5)
+    expect(toEngineParams({ blendIgnoreMask: 100 }).blendIgnoreMask).toBe(1)
+    expect(toEngineParams({ blendIgnoreMask: 250 }).blendIgnoreMask).toBe(1)
+    expect(toEngineParams({ blendIgnoreMask: -40 }).blendIgnoreMask).toBe(0)
+    // Absent and non-finite input falls back to the ON default 100 -> 1, never OFF.
+    expect(toEngineParams({}).blendIgnoreMask).toBe(1)
+    expect(toEngineParams({ blendIgnoreMask: Number.NaN }).blendIgnoreMask).toBe(1)
+    expect(toEngineParams({ blendIgnoreMask: Number.NEGATIVE_INFINITY }).blendIgnoreMask).toBe(1)
+  })
+
+  it('states blendIgnoreMask 100 (ON) on both built-in medium records', () => {
+    for (const medium of MEDIUMS) {
+      expect(medium.params.blendIgnoreMask, `${medium.id} blendIgnoreMask`).toBe(100)
+    }
+    expect(mediumById('watercolor')?.params.blendIgnoreMask).toBe(100)
+    expect(mediumById('acrylic')?.params.blendIgnoreMask).toBe(100)
   })
 
   it('documents the Blend law on params.ts and keeps the o78 law text out', () => {
