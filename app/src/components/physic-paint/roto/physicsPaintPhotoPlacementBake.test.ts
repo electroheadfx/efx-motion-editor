@@ -11,6 +11,10 @@
 //      input frame; zoom = width / projectWidth (geometry pin);
 //      renderReferenceStampPixels + composeStampPixels(opacity);
 //      timeline order; any throw -> input frame; invalid zoom skipped
+//    · createAquarellePhotoBaseRaster (quick 261227-e2b): white-sheet
+//      identity for a single normal placement; normal placements collapse
+//      into one stamp; non-normal runs the sequential blend law; empty /
+//      unresolved / throwing resolve / invalid size -> null
 //    · module import allowlist: only the placement + stamp modules and
 //      the payload event type — no brush/engine identifier
 // ============================================================
@@ -25,6 +29,7 @@ import {
   blendChannel,
   combinePhotoByCoveragePixels,
   combinePhotoUnderSheetPixels,
+  createAquarellePhotoBaseRaster,
   createAquarellePhotoCompositor,
   shadeStampBytes,
 } from './physicsPaintPhotoPlacementBake';
@@ -756,6 +761,183 @@ describe('createAquarellePhotoCompositor', () => {
       presenceFrom(stampPx, 1),
     );
     expect(Array.from(main.__ctx.putImageDataCalls[0]!.data)).toEqual(Array.from(expected));
+  });
+});
+
+describe('createAquarellePhotoBaseRaster (quick 261227-e2b)', () => {
+  let created: FakeCanvas[] = [];
+  let sourceImage: { width: number; height: number };
+
+  function stubDocument(options: { throwOnCreate?: boolean } = {}): void {
+    created = [];
+    vi.stubGlobal('document', {
+      createElement: (tagName: string) => {
+        expect(tagName).toBe('canvas');
+        if (options.throwOnCreate) throw new Error('createElement boom');
+        const canvas = new FakeCanvas();
+        created.push(canvas);
+        return canvas;
+      },
+    });
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    created = [];
+    sourceImage = { width: 40, height: 30 };
+  });
+
+  it('renders a single normal placement on a white sheet as the plain stamp transmittance', () => {
+    stubDocument();
+    sourceImage = { width: 40, height: 30 };
+    const raster = createAquarellePhotoBaseRaster(
+      { resolveImage: () => sourceImage },
+      { width: 100, height: 50 },
+    );
+    const canvas = raster([makePlacement({ opacity: 1, projectWidth: 200 })]);
+    expect(canvas).toBe(created[0]);
+    expect([canvas!.width, canvas!.height]).toEqual([100, 50]);
+    // base raster canvas + stamp target canvas + prefilter canvas
+    expect(created).toHaveLength(3);
+    const stampPx = patternBytes(100 * 50 * 4);
+    expect(Array.from(created[1]!.__ctx.readback)).toEqual(Array.from(stampPx));
+    expect(created[0]!.__ctx.putImageDataCalls).toHaveLength(1);
+    expect(created[0]!.__ctx.putImageDataCalls[0]!.x).toBe(0);
+    expect(created[0]!.__ctx.putImageDataCalls[0]!.y).toBe(0);
+    const white = new Uint8Array(100 * 50 * 4).fill(255);
+    // White sheet identity: combine(white, stampT) = stampT = the plain
+    // straight-alpha stamp over a white matte (alpha forced 255).
+    const expected = composeStampPixels(white, stampPx, 100, 50, 1);
+    expect(Array.from(created[0]!.__ctx.putImageDataCalls[0]!.data)).toEqual(Array.from(expected));
+  });
+
+  it('collapses two normal placements into one stamp pass in timeline order', () => {
+    stubDocument();
+    sourceImage = { width: 40, height: 30 };
+    const raster = createAquarellePhotoBaseRaster(
+      { resolveImage: () => sourceImage },
+      { width: 100, height: 50 },
+    );
+    const canvas = raster([
+      makePlacement({ photoId: 1, opacity: 1, projectWidth: 200 }),
+      makePlacement({ photoId: 2, opacity: 0.5, projectWidth: 200 }),
+    ]);
+    expect(canvas).toBe(created[0]);
+    // base + targetA + prefilterA (cached per source) + targetB
+    expect(created).toHaveLength(4);
+    const stampPx = patternBytes(100 * 50 * 4);
+    const white = new Uint8Array(100 * 50 * 4).fill(255);
+    const first = composeStampPixels(white, stampPx, 100, 50, 1);
+    const second = composeStampPixels(first, stampPx, 100, 50, 0.5);
+    expect(created[0]!.__ctx.putImageDataCalls).toHaveLength(1);
+    expect(Array.from(created[0]!.__ctx.putImageDataCalls[0]!.data)).toEqual(Array.from(second));
+  });
+
+  it('combines a single non-normal (screen) placement through the sequential blend law', () => {
+    stubDocument();
+    sourceImage = { width: 40, height: 30 };
+    const raster = createAquarellePhotoBaseRaster(
+      { resolveImage: () => sourceImage },
+      { width: 100, height: 50 },
+    );
+    const canvas = raster([makePlacement({ blendMode: 'screen', opacity: 1, projectWidth: 200 })]);
+    expect(canvas).toBe(created[0]);
+    expect(created).toHaveLength(3);
+    const [base, target] = created;
+    const stampPx = patternBytes(100 * 50 * 4);
+    expect(Array.from(target!.__ctx.readback)).toEqual(Array.from(stampPx));
+    const white = new Uint8Array(100 * 50 * 4).fill(255);
+    const stampT = composeStampPixels(white, stampPx, 100, 50, 1);
+    const presence = presenceFrom(stampPx, 1);
+    const expected = combinePhotoUnderSheetPixels(white, stampT, 100, 50, 'screen', presence);
+    const data = Array.from(base!.__ctx.putImageDataCalls[0]!.data);
+    expect(data).toEqual(Array.from(expected));
+    // Screen over a white backdrop emits white — not the plain normal stamp.
+    expect(data).toEqual(new Array(100 * 50 * 4).fill(255));
+    expect(data).not.toEqual(Array.from(composeStampPixels(white, stampPx, 100, 50, 1)));
+  });
+
+  it('takes the sequential branch for a mixed timeline (normal then overlay onto the running result)', () => {
+    stubDocument();
+    sourceImage = { width: 40, height: 30 };
+    const raster = createAquarellePhotoBaseRaster(
+      { resolveImage: () => sourceImage },
+      { width: 100, height: 50 },
+    );
+    const canvas = raster([
+      makePlacement({ photoId: 1, opacity: 1, projectWidth: 200, blendMode: 'normal' }),
+      makePlacement({ photoId: 2, opacity: 0.5, projectWidth: 200, blendMode: 'overlay' }),
+    ]);
+    expect(canvas).toBe(created[0]);
+    // base + targetA + prefilterA + targetB
+    expect(created).toHaveLength(4);
+    const stampPx = patternBytes(100 * 50 * 4);
+    const white = new Uint8Array(100 * 50 * 4).fill(255);
+    const stampA = composeStampPixels(white, stampPx, 100, 50, 1);
+    const afterA = combinePhotoUnderSheetPixels(white, stampA, 100, 50, 'normal', presenceFrom(stampPx, 1));
+    const stampB = composeStampPixels(white, stampPx, 100, 50, 0.5);
+    const expected = combinePhotoUnderSheetPixels(afterA, stampB, 100, 50, 'overlay', presenceFrom(stampPx, 0.5));
+    const data = Array.from(created[0]!.__ctx.putImageDataCalls[0]!.data);
+    expect(data).toEqual(Array.from(expected));
+    // The overlay actually landed over the running result (not a normal collapse).
+    expect(data).not.toEqual(Array.from(composeStampPixels(stampA, stampPx, 100, 50, 0.5)));
+  });
+
+  it('returns null for empty placements and unresolved images without creating a canvas', () => {
+    stubDocument();
+    const raster = createAquarellePhotoBaseRaster(
+      { resolveImage: () => null },
+      { width: 100, height: 50 },
+    );
+    expect(raster([])).toBeNull();
+    expect(raster([makePlacement()])).toBeNull();
+    expect(created).toHaveLength(0);
+  });
+
+  it('returns a null-yielding function when the size is invalid without resolving images', () => {
+    const sizes = [
+      { width: 0, height: 50 },
+      { width: 100, height: 0 },
+      { width: -4, height: 50 },
+      { width: 100.5, height: 50 },
+      { width: Number.NaN, height: 50 },
+      { width: 100, height: Number.POSITIVE_INFINITY },
+    ];
+    for (const size of sizes) {
+      const calls: string[] = [];
+      const raster = createAquarellePhotoBaseRaster(
+        {
+          resolveImage: (sourceRef) => {
+            calls.push(sourceRef);
+            return { width: 40, height: 30 };
+          },
+        },
+        size,
+      );
+      expect(raster([makePlacement()]), JSON.stringify(size)).toBeNull();
+      expect(calls, JSON.stringify(size)).toEqual([]);
+    }
+    expect(created).toHaveLength(0);
+  });
+
+  it('returns null when resolveImage throws or canvas creation throws', () => {
+    stubDocument();
+    const throwingResolve = createAquarellePhotoBaseRaster(
+      {
+        resolveImage: () => {
+          throw new Error('resolve boom');
+        },
+      },
+      { width: 100, height: 50 },
+    );
+    expect(throwingResolve([makePlacement()])).toBeNull();
+
+    stubDocument({ throwOnCreate: true });
+    const createBoom = createAquarellePhotoBaseRaster(
+      { resolveImage: () => sourceImage },
+      { width: 100, height: 50 },
+    );
+    expect(createBoom([makePlacement()])).toBeNull();
   });
 });
 

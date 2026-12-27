@@ -745,3 +745,74 @@ export function createAquarellePhotoCompositor(
     }
   };
 }
+
+/**
+ * quick 261227-e2b (GSD-QUICK-PROMPT-09): the bake's app-supplied photo base
+ * raster producer (`AquarelleBakeOptions.photoBaseRaster`). Returns a function
+ * that resolves the active placements in timeline order, stamps them through
+ * the shipped Phase-66 pipeline over a WHITE transmittance sheet (all-normal:
+ * one pass `composeStampBytes` -> `combinePhotoUnderSheetPixels`; non-normal:
+ * sequential `composeSingleStamp` over the running result), and writes the
+ * bytes into an off-screen canvas at the key size. The raster is the photo as
+ * it sits UNDER the sheet (colour grade / blend / opacity applied); relief
+ * shade and occlusion stay null — the sheet dab composite happens later in
+ * the bake. Fail-soft like `createAquarellePhotoCompositor`: invalid size /
+ * empty placements / no resolvable image / a throw yields null (the bake then
+ * skips the bind).
+ */
+export function createAquarellePhotoBaseRaster(
+  deps: AquarellePhotoCompositorDeps,
+  size: { width: number; height: number },
+): (placements: readonly AquarellePhotoEvent[]) => HTMLCanvasElement | null {
+  const { width, height } = size;
+  if (
+    !Number.isFinite(width) ||
+    !Number.isFinite(height) ||
+    width <= 0 ||
+    height <= 0 ||
+    !Number.isInteger(width) ||
+    !Number.isInteger(height)
+  ) {
+    return () => null;
+  }
+  return (placements) => {
+    if (placements.length === 0) return null;
+    try {
+      const resolved = resolvePlacements(placements, width, deps.resolveImage);
+      if (resolved.length === 0) return null;
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (ctx === null) return null;
+      const white = new Uint8Array(width * height * 4).fill(255);
+      let out: Uint8Array;
+      if (resolved.every((entry) => entry.blendMode === 'normal')) {
+        const { stampT, presence } = composeStampBytes(resolved, width, height);
+        out = combinePhotoUnderSheetPixels(white, stampT, width, height, 'normal', presence, null, null);
+      } else {
+        let currentT: Uint8Array = white.slice();
+        for (const entry of resolved) {
+          const { stampT, presence } = composeSingleStamp(entry, width, height);
+          currentT = combinePhotoUnderSheetPixels(
+            currentT,
+            stampT,
+            width,
+            height,
+            entry.blendMode,
+            presence,
+            null,
+            null,
+          );
+        }
+        out = currentT;
+      }
+      const imageData = ctx.createImageData(width, height);
+      imageData.data.set(out);
+      ctx.putImageData(imageData, 0, 0);
+      return canvas;
+    } catch {
+      return null;
+    }
+  };
+}

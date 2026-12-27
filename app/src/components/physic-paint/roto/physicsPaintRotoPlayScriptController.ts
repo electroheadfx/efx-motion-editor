@@ -53,7 +53,7 @@ import { paperPresetForStudioId } from '../engine/AquarelleCanvasLayer';
 import { applyAquarelleSheetRigidWiggle, createAquarelleDeformPoser, drawAquarelleSheetDeform } from './aquarelleFramePose';
 import { physicPaintStore } from '../../../stores/physicPaintStore';
 import { imageStore } from '../../../stores/imageStore';
-import { createAquarellePhotoCompositor } from './physicsPaintPhotoPlacementBake';
+import { createAquarellePhotoBaseRaster, createAquarellePhotoCompositor } from './physicsPaintPhotoPlacementBake';
 import { createDecalOcclusionImageLoader, createDecalReliefDepositSeam } from './physicsPaintDecalReliefBake';
 import { sliceRailKeyScripts, type RailKeyScriptResult } from './physicsPaintRotoRailKeyScripts';
 import {
@@ -2707,6 +2707,13 @@ export function createRotoPlayScriptController(ports: RotoPlayScriptControllerPo
       ? ports.createAquarelleAdapter(size, bakePaper)
       : await createDefaultAquarelleAdapter(size, bakePaper);
     const createBake = ports.createAquarelleBake ?? defaultCreateAquarelleBake;
+    // quick 261227-e2b: the photo placement source resolver shared by the
+    // composite and the photo-base raster (the placement is the Blend's
+    // pickup canvas on a photo frame).
+    const resolvePhotoImage = (sourceRef: string) => {
+      const bytes = physicPaintStore.getReferenceSourceBytes(sourceRef);
+      return bytes ? physicPaintStore.getDecodedImage(bytes) : null;
+    };
     // 261022-ljt / LJT-01: per-commit progress parity with engine-1's
     // onProgress. A monotonic counter matches engine-1's `frameIndex + 1`
     // semantics on the Play path (eventIndex is an event index on the
@@ -2722,13 +2729,13 @@ export function createRotoPlayScriptController(ports: RotoPlayScriptControllerPo
       paper: bakePaper,
       encodeWebp: encodeAquarelleWebpFrame,
       compositePhotoPlacements: createAquarellePhotoCompositor({
-        resolveImage: (sourceRef) => {
-          const bytes = physicPaintStore.getReferenceSourceBytes(sourceRef);
-          return bytes ? physicPaintStore.getDecodedImage(bytes) : null;
-        },
+        resolveImage: resolvePhotoImage,
         // 67-UAT-2 (micro-shadows): the manifest AO map, memoized per URL.
         resolveOcclusionImage: createDecalOcclusionImageLoader(imageStore.decalSets.value),
       }),
+      // quick 261227-e2b: the photo base raster binds through the adapter's
+      // setUnderlay seam at the placement's script position.
+      photoBaseRaster: createAquarellePhotoBaseRaster({ resolveImage: resolvePhotoImage }, size),
       depositPhotoRelief: createDecalReliefDepositSeam(adapter, size, imageStore.decalSets.value),
       // 261018 progressive Play: emit `count` frames with stroke growth across
       // the span. Static bakes ONE settled wash and derives `count` posed
@@ -4354,19 +4361,25 @@ export async function bakeAquarelleEventsToFrame(input: {
   let adapterCreateMs = readNow() - createStartedAt;
   // A holder, not a bare let: the bake's emit runs inside a callback.
   const bakeDiagnostics: { current: AquarelleBakeDiagnostics | null } = { current: null };
+  // quick 261227-e2b: the photo placement source resolver shared by the
+  // composite and the photo-base raster.
+  const resolvePhotoImage = (sourceRef: string) => {
+    const bytes = physicPaintStore.getReferenceSourceBytes(sourceRef);
+    return bytes ? physicPaintStore.getDecodedImage(bytes) : null;
+  };
   const bake = defaultCreateAquarelleBake(adapter, {
     width: input.size.width,
     height: input.size.height,
     paper: input.paper,
     encodeWebp: encodeAquarelleWebpFrame,
     compositePhotoPlacements: createAquarellePhotoCompositor({
-      resolveImage: (sourceRef) => {
-        const bytes = physicPaintStore.getReferenceSourceBytes(sourceRef);
-        return bytes ? physicPaintStore.getDecodedImage(bytes) : null;
-      },
+      resolveImage: resolvePhotoImage,
       // 67-UAT-2 (micro-shadows): the manifest AO map, memoized per URL.
       resolveOcclusionImage: createDecalOcclusionImageLoader(imageStore.decalSets.value),
     }),
+    // quick 261227-e2b: the photo base raster binds through the adapter's
+    // setUnderlay seam at the placement's script position.
+    photoBaseRaster: createAquarellePhotoBaseRaster({ resolveImage: resolvePhotoImage }, input.size),
     depositPhotoRelief: createDecalReliefDepositSeam(adapter, input.size, imageStore.decalSets.value),
     // 261019: Apply is Play's end frame. The single-frame timed bake replays
     // the recorded session clock (real gaps, true sample ticks) and cooks to

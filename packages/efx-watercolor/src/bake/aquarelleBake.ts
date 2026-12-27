@@ -245,6 +245,28 @@ export interface AquarelleBakeOptions {
     frameIndex: number,
   ) => void | Promise<void>
   /**
+   * quick 261227-e2b (GSD-QUICK-PROMPT-09): app-supplied base raster for the
+   * active photo placements — the photo as it sits under the sheet (grade /
+   * blend / opacity already applied). The bake binds it through the adapter's
+   * optional `setUnderlay` seam with basePickup false at the placement's
+   * script position, before replaying the events that follow. Only Blend dabs
+   * select it (the engine's stroke-scoped selector: `basePickupActive()` is
+   * `underlayPickup !== false || dabBlend`); pigment-bearing dabs stay on
+   * 261220-f3y (no photo pickup). Placements accumulate cumulatively in script
+   * order; a Blend recorded before the placement never picks it up; a trailing
+   * placement never binds. Each bake clears the base first (`setUnderlay(null)`)
+   * and a paintSeedVariation replay clears then re-binds after `resetSheet`.
+   * Returning null skips the bind. Requires the adapter `setUnderlay` seam:
+   * absent → the bake fails closed with a precondition failure.
+   */
+  photoBaseRaster?: (
+    placements: readonly AquarellePhotoEvent[],
+  ) =>
+    | HTMLCanvasElement
+    | HTMLImageElement
+    | null
+    | Promise<HTMLCanvasElement | HTMLImageElement | null>
+  /**
    * 261022 Apply parity: fires only during progressive replay (a bake with
    * `frameCount` set), once per FULLY FED stroke event, cumulative from 1 to
    * the stroke-event count. Dry events are not counted. It runs inside the
@@ -624,6 +646,10 @@ export function createAquarelleBake(
       skipTicks?: (fromTick: number, toTick: number) => void
       setPaintSeedFrame?: (frame: number | null) => void
       resetSheet?: () => void
+      setUnderlay?: (
+        source: HTMLCanvasElement | HTMLImageElement | null,
+        basePickup?: boolean,
+      ) => void
     }
     const variation = options.paintSeedVariation ?? null
     // dup-hidden-marker-divergence (work item a): the first turn failure the
@@ -639,6 +665,13 @@ export function createAquarelleBake(
       failure.record('precondition', -1, new Error('paintSeedVariation needs the setPaintSeedFrame and resetSheet adapter seams'))
       return { ok: false, reason: 'failed', cause: failure.cause() }
     }
+    // quick 261227-e2b (T-261227-e2b-06): an adapter without the setUnderlay
+    // seam cannot bind the app-supplied photo base — fail closed, never a
+    // silent option drop.
+    if (options.photoBaseRaster && typeof seams.setUnderlay !== 'function') {
+      failure.record('precondition', -1, new Error('photoBaseRaster needs the setUnderlay adapter seam'))
+      return { ok: false, reason: 'failed', cause: failure.cause() }
+    }
 
     if (options.paper) {
       const paper = options.paper
@@ -648,6 +681,11 @@ export function createAquarelleBake(
         }
         seam.setPaper?.(paper)
       })
+    }
+    // quick 261227-e2b: every bake starts with no bound photo base — the
+    // underlay pair persists on the adapter across bakes, so clear it first.
+    if (options.photoBaseRaster) {
+      void scheduleAdapter(() => seams.setUnderlay!(null))
     }
 
     const strokes: StudioStroke<AquarelleStrokePayload>[] = []
@@ -909,6 +947,33 @@ export function createAquarelleBake(
         activePhotosByFrame.push(active)
       }
     }
+    // quick 261227-e2b: the cumulative active placement snapshot per stroke
+    // event — the bind point for the app-supplied photo base raster. A photo
+    // event marks the set changed; a Dry is skipped; a stroke records the
+    // snapshot only when placements changed since the previous stroke. A Blend
+    // recorded before any placement has no entry (picks nothing); a trailing
+    // placement never produces an entry.
+    const photoBaseBeforeStroke = new Map<
+      StudioStroke<AquarelleStrokePayload>,
+      AquarellePhotoEvent[]
+    >()
+    {
+      const active: AquarellePhotoEvent[] = []
+      let changed = false
+      for (const event of events) {
+        if (isAquarellePhotoEvent(event)) {
+          active.push(event)
+          changed = true
+          continue
+        }
+        if (isAquarelleDryEvent(event)) continue
+        const stroke = event as StudioStroke<AquarelleStrokePayload>
+        if (changed && active.length > 0) {
+          photoBaseBeforeStroke.set(stroke, active.slice())
+          changed = false
+        }
+      }
+    }
 
     // Fallback schedule budget: diffusion spread across the span so the wash
     // develops in view (only used when the recorded timing is unavailable).
@@ -1001,8 +1066,31 @@ export function createAquarelleBake(
       cursor: number
       readonly fedCounts: Map<StudioStroke<AquarelleStrokePayload>, number>
       readonly report: boolean
+      // quick 261227-e2b: how many cumulative placements are currently bound
+      // to the engine (per replay); a longer snapshot re-binds the base.
+      readonly photoBase: { bound: number }
     }
     const fedCounts = new Map<StudioStroke<AquarelleStrokePayload>, number>()
+    const photoBase = { bound: 0 }
+
+    /**
+     * quick 261227-e2b: bind the app-supplied photo base raster at the
+     * placement's script position, before the following stroke's first feed.
+     * The snapshot is cumulative; a longer snapshot re-binds; the bound counter
+     * is set BEFORE checking the raster so a null result skips the bind without
+     * retrying on a later feed of the same stroke.
+     */
+    const bindPhotoBase = async (
+      stroke: StudioStroke<AquarelleStrokePayload>,
+      state: ReplayState,
+    ): Promise<void> => {
+      if (!options.photoBaseRaster) return
+      const pending = photoBaseBeforeStroke.get(stroke)
+      if (!pending || pending.length <= state.photoBase.bound) return
+      const raster = await options.photoBaseRaster(pending)
+      state.photoBase.bound = pending.length
+      if (raster != null) seams.setUnderlay!(raster, false)
+    }
 
     /**
      * Walk ONE window on the adapter chain. Shared by the OFF per-frame turn and
@@ -1049,6 +1137,7 @@ export function createAquarelleBake(
             for (const dry of drysBeforeStroke.get(entry.stroke) ?? []) {
               adapter.applyStroke(dry as unknown as StudioStroke<AquarelleStrokePayload>)
             }
+            await bindPhotoBase(entry.stroke, state)
           }
           // The adapter ticks once per fed sample.
           await feedSliced([{ stroke: entry.stroke, pointCount }])
@@ -1073,9 +1162,24 @@ export function createAquarelleBake(
         for (const dry of drysByFrame.get(frameIndex) ?? []) {
           adapter.applyStroke(dry as unknown as StudioStroke<AquarelleStrokePayload>)
         }
-        await feedSliced(
-          window.frameStrokes as { stroke: StudioStroke<AquarelleStrokePayload>; pointCount: number }[],
-        )
+        // quick 261227-e2b: a window holding a placement-bearing stroke binds
+        // its photo base before that stroke's feed — sequential per entry so
+        // the bind lands in the window's stroke order.
+        const frameStrokes = window.frameStrokes as {
+          stroke: StudioStroke<AquarelleStrokePayload>
+          pointCount: number
+        }[]
+        if (
+          options.photoBaseRaster &&
+          frameStrokes.some((entry) => photoBaseBeforeStroke.has(entry.stroke))
+        ) {
+          for (const entry of frameStrokes) {
+            await bindPhotoBase(entry.stroke, state)
+            await feedSliced([entry])
+          }
+        } else {
+          await feedSliced(frameStrokes)
+        }
         for (const entry of window.frameStrokes) {
           if (entry.pointCount >= entry.stroke.pts.length) await reportFed(entry.stroke, state.report)
         }
@@ -1130,7 +1234,7 @@ export function createAquarelleBake(
         if (variation === null) {
           // OFF: today's exact path — one window per output frame on a running
           // cursor and a shared feed map. The last frame applies the settle law.
-          const state: ReplayState = { cursor: window.windowStart, fedCounts, report: true }
+          const state: ReplayState = { cursor: window.windowStart, fedCounts, report: true, photoBase }
           await walkWindow(frameIndex, window, state)
           // HOLD-WET: a wet bake commits the live held look — no end settle.
           if (isFinalFrame && options.settle !== 'wet') await applySettle()
@@ -1149,6 +1253,9 @@ export function createAquarelleBake(
         // `static` replays the whole script (each held frame is complete).
         const lastWindow = variation === 'static' ? frameSpan - 1 : frameIndex
         if (frameIndex > 0) seams.resetSheet!()
+        // quick 261227-e2b: resetSheet does not clear the underlay pair — a
+        // replay clears the bound photo base before re-binding from scratch.
+        if (options.photoBaseRaster) seams.setUnderlay!(null)
         seams.setPaintSeedFrame!(frameIndex)
         diagnostics.paintSeedReplays += 1
         const state: ReplayState = {
@@ -1156,6 +1263,7 @@ export function createAquarelleBake(
           fedCounts: new Map(),
           // Progress reports only from the final replay (monotonic, <= total).
           report: isFinalFrame,
+          photoBase: { bound: 0 },
         }
         for (let w = 0; w <= lastWindow; w += 1) await walkWindow(w, windows[w]!, state)
         // HOLD-WET: a wet bake commits the live held look — no end settle.
@@ -1307,6 +1415,19 @@ export function createAquarelleBake(
       if (options.frameCount && options.frameCount > 0) {
         return await bakeProgressive(events, Math.floor(options.frameCount), diagnostics)
       }
+      // quick 261227-e2b: the photo-base seam on the legacy path — same
+      // fail-closed precondition as bakeProgressive (after the frameCount
+      // dispatch, before any adapter work).
+      const photoBaseSeam = adapter as EngineAdapter<AquarelleStrokePayload> & {
+        setUnderlay?: (
+          source: HTMLCanvasElement | HTMLImageElement | null,
+          basePickup?: boolean,
+        ) => void
+      }
+      if (options.photoBaseRaster && typeof photoBaseSeam.setUnderlay !== 'function') {
+        failure.record('precondition', -1, new Error('photoBaseRaster needs the setUnderlay adapter seam'))
+        return { ok: false, reason: 'failed', cause: failure.cause() }
+      }
       const frames: AquarelleBakeFrame[] = []
       const outcomes: Promise<BakeTurnOutcome>[] = []
       // FIFO commit barrier: a later stroke never commits before an earlier one,
@@ -1321,6 +1442,9 @@ export function createAquarelleBake(
       // Phase 67 / PROJ-13: the relief field persists across stroke turns, so
       // each turn deposits only the placements added since the previous turn.
       let reliefDeposited = 0
+      // quick 261227-e2b: how many cumulative placements are bound to the
+      // engine (legacy path has a single running replay, never reset).
+      let photoBaseBoundCount = 0
 
       // 261017-fz3: paper feeds the engine BEFORE the first applyStroke so the
       // replayed deposit carries the Studio paper's tooth / granulation. The
@@ -1333,6 +1457,10 @@ export function createAquarelleBake(
           }
           seam.setPaper?.(paper)
         })
+      }
+      // quick 261227-e2b: clear the bound photo base before the first turn.
+      if (options.photoBaseRaster) {
+        void scheduleAdapter(() => photoBaseSeam.setUnderlay!(null))
       }
 
       for (let eventIndex = 0; eventIndex < events.length; eventIndex += 1) {
@@ -1359,6 +1487,13 @@ export function createAquarelleBake(
         const stroke = event as StudioStroke<AquarelleStrokePayload>
         const myStrokeIndex = strokeIndex
         const placementsAtTurn = activePhotos.slice()
+        // quick 261227-e2b: bind the photo base when placements grew since
+        // the previous turn; an unchanged set keeps the bound base.
+        const photoBasePending =
+          options.photoBaseRaster && activePhotos.length > photoBaseBoundCount
+            ? placementsAtTurn
+            : null
+        photoBaseBoundCount = activePhotos.length
         // Phase 67 / PROJ-13: per-turn delta only — a placement deposits once.
         const reliefPlacements = activePhotos.slice(reliefDeposited)
         reliefDeposited = activePhotos.length
@@ -1372,6 +1507,11 @@ export function createAquarelleBake(
         // Reserve the adapter slot NOW so chain order is walk order, not
         // produce-start order (the host defers produce behind the slot take).
         const framePromise = scheduleAdapter(async () => {
+          // quick 261227-e2b: bind the photo base before the stroke replays.
+          if (photoBasePending && options.photoBaseRaster) {
+            const raster = await options.photoBaseRaster(photoBasePending)
+            if (raster != null) photoBaseSeam.setUnderlay!(raster, false)
+          }
           adapter.applyStroke(stroke)
           // Bake-window law: stepTick across the stroke's own cuisson only.
           // Frame indices never force-dry (P4 / D-28).

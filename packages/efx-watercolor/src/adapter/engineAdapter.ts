@@ -326,6 +326,14 @@ export function createAquarelleEngineAdapter(
    */
   resetSheet(): void
   /**
+   * quick 261227-e2b: bind the app-supplied photo base raster into the underlay
+   * pair (`basePickup` false whenever the Blend stroke-scoped selector drives
+   * pickup). The bake binds it at the placement's script position and clears it
+   * explicitly — `resetSheet` does NOT clear the underlay pair. Optional
+   * EXTENSION seam — the host EngineAdapter interface is unchanged.
+   */
+  setUnderlay(source: HTMLCanvasElement | HTMLImageElement | null, basePickup?: boolean): void
+  /**
    * 64-24 (D-24): clock-only advance — adds `ms` to the virtual clock with NO
    * simulation tick and no render, so a bake can age one region of its sheet
    * deterministically (a wetness acceptance's "thirty seconds later"). Unlike
@@ -715,6 +723,17 @@ export function createAquarelleEngineAdapter(
       strokes.length = 0
       // Same construction-time stream: the sheet is constant across replays.
       if (!injectedEngine) engine.setRandom(seededRandom(1))
+    },
+    // quick 261227-e2b: the photo-base seam — the bake binds the app-supplied
+    // photo base raster (basePickup false) at the placement's script position.
+    // resetSheet does NOT clear the underlay pair; the bake clears it
+    // explicitly. Extension seam: the host EngineAdapter interface is unchanged.
+    setUnderlay(
+      source: HTMLCanvasElement | HTMLImageElement | null,
+      basePickup = true,
+    ): void {
+      if (disposed || !engine) return
+      engine.setUnderlay(source, basePickup)
     },
     // Phase 67 (PROJ-13): the GPU decal relief deposit seam — 67-06's bake
     // forwards the 67-04 placement raster before capture. Extension seam: the
