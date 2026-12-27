@@ -265,6 +265,13 @@ export interface EngineCallbacks {
   /** Studio record seam: one pointer sample entered the stroke (doc uv, y up). */
   onStrokeSample?(sample: { x: number; y: number; p: number; tx: number; ty: number; t: number }): void;
   /**
+   * quick 261227-ikj UAT round 2: the per-sample pigment of ONE live pointer
+   * sample (a coalesced event). Non-null rides the queued sample (`pig`) and
+   * the 261111-wd6 pigFrom/pigTo ramp interpolates consecutive samples'
+   * colours; null keeps the base pigment (`this.pigment`).
+   */
+  onSamplePigment?(event: PointerEvent): Pigment | null;
+  /**
    * Studio record seam: the pointer stroke ended. `smoothRelief` (repurposed
    * by 67-02, PROJ-16, D-12..D-15) is true for a Cmd-held relief-only erosion
    * stroke — the recorded stroke must replay as the dig, never as paint. The
@@ -429,10 +436,10 @@ const ZERO_PIGMENT = [0, 0, 0, 0, 0, 0, 0] as const;
 // 261111-wd6: `pig` is the per-sample pigment (per-vertex colour). Absent
 // means the stroke's base pigment stays authoritative — today's exact
 // deposit — and it rides the same queued-sample law as `w`.
-// 261227-ikj: `pigStep` is the hold-step flag — a colorStops segment paints
-// wholly in its own colour (matching the live hard-swap), so advanceSample
-// sets pigFrom = pigTo = this sample's pigment; absent = the 261111-wd6 ramp.
-interface Sample { x: number; y: number; p: number; t: number; tx: number; ty: number; w: number; pig?: Pigment; pigStep?: boolean }
+// 261227-ikj UAT round 2: live pointer samples carry `pig` too (the host
+// seam's per-sample colour) — the 261111-wd6 ramp is the ONE per-sample
+// pigment law, live and scripted alike.
+interface Sample { x: number; y: number; p: number; t: number; tx: number; ty: number; w: number; pig?: Pigment }
 
 /**
  * quick 261211 (tip-fan-apex-returns, artist decision 2026-12-11): one dab
@@ -2807,12 +2814,8 @@ export class WatercolorEngine {
    * `smoothRelief` (repurposed by 67-02, PROJ-16) is the recorded Cmd-held
    * relief-only erosion flag — the 11th argument, so every existing caller
    * keeps its behaviour.
-   *
-   * `pigmentStep` (261227-ikj) is the 12th argument — the colorStops hold-
-   * step flag (advanceSample holds pigFrom = pigTo = the sample's pigment).
-   * Every existing caller keeps its behaviour (default false = the ramp).
    */
-  scriptBegin(tool: Tool, x: number, y: number, pressure: number, step: string | false = 'Stroke', maxRadius?: number, tiltX = 0, tiltY = 0, widthScale = 1, pigment?: Pigment, smoothRelief = false, pigmentStep = false): boolean {
+  scriptBegin(tool: Tool, x: number, y: number, pressure: number, step: string | false = 'Stroke', maxRadius?: number, tiltX = 0, tiltY = 0, widthScale = 1, pigment?: Pigment, smoothRelief = false): boolean {
     if (this.stroke) return false;
     this.strokeStepId = -1;
     if (step !== false) this.beginStep('script', step);
@@ -2834,15 +2837,15 @@ export class WatercolorEngine {
     // 261125-kvl: the per-stroke layer decision, at stroke start.
     this.openLayer(this.stroke);
     this.beginLevel(this.stroke);
-    this.queue.push({ x, y, p: scriptPressure(pressure), t: this.clock(), tx: tiltX, ty: tiltY, w: scriptWidthFactor(widthScale), pig: pigment, ...(pigmentStep ? { pigStep: true } : {}) });
+    this.queue.push({ x, y, p: scriptPressure(pressure), t: this.clock(), tx: tiltX, ty: tiltY, w: scriptWidthFactor(widthScale), pig: pigment });
     this.schedule();
     return true;
   }
 
   /** Feed the scripted stroke a sample; `t` is a performance.now() timestamp. False once the stroke is gone (undo, clear). */
-  scriptMove(x: number, y: number, pressure: number, t: number, tiltX = 0, tiltY = 0, widthScale = 1, pigment?: Pigment, pigmentStep = false): boolean {
+  scriptMove(x: number, y: number, pressure: number, t: number, tiltX = 0, tiltY = 0, widthScale = 1, pigment?: Pigment): boolean {
     if (!this.scripting) return false;
-    this.queue.push({ x, y, p: scriptPressure(pressure), t, tx: tiltX, ty: tiltY, w: scriptWidthFactor(widthScale), pig: pigment, ...(pigmentStep ? { pigStep: true } : {}) });
+    this.queue.push({ x, y, p: scriptPressure(pressure), t, tx: tiltX, ty: tiltY, w: scriptWidthFactor(widthScale), pig: pigment });
     this.schedule();
     return true;
   }
@@ -4232,7 +4235,11 @@ export class WatercolorEngine {
     }
     // 61-04: pointer strokes carry the neutral factor — the width profile is a
     // recorded-vector channel, and a live hand stroke never has one.
-    const sample = { x, y, p, t: e.timeStamp, tx, ty, w: 1 };
+    // 261227-ikj UAT round 2: the host may resolve a per-sample pigment (an
+    // Auto-color continuous sample); it rides the queued sample like a
+    // scripted pigment and the 261111-wd6 ramp interpolates the pair.
+    const pig = this.callbacks.onSamplePigment?.(e) ?? undefined;
+    const sample = { x, y, p, t: e.timeStamp, tx, ty, w: 1, ...(pig ? { pig } : {}) };
     this.queue.push(sample);
     this.callbacks.onStrokeSample?.(sample);
   }
@@ -4562,11 +4569,10 @@ export class WatercolorEngine {
     // per-sample pigment.
     s.widthFrom = s.widthTo;
     s.widthTo = q.w;
-    // 261227-ikj: the hold-step law — the live path hard-swaps this.pigment
-    // at the sample boundary, so a step sample paints the whole segment into
-    // it in its own colour; pigmentAt returns `to` when from === to. A
-    // non-step sample keeps the 261111-wd6 ramp (pigFrom = pigTo; pigTo = q.pig).
-    if (q.pigStep === true) { s.pigFrom = s.pigTo = q.pig ?? null; } else { s.pigFrom = s.pigTo; s.pigTo = q.pig ?? null; }
+    // 261111-wd6: the ONE per-sample pigment law — live samples carry `pig`
+    // too (261227-ikj UAT round 2), so consecutive samples interpolate their
+    // colours across the segment (pigFrom = the previous sample's colour).
+    s.pigFrom = s.pigTo; s.pigTo = q.pig ?? null;
     const sdt = Math.max(q.t - s.t, 1) / 1000;
     s.t = q.t;
     // light smoothing; mice get a little more than styluses

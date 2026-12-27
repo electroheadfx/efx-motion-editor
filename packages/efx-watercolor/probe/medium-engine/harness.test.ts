@@ -4817,9 +4817,10 @@ describe('the photo-blend scene registration (quick 261227-e2b)', () => {
 //                   blue-dominant, a far-blank rect stays zero
 //    replayDigest   two fresh replays of the stops stroke produce
 //                   equal digests; the no-stops control differs
-//    liveVsReplay   the live pigment-swap arm (setPigment at the
-//                   stop sample) equals the replay digest and the
-//                   right rect stays blue-dominant
+//    liveVsReplay   the live per-sample pigment arm (every queued
+//                   sample carries its own `pig`, the 261111-wd6
+//                   ramp — no setPigment swap) equals the replay
+//                   digest and the right rect stays blue-dominant
 // ============================================================
 
 describe('medium-engine probe — color-stops scenario', () => {
@@ -4863,9 +4864,9 @@ describe('medium-engine probe — color-stops scenario', () => {
   it('echoes the measured thresholds in the baseline', () => {
     expect(COLOR_STOPS.thresholds).toEqual({
       fieldZeroMax: 0.000001,
-      leftRedShareMin: 0.45,
+      leftRedShareMin: 0.49,
       rightBlueShareMin: 0.5,
-      leftColourMin: 3700,
+      leftColourMin: 2800,
       rightColourMin: 9300,
     })
   })

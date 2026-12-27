@@ -8827,7 +8827,7 @@ interface EndAdapter {
  *  pointer and queues samples, exactly like attachInput's own handlers. */
 interface EndLiveEngine {
   stroke: { pointerId: number; pointerType: string; ending: boolean } | null
-  queue: Array<Record<string, number>>
+  queue: Array<Record<string, unknown>>
   clock: () => number
 }
 
@@ -17500,10 +17500,10 @@ async function run(
     // the app records). Rows: (1) segmentColour — the left segment paints red
     // and the right segment blue, the far corner blank; (2) replayDigest — two
     // fresh replays of the stops stroke produce equal digests, and the no-stops
-    // control differs; (3) liveVsReplay — the live pigment-swap arm (a
-    // setPigment swap at the stop sample, the SCRIPTED branch so corners trace
-    // identically) produces the replay's exact digest and a blue-dominant
-    // right segment.
+    // control differs; (3) liveVsReplay — the live per-sample pigment arm
+    // (every queued sample carries its own `pig`, the 261111-wd6 ramp between
+    // consecutive samples, no setPigment swap) produces the replay's exact
+    // digest and a blue-dominant right segment.
     if (scenario === 'color-stops') {
       // Pin the Pressure-size addition to 0, exactly like the blender scene.
       engine.setSolidTuning({ pressureSize: 0 })
@@ -17565,17 +17565,18 @@ async function run(
       const right = rectUV(0.56, 0.46, 0.67, 0.54)
       const far = rectUV(0.02, 0.04, 0.14, 0.16)
       // Thresholds re-derived from the measured capture (261227-ikj UAT round
-      // 1: the scene now mirrors the Medium record's Refill 0 and the carrier
-      // pigment STEP, so the right segment is wholly blue): minima sit at ~half
-      // the measured evidence (the 261227-ctf / 261227-e2b precedent); never
-      // loosened to pass. Measured: left red share 0.9411 (min 0.45), right
-      // blue share 0.9984 (min 0.5), left colour sum 7559.65 (min 3700),
+      // 2: the replay runs the 261111-wd6 ramp — the live per-sample pigment
+      // law — instead of the retired hold-step, so the stop at sample 8 is a
+      // ramp and the left segment reads cleaner red): minima sit at ~half the
+      // measured evidence (the 261227-ctf / 261227-e2b precedent); never
+      // loosened to pass. Measured: left red share 0.9899 (min 0.49), right
+      // blue share 0.9984 (min 0.5), left colour sum 5764.06 (min 2800),
       // right colour sum 18776.51 (min 9300), far-blank sums 0 (max 1e-6).
       const thresholds = {
         fieldZeroMax: 0.000001,
-        leftRedShareMin: 0.45,
+        leftRedShareMin: 0.49,
         rightBlueShareMin: 0.5,
-        leftColourMin: 3700,
+        leftColourMin: 2800,
         rightColourMin: 9300,
       }
       const colorStopsRegion = (rect: EdgeRect) => {
@@ -17650,9 +17651,12 @@ async function run(
         pass: digestA === digestB && digestNoStops !== digestA,
       }
       // Row (c) — live vs replay: the replay arm feeds the stops stroke through
-      // the adapter; the live-swap arm mirrors feedDueSample's exact cadence
-      // with a setPigment swap at the stop sample (never a fake pointer
-      // re-label — the SCRIPTED branch keeps corners identical to replay).
+      // the adapter; the live arm mirrors the LIVE per-sample pigment law
+      // (261227-ikj UAT round 2): every queued pointer sample carries its own
+      // colour (the host onSamplePigment seam planted as `pig`) and the
+      // 261111-wd6 pigFrom/pigTo ramp interpolates sample to sample — no
+      // setPigment swap. Same colours the replay feed derives from the stops
+      // (the latest stop <= i), so live = committed by the ramp law itself.
       freshSheet()
       adapter.applyStroke(makeStroke(stopsEntry))
       settleAll()
@@ -17672,10 +17676,19 @@ async function run(
       engine.scriptBegin('brush', first.x, first.y, first.p, 'Stroke')
       engine.tick(END_DT)
       for (let i = 1; i < points.length; i += 1) {
-        if (i === 8) engine.setPigment(pigmentFromHex(BLENDER_MIX_BLUE))
         adapter.advanceClock(END_TICK_MS)
         const pt = points[i]!
-        live.queue.push({ x: pt.x, y: pt.y, p: pt.p, t: live.clock(), tx: 0, ty: 0, w: 1 })
+        const sampleColour = i >= 8 ? BLENDER_MIX_BLUE : BLENDER_MIX_RED
+        live.queue.push({
+          x: pt.x,
+          y: pt.y,
+          p: pt.p,
+          t: live.clock(),
+          tx: 0,
+          ty: 0,
+          w: 1,
+          pig: pigmentFromHex(sampleColour),
+        })
         engine.tick(END_DT)
       }
       engine.scriptEnd()

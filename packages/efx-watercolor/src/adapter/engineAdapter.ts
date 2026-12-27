@@ -293,40 +293,37 @@ export function resolveStrokeColors(
   return sampleVectorColors(anchors, pts, base).map((hex) => pigmentFromHex(hex))
 }
 
-/** 261227-ikj: the ONE per-sample pigment feed — the resolved pigments plus the step flag. */
-export interface StrokeColorFeed {
-  colors: Pigment[] | null
-  step: boolean
-}
-
 /**
  * 261227-ikj: the ONE per-sample pigment feed — the 261111-wd6 vector-anchor
- * bridge plus the multi-colour colorStops step law. Pure, derived once per
- * active stroke, never persisted.
+ * bridge plus the multi-colour colorStops law. Pure, derived once per active
+ * stroke, never persisted.
  *
- *  - colorStops absent/empty -> the resolveStrokeColors result, step false
- *    (the vector-anchor path untouched);
+ *  - colorStops absent/empty -> the resolveStrokeColors result (the
+ *    vector-anchor path untouched);
  *  - anchors present and non-empty -> the same vector path (a vector stroke
  *    never carries colorStops; anchors keep their own colour law);
  *  - base colour null -> fail closed to the configured base pigment;
  *  - else a per-sample Pigment[] where sample i takes the latest stop with
- *    stop.i <= i, else the base colour, with step = true so the adapter
- *    passes pigStep through scriptBegin / scriptMove (the hold-step law).
+ *    stop.i <= i, else the base colour. 261227-ikj UAT round 2: the feed IS
+ *    the live ramp — the engine interpolates pigFrom -> pigTo between
+ *    consecutive samples' pigments, and a live Auto-color stroke carries the
+ *    same per-sample pigments on its queued samples (the host onSamplePigment
+ *    seam), so live = committed.
  */
 export function resolveStrokeColorFeed(
   stroke: StudioStroke<AquarelleStrokePayload>,
   pts: readonly StudioPoint[],
-): StrokeColorFeed {
+): Pigment[] | null {
   const stops = stroke.engine.colorStops
   if (stops === undefined || stops.length === 0) {
-    return { colors: resolveStrokeColors(stroke, pts), step: false }
+    return resolveStrokeColors(stroke, pts)
   }
   const anchors = stroke.engine.anchors
   if (anchors !== undefined && anchors.length > 0) {
-    return { colors: resolveStrokeColors(stroke, pts), step: false }
+    return resolveStrokeColors(stroke, pts)
   }
   const base = resolveStrokeBaseColor(stroke)
-  if (base === null) return { colors: null, step: false }
+  if (base === null) return null
   const colors: Pigment[] = []
   let stopIndex = 0
   let current = pigmentFromHex(base)
@@ -337,7 +334,7 @@ export function resolveStrokeColorFeed(
     }
     colors.push(current)
   }
-  return { colors, step: true }
+  return colors
 }
 
 export function createAquarelleEngineAdapter(
@@ -542,8 +539,6 @@ export function createAquarelleEngineAdapter(
     widths: Float32Array | null
     /** 261111-wd6: one pigment per point, derived once; null = feed none. */
     colors: Pigment[] | null
-    /** 261227-ikj: hold-step per-sample pigment (colorStops); false = the ramp. */
-    colorStep: boolean
   } | null = null
 
   /**
@@ -560,7 +555,6 @@ export function createAquarelleEngineAdapter(
       ended: boolean
       widths: Float32Array | null
       colors: Pigment[] | null
-      colorStep: boolean
     }
   >()
 
@@ -679,8 +673,6 @@ export function createAquarelleEngineAdapter(
       const widthFactor = active.widths === null ? 1 : active.widths[active.index] ?? 1
       const samplePigment =
         active.colors === null ? undefined : active.colors[active.index]
-      // 261227-ikj: the hold-step flag — true only on a colorStops stroke.
-      const pigmentStep = active.colorStep
       active.index += 1
       advanceClock(1000 * HOST_DT)
       if (!active.started) {
@@ -704,11 +696,9 @@ export function createAquarelleEngineAdapter(
           // ONE scriptBegin seam, so live, bake and replay take the same
           // relief-only branch.
           active.stroke.engine.smoothRelief === true,
-          // 261227-ikj: the colorStops hold-step flag (the 12th argument).
-          pigmentStep,
         )
       } else {
-        engine.scriptMove(p.x, p.y, p.p, clockNow(), p.tx, p.ty, widthFactor, samplePigment, pigmentStep)
+        engine.scriptMove(p.x, p.y, p.p, clockNow(), p.tx, p.ty, widthFactor, samplePigment)
       }
       // Live==bake law (56-12): one sample then engine.tick advances the
       // fluid. Skipping the tick deposits the whole stroke in one instant so
@@ -878,8 +868,7 @@ export function createAquarelleEngineAdapter(
         index: 0,
         started: false,
         widths: resolveStrokeWidthFactors(parsed.engine, parsed.pts),
-        colors: feed.colors,
-        colorStep: feed.step,
+        colors: feed,
       }
       // Bake contract: applyStroke deposits the whole stroke. Feed every
       // recorded sample on the tick grid, then flush the stamp path once.
@@ -906,8 +895,7 @@ export function createAquarelleEngineAdapter(
           index: 0,
           started: false,
           widths: resolveStrokeWidthFactors(stroke.engine, stroke.pts),
-          colors: feed.colors,
-          colorStep: feed.step,
+          colors: feed,
         }
         feedDueSample(Number.MAX_SAFE_INTEGER)
         advanceClock(1000 * HOST_DT)
@@ -936,8 +924,7 @@ export function createAquarelleEngineAdapter(
             started: false,
             ended: false,
             widths: resolveStrokeWidthFactors(stroke.engine, stroke.pts),
-            colors: feed.colors,
-            colorStep: feed.step,
+            colors: feed,
           }
           feedStates.set(stroke, state)
           strokes.push(stroke)
@@ -969,7 +956,6 @@ export function createAquarelleEngineAdapter(
           started: state.started,
           widths: state.widths,
           colors: state.colors,
-          colorStep: state.colorStep,
         }
         active = cursor
         // `pointCount` is a SAMPLE COUNT: the first N recorded samples land on
