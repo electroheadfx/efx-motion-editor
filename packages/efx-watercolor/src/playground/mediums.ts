@@ -66,6 +66,7 @@ export type MediumParamKey =
   | 'reliefPressure'
   | 'blendStrength'
   | 'dilution'
+  | 'blendIgnoreMask'
   | 'feather'
   | 'pickup'
   | 'refill'
@@ -110,6 +111,8 @@ const WATERCOLOR_PARAMS: Readonly<Record<MediumParamKey, number>> = Object.freez
   reliefPressure: DEFAULT_CANONICAL_PARAMS.reliefPressure,
   blendStrength: DEFAULT_CANONICAL_PARAMS.blendStrength,
   dilution: DEFAULT_CANONICAL_PARAMS.dilution,
+  // quick 261227-ctf: derived, never retyped — the Blend paint-mask option is ON by default.
+  blendIgnoreMask: DEFAULT_CANONICAL_PARAMS.blendIgnoreMask,
   feather: DEFAULT_CANONICAL_PARAMS.feather,
   pickup: DEFAULT_CANONICAL_PARAMS.pickup,
   refill: DEFAULT_CANONICAL_PARAMS.refill,
@@ -186,6 +189,8 @@ export const MEDIUMS: ReadonlyArray<MediumRecord> = Object.freeze([
       reliefPressure: 50,
       blendStrength: 50,
       dilution: 50,
+      // quick 261227-ctf: the Blend paint-mask option is ON by default in both records.
+      blendIgnoreMask: 100,
       feather: 85,
       pickup: 100,
       refill: 0,

@@ -172,6 +172,7 @@ export interface Params {
   reliefPressure: number; // quick 261225-gdd: the pressure→thickness gain (0..1, 0.5 = today's ramp; reliefTaper stays the ONE deposit pressure authority)
   blendStrength: number; // 261226-qeu: the Blend stroke's blend weight (0..1, 0.5 default) — blendWeight -> pickupResponse on carrier pickup + gather smear
   dilution: number;      // 261226-qeu: the Blend stroke's dilution (0..1, 0.5 default) — blendSpread multiplies the shared brush radius
+  blendIgnoreMask: number; // 261227-ctf: 1 = ignore the Blend blank-paper paint mask (0..1, default 1 = ON); bound to uBlendIgnoreMask in bindGather
   feather: number;     // 64-22: gather coverage-band width — widens §4.4 softness on a bristle response (0..1)
   pickup: number;      // 64-22: §3.1 carrier pickup rate — how much sheet paint a bristle lifts (0..1)
   refill: number;      // 64-22: §3.1 carrier refill rate — how fast a bristle refills from the load (0..1)
@@ -205,6 +206,9 @@ export const DEFAULT_PARAMS: Params = {
   // 261226-qeu: the Blend defaults — half blend weight, half dilution.
   blendStrength: 0.5,
   dilution: 0.5,
+  // 261227-ctf: ON by default — the 261226-qeu blank-paper gate is skipped
+  // unless the artist turns the paint-mask option off.
+  blendIgnoreMask: 1,
   feather: 0,
   // 261119-pod (D-A): the reference's §6 `mixing.pickup` default — 100
   // canonical, 1.0 here. ONE knob feeds the §3.1 carrier pickup (clamped
@@ -6589,6 +6593,8 @@ export class WatercolorEngine {
     gl.uniform1f(p.u.uNow!, this.nowSec());
     gl.uniform1f(p.u.uWetSeconds!, this.params.wetSeconds);
     gl.uniform1f(p.u.uBlend!, this.dabBlend ? 1 : 0);
+    // 261227-ctf: 1 = ignore the Blend paint mask (skip the blank-paper gate).
+    gl.uniform1f(p.u.uBlendIgnoreMask!, this.params.blendIgnoreMask);
   }
 
   /**

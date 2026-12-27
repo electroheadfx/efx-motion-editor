@@ -98,6 +98,17 @@ export interface AquarelleCanonicalParams {
    */
   dilution: number
   /**
+   * Quick 261227-ctf: the Blend tool's paint-mask option, 0..100, default 100
+   * (ON). 100 = ignore the paint mask: the engine maps it to the
+   * uBlendIgnoreMask uniform 1 and the three gather-consumer shaders skip the
+   * uBlend blank-paper gate, so the carried canvas colour deposits onto blank
+   * pixels through the convex lerp (blank far from paint stays blank: carried
+   * 0). 0 = OFF: the gate runs (the 261226-qeu masked law, byte-identical).
+   * The engine normalises it to 0..1; the shader gate requires
+   * uBlendIgnoreMask < 0.5.
+   */
+  blendIgnoreMask: number
+  /**
    * 64-22 (D-22, §6): the gather's coverage-band width, 0..100. Widens the
    * §4.4 softness band on a bristle response; non-bristle responses never
    * read it. 0 is the §6 `paint.softness` band (0.09).
@@ -204,6 +215,8 @@ export const DEFAULT_CANONICAL_PARAMS: Readonly<AquarelleCanonicalParams> = Obje
   // Quick 261226-qeu: the Blend defaults — half blend weight, half dilution.
   blendStrength: 50,
   dilution: 50,
+  // Quick 261227-ctf: default ON — ignore the paint mask (skip the blank-paper gate).
+  blendIgnoreMask: 100,
   feather: 0,
   pickup: 100,
   refill: 60,
@@ -331,6 +344,9 @@ export function toEngineParams(
     // the same 0..100 → 0..1 table.
     blendStrength: clamp01(num(p.blendStrength, d.blendStrength) / 100),
     dilution: clamp01(num(p.dilution, d.dilution) / 100),
+    // Quick 261227-ctf: the Blend paint-mask option on the same 0..100 → 0..1
+    // table; absent/non-finite falls back to d.blendIgnoreMask 100 → 1 (ON).
+    blendIgnoreMask: clamp01(num(p.blendIgnoreMask, d.blendIgnoreMask) / 100),
     feather: clamp01(num(p.feather, d.feather) / 100),
     pickup: clamp01(num(p.pickup, d.pickup) / 100),
     refill: clamp01(num(p.refill, d.refill) / 100),

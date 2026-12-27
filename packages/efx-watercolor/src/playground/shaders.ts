@@ -2242,6 +2242,7 @@ layout(location=1) out vec4 oB;   // absorbance 4..6, scattering S
 uniform int uMode;                // 1 = the attenuation half, 0 = the carried half
 uniform float uScatter;           // scatteringDeposit(body, amount), the ONE curve
 uniform float uBlend;             // 261226-qeu: the Blend stroke's blank-paper gate
+uniform float uBlendIgnoreMask;   // 261227-ctf: 1 = ignore the Blend paint mask (skip the blank-paper gate)
 void main(){
   // The same square cull the stamp uses (an early-out only: coverage can
   // be zero inside it, and is then written as a zero deposit).
@@ -2252,9 +2253,10 @@ void main(){
   Gathered g = gatherBristle(vUv);
   float a = clamp(g.coverage, 0.0, 1.0);
   if (a <= 1e-3) discard;
-  // 261226-qeu: under the Blend stroke, carried colour never lands on blank
-  // paper — the solid-paint ramp gates the deposit weight.
-  if (uBlend > 0.5) a *= smoothstep(0.55, 0.85, clamp(texture(uSnapB, vUv).a / uBodyFloor, 0.0, 1.0));
+  // 261226-qeu / 261227-ctf: under the Blend stroke, carried colour never lands
+  // on blank paper — the solid-paint ramp gates the deposit weight unless the
+  // ignore-mask option is on (uBlendIgnoreMask >= 0.5).
+  if (uBlend > 0.5 && uBlendIgnoreMask < 0.5) a *= smoothstep(0.55, 0.85, clamp(texture(uSnapB, vUv).a / uBodyFloor, 0.0, 1.0));
   if (a <= 1e-3) discard;
   // §3.3 (261119-pod): carry the deposit toward the PRE-DAB canvas in
   // COEFFICIENT space — absorbance toward the snapshot, the reference's
@@ -2396,6 +2398,7 @@ export const bristleCoverFS = `${HEADER}${BRISTLE_GATHER}
 layout(location=0) out vec4 o0;
 uniform float uCoverTarget;       // bristleBodyAlpha · carried alpha
 uniform float uBlend;             // 261226-qeu: the Blend stroke's blank-paper gate
+uniform float uBlendIgnoreMask;   // 261227-ctf: 1 = ignore the Blend paint mask (skip the blank-paper gate)
 void main(){
   vec2 p = vUv - uPoint;
   p.x *= uSheetAspect;
@@ -2404,8 +2407,9 @@ void main(){
   Gathered g = gatherBristle(vUv);
   float a = clamp(g.coverage, 0.0, 1.0);
   if (a <= 1e-3) discard;
-  // 261226-qeu: the Blend stroke's blank-paper gate — same ramp as the deposit.
-  if (uBlend > 0.5) a *= smoothstep(0.55, 0.85, clamp(texture(uSnapB, vUv).a / uBodyFloor, 0.0, 1.0));
+  // 261226-qeu / 261227-ctf: the Blend stroke's blank-paper gate — same ramp as
+  // the deposit; runs unless the ignore-mask option is on.
+  if (uBlend > 0.5 && uBlendIgnoreMask < 0.5) a *= smoothstep(0.55, 0.85, clamp(texture(uSnapB, vUv).a / uBodyFloor, 0.0, 1.0));
   if (a <= 1e-3) discard;
   // §3.3 (261119-pod): the coverage target carries toward the snapshot's
   // COVER alpha through the SAME helper and the same guard, so the ink, the
@@ -2992,6 +2996,7 @@ uniform float uCoverTarget;       // bristleBodyAlpha · carried alpha
 uniform float uReplaceW;          // the dab's per-dab Replace level (per-texel weight numerator)
 uniform float uLayerEdge;         // the lateral field's anchor (BRISTLE_LAYER_EDGE)
 uniform float uBlend;             // 261226-qeu: the Blend stroke's blank-paper gate
+uniform float uBlendIgnoreMask;   // 261227-ctf: 1 = ignore the Blend paint mask (skip the blank-paper gate)
 void main(){
   vec2 p = vUv - uPoint;
   p.x *= uSheetAspect;
@@ -3000,8 +3005,9 @@ void main(){
   Gathered g = gatherBristle(vUv);
   float a = clamp(g.coverage, 0.0, 1.0);
   if (a <= 1e-3) discard;
-  // 261226-qeu: the Blend stroke's blank-paper gate — same ramp as the deposit.
-  if (uBlend > 0.5) a *= smoothstep(0.55, 0.85, clamp(texture(uSnapB, vUv).a / uBodyFloor, 0.0, 1.0));
+  // 261226-qeu / 261227-ctf: the Blend stroke's blank-paper gate — same ramp as
+  // the deposit; runs unless the ignore-mask option is on.
+  if (uBlend > 0.5 && uBlendIgnoreMask < 0.5) a *= smoothstep(0.55, 0.85, clamp(texture(uSnapB, vUv).a / uBodyFloor, 0.0, 1.0));
   if (a <= 1e-3) discard;
   // §3.3 (261119-pod): the smear carries the cover toward the snapshot's
   // COVER alpha through the SAME helper and guard as bristleCoverFS.
