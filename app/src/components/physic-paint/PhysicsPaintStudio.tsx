@@ -2941,6 +2941,12 @@ export function PhysicsPaintStudio() {
   // press for the whole stroke (one press snapshot) and the re-sample anchor.
   const autoColorFrozenRef = useRef<ReturnType<typeof buildAquarellePickSource> | null>(null);
   const autoColorAnchorRef = useRef<{ x: number; y: number } | null>(null);
+  // Quick 261227-ikj UAT round 1: the palette/state colour of the last
+  // re-sample is applied ONCE at stroke end — a state write per re-sample
+  // re-renders the Studio mid-stroke (SPEC risk 6, palette colour thrash).
+  // The engine pigment still swaps synchronously per re-sample
+  // (pushAquarelleLivePigment).
+  const autoColorPendingColorRef = useRef<string | null>(null);
   // 261030-cnq: the ONE pick seam — sample the visible stack and write BOTH
   // color surfaces with the same normalized hex (the right-panel color law).
   // Returns true whenever the picker owns the press: an empty sample must
@@ -2986,6 +2992,8 @@ export function PhysicsPaintStudio() {
     const resamplePx = aquarelleAutoColorResamplePx.peek();
     autoColorFrozenRef.current = resamplePx > 0 ? pick : null;
     autoColorAnchorRef.current = resamplePx > 0 ? { x: event.clientX, y: event.clientY } : null;
+    // A fresh press starts a fresh stroke: no stale deferred colour survives.
+    autoColorPendingColorRef.current = null;
     // quick 261218-vgz UAT round 7: a key without a photo script defaults the
     // sample source to the canvas (the Photo option is greyed in the menu).
     const requestedSource = aquarelleAutoColorSource.peek();
@@ -3044,16 +3052,28 @@ export function PhysicsPaintStudio() {
       photoSampler: frozen.photoSourceSampler,
     });
     if (hex !== null) {
-      handleActiveColorChanged(hex);
-      paintStore.setForeground(hex);
+      // quick 261227-ikj UAT round 1: the ENGINE pigment swaps synchronously
+      // (before the engine stamps this sample); the palette/state write is
+      // deferred to stroke end — one Studio re-render instead of one per
+      // re-sample (SPEC risk 6, palette colour thrash).
       pushAquarelleLivePigment(hex);
       pushAquarelleColorStop(hex);
+      autoColorPendingColorRef.current = hex;
     }
-  }, [handleActiveColorChanged, isPlaying, currentFrame]);
+  }, [isPlaying, currentFrame]);
   const handleAquarelleAutoColorStrokeEnd = useCallback(() => {
     autoColorFrozenRef.current = null;
     autoColorAnchorRef.current = null;
-  }, []);
+    // quick 261227-ikj UAT round 1: the last re-sampled colour lands on the
+    // palette/state once, at stroke end (the lze decision: it stays on the
+    // brush after release).
+    const pending = autoColorPendingColorRef.current;
+    autoColorPendingColorRef.current = null;
+    if (pending !== null) {
+      handleActiveColorChanged(pending);
+      paintStore.setForeground(pending);
+    }
+  }, [handleActiveColorChanged]);
   // 261030-cnq: the `I` shortcut and the rail Picker button drive the SAME
   // latch; both leave Move/Edit first (Select owns Alt).
   const handleToggleAquarellePicker = useCallback(() => {

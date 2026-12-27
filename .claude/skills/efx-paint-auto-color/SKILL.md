@@ -1,6 +1,6 @@
 ---
 name: efx-paint-auto-color
-description: EFX Studio Auto-color — press-time colour sampling for the brush (palette toggle, 2/4/16 px grid, Canvas vs Photo sample source, persisted prefs), the photo colour-reference law (a PAINTED photo placement is canvas content — the Photo source reads the visible composite, the painted image with grade + decal fold + blend + opacity; the document Photo Reference sampler createPhotoPickSampler, photoPixelAt, source-image pixels × the track colour grade, transparent photo pixel = no photo pixel), the per-key photo designation chain (aquarellePhotoDesignation map, DOCUMENT_PHOTO_DESIGNATION sentinel 0, first placement default), and the pick/pipette seam. Keywords: auto-color, auto color, autocolor, sample color at press, grid sample, 2 4 16 px, sampleAquarelleStackColorGrid, aquarelleAutoColorEnabled, aquarelleAutoColorGridPx, aquarelleAutoColorSource, canvas source, photo source, painted placement composite, painted image colour, createPhotoPickSampler, photoPicker, photoSampler, designated photo, colour reference, getColourReferencePhotoEvent, colour grade, hue, saturation, contrast, exposure, aquarellePhotoPick, aquarellePhotoDesignation, pick, pipette, eyedropper, live pigment, continuous re-sample, re-sample, autoColorResamplePx, autoColorResampleDue, colorStops, pushAquarelleColorStop, registerAquarelleColorStopSink, pendingSampleCount, resolveStrokeColorFeed, pigStep. Load before touching auto-color sampling, the photo colour reference, the pick sampler, continuous re-sample, or colorStops.
+description: EFX Studio Auto-color — press-time colour sampling for the brush (palette toggle, 2/4/16 px grid, Canvas vs Photo sample source, persisted prefs), the photo colour-reference law (a PAINTED photo placement is canvas content — the Photo source reads the visible composite, the painted image with grade + decal fold + blend + opacity; the document Photo Reference sampler createPhotoPickSampler, photoPixelAt, source-image pixels × the track colour grade, transparent photo pixel = no photo pixel), the per-key photo designation chain (aquarellePhotoDesignation map, DOCUMENT_PHOTO_DESIGNATION sentinel 0, first placement default), and the pick/pipette seam. Keywords: auto-color, auto color, autocolor, sample color at press, grid sample, 2 4 16 px, sampleAquarelleStackColorGrid, aquarelleAutoColorEnabled, aquarelleAutoColorGridPx, aquarelleAutoColorSource, canvas source, photo source, painted placement composite, painted image colour, createPhotoPickSampler, photoPicker, photoSampler, designated photo, colour reference, getColourReferencePhotoEvent, colour grade, hue, saturation, contrast, exposure, aquarellePhotoPick, aquarellePhotoDesignation, pick, pipette, eyedropper, live pigment, continuous re-sample, re-sample, autoColorResamplePx, autoColorResampleDue, colorStops, pushAquarelleColorStop, registerAquarelleColorStopSink, pendingSampleCount, resolveStrokeColorFeed, pigStep, uPigmentStep, bristleCarrierCoeffs, bristle carrier step, pigment step. Load before touching auto-color sampling, the photo colour reference, the pick sampler, continuous re-sample, or colorStops.
 ---
 
 # EFX Studio — Auto-color and the photo colour reference
@@ -91,21 +91,35 @@ changes colour in segments.
   held frozen for the stroke (the paint canvas snapshot is the pre-stroke
   sheet) — the stroke never samples its own paint; DOM layers (beneath /
   cached base / ghost / photo sampler) composite live.
-- **Successful re-sample** calls `handleActiveColorChanged` +
-  `paintStore.setForeground` + `pushAquarelleLivePigment` and pushes a stop
-  `{ i, color }` through `pushAquarelleColorStop` (sink registered by
-  `registerAquarelleColorStopSink`, index from `engine.pendingSampleCount()`;
-  same-index re-sample replaces the stop). The recorded stroke carries
-  optional `colorStops` only when re-sampled (absent stays absent).
+- **Successful re-sample** keeps the ENGINE side synchronous —
+  `pushAquarelleLivePigment` (the live pigment sink → `engine.setPigment`) +
+  `pushAquarelleColorStop` (sink registered by `registerAquarelleColorStopSink`,
+  index from `engine.pendingSampleCount()`; same-index re-sample replaces the
+  stop) — while the palette/state write (`handleActiveColorChanged` +
+  `paintStore.setForeground`) is DEFERRED to stroke end via
+  `autoColorPendingColorRef` (UAT round 1: one Studio re-render per stroke,
+  not one per re-sample — SPEC risk 6, palette colour thrash). The recorded
+  stroke carries optional `colorStops` only when re-sampled (absent stays
+  absent).
+- **Bristle carrier step law** (`uPigmentStep`, UAT round 1): the Medium
+  (bristle) deposit is the reservoir's carried paint, seeded by `beginBristles`
+  at stroke start and refilled from `uPigment` only at the `refill` rate — the
+  shipped Medium record's **Refill 0** never refills, so a mid-stroke
+  `setPigment` / per-sample pigment swap never reached the deposit. `carrierPass`
+  now compares `this.pigment.coeffs` by VALUE against `bristleCarrierCoeffs`
+  (seeded in `beginBristles`); a change binds `uPigmentStep = 1` for that pass
+  and the carrier shader recharges `carried = pigment + level * state.w` (the
+  load is untouched; Blend strokes never step).
 - **Replay / bake**: `resolveStrokeColorFeed` feeds per-sample pigments
   through the adapter's per-sample pigment channel; the `pigStep` hold-step
   law (`advanceSample`: `pigFrom = pigTo = stop pigment` at a stop sample)
   keeps the colour a step, so live = committed.
 - **Probe**: the `color-stops` medium-engine scene
-  (`packages/efx-watercolor/probe/medium-engine/baselines/color-stops.json`)
-  proves segment colour, replay replayability and live-swap digest parity.
-  The validation boundaries: payload `codec.ts`, Roto
-  `physicsPaintRotoScriptSchema.ts`, AQTL v14 (`scriptTimelineCodec.ts`).
+  (`packages/efx-watercolor/probe/medium-engine/baselines/color-stops.json`,
+  run with `refill: 0` — the Medium record) proves segment colour, replay
+  replayability and live-swap digest parity. The validation boundaries:
+  payload `codec.ts`, Roto `physicsPaintRotoScriptSchema.ts`, AQTL v14
+  (`scriptTimelineCodec.ts`).
 
 ## Seams
 

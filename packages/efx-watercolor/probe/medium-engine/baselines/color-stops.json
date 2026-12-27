@@ -6,27 +6,27 @@
   "body": null,
   "light": null,
   "wetMode": 1,
-  "bakeMs": 1504,
-  "renderMs": 35,
+  "bakeMs": 1081,
+  "renderMs": 32,
   "width": 512,
   "height": 512,
-  "digestPaper": "8ec8ede5",
-  "digestTransparent": "3069831d",
-  "digestWhite": "4deccc1e",
-  "digestPigment": "8bc551f0",
+  "digestPaper": "9afbdfc9",
+  "digestTransparent": "5cf0c615",
+  "digestWhite": "c3fd462b",
+  "digestPigment": "785d7739",
   "digestRelief": "6abc9dc5",
   "byteLength": 1048576,
   "opaqueExportMinAlpha": 255,
   "opaqueExportMinAlphaSurface": "paper",
   "visibleAlphaMaxDelta": 0,
-  "visibleAlphaSamples": 6170,
+  "visibleAlphaSamples": 6172,
   "visibleAlphaWorstAt": "x=145,y=239",
   "thresholds": {
     "fieldZeroMax": 0.000001,
-    "leftRedShareMin": 0.5,
-    "rightBlueShareMin": 0.26,
-    "leftColourMin": 2700,
-    "rightColourMin": 5500
+    "leftRedShareMin": 0.45,
+    "rightBlueShareMin": 0.5,
+    "leftColourMin": 3700,
+    "rightColourMin": 9300
   },
   "rows": {
     "segmentColour": {
@@ -38,15 +38,15 @@
           "y1": 276
         },
         "sums": {
-          "colour": 5581.258461,
+          "colour": 7559.648868,
           "relief": 0,
-          "cover": 926.948518,
+          "cover": 930.247468,
           "wet": 0.332526
         },
-        "red": 1810.53,
-        "blue": 9.58,
-        "redShare": 0.9947,
-        "blueShare": 0.0053
+        "red": 1713.48,
+        "blue": 107.31,
+        "redShare": 0.9411,
+        "blueShare": 0.0589
       },
       "right": {
         "rect": {
@@ -56,15 +56,15 @@
           "y1": 276
         },
         "sums": {
-          "colour": 11046.850098,
+          "colour": 18776.50588,
           "relief": 0,
-          "cover": 408.339117,
+          "cover": 414.562262,
           "wet": 0.332306
         },
-        "red": 374.67,
-        "blue": 427.22,
-        "redShare": 0.4672,
-        "blueShare": 0.5328
+        "red": 1.3,
+        "blue": 808.81,
+        "redShare": 0.0016,
+        "blueShare": 0.9984
       },
       "far": {
         "rect": {
@@ -87,16 +87,16 @@
       "pass": true
     },
     "replayDigest": {
-      "digestA": "32675d53",
-      "digestB": "32675d53",
-      "digestNoStops": "4fd40422",
+      "digestA": "c3bc8984",
+      "digestB": "c3bc8984",
+      "digestNoStops": "8c7dc5c2",
       "replaysEqual": true,
       "noStopsDiffers": true,
       "pass": true
     },
     "liveVsReplay": {
-      "replayDigest": "32675d53",
-      "liveDigest": "32675d53",
+      "replayDigest": "c3bc8984",
+      "liveDigest": "c3bc8984",
       "digestsEqual": true,
       "replayRight": {
         "rect": {
@@ -106,15 +106,15 @@
           "y1": 276
         },
         "sums": {
-          "colour": 11046.850098,
+          "colour": 18776.50588,
           "relief": 0,
-          "cover": 408.339117,
+          "cover": 414.562262,
           "wet": 0.332306
         },
-        "red": 374.67,
-        "blue": 427.22,
-        "redShare": 0.4672,
-        "blueShare": 0.5328
+        "red": 1.3,
+        "blue": 808.81,
+        "redShare": 0.0016,
+        "blueShare": 0.9984
       },
       "liveRight": {
         "rect": {
@@ -124,15 +124,15 @@
           "y1": 276
         },
         "sums": {
-          "colour": 11046.850098,
+          "colour": 18776.50588,
           "relief": 0,
-          "cover": 408.339117,
+          "cover": 414.562262,
           "wet": 0.332306
         },
-        "red": 374.67,
-        "blue": 427.22,
-        "redShare": 0.4672,
-        "blueShare": 0.5328
+        "red": 1.3,
+        "blue": 808.81,
+        "redShare": 0.0016,
+        "blueShare": 0.9984
       },
       "pass": true
     }

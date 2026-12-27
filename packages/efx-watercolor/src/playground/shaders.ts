@@ -924,6 +924,7 @@ uniform float uRefillRate;
 uniform float uDepletion;    // load lost per document texel travelled
 uniform vec4 uPigmentA;      // palette absorbance 0..3
 uniform vec3 uPigmentB;      // palette absorbance 4..6
+uniform float uPigmentStep;  // 1 on a pigment step pass (261227-ikj UAT): carried <- pigment
 uniform vec4 uLevelA;        // basis level coefficients 0..3 — a flat band offset
 uniform vec3 uLevelB;        // basis level coefficients 4..6
 uniform float uAlongPx;
@@ -1068,6 +1069,17 @@ void main(){
   carriedA = mix(carriedA, uPigmentA + uLevelA * level, refill);
   carriedB = mix(carriedB, uPigmentB + uLevelB * level, refill);
   carriedAlpha = mix(carriedAlpha, 1.0, refill);
+  // 261227-ikj UAT round 1: a pigment STEP (an auto-color re-sample / a
+  // colorStops boundary) recharges the carried paint outright. The refill
+  // rate is the tank law — the Medium record's Refill 0 never refills, so
+  // the step must not ride it — and a step is not a tank refill: the load
+  // keeps its own evolution below. The per-bristle value jitter (state.w)
+  // rides the same flat-band offset the stroke-start seed uploads.
+  if (uPigmentStep > 0.5) {
+    carriedA = uPigmentA + uLevelA * level;
+    carriedB = uPigmentB + uLevelB * level;
+    carriedAlpha = 1.0;
+  }
 
   float load = state.x - uDepletion * shape.z * uTravelPx * touch * (0.35 + 0.65 * uPressure);
   load = clamp(load + pickup * 0.25, 0.0, 1.0);

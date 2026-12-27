@@ -161,3 +161,30 @@ describe('the hold-step law in advanceSample (261227-ikj)', () => {
     expect(engine.pigmentAt(none, 0.5)).toBeNull()
   })
 })
+
+// 261227-ikj UAT round 1 — the bristle carrier's pigment STEP: the Medium
+// record's Refill 0 never refills, so the reservoir's carried paint only
+// switches colour through the step pass (uPigmentStep -> carried = pigment).
+describe('the bristle carrier pigment step law (261227-ikj UAT round 1)', () => {
+  const SHADERS_SOURCE = readFileSync(
+    resolve(dirname(fileURLToPath(import.meta.url)), 'shaders.ts'),
+    'utf8',
+  )
+
+  it('the carrier shader declares uPigmentStep and recharges the carried paint on a step pass', () => {
+    expect(SHADERS_SOURCE).toContain('uniform float uPigmentStep;')
+    expect(SHADERS_SOURCE).toContain('if (uPigmentStep > 0.5) {')
+    expect(SHADERS_SOURCE).toContain('carriedA = uPigmentA + uLevelA * level;')
+    expect(SHADERS_SOURCE).toContain('carriedB = uPigmentB + uLevelB * level;')
+  })
+
+  it('carrierPass detects a pigment VALUE change against the seeded snapshot and binds the step', () => {
+    expect(ENGINE_SOURCE).toContain('private bristleCarrierCoeffs: number[] | null = null;')
+    expect(ENGINE_SOURCE).toContain(
+      'this.bristleCarrierCoeffs = [pig[0]!, pig[1]!, pig[2]!, pig[3]!, pig[4]!, pig[5]!, pig[6]!];',
+    )
+    expect(ENGINE_SOURCE).toContain('let pigmentStep = 0;')
+    expect(ENGINE_SOURCE).toContain('pigmentStep = 1;')
+    expect(ENGINE_SOURCE).toContain('gl.uniform1f(p.u.uPigmentStep!, pigmentStep);')
+  })
+})

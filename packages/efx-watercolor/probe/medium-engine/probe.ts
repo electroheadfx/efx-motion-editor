@@ -17507,12 +17507,23 @@ async function run(
     if (scenario === 'color-stops') {
       // Pin the Pressure-size addition to 0, exactly like the blender scene.
       engine.setSolidTuning({ pressureSize: 0 })
+      // 261227-ikj UAT round 1: the scene mirrors the shipped Medium record's
+      // Refill 0 (the acrylic record the Studio opens on) — with Refill 0 the
+      // carrier's refill never takes uPigment, so ONLY the pigment STEP
+      // (uPigmentStep) can carry a stop's colour into the bristle deposit.
+      // The canonical STROKE_PARAMS (refill 60) proved the plumbing but not
+      // the shipped brush, which is exactly how the live UAT escaped.
+      const colorStopsParams = blenderStrokeParams({
+        size: 12,
+        emboss: 0,
+        params: { ...STROKE_PARAMS, refill: 0 },
+      })
       const points = blenderRun(BLENDER_ROW_Y, 0.3, 0.7, 1, 17)
       const stopsEntry: ScriptEntry = blenderEntry({
         points,
         color: BLENDER_MIX_RED,
         tool: 'brush',
-        params: blenderStrokeParams({ size: 12, emboss: 0 }),
+        params: colorStopsParams,
         mutationId: BLENDER_MUTATION_BASE + 0x90,
         colorStops: [{ i: 8, color: BLENDER_MIX_BLUE }],
       })
@@ -17520,7 +17531,7 @@ async function run(
         points,
         color: BLENDER_MIX_RED,
         tool: 'brush',
-        params: blenderStrokeParams({ size: 12, emboss: 0 }),
+        params: colorStopsParams,
         mutationId: BLENDER_MUTATION_BASE + 0x90,
       })
       const settleAll = () => {
@@ -17553,18 +17564,19 @@ async function run(
       const left = rectUV(0.33, 0.46, 0.44, 0.54)
       const right = rectUV(0.56, 0.46, 0.67, 0.54)
       const far = rectUV(0.02, 0.04, 0.14, 0.16)
-      // Thresholds re-derived from the measured capture (261227-ikj SUMMARY):
-      // minima sit at ~half the measured evidence (the 261227-ctf / 261227-e2b
-      // precedent); never loosened to pass. Measured: left red share 0.9947
-      // (min 0.5), right blue share 0.5328 (min 0.26), left colour sum
-      // 5581.26 (min 2700), right colour sum 11046.85 (min 5500), far-blank
-      // sums 0 (max 1e-6).
+      // Thresholds re-derived from the measured capture (261227-ikj UAT round
+      // 1: the scene now mirrors the Medium record's Refill 0 and the carrier
+      // pigment STEP, so the right segment is wholly blue): minima sit at ~half
+      // the measured evidence (the 261227-ctf / 261227-e2b precedent); never
+      // loosened to pass. Measured: left red share 0.9411 (min 0.45), right
+      // blue share 0.9984 (min 0.5), left colour sum 7559.65 (min 3700),
+      // right colour sum 18776.51 (min 9300), far-blank sums 0 (max 1e-6).
       const thresholds = {
         fieldZeroMax: 0.000001,
-        leftRedShareMin: 0.5,
-        rightBlueShareMin: 0.26,
-        leftColourMin: 2700,
-        rightColourMin: 5500,
+        leftRedShareMin: 0.45,
+        rightBlueShareMin: 0.5,
+        leftColourMin: 3700,
+        rightColourMin: 9300,
       }
       const colorStopsRegion = (rect: EdgeRect) => {
         const sums = blenderRectSums(engine, sheet, rect)
@@ -17649,7 +17661,7 @@ async function run(
       freshSheet()
       configureLiveEnd(
         engine,
-        blenderStrokeParams({ size: 12, emboss: 0 }),
+        colorStopsParams,
         stopsEntry.mutationId,
         BLENDER_SCENE_BRUSH,
         BLENDER_MIX_RED,

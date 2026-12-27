@@ -1083,6 +1083,16 @@ export class WatercolorEngine {
   private bristleEndCap = false;
   private bristleCount = 0;
   /**
+   * 261227-ikj UAT round 1: the pigment coefficients the bristle carrier's
+   * reservoir was last charged with (a value copy — the app re-applies the
+   * palette pigment as a fresh Pigment every frame, so identity never marks a
+   * change). A value change mid-stroke is a colour STEP: the carrier pass
+   * recharges the carried paint outright (uPigmentStep) instead of riding
+   * the refill rate, which is the tank law — the Medium record's Refill 0
+   * would otherwise never take a re-sampled colour. Seeded by beginBristles.
+   */
+  private bristleCarrierCoeffs: number[] | null = null;
+  /**
    * FIX 2c — the display's edge-darkening law (`k = gran·(1+0.8·edge)`, up to
    * 1.8× density at ANY gradient) is a pen-work crispener that turns a
    * bristle stroke's soft rim into a dark 1-px outline and pins the fade
@@ -5924,6 +5934,11 @@ export class WatercolorEngine {
     const c = new Float32Array(n * 4);
     const sh = new Float32Array(n * 4);
     const pig = this.pigment.coeffs;
+    // 261227-ikj UAT round 1: the carrier's pigment snapshot — the reservoir
+    // is seeded with THIS pigment, so the first carrier pass of the stroke is
+    // never a step; a value change thereafter (a live setPigment re-sample or
+    // a colorStops sample's swap) is.
+    this.bristleCarrierCoeffs = [pig[0]!, pig[1]!, pig[2]!, pig[3]!, pig[4]!, pig[5]!, pig[6]!];
     // 261226-qeu: a Blend dab carries no palette pigment — the two pigment
     // rows seed all zeros (the state and shape rows stay the brush's).
     const blendSeed = this.dabBlend;
@@ -6120,6 +6135,24 @@ export class WatercolorEngine {
     const c = this.dabBlend ? ZERO_PIGMENT : this.pigment.coeffs;
     gl.uniform4f(p.u.uPigmentA!, c[0]!, c[1]!, c[2]!, c[3]!);
     gl.uniform3f(p.u.uPigmentB!, c[4]!, c[5]!, c[6]!);
+    // 261227-ikj UAT round 1: the carrier's colour STEP — a pigment value
+    // change since the last carrier pass (a live setPigment re-sample, or a
+    // colorStops sample's swap around its stamp) recharges the carried paint
+    // outright in the shader; the refill rate is the tank law and the Medium
+    // record's Refill 0 never refills. Value compare, never identity: the
+    // app re-applies the palette pigment as a fresh Pigment every frame.
+    let pigmentStep = 0;
+    if (!this.dabBlend) {
+      const last = this.bristleCarrierCoeffs;
+      if (last === null) {
+        this.bristleCarrierCoeffs = [c[0]!, c[1]!, c[2]!, c[3]!, c[4]!, c[5]!, c[6]!];
+      } else if (last[0] !== c[0] || last[1] !== c[1] || last[2] !== c[2]
+        || last[3] !== c[3] || last[4] !== c[4] || last[5] !== c[5] || last[6] !== c[6]) {
+        pigmentStep = 1;
+        this.bristleCarrierCoeffs = [c[0]!, c[1]!, c[2]!, c[3]!, c[4]!, c[5]!, c[6]!];
+      }
+    }
+    gl.uniform1f(p.u.uPigmentStep!, pigmentStep);
     gl.uniform4f(p.u.uLevelA!, LEVEL_COEFFS[0]!, LEVEL_COEFFS[1]!, LEVEL_COEFFS[2]!, LEVEL_COEFFS[3]!);
     gl.uniform3f(p.u.uLevelB!, LEVEL_COEFFS[4]!, LEVEL_COEFFS[5]!, LEVEL_COEFFS[6]!);
     gl.uniform1f(p.u.uAlongPx!, alongPx);

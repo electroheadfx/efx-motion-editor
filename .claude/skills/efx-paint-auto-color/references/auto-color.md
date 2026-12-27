@@ -74,7 +74,8 @@ Its `useCallback` deps are
 ## Continuous re-sample (quick 261227-ikj)
 
 While the pen is down, Auto-color re-samples the colour every N CSS px the
-pointer travels and the stroke changes colour in segments (live UAT pending).
+pointer travels and the stroke changes colour in segments (UAT round 1 fixed
+the bristle carrier step law; see `uPigmentStep` below).
 
 - **Prefs** (`lib/paintPreferences.ts`): `AUTO_COLOR_RESAMPLE_PX_DEFAULT = 0`
   (off = the press-only law, byte-identical), `AUTO_COLOR_RESAMPLE_PX_MAX =
@@ -103,8 +104,15 @@ pointer travels and the stroke changes colour in segments (live UAT pending).
   BEFORE sampling (a null sample keeps the colour and still re-anchors);
   sampling reuses the optional photo path (`frozen.photoSourceSampler`, photo
   wins where the photo has a pixel, canvas law elsewhere). On a non-null hex:
-  `handleActiveColorChanged(hex)`, `paintStore.setForeground(hex)`,
-  `pushAquarelleLivePigment(hex)`, `pushAquarelleColorStop(hex)`.
+  `pushAquarelleLivePigment(hex)` + `pushAquarelleColorStop(hex)` stay
+  synchronous (the ENGINE pigment swaps before the engine stamps that sample),
+  while the palette/state write is deferred — `autoColorPendingColorRef`
+  holds the last hex and `handleAquarelleAutoColorStrokeEnd` applies
+  `handleActiveColorChanged(pending)` + `paintStore.setForeground(pending)`
+  ONCE at stroke end (a state write per re-sample re-renders the whole
+  Studio mid-stroke — SPEC risk 6, palette colour thrash). During a stroke
+  the layer's per-frame palette re-apply is gated (`if (!painting)`) so a
+  lagging `colorRef` can never clobber the re-sampled pigment.
 - **Frozen pick source** (the stroke never samples its own paint): at press
   `handleAquarelleAutoColorSample` builds `buildAquarellePickSource()` ONCE
   and freezes it in `autoColorFrozenRef` (only when `resamplePx > 0`), with
@@ -145,6 +153,20 @@ pointer travels and the stroke changes colour in segments (live UAT pending).
   — a colorStops segment holds a constant pigment per sample (no 261111-wd6
   ramp), so live = committed. A vector-anchor stroke or no stops keeps the
   old path (`step: false`).
+- **Bristle carrier step law** (UAT round 1, `uPigmentStep` / `bristleCarrierCoeffs`):
+  the Medium (bristle) brush does not read the palette pigment per dab — its
+  deposit is the reservoir's carried paint, seeded by `beginBristles` at
+  stroke start and only refilled from `uPigment` at the `refill` rate. The
+  shipped Medium record has **Refill 0**, so a mid-stroke `setPigment` (or
+  the replay's per-sample pigment swap) never reached the deposit. Fix:
+  `carrierPass` compares `this.pigment.coeffs` by VALUE against
+  `bristleCarrierCoeffs` (the pigment the reservoir was last charged with,
+  seeded by `beginBristles`); a change binds `uPigmentStep = 1` for that pass
+  and the carrier shader then recharges `carriedA/B = uPigmentA/B + uLevelA/B
+  * level` (`carriedAlpha = 1.0`; the per-bristle value jitter and the load
+  are kept). Blend strokes (`dabBlend`) never step. The probe scene
+  `color-stops` runs with `refill: 0` (the Medium record) so it exercises
+  exactly this law.
 - **Probe scene** `color-stops` (`packages/efx-watercolor/probe/medium-engine/`,
   baseline `baselines/color-stops.json`): rows `segmentColour` (left red
   dominant, right blue dominant, far blank zero), `replayDigest` (two equal
@@ -176,3 +198,9 @@ pointer travels and the stroke changes colour in segments (live UAT pending).
 - 2026-12-27 (quick 261227-ikj): continuous re-sample shipped (Re-sample row
   0..200 px, default 0 = press-only law, colorStops v14 payload + replay);
   live UAT PENDING.
+- 2026-12-27 (quick 261227-ikj, UAT round 1): the bristle carrier step law
+  (`uPigmentStep`) fixed the Medium brush not changing colour mid-stroke
+  (Medium Refill 0 never refills — the probe scene now runs with `refill: 0`);
+  the palette/state write is deferred to stroke end (palette colour thrash),
+  and the layer's per-frame palette re-apply is gated while a stroke is in
+  flight.

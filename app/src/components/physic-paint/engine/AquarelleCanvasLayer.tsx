@@ -1544,7 +1544,12 @@ export function AquarelleCanvasLayer(props: {
       wasAwake = awake;
       if (!disabledRef.current) {
         applyLiveConfig(engine, getLightRef.current, getPaperSeedRef.current, getPaperFondAlignedRef.current, getPaperEmbossRef.current);
-        engine.setPigment(pigmentFromHex(colorRef.current));
+        // quick 261227-ikj UAT round 1: an in-flight stroke's pigment is owned
+        // by the press/re-sample pushes (the live pigment sink) — the
+        // palette-driven re-apply must never clobber a re-sampled colour while
+        // the stroke paints. The palette state lands at stroke end and the
+        // next tick re-applies it here.
+        if (!painting) engine.setPigment(pigmentFromHex(colorRef.current));
         applyPaper();
       }
       // URL / cache-eye changes: compare-then-write, so an unchanged frame

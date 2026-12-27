@@ -4863,10 +4863,10 @@ describe('medium-engine probe — color-stops scenario', () => {
   it('echoes the measured thresholds in the baseline', () => {
     expect(COLOR_STOPS.thresholds).toEqual({
       fieldZeroMax: 0.000001,
-      leftRedShareMin: 0.5,
-      rightBlueShareMin: 0.26,
-      leftColourMin: 2700,
-      rightColourMin: 5500,
+      leftRedShareMin: 0.45,
+      rightBlueShareMin: 0.5,
+      leftColourMin: 3700,
+      rightColourMin: 9300,
     })
   })
 

@@ -4142,12 +4142,18 @@ describe('261019-mj2 Task 3 direct-paint auto-key self-promotion', () => {
     expect(moveSlice).toContain('beneathCanvas: frozen.beneathCanvas');
     expect(moveSlice).toContain('photoSampler: frozen.photoSourceSampler');
     expect(moveSlice).toContain('pushAquarelleColorStop(hex);');
+    // 261227-ikj UAT round 1: the ENGINE pigment stays synchronous per
+    // re-sample; the palette/state write is deferred to stroke end (one
+    // Studio re-render per stroke — SPEC risk 6, palette colour thrash).
+    expect(moveSlice).toContain('autoColorPendingColorRef.current = hex;');
+    expect(moveSlice).not.toContain('handleActiveColorChanged(hex);');
+    expect(moveSlice).not.toContain('paintStore.setForeground(hex);');
     // The move handler never consumes the move.
     expect(moveSlice).not.toContain('preventDefault');
     expect(moveSlice).not.toContain('stopPropagation');
     expect(moveSlice).not.toContain('setPointerCapture');
     expect(moveSlice).not.toContain('handleManualColorChanged');
-    // Stroke end clears both refs.
+    // Stroke end clears both refs and applies the deferred colour once.
     const endSlice = section(
       studio,
       'const handleAquarelleAutoColorStrokeEnd = useCallback(',
@@ -4155,6 +4161,8 @@ describe('261019-mj2 Task 3 direct-paint auto-key self-promotion', () => {
     );
     expect(endSlice).toContain('autoColorFrozenRef.current = null;');
     expect(endSlice).toContain('autoColorAnchorRef.current = null;');
+    expect(endSlice).toContain('handleActiveColorChanged(pending);');
+    expect(endSlice).toContain('paintStore.setForeground(pending);');
     // Both seams are wired through the memoized stack props.
     expect(countOccurrences(studio, 'onAutoColorMoveSample: handleAquarelleAutoColorMoveSample,')).toBe(1);
     expect(countOccurrences(studio, 'onAutoColorStrokeEnd: handleAquarelleAutoColorStrokeEnd,')).toBe(1);
