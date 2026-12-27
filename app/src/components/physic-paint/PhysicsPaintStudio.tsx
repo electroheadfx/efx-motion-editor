@@ -118,7 +118,7 @@ import {
   sampleAquarelleStackColorGrid,
   toggleAquarellePickerLatched,
 } from './view/aquarelleColorPicker';
-import { aquarelleAutoColorEnabled, aquarelleAutoColorGridPx, aquarelleAutoColorResamplePx, aquarelleAutoColorSource, autoColorResampleDue, deactivateAquarelleAutoColorForManualPick, lerpAutoColorHex } from './view/aquarelleAutoColor';
+import { aquarelleAutoColorEnabled, aquarelleAutoColorGridPx, aquarelleAutoColorResamplePx, aquarelleAutoColorSource, aquarellePhotoRevealEnabled, autoColorResampleDue, deactivateAquarelleAutoColorForManualPick, lerpAutoColorHex, toggleAquarellePhotoReveal } from './view/aquarelleAutoColor';
 import { useAquarelleColorPicker } from './hooks/useAquarelleColorPicker';
 import { createPhotoPickSampler, createPlacementPickSampler } from './view/aquarellePhotoPick';
 import {
@@ -2867,6 +2867,11 @@ export function PhysicsPaintStudio() {
     // quick 261121-mtu: the ONE tool-pick seam (same as the rail and the row).
     selectAquarellePaintTool(tool);
   }, []);
+  // quick 261227-qi8: bare R — the reveal toggle is session-only, exclusive
+  // with Auto-color (turning Auto-color ON clears it).
+  const handleTogglePhotoReveal = useCallback(() => {
+    toggleAquarellePhotoReveal();
+  }, []);
   // Quick 261217-lze: the shared pick plumbing — the live engine export, the
   // store's beneath composite and the photo sampler — extracted so the 1×1
   // picker and the Auto-color grid sampler read the same source stack.
@@ -3007,6 +3012,8 @@ export function PhysicsPaintStudio() {
   // byte-identical to today (no DOM read, no exportCanvas, no color write).
   const handleAquarelleAutoColorSample = useCallback((event: PointerEvent, stack: HTMLElement): void => {
     if (!aquarelleAutoColorEnabled.peek()) return;
+    // quick 261227-qi8: photo reveal is exclusive with Auto-color — the seam is inert while reveal is ON.
+    if (aquarellePhotoRevealEnabled.peek()) return;
     if (event.button !== 0) return;
     if (aquarelleSelectMode.peek()) return;
     if (isPlaying) return;
@@ -3061,6 +3068,8 @@ export function PhysicsPaintStudio() {
   // consumed every coalesced sample.
   const handleAquarelleAutoColorMoveSample = useCallback((event: PointerEvent, stack: HTMLElement): void => {
     if (aquarelleAutoColorEnabled.peek() !== true) return;
+    // quick 261227-qi8: photo reveal is exclusive with Auto-color — the seam is inert while reveal is ON.
+    if (aquarellePhotoRevealEnabled.peek()) return;
     const resamplePx = aquarelleAutoColorResamplePx.peek();
     if (resamplePx <= 0) return;
     const frozen = autoColorFrozenRef.current;
@@ -7692,6 +7701,8 @@ export function PhysicsPaintStudio() {
       },
       selectAquarelleTool: handleSelectAquarelleTool,
       toggleAquarellePicker: handleToggleAquarellePicker,
+      // quick 261227-qi8: bare R toggles the photo-reveal brush mode.
+      togglePhotoReveal: handleTogglePhotoReveal,
       // 61-08 (D-05): bare V toggles the vector pen — the same module action
       // the rail button calls, so the two surfaces can never disagree.
       toggleVectorPen: vectorPathSession.toggleVectorPen,

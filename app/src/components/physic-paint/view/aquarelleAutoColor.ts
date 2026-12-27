@@ -52,8 +52,31 @@ export const aquarelleAutoColorSource = signal<AutoColorSource>(AUTO_COLOR_SOURC
 export const aquarelleAutoColorResamplePx = signal<number>(AUTO_COLOR_RESAMPLE_PX_DEFAULT);
 
 export function setAquarelleAutoColorEnabled(next: boolean): void {
+  // quick 261227-qi8: Auto-color ON returns to paint mode — clear the reveal
+  // BEFORE the compare-then-write early return, so re-asserting ON while it is
+  // already ON still clears the reveal.
+  if (next && aquarellePhotoRevealEnabled.peek()) setAquarellePhotoRevealEnabled(false);
   if (aquarelleAutoColorEnabled.peek() === next) return;
   aquarelleAutoColorEnabled.value = next;
+}
+
+/**
+ * quick 261227-qi8 — the photo-reveal brush mode: a session-only mode, never
+ * persisted (a mode, not a preference). While ON the active Medium stroke
+ * paints the photo placement's pixels back (the 261227-e2b Blend-over-photo
+ * stroke) instead of the palette pigment. Exclusive with Auto-color: turning
+ * Auto-color ON clears it (the setter above).
+ */
+export const aquarellePhotoRevealEnabled = signal(false);
+
+export function setAquarellePhotoRevealEnabled(next: boolean): void {
+  if (aquarellePhotoRevealEnabled.peek() === next) return;
+  aquarellePhotoRevealEnabled.value = next;
+}
+
+/** quick 261227-qi8 — bare R: flip the photo-reveal brush mode. */
+export function toggleAquarellePhotoReveal(): void {
+  setAquarellePhotoRevealEnabled(!aquarellePhotoRevealEnabled.peek());
 }
 
 export function setAquarelleAutoColorGridPx(next: AutoColorGridPx): void {

@@ -71,6 +71,7 @@ import {
   buildKeyIdentityFrameMap,
   type KeyIdentityFrameRecord,
 } from '../roto/keyIdentityFrameMap';
+import { aquarellePhotoRevealEnabled } from './aquarelleAutoColor';
 import { disarmAquarellePicker } from './aquarelleColorPicker';
 import { exitRailMotionEditing } from './railMotionEditingMode';
 import { reorderForStackPosition, targetIndexForStackPosition } from './stackOrder';
@@ -847,6 +848,37 @@ export function aquarelleActiveCanonicalSize(): number {
   return aquarelleActiveTool.value === 'lift'
     ? aquarelleLiftSize.value
     : aquarelleParams.value.size;
+}
+
+/**
+ * quick 261227-qi8 — photo-reveal brush mode routing (the settled law).
+ * While `aquarellePhotoRevealEnabled` is ON the active Medium stroke is the
+ * shipped 261227-e2b Blend-over-photo stroke: zero payload — the recorded
+ * stroke is the Blend record `tool: 'blender'` with the canonical blend params
+ * (blendStrength 50, dilution 50, blendIgnoreMask 100). Live engine and record
+ * snapshot read these two helpers so they can never disagree. Lift is never
+ * converted; reveal OFF returns the active tool and the live params reference
+ * byte-identically.
+ */
+const PHOTO_REVEAL_BLEND_PARAMS = Object.freeze({
+  blendStrength: 50,
+  dilution: 50,
+  blendIgnoreMask: 100,
+});
+
+/** quick 261227-qi8 — the recorded/live tool: 'blender' under reveal, else the active tool. */
+export function aquarelleStrokeTool(): AquarelleTool {
+  return aquarellePhotoRevealEnabled.peek() && aquarelleActiveTool.value !== 'lift'
+    ? 'blender'
+    : aquarelleActiveTool.value;
+}
+
+/** quick 261227-qi8 — the live params: canonical blend params merged under reveal, else the live bag. */
+export function aquarelleStrokeParams(): AquarelleGlobalParams {
+  if (!aquarellePhotoRevealEnabled.peek() || aquarelleActiveTool.value === 'lift') {
+    return aquarelleParams.value;
+  }
+  return { ...aquarelleParams.value, ...PHOTO_REVEAL_BLEND_PARAMS };
 }
 
 /**
@@ -1834,7 +1866,7 @@ export function snapshotAquarelleRecord(): {
   solidPressureSize?: number;
   tool: AquarelleTool;
 } {
-  const live = aquarelleParams.value;
+  const live = aquarelleStrokeParams();
   const params: Record<string, number> = {};
   for (const key of AQUARELLE_GLOBAL_KEYS) {
     params[key] = live[key];
@@ -1879,7 +1911,7 @@ export function snapshotAquarelleRecord(): {
     ...(textureRotation !== undefined ? { textureRotation } : {}),
     ...(tipOffset !== undefined ? { tipOffset } : {}),
     ...(solidPressureSize !== undefined ? { solidPressureSize } : {}),
-    tool: aquarelleActiveTool.value,
+    tool: aquarelleStrokeTool(),
   };
 }
 

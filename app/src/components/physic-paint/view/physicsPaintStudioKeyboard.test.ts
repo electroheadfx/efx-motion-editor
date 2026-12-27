@@ -84,6 +84,8 @@ function actions() {
     toggleAquarellePicker: vi.fn(),
     // 61-08 (D-05): the vector pen latch.
     toggleVectorPen: vi.fn(),
+    // quick 261227-qi8: bare R toggles the photo-reveal brush mode.
+    togglePhotoReveal: vi.fn(),
   };
 }
 
@@ -972,6 +974,42 @@ describe('61-08 (D-05) vector pen shortcut (V)', () => {
     const src = readFileSync(resolve(__dirname, '../PhysicsPaintStudio.tsx'), 'utf8');
     expect(src).toContain('import * as vectorPathSession');
     expect(src).toContain('toggleVectorPen: vectorPathSession.toggleVectorPen,');
+  });
+});
+
+describe('quick 261227-qi8 photo-reveal shortcut (R)', () => {
+  it('toggles photo reveal on a bare r key and consumes it', () => {
+    const { handlers, preventDefault } = dispatch('r', new TestHTMLElement('canvas') as unknown as EventTarget);
+    expect(handlers.togglePhotoReveal).toHaveBeenCalledOnce();
+    expect(preventDefault).toHaveBeenCalledOnce();
+  });
+
+  it('never fires on Shift+R — the rebake hatch keeps the chord', () => {
+    const { handlers, preventDefault } = dispatch(
+      'R',
+      new TestHTMLElement('canvas') as unknown as EventTarget,
+      { shiftKey: true },
+    );
+    expect(handlers.togglePhotoReveal).not.toHaveBeenCalled();
+    expect(preventDefault).not.toHaveBeenCalled();
+  });
+
+  it('never fires on a meta/ctrl/alt chord or a repeated keydown', () => {
+    for (const overrides of [{ metaKey: true }, { ctrlKey: true }, { altKey: true }, { repeat: true }]) {
+      const { handlers, preventDefault } = dispatch(
+        'r',
+        new TestHTMLElement('canvas') as unknown as EventTarget,
+        overrides,
+      );
+      expect(handlers.togglePhotoReveal).not.toHaveBeenCalled();
+      expect(preventDefault).not.toHaveBeenCalled();
+    }
+  });
+
+  it('ignores r typed into a text field', () => {
+    const { handlers, preventDefault } = dispatch('r', new TestHTMLElement('input') as unknown as EventTarget);
+    expect(handlers.togglePhotoReveal).not.toHaveBeenCalled();
+    expect(preventDefault).not.toHaveBeenCalled();
   });
 });
 

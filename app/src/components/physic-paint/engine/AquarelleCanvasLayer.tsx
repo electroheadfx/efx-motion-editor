@@ -65,6 +65,8 @@ import {
   aquarelleParams,
   aquarelleSelectedTipId,
   aquarelleSolidTuning,
+  aquarelleStrokeParams,
+  aquarelleStrokeTool,
   aquarelleStrokesRevision,
   aquarelleTipOffset,
   aquarelleWorkingHeight,
@@ -402,7 +404,7 @@ function applyLiveConfig(
   // canonical for paint strokes, the lift canonical while erasing — so the
   // live eraser cannot keep following the paint slider after the split.
   engine.setParams(
-    toEngineParams({ ...aquarelleParams.value, size: aquarelleActiveCanonicalSize() }),
+    toEngineParams({ ...aquarelleStrokeParams(), size: aquarelleActiveCanonicalSize() }),
   );
   // quick 261207-hnq (D-6): the Medium panel's Solid Bristle tuning, fed every
   // rAF tick like the params above. `setSolidTuning` is compare-then-write and
@@ -417,7 +419,7 @@ function applyLiveConfig(
   // explicit mapping (watercolor → brush) is the ONLY path a payload tool
   // takes into the engine — never a cast, so 'watercolor' can never reach a
   // `tool === 'brush'` engine branch as itself.
-  engine.setTool(engineToolForAquarelleTool(aquarelleActiveTool.value));
+  engine.setTool(engineToolForAquarelleTool(aquarelleStrokeTool()));
   // 261028-k03c: the live brush is the SAME selection law the record uses
   // (`aquarelleBrushForActiveTool`), so a Lift stroke's live erase, its
   // recorded brushId and the bake can never disagree. `brushIdForSelection`
@@ -793,7 +795,10 @@ export function AquarelleCanvasLayer(props: {
         ? { solidPressureSize: snap.solidPressureSize }
         : {}),
       toolOverrides: { ...snap.toolOverrides },
-      tool: toolForSelection(),
+      // quick 261227-qi8: the vector commit records the snapshot's reveal-aware
+      // tool — identical to the active tool when reveal is OFF (neutral vector
+      // path byte-identical), 'blender' with the reveal-overlaid params when ON.
+      tool: snap.tool,
       diffusionFrames: aquarelleVisibleSettleTicks(snap.params['dry'] ?? 50),
       timestamp: Date.now(),
       // FRAME SCOPE: anchored to the edit frame this sheet previews.

@@ -26,6 +26,7 @@ import {
   aquarelleAutoColorGridPx,
   aquarelleAutoColorResamplePx,
   aquarelleAutoColorSource,
+  aquarellePhotoRevealEnabled,
   autoColorResampleDue,
   hydrateAquarelleAutoColorOnce,
   lerpAutoColorHex,
@@ -34,12 +35,15 @@ import {
   setAquarelleAutoColorGridPx,
   setAquarelleAutoColorResamplePx,
   setAquarelleAutoColorSource,
+  setAquarellePhotoRevealEnabled,
+  toggleAquarellePhotoReveal,
 } from './aquarelleAutoColor';
 
 beforeEach(() => {
   prefsBridge.load.mockReset();
   prefsBridge.save.mockReset();
   setAquarelleAutoColorEnabled(false);
+  setAquarellePhotoRevealEnabled(false);
   setAquarelleAutoColorGridPx(4);
   setAquarelleAutoColorSource('canvas');
   setAquarelleAutoColorResamplePx(0);
@@ -249,5 +253,88 @@ describe('lerpAutoColorHex — the colour merge between re-samples (quick 261227
 
   it('emits the normalised lower-case #rrggbb even for upper-case inputs', () => {
     expect(lerpAutoColorHex('#FF0000', '#00FF00', 0.5)).toBe('#808000');
+  });
+});
+
+// Quick 261227-qi8 — photo-reveal brush mode: session-only signal, exclusive
+// with Auto-color (turning Auto-color ON returns to paint mode), never persisted.
+describe('aquarellePhotoRevealEnabled (quick 261227-qi8)', () => {
+  it('defaults false and setAquarellePhotoRevealEnabled is compare-then-write', async () => {
+    vi.resetModules();
+    const fresh = await import('./aquarelleAutoColor');
+    expect(fresh.aquarellePhotoRevealEnabled.peek()).toBe(false);
+    let writes = 0;
+    const unsubscribe = fresh.aquarellePhotoRevealEnabled.subscribe(() => {
+      writes += 1;
+    });
+    // subscribe() runs its effect once on registration — the baseline is the
+    // count AFTER subscribing; only a real value change may move it.
+    const baseline = writes;
+    try {
+      fresh.setAquarellePhotoRevealEnabled(true);
+      expect(fresh.aquarellePhotoRevealEnabled.peek()).toBe(true);
+      expect(writes - baseline, 'a real change notifies once').toBe(1);
+      fresh.setAquarellePhotoRevealEnabled(true);
+      expect(writes - baseline, 'a same-value write never notifies').toBe(1);
+      fresh.setAquarellePhotoRevealEnabled(false);
+      expect(writes - baseline, 'clearing notifies once').toBe(2);
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  it('toggleAquarellePhotoReveal flips false -> true -> false', () => {
+    expect(aquarellePhotoRevealEnabled.peek()).toBe(false);
+    toggleAquarellePhotoReveal();
+    expect(aquarellePhotoRevealEnabled.peek()).toBe(true);
+    toggleAquarellePhotoReveal();
+    expect(aquarellePhotoRevealEnabled.peek()).toBe(false);
+  });
+
+  it('setAquarelleAutoColorEnabled(true) clears an ON reveal and turns Auto-color ON', () => {
+    setAquarellePhotoRevealEnabled(true);
+    setAquarelleAutoColorEnabled(true);
+    expect(aquarellePhotoRevealEnabled.peek()).toBe(false);
+    expect(aquarelleAutoColorEnabled.peek()).toBe(true);
+  });
+
+  it('re-asserting Auto-color ON while it is already ON still clears the reveal (early-return precedence)', () => {
+    setAquarelleAutoColorEnabled(true);
+    setAquarellePhotoRevealEnabled(true);
+    expect(aquarelleAutoColorEnabled.peek()).toBe(true);
+    expect(aquarellePhotoRevealEnabled.peek()).toBe(true);
+    setAquarelleAutoColorEnabled(true);
+    expect(aquarellePhotoRevealEnabled.peek()).toBe(false);
+    expect(aquarelleAutoColorEnabled.peek()).toBe(true);
+  });
+
+  it('setAquarelleAutoColorEnabled(false) leaves the reveal untouched', () => {
+    setAquarelleAutoColorEnabled(true);
+    setAquarellePhotoRevealEnabled(true);
+    setAquarelleAutoColorEnabled(false);
+    expect(aquarellePhotoRevealEnabled.peek()).toBe(true);
+    expect(aquarelleAutoColorEnabled.peek()).toBe(false);
+  });
+
+  it('arming or toggling the reveal never changes Auto-color and queues no prefs save', async () => {
+    setAquarelleAutoColorEnabled(true);
+    toggleAquarellePhotoReveal();
+    expect(aquarellePhotoRevealEnabled.peek()).toBe(true);
+    expect(aquarelleAutoColorEnabled.peek()).toBe(true);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(prefsBridge.save).not.toHaveBeenCalled();
+    toggleAquarellePhotoReveal();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(prefsBridge.save).not.toHaveBeenCalled();
+  });
+
+  it('persistAquarelleAutoColor never reads the reveal (exact prefs object while reveal is ON)', async () => {
+    prefsBridge.save.mockResolvedValue(undefined);
+    setAquarellePhotoRevealEnabled(true);
+    persistAquarelleAutoColor();
+    await vi.waitFor(() => expect(prefsBridge.save).toHaveBeenCalledTimes(1));
+    expect(prefsBridge.save).toHaveBeenCalledWith({ enabled: false, gridPx: 4, source: 'canvas', resamplePx: 0 });
   });
 });

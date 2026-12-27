@@ -26,7 +26,9 @@ import {
   aquarelleParams,
   aquarelleRecordClock,
   aquarelleSelectedTipId,
+  aquarelleStrokeParams,
   aquarelleStrokeSerial,
+  aquarelleStrokeTool,
   aquarelleToolOverrides,
   getAquarelleStrokeKeyAnchors,
   getRecordedAquarelleDryEvents,
@@ -42,6 +44,7 @@ import {
   snapshotAquarelleRecord,
   updateAquarelleStrokesInScript,
 } from './aquarelleRecordState';
+import { setAquarelleAutoColorEnabled, setAquarellePhotoRevealEnabled } from './aquarelleAutoColor';
 import {
   NEUTRAL_TOOL_OVERRIDES,
   type AquarelleTip,
@@ -115,6 +118,8 @@ function fixtureDry(tick: number): AquarelleDryEvent {
 
 beforeEach(() => {
   resetAquarelleRecordState();
+  setAquarellePhotoRevealEnabled(false);
+  setAquarelleAutoColorEnabled(false);
 });
 
 describe('61-05 reopen-lossless vector restore', () => {
@@ -326,5 +331,82 @@ describe('quick 261116-rp — a reopen keeps the raw pointer timing', () => {
     const [entry] = getRecordedAquarellePayloadTimeline() as StudioStroke<AquarelleStrokePayload>[];
     expect(entry!.pts.map((point) => point.tick)).toEqual([0, 0, 3, 9]);
     expect(entry!.ticks).toBe(9);
+  });
+});
+
+// quick 261227-qi8 — photo-reveal stroke routing: reveal ON routes the active
+// Medium stroke to the shipped 261227-e2b Blend record (tool 'blender',
+// blendStrength 50 / dilution 50 / blendIgnoreMask 100); lift and reveal OFF
+// return the active tool and the live params reference.
+describe('quick 261227-qi8 reveal stroke routing', () => {
+  it('reveal OFF: the tool is the active tool and the params are the live bag reference', () => {
+    setAquarelleTool('brush');
+    expect(aquarelleStrokeTool()).toBe(aquarelleActiveTool.peek());
+    expect(aquarelleStrokeTool()).toBe('brush');
+    expect(aquarelleStrokeParams()).toBe(aquarelleParams.peek());
+  });
+
+  it('reveal ON: a Medium (brush) stroke routes to blender with the canonical blend params', () => {
+    setAquarelleTool('brush');
+    const previousBlendStrength = aquarelleParams.peek().blendStrength;
+    const previousWater = aquarelleParams.peek().water;
+    try {
+      setAquarelleParam('blendStrength', 30);
+      setAquarelleParam('water', 10);
+      setAquarellePhotoRevealEnabled(true);
+
+      expect(aquarelleStrokeTool()).toBe('blender');
+      const params = aquarelleStrokeParams();
+      expect(params.blendStrength, 'blendStrength is overridden to the canonical 50').toBe(50);
+      expect(params.dilution, 'dilution is the canonical 50').toBe(50);
+      expect(params.blendIgnoreMask, 'blendIgnoreMask is the canonical 100').toBe(100);
+      expect(params.water, 'other live keys stay unchanged').toBe(10);
+      expect(params.size, 'size stays the live bag size').toBe(aquarelleParams.peek().size);
+
+      const snap = snapshotAquarelleRecord();
+      expect(snap.tool).toBe('blender');
+      expect(snap.params.blendStrength).toBe(50);
+      expect(snap.params.dilution).toBe(50);
+      expect(snap.params.blendIgnoreMask).toBe(100);
+    } finally {
+      setAquarellePhotoRevealEnabled(false);
+      setAquarelleParam('blendStrength', previousBlendStrength);
+      setAquarelleParam('water', previousWater);
+    }
+  });
+
+  it('reveal ON: lift is never converted — the eraser stays lift with the live bag reference', () => {
+    setAquarelleTool('lift');
+    setAquarellePhotoRevealEnabled(true);
+    try {
+      expect(aquarelleStrokeTool()).toBe('lift');
+      expect(aquarelleStrokeParams()).toBe(aquarelleParams.peek());
+    } finally {
+      setAquarellePhotoRevealEnabled(false);
+      setAquarelleTool('brush');
+    }
+  });
+
+  it('reveal ON: watercolor and water route to blender too', () => {
+    setAquarellePhotoRevealEnabled(true);
+    try {
+      setAquarelleTool('watercolor');
+      expect(aquarelleStrokeTool()).toBe('blender');
+      setAquarelleTool('water');
+      expect(aquarelleStrokeTool()).toBe('blender');
+    } finally {
+      setAquarellePhotoRevealEnabled(false);
+      setAquarelleTool('brush');
+    }
+  });
+
+  it('reveal OFF again: back to the active tool and the live bag reference', () => {
+    setAquarelleTool('brush');
+    setAquarellePhotoRevealEnabled(true);
+    expect(aquarelleStrokeTool()).toBe('blender');
+    setAquarellePhotoRevealEnabled(false);
+    expect(aquarelleStrokeTool()).toBe('brush');
+    expect(aquarelleStrokeParams()).toBe(aquarelleParams.peek());
+    expect(snapshotAquarelleRecord().tool).toBe('brush');
   });
 });

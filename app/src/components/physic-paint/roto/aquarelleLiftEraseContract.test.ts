@@ -129,8 +129,29 @@ describe('Lift pointerdown gate (261028-k03 D3)', () => {
     // The payload union is five members ('watercolor' added); the engine's is
     // four. A cast would let 'watercolor' reach the engine as itself — the
     // mapping is the ONLY path into Engine.Tool.
+    // quick 261227-qi8: the live tool/params now route through the
+    // reveal-aware helpers (aquarelleStrokeTool / aquarelleStrokeParams) —
+    // reveal OFF returns the active tool and the live params reference, so the
+    // neutral path is byte-identical.
     expect(layer).not.toContain('aquarelleActiveTool.value as Tool');
-    expect(layer).toContain('engineToolForAquarelleTool(aquarelleActiveTool.value)');
+    expect(layer).toContain('engineToolForAquarelleTool(aquarelleStrokeTool())');
+    expect(layer).toContain('toEngineParams({ ...aquarelleStrokeParams(), size: aquarelleActiveCanonicalSize() })');
+  });
+
+  it('quick 261227-qi8: the vector commit records the snapshot reveal-aware tool', () => {
+    // The vector pen leaves aquarelleActiveTool untouched, so reveal ON and the
+    // vector pen overlap: the commit takes its tool from the SAME snapshot that
+    // supplied the reveal-overlaid params — never the selection tool.
+    const vectorCommit = slice(
+      layer,
+      'const handleVectorCommit = useCallback((commit: VectorPathCommit) => {',
+      'onStrokeEndRef.current?.(stroke);',
+    );
+    expect(vectorCommit).toContain('tool: snap.tool,');
+    expect(vectorCommit.indexOf('tool: snap.tool,')).toBeGreaterThan(
+      vectorCommit.indexOf('const snap = snapshotAquarelleRecord();'),
+    );
+    expect(layer).not.toContain('tool: toolForSelection(),');
   });
 
   it('quick-261115-oh9: a LIFT stroke never records a texture', () => {

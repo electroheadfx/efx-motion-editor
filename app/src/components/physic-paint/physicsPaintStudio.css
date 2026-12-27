@@ -1655,6 +1655,19 @@ button.destructive {
   border-color: #fbbf24;
 }
 
+/* quick 261227-qi8: the photo-reveal mode cue on the Auto-color trigger
+   (sky) — placed after the .is-on rules so the reveal cue wins when both
+   classes are present (the auto-color pref stays ON while reveal is ON). */
+.physics-paint-icon-button.physics-paint-auto-color-button.is-photo-reveal {
+  color: #38bdf8;
+  border-color: #38bdf8;
+}
+
+.physics-paint-icon-button.physics-paint-auto-color-button.is-photo-reveal:hover:not(:disabled) {
+  color: #7dd3fc;
+  border-color: #7dd3fc;
+}
+
 .physics-paint-auto-color-menu {
   position: absolute;
   right: calc(100% + 10px);

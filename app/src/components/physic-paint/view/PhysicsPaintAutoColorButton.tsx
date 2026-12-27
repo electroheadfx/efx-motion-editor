@@ -17,6 +17,11 @@
 //  closes the menu, and a capture-phase Escape closes it with
 //  preventDefault/stopPropagation so the key never leaks into Studio
 //  shortcuts. Listeners exist only while open (useEffect deps [open]).
+//
+//  quick 261227-qi8: the trigger also carries the photo-reveal mode cue —
+//  `is-photo-reveal` (sky) and a reveal title while `aquarellePhotoRevealEnabled`
+//  is ON; a click while reveal is ON turns Auto-color ON and clears the reveal
+//  (setAquarelleAutoColorEnabled does the clearing).
 // ============================================================
 
 import { useEffect, useRef } from 'preact/hooks';
@@ -31,6 +36,7 @@ import {
   aquarelleAutoColorMenuOpen,
   aquarelleAutoColorResamplePx,
   aquarelleAutoColorSource,
+  aquarellePhotoRevealEnabled,
   persistAquarelleAutoColor,
   setAquarelleAutoColorEnabled,
   setAquarelleAutoColorGridPx,
@@ -52,6 +58,7 @@ export function PhysicsPaintAutoColorButton({
   // Narrow signal reads (efx-preact-reactivity rule 5): one read per signal
   // per render body, no writes here.
   const enabled = aquarelleAutoColorEnabled.value;
+  const reveal = aquarellePhotoRevealEnabled.value;
   const open = aquarelleAutoColorMenuOpen.value;
   const gridPx = aquarelleAutoColorGridPx.value;
   const source = aquarelleAutoColorSource.value;
@@ -100,11 +107,17 @@ export function PhysicsPaintAutoColorButton({
     <div ref={menuRef} class="physics-paint-auto-color-anchor">
       <button
         type="button"
-        class={`physics-paint-icon-button physics-paint-auto-color-button${enabled ? ' is-on' : ''}`}
+        class={`physics-paint-icon-button physics-paint-auto-color-button${enabled ? ' is-on' : ''}${reveal ? ' is-photo-reveal' : ''}`}
         data-auto-color-trigger="true"
         disabled={disabled}
         aria-label="Auto-color"
-        title={enabled ? 'Turn off Auto-color and close options' : 'Turn on Auto-color and open options'}
+        title={
+          reveal
+            ? 'Photo reveal on — press R or turn Auto-color on to paint again'
+            : enabled
+              ? 'Turn off Auto-color and close options'
+              : 'Turn on Auto-color and open options'
+        }
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={onTriggerClick}

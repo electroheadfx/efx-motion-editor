@@ -4192,6 +4192,37 @@ describe('261019-mj2 Task 3 direct-paint auto-key self-promotion', () => {
     expect(countOccurrences(studio, 'sampleAquarelleStackColorGrid(')).toBe(2);
   });
 
+  it('quick 261227-qi8: photo reveal is exclusive with Auto-color — both seams return early while reveal is ON', () => {
+    // Exactly two reveal guards: the press seam and the move seam.
+    expect(countOccurrences(studio, 'if (aquarellePhotoRevealEnabled.peek()) return;')).toBe(2);
+    // Press seam: the guard follows the auto-color guard and precedes the button check.
+    const pressSlice = section(
+      studio,
+      'const handleAquarelleAutoColorSample = useCallback(',
+      'const handleAquarelleAutoColorMoveSample = useCallback(',
+    );
+    expect(pressSlice).toContain('if (aquarellePhotoRevealEnabled.peek()) return;');
+    expect(pressSlice.indexOf('if (aquarellePhotoRevealEnabled.peek()) return;')).toBeLessThan(
+      pressSlice.indexOf('if (event.button !== 0) return;'),
+    );
+    // Move seam: the guard precedes the resamplePx read.
+    const moveSlice = section(
+      studio,
+      'const handleAquarelleAutoColorMoveSample = useCallback(',
+      'const handleToggleAquarellePicker = useCallback(',
+    );
+    expect(moveSlice).toContain('if (aquarellePhotoRevealEnabled.peek()) return;');
+    expect(moveSlice.indexOf('if (aquarellePhotoRevealEnabled.peek()) return;')).toBeLessThan(
+      moveSlice.indexOf('const resamplePx = aquarelleAutoColorResamplePx.peek();'),
+    );
+    // Bare R wiring: the Studio handler and its single actions-literal entry.
+    expect(studio).toContain('const handleTogglePhotoReveal = useCallback(() => {');
+    expect(studio).toContain('toggleAquarellePhotoReveal();');
+    expect(countOccurrences(studio, 'togglePhotoReveal: handleTogglePhotoReveal,')).toBe(1);
+    // The original auto-color guard count stays one.
+    expect(countOccurrences(studio, 'if (!aquarelleAutoColorEnabled.peek()) return;')).toBe(1);
+  });
+
   it('blocks a paint press on a generated in-between at the canvas-stack capture seam', () => {
     // v2.0.1 UAT: render-only frames must not auto-create a key/override from
     // a stroke; the explicit +Key gesture owns that promotion. The press is

@@ -87,6 +87,9 @@ describe('Studio catalog accuracy', () => {
       'F',
       'S',
       'C',
+      // quick 261227-qi8: photo reveal toggle + hold-to-peek photo.
+      'R',
+      'H',
     ]);
   });
 
