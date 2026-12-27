@@ -5,10 +5,10 @@ current_phase: 67
 current_phase_name: Relief, Grain & Light Response
 status: verifying
 stopped_at: Completed quick task 261220-egc — Studio stroke settings filter; UAT APPROVED (artist) 2026-12-20
-last_updated: "2026-12-27T11:24:23.570Z"
+last_updated: "2026-12-27T14:03:49.977Z"
 last_activity: 2026-12-27
 last_activity_desc: "Quick 261227-ctf (Blend ignore paint mask option — blendIgnoreMask 0..100 default 100 ON, uBlendIgnoreMask skips the blank-paper gate in the three gather consumers, 'Ignore paint mask' switch row, probe maskIgnore row) UAT APPROVED (artist) 2026-12-27 — 9/9 live UAT rows approved. Previous: quick 261226-qeu (Blend = the pigment-free Medium brush) UAT APPROVED (artist) 2026-12-26 — 11/11 rows approved"
-state_head: 1466a53f6c33e0882d3f4ad4e1319d26b44bfa2d
+state_head: 497a4b23b6c0de60047c6e94fed450ad0c96f732
 progress:
   total_phases: 3
   completed_phases: 2
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-12-17 after Phase 66 completed)
 Phase: 67 (Relief, Grain & Light Response) — EXECUTING
 Plan: 11 of 11
 Status: Phase complete — ready for verification
-Last activity: 2026-12-27 - Quick task 261227-e2b UAT APPROVED (artist) — Blend over a projected photo: the pigment-free Blend picks up a photo placement's colours (stroke-scoped base pickup, uPhotoBase gate, bake photo base binding, photo-blend probe); 5/5 live UAT rows approved; previous quick 261227-ctf (Blend ignore paint mask) UAT APPROVED (artist) 2026-12-27 (9/9 rows)
+Last activity: 2026-12-27 - Completed quick task 261227-ikj: Auto-color continuous — re-sample canvas colour every N CSS px of stroke travel (autoColorResamplePx 0=off default, Re-sample row, press-frozen pick base, colorStops + per-sample pigment replay, color-stops probe); UAT PENDING; previous quick 261227-e2b (Blend over a projected photo) UAT APPROVED (artist) 2026-12-27 (5/5 rows)
 
 
 ## Performance Metrics
@@ -898,6 +898,7 @@ Items acknowledged and carried forward from previous milestone close:
 | 261226-qeu | Blend = pigment-free Medium stroke (o78 blur law deleted); Blend response dropdown + Relief rows; blender probe, baselines, skill docs; UAT APPROVED (artist) 2026-12-26 (11/11 rows) | 2026-12-26 | fafa43547 | [261226-qeu-read-specs-v2-2-1-gsd-quick-prompt-08-bl](./quick/261226-qeu-read-specs-v2-2-1-gsd-quick-prompt-08-bl/) |
 | 261227-ctf | Blend ignore paint mask option (blendIgnoreMask, default ON) — skip the blank-paper gate so the stroke border brushes out on the paper; switch row, probe + baselines + skill docs; UAT APPROVED (artist) 2026-12-27 (9/9 rows) | 2026-12-27 | a99423646 | [261227-ctf-read-specs-v2-2-1-gsd-quick-prompt-13-bl](./quick/261227-ctf-read-specs-v2-2-1-gsd-quick-prompt-13-bl/) |
 | 261227-e2b | Blend over a projected photo — pigment-free Blend picks up a photo placement (stroke-scoped base pickup, uPhotoBase gate, bake photo base binding, photo-blend probe); UAT APPROVED (artist) 2026-12-27 (5/5 rows) | 2026-12-27 | 1466a53f6 | [261227-e2b-read-specs-v2-2-1-gsd-quick-prompt-09-ph](./quick/261227-e2b-read-specs-v2-2-1-gsd-quick-prompt-09-ph/) |
+| 261227-ikj | Auto-color continuous — re-sample canvas colour every N CSS px of stroke travel (autoColorResamplePx 0=off default, Re-sample row, press-frozen pick base, colorStops + per-sample pigment replay, color-stops probe); UAT PENDING | 2026-12-27 | 497a4b23b | [261227-ikj-read-specs-v2-2-1-gsd-quick-prompt-10-au](./quick/261227-ikj-read-specs-v2-2-1-gsd-quick-prompt-10-au/) |
 
 ## Roadmap Evolution
 
