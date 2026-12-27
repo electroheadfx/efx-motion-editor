@@ -26,6 +26,7 @@ const gate_exit_cjs_1 = require("./gate-exit.cjs");
 const gate_args_cjs_1 = require("./gate-args.cjs");
 const gate_decision_coverage_plan_cjs_1 = require("./gate-decision-coverage-plan.cjs");
 const gate_decision_coverage_verify_cjs_1 = require("./gate-decision-coverage-verify.cjs");
+const gate_decision_format_cjs_1 = require("./gate-decision-format.cjs");
 const gate_evaluation_scope_cjs_1 = require("./gate-evaluation-scope.cjs");
 const gate_ui_plan_cjs_1 = require("./gate-ui-plan.cjs");
 const gate_ui_safety_cjs_1 = require("./gate-ui-safety.cjs");
@@ -61,7 +62,12 @@ function emitGateResult(result, raw) {
     (0, gate_exit_cjs_1.declareGateExit)(result, 'payload');
 }
 // ─── Thin wrappers: argv[0]='check', argv[1]=verb — a gate takes the argv AFTER the verb ──────────
-function cmdAutoMode(ctx, raw) {
+function cmdAutoMode(ctx, args, raw) {
+    // No gate module reads this verb's argv, so it is judged here.
+    const read = (0, gate_args_cjs_1.readGateArgs)('auto-mode', args.slice(2));
+    if ('failure' in read) {
+        failGate(read);
+    }
     emitGateResult((0, gate_verdict_cjs_1.gateVerdict)('pass', false, { ...(0, check_auto_mode_cjs_1.readAutoModeState)(ctx) }), raw);
 }
 function cmdDecisionCoveragePlan(ctx, args, raw) {
@@ -69,6 +75,9 @@ function cmdDecisionCoveragePlan(ctx, args, raw) {
 }
 function cmdDecisionCoverageVerify(ctx, args, raw) {
     emitGateResult((0, gate_decision_coverage_verify_cjs_1.evaluateDecisionCoverageVerify)({ ctx, args: args.slice(2) }), raw);
+}
+function cmdDecisionFormat(ctx, args, raw) {
+    emitGateResult((0, gate_decision_format_cjs_1.evaluateDecisionFormat)({ ctx, args: args.slice(2) }), raw);
 }
 function cmdEvaluationScope(ctx, args, raw) {
     emitGateResult((0, gate_evaluation_scope_cjs_1.evaluateEvaluationScope)({ ctx, args: args.slice(2) }), raw);
@@ -124,13 +133,17 @@ function routeCheckCommand({ args, raw, env = process.env, ctx }) {
     const subcommand = typeof rawSubcommand === 'string' ? rawSubcommand.replace(/\./g, '-') : rawSubcommand;
     switch (subcommand) {
         case 'auto-mode':
-            cmdAutoMode(ctx, raw);
+            cmdAutoMode(ctx, args, raw);
             return;
         case 'decision-coverage-plan':
             cmdDecisionCoveragePlan(ctx, args, raw);
             return;
         case 'decision-coverage-verify':
             cmdDecisionCoverageVerify(ctx, args, raw);
+            return;
+        case 'decision-format':
+            // #4882: the write-time check discuss-phase runs on the CONTEXT.md it just wrote.
+            cmdDecisionFormat(ctx, args, raw);
             return;
         case 'evaluation-scope':
             // ADR-5057 §4 / #5164: the one resolver for which commits and files a gate or
@@ -191,8 +204,8 @@ function routeCheckCommand({ args, raw, env = process.env, ctx }) {
             // passing the predicate object as --predicate '<json>'. NOTE: unlike the
             // `check.query` subcommands above (which take positional phase args), this
             // subcommand is flag-driven. `decision-coverage-plan` above now ALSO accepts
-            // `--context <path>` (its positionals still work) — both share
-            // partitionPredicateArgs, the one flag parser.
+            // `--context <path>` (its positionals still work) — every gate reads its argv
+            // through readGateArgs.
             cmdCheckPredicate(ctx, args, raw);
             return;
         case 'prohibition-enforcement':
@@ -204,7 +217,7 @@ function routeCheckCommand({ args, raw, env = process.env, ctx }) {
             cmdProhibitionEnforcement(ctx, args, raw);
             return;
         default:
-            error('Unknown check subcommand. Available: api-coverage-verify-pre, auto-mode, decision-coverage-plan, decision-coverage-verify, evaluation-scope, gap-analysis-plan-post, predicate, prohibition-enforcement, tdd-red-evidence, tdd-review-checkpoint, ui-plan-gate, ui-safety-gate, verify-command-paths, verify-failure-directions, verify-schema-drift, verify-codebase-drift, verify-context-drift', ERROR_REASON.SDK_UNKNOWN_COMMAND);
+            error('Unknown check subcommand. Available: api-coverage-verify-pre, auto-mode, decision-coverage-plan, decision-coverage-verify, decision-format, evaluation-scope, gap-analysis-plan-post, predicate, prohibition-enforcement, tdd-red-evidence, tdd-review-checkpoint, ui-plan-gate, ui-safety-gate, verify-command-paths, verify-failure-directions, verify-schema-drift, verify-codebase-drift, verify-context-drift', ERROR_REASON.SDK_UNKNOWN_COMMAND);
     }
 }
 module.exports = {
@@ -220,8 +233,6 @@ module.exports = {
     cmdTddRedEvidence,
     cmdCheckPredicate,
     buildPredicateDeps: gate_predicate_cjs_1.buildPredicateDeps,
-    parsePredicateFlags: gate_args_cjs_1.parsePredicateFlags,
-    partitionPredicateArgs: gate_args_cjs_1.partitionPredicateArgs,
     // Fail-closed phase-scope reader for the api-coverage gate — exported for
     // in-process failure-injection tests (#2365 review).
     readPhaseScope: gate_api_coverage_verify_pre_cjs_1.readPhaseScope,

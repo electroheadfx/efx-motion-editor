@@ -42,6 +42,7 @@ const node_path_1 = __importDefault(require("node:path"));
 const shell_command_projection_cjs_1 = require("./shell-command-projection.cjs");
 const security_cjs_1 = require("./security.cjs");
 const command_arg_projection_cjs_1 = require("./command-arg-projection.cjs");
+const cli_surface_cjs_1 = require("./cli-surface.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const ioMod = require("./io.cjs");
 const { output, ERROR_REASON } = ioMod;
@@ -398,12 +399,9 @@ function createReleaseTags(ctx, entries, options = {}) {
  */
 function cmdMilestoneReleaseTags(ctx, args, raw) {
     (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdMilestoneReleaseTags');
-    const parsed = (0, command_arg_projection_cjs_1.parseNamedArgsOrExit)(args, { valueFlags: ['map'], booleanFlags: ['dry-run'], positionals: 2 }, error);
+    const parsed = (0, command_arg_projection_cjs_1.parseNamedArgsOrExit)(args, (0, cli_surface_cjs_1.specFor)('milestone.release-tags'), error);
+    // The spec requires --map, so it is a non-empty string here.
     const mapArg = parsed['map'];
-    if (typeof mapArg !== 'string' || mapArg === '') {
-        error('--map <path-to-json-file> required for milestone release-tags', ERROR_REASON.USAGE);
-        return;
-    }
     // A relative --map is relative to the shell's working directory, not the project root.
     const mapPath = node_path_1.default.resolve(process.cwd(), mapArg);
     let mapStat = null;

@@ -377,7 +377,9 @@ function clearActiveWorkstream(ctx, opts = {}) {
     adapter.clear();
 }
 function parseCliWorkstream(args) {
+    // eslint-disable-next-line local/named-args-spec-from-registry -- #6090: the global --ws, which main() takes before dispatch
     const wsEqArg = args.find((arg) => arg.startsWith('--ws='));
+    // eslint-disable-next-line local/named-args-spec-from-registry -- #6090: the global --ws, which main() takes before dispatch
     const wsIdx = args.indexOf('--ws');
     if (wsEqArg) {
         const value = wsEqArg.slice('--ws='.length).trim();

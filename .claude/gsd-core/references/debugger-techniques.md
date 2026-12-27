@@ -245,8 +245,8 @@ Check code says:  hooksDir = path.join(configDir, 'hooks')
                   → checks /Users/lmarques/Dev/efx-motion-editor/.claude/hooks/
 
 Installer says:   hooksDest = path.join(targetDir, 'hooks')
-                  targetDir = /Users/lmarques/Dev/efx-motion-editor/.claude/gsd-core
-                  → writes to /Users/lmarques/Dev/efx-motion-editor/.claude/gsd-core/hooks/
+                  targetDir = /Users/lmarques/Dev/efx-motion-editor/.claude/<payload-dir>
+                  → writes to /Users/lmarques/Dev/efx-motion-editor/.claude/<payload-dir>/hooks/
 
 MISMATCH: Checker looks in wrong directory → hooks "not found" → reported as stale
 ```

@@ -8,12 +8,11 @@
  * already answers:
  *   - `planning-workspace.cjs`'s `planningPaths` for every `.planning/` path
  *     (workstream-aware — never re-derived here).
- *   - `roadmap-progress.cjs`'s `locateRoadmapProgress` (#5761; was
- *     `phase-lifecycle`'s `locateProgressTable`) for
- *     "where is the Progress table" — the SAME table
- *     `deriveProgressFromRoadmap` counts from, so `phases[]` and
- *     `deriveProgressFromRoadmap`'s `totalPhases` can never disagree about
- *     which rows are data rows.
+ *   - `roadmap-progress.cjs`'s `roadmapProgressTables` for the Progress rows:
+ *     the table of every Progress section, in document order (#6643), each
+ *     located by `locateRoadmapProgress` (#5761), the locator
+ *     `deriveProgressFromRoadmap` also uses. It counts one of those tables, so
+ *     with several `phases[]` lists more rows than it counts.
  *   - `phase-id.cjs`'s `isSentinelPhaseId` / `parsePhaseFromProse` for
  *     sentinel exclusion and STATE.md phase-token parsing.
  *   - `roadmap-parser.cjs`'s `getMilestoneInfo` for milestone identity.
@@ -124,12 +123,16 @@ function owners() {
     const stateDocumentMod = require('./state-document.cjs');
     const frontmatterMod = require('./frontmatter.cjs');
     const smartEntryMod = require('./smart-entry.cjs');
+    const configLoaderMod = require('./config-loader.cjs');
     /* eslint-enable @typescript-eslint/no-require-imports */
     _owners = {
         planningPaths: planningWorkspaceMod.planningPaths,
         platformReadSync: shellCommandProjectionMod.platformReadSync,
         platformWriteSync: shellCommandProjectionMod.platformWriteSync,
-        locateRoadmapProgress: roadmapProgressMod.locateRoadmapProgress,
+        roadmapProgressTables: roadmapProgressMod.roadmapProgressTables,
+        parseProgressPhaseCell: roadmapProgressMod.parseProgressPhaseCell,
+        customPhaseIdTest: roadmapProgressMod.customPhaseIdTest,
+        loadConfig: configLoaderMod.loadConfig,
         isSentinelPhaseId: phaseIdMod.isSentinelPhaseId,
         parsePhaseFromProse: phaseIdMod.parsePhaseFromProse,
         resolvePhaseIdConvention: planningWorkspaceMod.resolvePhaseIdConvention,
@@ -157,12 +160,13 @@ function buildMilestone(ctx) {
     }
 }
 // ─── phases: Progress-table (primary) enumerator ───────────────────────────
-const PHASE_CELL_RE = /^(\d+(?:\.\d+)*)\s*[.:)–—-]?\s*(.*)$/;
-// #5626: under `milestone-prefixed` the phase id is the whole `M-NN` (`3-01`), so the number capture takes
-// one optional `-NN` segment. Chosen by the convention value alone: every other convention keeps the
-// dotted-only capture above, and the `\d+-\d+` shape stays an ordinary leading integer there.
+// #5626: under `milestone-prefixed` the phase id is the whole `M-NN` (`3-01`), so the id takes one optional
+// `-NN` segment. Chosen by the convention value alone: every other convention keeps the dotted-only id, and
+// the `\d+-\d+` shape stays an ordinary leading integer there. The cell grammar itself (#6643) is the Progress
+// owner's `parseProgressPhaseCell` (given the convention). `leadingInteger` lists a digit-led cell the grammar refuses by its
+// leading number (`3) C`, `3—C`, `01-setup`; `3-01. C` under a convention without `-NN` ids is phase 3), though the writers'
+// row finder does not find it.
 const MILESTONE_PREFIXED = 'milestone-prefixed';
-const PHASE_CELL_MILESTONE_RE = /^(\d+(?:-\d+)?(?:\.\d+)*)\s*[.:)–—-]?\s*(.*)$/;
 /** The project's `phase_id_convention` (null when unset or unreadable), through its one owner. */
 function phaseIdConventionOf(ctx) {
     try {
@@ -172,20 +176,18 @@ function phaseIdConventionOf(ctx) {
         return null;
     }
 }
-function phasesFromProgressTable(table, convention) {
-    const { isSentinelPhaseId } = owners();
+function phasesFromProgressTable(rows, convention, isCustomId) {
+    const { isSentinelPhaseId, parseProgressPhaseCell } = owners();
     const phases = [];
-    const cellRe = convention === MILESTONE_PREFIXED ? PHASE_CELL_MILESTONE_RE : PHASE_CELL_RE;
-    for (const row of table.rows) {
-        const cell = (row['Phase'] ?? '').trim();
-        if (!/^\d/.test(cell))
-            continue; // stray note row, no leading digit
-        if (isSentinelPhaseId(cell))
+    for (const row of rows) {
+        // #6643: the Progress owner's cell grammar, so a `Phase 3: C` row is listed like `3. C`.
+        const parsed = parseProgressPhaseCell(row['Phase'] ?? '', { convention, leadingInteger: true, isCustomId });
+        if (parsed === null)
+            continue; // stray note row
+        if (isSentinelPhaseId(parsed.id))
             continue; // phase 0 / 999.x sentinels
-        const m = cellRe.exec(cell);
-        const number = m ? m[1] : cell;
-        const name = m && m[2].trim().length > 0 ? m[2].trim() : null;
-        phases.push({ number, name, status: (0, phase_status_cjs_1.parseRoadmapStatusCell)(row['Status']) });
+        const name = parsed.name.length > 0 ? parsed.name : null;
+        phases.push({ number: parsed.id, name, status: (0, phase_status_cjs_1.parseRoadmapStatusCell)(row['Status']) });
     }
     return phases;
 }
@@ -254,7 +256,7 @@ function phasesFromChecklist(roadmapContent, ctx, statePath, convention) {
     return phases;
 }
 function buildPhases(ctx, paths) {
-    const { platformReadSync, locateRoadmapProgress } = owners();
+    const { platformReadSync, roadmapProgressTables } = owners();
     try {
         let content = platformReadSync(paths.roadmap);
         if (content === null)
@@ -262,9 +264,15 @@ function buildPhases(ctx, paths) {
         if (content.charCodeAt(0) === 0xfeff)
             content = content.slice(1); // strip leading BOM
         const convention = phaseIdConventionOf(ctx);
-        const { table } = locateRoadmapProgress(content);
-        if (table)
-            return phasesFromProgressTable(table, convention);
+        const tables = roadmapProgressTables(content);
+        if (tables.length > 0) {
+            let phaseNaming = null;
+            try {
+                phaseNaming = owners().loadConfig(ctx).phase_naming;
+            }
+            catch { /* unreadable config: declared ids only */ }
+            return phasesFromProgressTable(tables.flatMap((t) => t.rows), convention, owners().customPhaseIdTest(content, phaseNaming));
+        }
         return phasesFromChecklist(content, ctx, paths.state, convention);
     }
     catch {

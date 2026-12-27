@@ -36,7 +36,7 @@ const node_path_1 = __importDefault(require("node:path"));
 const node_fs_1 = __importDefault(require("node:fs"));
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const ioMod = require("./io.cjs");
-const { output: coreOutput, error: coreError } = ioMod;
+const { output: coreOutput, error: coreError, printableArg } = ioMod;
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const activationMod = require("./capability-activation.cjs");
 const { _resolveActivationValue, _resolvePointGate } = activationMod;
@@ -473,7 +473,7 @@ function resolveCapabilityRuntimeState(ctx, runtimeConfigDir, configOverride, ru
                     // (e.g. "cluade") or runtimes known to runtime-homes but not yet to
                     // the alias manifest (e.g. "grok"). The warning surfaces via the
                     // `warnings[]` channel consumed by cmdCapabilityState/cmdLoopRenderHooks.
-                    warnings.push(`--runtime "${runtimeOverride}" is not a known runtime; falling back to auto-detected/persisted runtime resolution`);
+                    warnings.push(`--runtime "${printableArg(runtimeOverride)}" is not a known runtime; falling back to auto-detected/persisted runtime resolution`);
                 }
             }
             if (!resolvedConfigDir) {

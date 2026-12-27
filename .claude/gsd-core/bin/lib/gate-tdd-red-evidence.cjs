@@ -39,6 +39,7 @@ const node_path_1 = __importDefault(require("node:path"));
 const security_cjs_1 = require("./security.cjs");
 const project_context_cjs_1 = require("./project-context.cjs");
 const gate_verdict_cjs_1 = require("./gate-verdict.cjs");
+const gate_args_cjs_1 = require("./gate-args.cjs");
 const gate_evidence_cjs_1 = require("./gate-evidence.cjs");
 const tdd_red_evidence_cjs_1 = require("./tdd-red-evidence.cjs");
 /** Parse the persisted record. A parse failure is typed evidence (never a swallowed `null`). */
@@ -63,7 +64,10 @@ function evaluateTddRedEvidence(input) {
     (0, project_context_cjs_1.requireProjectContext)(input.ctx, 'evaluateTddRedEvidence');
     const ctx = input.ctx;
     const projectDir = ctx.projectRoot;
-    const recordPath = typeof input.args[0] === 'string' ? input.args[0] : '';
+    const argv = (0, gate_args_cjs_1.readGateArgs)('tdd-red-evidence', input.args);
+    if ('failure' in argv)
+        return argv;
+    const recordPath = argv.words[0] ?? '';
     if (!recordPath) {
         return (0, gate_verdict_cjs_1.gateUsageFailure)(gate_verdict_cjs_1.GATE_FAILURE_CODE.SDK_MISSING_ARG, 'tdd-red-evidence requires a record path: check tdd-red-evidence <record.json>');
     }

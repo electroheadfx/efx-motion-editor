@@ -33,6 +33,7 @@ exports.readPhaseScope = readPhaseScope;
 exports.evaluateApiCoverageVerifyPre = evaluateApiCoverageVerifyPre;
 const node_path_1 = __importDefault(require("node:path"));
 const gate_verdict_cjs_1 = require("./gate-verdict.cjs");
+const gate_args_cjs_1 = require("./gate-args.cjs");
 const gate_evidence_cjs_1 = require("./gate-evidence.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const planningWorkspaceMod = require("./planning-workspace.cjs");
@@ -131,8 +132,10 @@ function evaluateApiCoverageVerifyPre(input) {
     (0, project_context_cjs_1.requireProjectContext)(input.ctx, 'evaluateApiCoverageVerifyPre');
     const ctx = input.ctx;
     const projectDir = ctx.projectRoot;
-    const { args } = input;
-    const phaseArg = typeof args[0] === 'string' ? args[0] : '';
+    const read = (0, gate_args_cjs_1.readGateArgs)('api-coverage-verify-pre', input.args);
+    if ('failure' in read)
+        return read;
+    const phaseArg = read.words[0] ?? '';
     if (!phaseArg) {
         return (0, gate_verdict_cjs_1.gateUsageFailure)(gate_verdict_cjs_1.GATE_FAILURE_CODE.SDK_MISSING_ARG, 'api-coverage.verify-pre requires a phase argument: check api-coverage.verify-pre <phase-dir-or-token>');
     }

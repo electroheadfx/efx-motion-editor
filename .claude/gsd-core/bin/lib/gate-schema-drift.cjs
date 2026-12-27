@@ -26,6 +26,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.evaluateSchemaDriftGate = evaluateSchemaDriftGate;
 const node_path_1 = __importDefault(require("node:path"));
 const gate_verdict_cjs_1 = require("./gate-verdict.cjs");
+const gate_args_cjs_1 = require("./gate-args.cjs");
 const gate_evidence_cjs_1 = require("./gate-evidence.cjs");
 const gate_evaluation_scope_cjs_1 = require("./gate-evaluation-scope.cjs");
 const schema_detect_cjs_1 = require("./schema-detect.cjs");
@@ -136,6 +137,11 @@ function runSchemaDriftGate(ctx, phaseArg, skipFlag) {
     // block must be false regardless of whether drift was detected.
     // drift_detected and blocking are kept for compatibility.
     const block = isSkipped ? false : !!result['driftDetected'];
+    // #7317: drift is reported from what was read. It stays a block (an `unreadable` verdict is skipped
+    // by this gate's `onError`), and the message says when the phase's commits were not part of it.
+    const message = block && phaseScope.status === 'unresolvable'
+        ? `${String(result['message'])}\n\n${(0, gate_evaluation_scope_cjs_1.unreadCommitsNote)(phaseScope.reason ?? 'unresolvable')}`
+        : result['message'];
     return (0, gate_verdict_cjs_1.gateVerdict)(isSkipped ? 'skip' : (block ? 'block' : 'pass'), block, {
         block,
         drift_detected: result['driftDetected'],
@@ -143,14 +149,17 @@ function runSchemaDriftGate(ctx, phaseArg, skipFlag) {
         schema_files: result['schemaFiles'],
         orms: result['orms'],
         unpushed_orms: result['unpushedOrms'],
-        message: result['message'],
+        message,
         skipped: isSkipped,
     });
 }
 function evaluateSchemaDriftGate(input) {
     (0, project_context_cjs_1.requireProjectContext)(input.ctx, 'evaluateSchemaDriftGate');
     const ctx = input.ctx;
-    const phaseArg = input.args[0] || '';
+    const read = (0, gate_args_cjs_1.readGateArgs)('verify-schema-drift', input.args);
+    if ('failure' in read)
+        return read;
+    const phaseArg = read.words[0] ?? '';
     if (!phaseArg) {
         // UNKNOWN: the pre-move `error('Usage…')` named no reason, and the reason is observable (#5219).
         return (0, gate_verdict_cjs_1.gateUsageFailure)(gate_verdict_cjs_1.GATE_FAILURE_CODE.UNKNOWN, 'Usage: verify schema-drift <phase> [--skip]');

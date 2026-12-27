@@ -40,7 +40,7 @@ const scanPhasePlans = require("./plan-scan.cjs");
 const planningWorkspace = require("./planning-workspace.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- config-file-read.cjs is an export= CommonJS module
 const configFileReadMod = require("./config-file-read.cjs");
-const { readConfigFileBounded } = configFileReadMod;
+const { readConfigFileForWrite, configShapeError, readFailureReason, NOT_UTF8 } = configFileReadMod;
 // #612: `resolvePhaseIdConvention` is the federated (workstream -> root)
 // `phase_id_convention` reader, from the same §7 owner module `planningPaths`
 // comes from. Resolved once in `buildPlanningSnapshot` — see the
@@ -298,25 +298,30 @@ function buildStateFields(statePath) {
  * later health-diagnostic rule can tell "config.json not found" (W003,
  * repairable via `createConfig`) apart from "config.json: JSON parse error"
  * (E005, repairable via `resetConfig`) — the `exists` flag is exactly that
- * discriminator. `config.json` is root-scoped (`planningRoot`), NOT
- * workstream-scoped (`planningPaths(cwd).config` would resolve under
- * `.planning/workstreams/<ws>/` instead) — see verify.cts's own
- * rootBase-vs-wsBase split at cmdValidateHealth's top.
+ * discriminator. `config.json` is project-scoped, NOT workstream-scoped: it is
+ * the file of `.planning[/<project>]` (#3749), the one `--repair` writes — see
+ * verify.cts's own rootBase-vs-wsBase split at cmdValidateHealth's top.
  */
 function buildConfigField(ctx) {
-    const configPath = planningWorkspace.rootConfigPath(ctx);
+    const configPath = planningWorkspace.projectConfigPath(ctx, null);
     try {
-        // Bounded read (#5759): null is an absent file; a FIFO/device/oversized one throws and is
-        // reported as present-but-unreadable below.
-        const raw = readConfigFileBounded(configPath);
+        // Bounded read (#5759): null is an absent file; a FIFO/device/oversized one, or bytes that are not UTF-8 (#7517),
+        // throw and are reported as present-but-unreadable below.
+        const raw = readConfigFileForWrite(configPath);
         if (raw === null)
             return { value: null, scope: SCOPE.UNREADABLE, exists: false };
         const parsed = JSON.parse(raw);
+        // #7517: valid JSON that is not an object has no settings to read; E005 says so.
+        const shapeError = configShapeError(parsed);
+        if (shapeError !== null)
+            return { value: null, scope: SCOPE.UNREADABLE, exists: true, unusable: shapeError };
         return { value: parsed, scope: SCOPE.COMPLETE, exists: true };
     }
-    catch {
+    catch (err) {
         warnUnusableInput({ reason: UNUSABLE_REASON.CONFIG_UNREADABLE, source: configPath });
-        return { value: null, scope: SCOPE.UNREADABLE, exists: true };
+        const unusable = err.message === NOT_UTF8 ? NOT_UTF8 : readFailureReason(err) ?? undefined;
+        // #7517: `unusable` is left out when there is nothing to say, so the field keeps its shape.
+        return { value: null, scope: SCOPE.UNREADABLE, exists: true, ...(unusable === undefined ? {} : { unusable }) };
     }
 }
 /**
@@ -808,12 +813,13 @@ function buildPlanningRootFilesField(ctx) {
  * unreadable root degrades to `UNREADABLE` with an empty list.
  *
  * #3882 (ADR-3473 §8.3): delegates the actual disk scan to
- * `listAllPhaseDirs(phasesDir, {includeSentinels: true})` — that function is
- * the sole owner of "readdirSync the phases/ root, map to dir names, handle
- * absent-vs-unreadable"; this field is one more consumer of that scan, not a
- * second implementation of it. The two functions previously duplicated the
- * same readdirSync + filter + map + absent/unreadable handling, which is
- * exactly the defect class ADR-3473 §8.3 forbids.
+ * `listAllPhaseDirs(phasesDir, {includeSentinels: true})`, whose entries come
+ * from `readPhasesDirEntries` (src/phase-locator.cts, also shared by
+ * `listMilestonePhaseDirs` and `listMilestoneSymlinkedPhaseDirs`); this field
+ * is one more consumer of that scan, not a second implementation of it. The
+ * `buildAllPhaseDirNamesField` and `listAllPhaseDirs` functions previously
+ * duplicated the same readdirSync + filter + map + absent/unreadable handling,
+ * which is exactly the defect class ADR-3473 §8.3 forbids.
  *
  * The RE-SORT below is deliberate, not leftover duplication:
  * `listAllPhaseDirs` orders its `value` by `comparePhaseNum` (numeric phase
@@ -1045,11 +1051,12 @@ function buildPlanningSnapshot(ctx, opts = {}) {
     (0, project_context_cjs_1.requireProjectContext)(ctx, 'buildPlanningSnapshot');
     const cwd = ctx.projectRoot;
     const paths = planningPaths(ctx);
+    const { skipEscapedMarkerRoots = false, phasesRootUnread = false } = opts;
     // #612: ONE federated (workstream -> root) resolution for the whole snapshot.
     // See the `phaseIdConvention` field's comment for why one resolution point is
     // load-bearing rather than a micro-optimisation.
     const phaseIdConvention = resolvePhaseIdConvention(ctx) ?? null;
-    const directoryContext = phaseDirectoryOptions(ctx);
+    const directoryContext = phaseDirectoryOptions(ctx, undefined, undefined, undefined, { skipEscapedMarkerRoots });
     // #4257: the workstream `planningPaths(cwd)` just scoped every read to
     // (its `planningDir` call applies this exact discriminator when handed no
     // `ws`), resolved through the same owner so W002's scope clause names the
@@ -1074,12 +1081,28 @@ function buildPlanningSnapshot(ctx, opts = {}) {
     // publishes), while `phaseDirs` keeps `listMilestonePhaseDirs`'s lazy
     // PROJECT-only resolve — the divergence documented above is unchanged by
     // this thread. No behavior change.
-    const phaseDirs = listMilestonePhaseDirs(paths.phases, { ctx });
-    const phasesValue = phaseDirs.value.map((dir) => buildPhaseSnapshot(paths.phases, dir, phaseIdConvention));
+    const phaseDirs = listMilestonePhaseDirs(paths.phases, { ctx, skipEscapedMarkerRoots });
+    const phasesValue = phaseDirs.value.map((dir) => phasesRootUnread
+        ? {
+            dir,
+            complete: false,
+            verificationStatus: null,
+            verificationStatusError: null,
+            planCount: 0,
+            summaryCount: 0,
+            scope: SCOPE.UNREADABLE,
+        }
+        : buildPhaseSnapshot(paths.phases, dir, phaseIdConvention));
     const stateFields = buildStateFields(paths.state);
     const allPhaseDirNames = buildAllPhaseDirNamesField(paths.phases);
     const roadmapDeclared = buildRoadmapDeclaredPhasesField(paths.roadmap, phaseIdConvention);
-    const perPhasePlanScanFields = buildPerPhasePlanScanFields(paths.phases, allPhaseDirNames.value, allPhaseDirNames.scope);
+    const perPhasePlanScanFields = phasesRootUnread
+        ? {
+            perPhasePlanNumbering: { value: [], scope: SCOPE.UNREADABLE },
+            perPhaseOrphanSummaries: { value: [], scope: SCOPE.UNREADABLE },
+            perPhaseWaveMissingPlans: { value: [], scope: SCOPE.UNREADABLE },
+        }
+        : buildPerPhasePlanScanFields(paths.phases, allPhaseDirNames.value, allPhaseDirNames.scope);
     return {
         cwd: node_path_1.default.resolve(cwd),
         milestone,
@@ -1101,7 +1124,9 @@ function buildPlanningSnapshot(ctx, opts = {}) {
         stateLineCount: stateFields.stateLineCount,
         roadmapDeclaredPhases: roadmapDeclared.declared,
         roadmapPhaseCheckboxes: buildRoadmapPhaseCheckboxesField(paths.roadmap, phaseIdConvention, directoryContext),
-        researchValidationStatus: buildResearchValidationStatusField(paths.phases, phaseDirs.value, phaseDirs.scope, phaseIdConvention),
+        researchValidationStatus: phasesRootUnread
+            ? { value: [], scope: SCOPE.UNREADABLE }
+            : buildResearchValidationStatusField(paths.phases, phaseDirs.value, phaseDirs.scope, phaseIdConvention),
         milestoneArchiveStatus: buildMilestoneArchiveStatusField(ctx),
         planningRootFiles: buildPlanningRootFilesField(ctx),
         allPhaseDirNames,

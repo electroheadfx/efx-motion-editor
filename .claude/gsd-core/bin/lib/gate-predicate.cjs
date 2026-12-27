@@ -126,8 +126,10 @@ function evaluateCheckPredicate(input) {
     (0, project_context_cjs_1.requireProjectContext)(input.ctx, 'evaluateCheckPredicate');
     const ctx = input.ctx;
     const projectDir = ctx.projectRoot;
-    const flags = (0, gate_args_cjs_1.parsePredicateFlags)(input.args);
-    const predicateJson = flags['predicate'];
+    const read = (0, gate_args_cjs_1.readGateArgs)('predicate', input.args);
+    if ('failure' in read)
+        return read;
+    const predicateJson = (0, gate_args_cjs_1.lastValue)(read.flags, 'predicate');
     if (!predicateJson) {
         return (0, gate_verdict_cjs_1.gateUsageFailure)(gate_verdict_cjs_1.GATE_FAILURE_CODE.SDK_MISSING_ARG, 'predicate requires --predicate <json> (the gate hook check.predicate object)');
     }
@@ -138,7 +140,7 @@ function evaluateCheckPredicate(input) {
     catch {
         return (0, gate_verdict_cjs_1.gateUsageFailure)(gate_verdict_cjs_1.GATE_FAILURE_CODE.USAGE, 'predicate --predicate value must be valid JSON');
     }
-    const rawPhaseDir = flags['phase-dir'];
+    const rawPhaseDir = (0, gate_args_cjs_1.lastValue)(read.flags, 'phase-dir');
     let resolvedPhaseDir = rawPhaseDir;
     if (typeof rawPhaseDir === 'string' && rawPhaseDir !== '') {
         const resolved = (0, gate_phase_context_cjs_1.resolveContainedPath)(rawPhaseDir, ctx);
@@ -148,9 +150,9 @@ function evaluateCheckPredicate(input) {
     }
     const predicateCtx = {
         cwd: projectDir,
-        phaseNumber: flags['phase-number'],
+        phaseNumber: (0, gate_args_cjs_1.lastValue)(read.flags, 'phase-number'),
         phaseDir: resolvedPhaseDir,
-        phaseReqIds: flags['phase-req-ids'],
+        phaseReqIds: (0, gate_args_cjs_1.lastValue)(read.flags, 'phase-req-ids'),
     };
     let result;
     try {

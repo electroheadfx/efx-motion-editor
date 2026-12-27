@@ -45,8 +45,14 @@ const configValueResolver = require("./config-value-resolver.cjs");
 const phaseLocator = require("./phase-locator.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- planning-scope.cjs is an export= CommonJS module
 const planningScopeMod = require("./planning-scope.cjs");
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- #6090: cli-surface.cjs is an export= CommonJS module
+const cliSurface = require("./cli-surface.cjs");
 const project_context_cjs_1 = require("./project-context.cjs");
 const { output, error, ERROR_REASON } = io;
+/** The flags of `estimate-check`; `args` is what follows the verb. */
+function readEstimateCheck(args) {
+    return cliSurface.readVerbArgs(['estimate-check', ...args], 'estimate-check', error, 1).flags;
+}
 const { planningDir } = planningWorkspace;
 const { CONFIG_DEFAULTS } = configLoader;
 const { resolveConfigValue } = configValueResolver;
@@ -145,13 +151,12 @@ function readCalibrationSamples(ctx) {
  * caller must make the same assertion explicitly rather than inherit a guess.
  */
 function parseTokensFlag(args) {
-    const idx = args.indexOf('--tokens');
-    if (idx === -1) {
+    const value = readEstimateCheck(args).tokens;
+    if (value === null) {
         error('Usage: estimate-check --tokens <positive integer> [--calibrated]', ERROR_REASON.USAGE);
     }
-    const value = args[idx + 1];
-    if (value === undefined || value.startsWith('--') || !/^[0-9]+$/.test(value)) {
-        error(`Invalid --tokens ${JSON.stringify(value ?? '')}. Must be a positive integer (token count).`, ERROR_REASON.USAGE);
+    if (!/^[0-9]+$/.test(value)) {
+        error(`Invalid --tokens ${JSON.stringify(value)}. Must be a positive integer (token count).`, ERROR_REASON.USAGE);
     }
     const parsed = Number(value);
     if (!Number.isSafeInteger(parsed) || parsed < 1) {
@@ -169,8 +174,8 @@ function parseTokensFlag(args) {
  */
 function cmdEstimateCheck(ctx, args, raw) {
     (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdEstimateCheck');
+    const preCalibrated = readEstimateCheck(args).calibrated;
     const inputTokens = parseTokensFlag(args);
-    const preCalibrated = args.includes('--calibrated');
     const budget = readSmartZoneBudget(ctx);
     const calibration = estimation.computeCalibration(readCalibrationSamples(ctx));
     // `--calibrated` says the caller already applied the factor. Without it we
@@ -227,9 +232,9 @@ exports.PhasesUnreadableError = PhasesUnreadableError;
  * Pair each completed phase's PLAN estimate with its SUMMARY actuals.
  *
  * A phase contributes a sample only when BOTH sides are present and well-formed.
- * A plan with no `estimate` block, a summary with no `actuals`, or a malformed
- * value is skipped rather than guessed — a fabricated sample would silently
- * steer every future estimate.
+ * A plan with no `estimate` block, a summary with no `actuals`, actuals without
+ * `basis: touched` (#7268), or a malformed value is skipped rather than guessed —
+ * a fabricated sample would silently steer every future estimate.
  *
  * #3882 (ADR-3473 §8.2): this used to hand-roll a raw `readdirSync` over the
  * phases directory, treating every directory (including sentinel phases —
@@ -296,6 +301,10 @@ function collectCalibrationSamples(ctx) {
             const estimate = estimation.parseEstimate(readBlock(plan, 'estimate'));
             const actuals = estimation.parseActuals(readBlock(summary, 'actuals'));
             if (estimate === null || actuals === null)
+                continue;
+            // #7268: unmarked actuals cover the diff alone, so their ratio to an estimate that also counts
+            // the files read and the verification output pins the factor low.
+            if (actuals.basis !== estimation.ACTUALS_BASIS_TOUCHED)
                 continue;
             // Measure against the RAW projection — see PhaseEstimate.rawTokens for why
             // measuring against the calibrated figure makes the loop self-defeating.

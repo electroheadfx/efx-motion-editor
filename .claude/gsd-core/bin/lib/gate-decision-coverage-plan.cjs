@@ -10,8 +10,7 @@
  *   --context <path> [<phase-dir>]
  *
  * `--context <path>` follows the sibling flag convention (`check predicate`,
- * #2008): `--flag value` pairs parsed by the shared partitionPredicateArgs
- * pass, the flag WINNING over a same-purpose positional when both appear,
+ * #2008), read through readGateArgs: the flag WINNING over a same-purpose positional when both appear,
  * and a valueless `--context` counting as no context at all (it falls
  * through to the #2770 caller-error branch, not to the "CONTEXT.md missing"
  * green skip). The positional form keeps working unchanged — no sibling
@@ -49,24 +48,21 @@ function contextMissingSkip() {
 function evaluateDecisionCoveragePlan(input) {
     (0, project_context_cjs_1.requireProjectContext)(input.ctx, 'evaluateDecisionCoveragePlan');
     const ctx = input.ctx;
-    const { args } = input;
-    // Partition the argv AFTER the verb so flag tokens and their values never land in a
-    // positional slot.
-    const { flags, positionals } = (0, gate_args_cjs_1.partitionPredicateArgs)(args);
+    // Flag tokens and their values never land in a word slot.
+    const read = (0, gate_args_cjs_1.readGateArgs)('decision-coverage-plan', input.args);
+    if ('failure' in read)
+        return read;
+    const { flags, words } = read;
     let phaseDir = '';
-    if (positionals[0]) {
-        const resolved = (0, gate_phase_context_cjs_1.resolveContainedPath)(positionals[0], ctx);
+    if (words[0]) {
+        const resolved = (0, gate_phase_context_cjs_1.resolveContainedPath)(words[0], ctx);
         if ((0, gate_verdict_cjs_1.isGateUsageFailure)(resolved))
             return resolved;
         phaseDir = resolved;
     }
-    // A VALUELESS `--context` stays a bare token in the positionals (sibling
-    // parser semantics); it must not then be read as the context PATH — a
-    // `--`-prefixed "path" is a caller mistake, and #2770's law says a missing
-    // context argument fails CLOSED, never a silent "CONTEXT.md missing" green
-    // skip. So only a non-flag positional may serve as the context.
-    const positionalContext = positionals[1] && !positionals[1].startsWith('--') ? positionals[1] : '';
-    const contextArg = flags['context'] ?? positionalContext ?? '';
+    // A `--context` without a value falls through to the second word; an empty value does not, so
+    // #2770's missing context argument still fails CLOSED. A flag token is never the path.
+    const contextArg = (0, gate_args_cjs_1.lastValue)(flags, 'context') ?? words[1] ?? '';
     let contextPath = '';
     if (contextArg) {
         const resolved = (0, gate_phase_context_cjs_1.resolveContainedPath)(contextArg, ctx);
@@ -132,10 +128,11 @@ function evaluateDecisionCoveragePlan(input) {
             covered: null,
             unreadable: unreadableIds,
             message: (partialParse
-                ? 'Decision coverage gate: decisions could not be fully parsed — one or more ' +
-                    '`- **D-NN ...**` bullets appear malformed (missing `:` or ` — ` separator, or a phase ' +
-                    'prefix that is not a digit run, e.g. `D4x-01`). Fix the bullet format so all decisions ' +
-                    'can be read before re-running the gate.'
+                ? 'Decision coverage gate: decisions could not be fully parsed — one or more decision lines ' +
+                    'are not in a form the gate reads (a `- **D-NN ...**` bullet missing its `:` or ` — ` ' +
+                    'separator or with a phase prefix that is not a digit run, e.g. `D4x-01`, or a decision ' +
+                    'written as a heading, a plain, starred or numbered bullet, a bare bold line, or with a glyph before its id). ' +
+                    'Rewrite them as `- **D-NN:** text` so all decisions can be read before re-running the gate.'
                 : 'Decision coverage gate: could not parse decisions — possible format mismatch. ' +
                     'The CONTEXT.md appears to be decision-shaped (has a <decisions> block, a decisions heading, ' +
                     'or D- tokens) but no decision bullets could be extracted. Check the formatting of the decisions ' +
@@ -155,7 +152,7 @@ function evaluateDecisionCoveragePlan(input) {
     // the #4130 `--context <path>` alone tests pin that as a coverage gap.
     const phaseDirIssue = phaseDir ? (0, decision_coverage_support_cjs_1.phaseDirProblem)(phaseDir) : null;
     if (phaseDirIssue) {
-        const phaseDirResult = { passed: false, skipped: false, reason: phaseDirIssue.reason, total: null, covered: null, message: `Decision coverage gate: the phase directory "${positionals[0]}" ${phaseDirIssue.what}, so no plans were scanned. ${phaseDirIssue.hint}` };
+        const phaseDirResult = { passed: false, skipped: false, reason: phaseDirIssue.reason, total: null, covered: null, message: `Decision coverage gate: the phase directory "${words[0]}" ${phaseDirIssue.what}, so no plans were scanned. ${phaseDirIssue.hint}` };
         return phaseDirIssue.unreadable ? (0, gate_verdict_cjs_1.gateUnreadable)(true, phaseDirResult) : (0, gate_verdict_cjs_1.gateVerdict)('block', true, phaseDirResult);
     }
     const planContents = (0, decision_coverage_support_cjs_1.loadPlanContents)(phaseDir);
@@ -164,7 +161,7 @@ function evaluateDecisionCoveragePlan(input) {
     // #4939: a phase directory that holds no PLAN file is the same caller error: zero plans
     // loaded is not zero coverage.
     if (phaseDir && planContents.value.length === 0) {
-        return (0, gate_verdict_cjs_1.gateVerdict)('block', true, { passed: false, skipped: false, reason: 'phase directory holds no plans', total: null, covered: null, message: `Decision coverage gate: the phase directory "${positionals[0]}" holds no PLAN files, so no plans were scanned. Pass the phase DIRECTORY that holds the plans (e.g. .planning/phases/01-slug), not the phase number.` });
+        return (0, gate_verdict_cjs_1.gateVerdict)('block', true, { passed: false, skipped: false, reason: 'phase directory holds no plans', total: null, covered: null, message: `Decision coverage gate: the phase directory "${words[0]}" holds no PLAN files, so no plans were scanned. Pass the phase DIRECTORY that holds the plans (e.g. .planning/phases/01-slug), not the phase number.` });
     }
     const tracker = (0, decision_coverage_support_cjs_1.resolveTrackerBodies)(ctx, planContents.value, input.deps);
     if (tracker.kind === 'unreadable')

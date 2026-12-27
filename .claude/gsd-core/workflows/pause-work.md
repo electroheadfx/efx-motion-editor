@@ -10,6 +10,8 @@ Read all files referenced by the invoking prompt's execution_context before star
 
 <process>
 
+When the autopause stop message names a project directory with a `cd` command, run that command as it is, alone, before anything else: every block below runs there, and every `.planning/` path is relative to it. When it fails, stop and write no handoff.
+
 <step name="detect">
 ## Context Detection
 
@@ -52,9 +54,9 @@ A pause belongs to the session that wrote it (ADR-4962). If `$ARGUMENTS` contain
 
 ```bash
 # fence=pause-identify
-IFS= read -rd '' GSD_ARGS <<'GSD_ARGS_END_d869e75fe68d56fd9b36ccce8895cc17' || true
+IFS= read -rd '' GSD_ARGS <<'GSD_ARGS_END_13be830fafeb4ca2977ce8b976583991' || true
 $ARGUMENTS
-GSD_ARGS_END_d869e75fe68d56fd9b36ccce8895cc17
+GSD_ARGS_END_13be830fafeb4ca2977ce8b976583991
 GSD_ARGS=${GSD_ARGS%$'\n'}
 ROLE=$(printf '%s\n' "$GSD_ARGS" | sed -nE 's/.*--role +(.*)$/\1/p')
 _gsd_sess() { if [ -n "$ROLE" ]; then gsd_run state sessions --role "$ROLE" --pick "$1"; else gsd_run state sessions --pick "$1"; fi; }
@@ -71,13 +73,13 @@ echo "session=${SESSION_ID:-none} role_id=${ROLE_ID:-none} handoff=${HANDOFF_FIL
 <step name="autopause">
 ## Autopause (Claude Code, opt-in)
 
-`--request-now` and `--keep-session` are flags, matched as whole words in the arguments before any `--role` (everything after `--role` is role text, never a flag). The arming and status calls go to the staged `gsd-pause-hook.js` (`${CLAUDE_CONFIG_DIR:-/Users/lmarques/Dev/efx-motion-editor/.claude}/hooks`, then the project's `.claude/hooks`), run from the project root so the record lands where the Stop hook reads, which prints one JSON line. With the hook not staged (any other runtime) this step prints `autopause=unavailable` and changes nothing. The same newline rule as the identify step applies.
+`--request-now` and `--keep-session` are flags, matched as whole words in the arguments before any `--role` (everything after `--role` is role text, never a flag). The arming and status calls go to the staged `gsd-pause-hook.js` (`${CLAUDE_CONFIG_DIR:-/Users/lmarques/Dev/efx-motion-editor/.claude}/hooks`, then the project's `.claude/hooks`), run from the project root of the current directory (the Stop hook reads the record in the session's project and, when the session stands elsewhere, under its current directory), which prints one JSON line. With the hook not staged (any other runtime) this step prints `autopause=unavailable` and changes nothing. The same newline rule as the identify step applies.
 
 ```bash
 # fence=pause-autopause-arm
-IFS= read -rd '' GSD_ARGS <<'GSD_ARGS_END_d869e75fe68d56fd9b36ccce8895cc17' || true
+IFS= read -rd '' GSD_ARGS <<'GSD_ARGS_END_13be830fafeb4ca2977ce8b976583991' || true
 $ARGUMENTS
-GSD_ARGS_END_d869e75fe68d56fd9b36ccce8895cc17
+GSD_ARGS_END_13be830fafeb4ca2977ce8b976583991
 GSD_ARGS=${GSD_ARGS%$'\n'}
 FLAG_TEXT=$(printf '%s\n' "$GSD_ARGS" | sed -E 's/(^| )--role( .*)?$//')
 AP_REQUEST=no

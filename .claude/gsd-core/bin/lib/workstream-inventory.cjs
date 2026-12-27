@@ -37,7 +37,7 @@ const verificationMod = require("./verification.cjs");
 const { isPhaseComplete, isVerificationStatus, VERIFICATION_STATUS } = verificationMod;
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- phase-id.cjs is an export= CommonJS module
 const phaseIdMod = require("./phase-id.cjs");
-const { phaseKeyFromDir, phaseKeyFromProse, parentPhaseKey } = phaseIdMod;
+const { phaseKeyFromDir, phaseKeyFromProse, phaseKeyFromToken, customPhaseQuery, parentPhaseKey, isDeclaredPhaseKey } = phaseIdMod;
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- roadmap-parser.cjs is an export= CommonJS module
 const roadmapParserMod = require("./roadmap-parser.cjs");
 const { getMilestonePhaseFilter, isMilestoneShippedInRoadmap } = roadmapParserMod;
@@ -121,7 +121,23 @@ function parseRoadmapProgressRows(content, directoryContext, convention) {
     });
     const rows = [];
     for (const row of tableRows) {
-        const key = phaseKeyFromProse(row['Phase'], directoryContext, convention);
+        // #6643: the Progress owner's cell grammar names the phase (so a row the writers cannot find, `3)` or `3—C`, is
+        // no phase here either) and `phaseKeyFromProse` keys that id. A cell that does not begin with a digit may still
+        // be a custom id (`AUTH. Name`), which only `phaseKeyFromProse` with the directory context can read.
+        const cellText = row['Phase'] ?? '';
+        // `leadingInteger`: `3-01. X`, `10-12: X`, `3-1 X` key as phase 3 / 10 / 3 under a convention without `-NN` ids, as before the grammar.
+        const parsed = (0, roadmap_progress_cjs_1.parseProgressPhaseCell)(cellText, { convention, leadingInteger: true });
+        // Under custom naming a declared id decides: the cell grammar's reading first, then `phaseKeyFromProse`'s own
+        // (`_2FA_ N`, `Phase-1. N`).
+        const declared = (k) => k !== null && isDeclaredPhaseKey(k, directoryContext);
+        const tokenKey = parsed === null ? null : phaseKeyFromToken(parsed.id, directoryContext);
+        const proseKey = phaseKeyFromProse(cellText, directoryContext, convention);
+        // A custom id is keyed as a token: `phaseKeyFromProse` drops `_` as emphasis (`2_FA` would key as `2FA`).
+        const key = declared(tokenKey) ? tokenKey : declared(proseKey) ? proseKey : parsed !== null
+            ? (directoryContext && customPhaseQuery(parsed.id, directoryContext)
+                ? phaseKeyFromToken(parsed.id, directoryContext)
+                : phaseKeyFromProse(parsed.id, directoryContext, convention))
+            : (/^[\W_]*(?:Phase[\W_]+)?\d/i.test(cellText) ? null : phaseKeyFromProse(cellText, directoryContext, convention));
         if (key === null)
             continue;
         const cell = (row['Milestone'] ?? '').trim();
@@ -758,6 +774,7 @@ module.exports = {
     inspectWorkstream,
     isCompletedInventory: workstream_inventory_builder_cjs_1.isCompletedInventory,
     listWorkstreamInventories,
+    parseRoadmapProgressRows,
     readCurrentMilestoneVersion,
     sortWorkstreamInventories,
     workstreamsRoot,

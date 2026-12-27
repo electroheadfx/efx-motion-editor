@@ -24,7 +24,7 @@
  */
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const ioMod = require("./io.cjs");
-const { output: coreOutput } = ioMod;
+const { output: coreOutput, printableArg } = ioMod;
 // ExitError (NOT process.exit) is how every gsd-tools command signals a non-zero exit: runMain
 // translates it to process.exitCode so buffered stdout flushes first. Calling process.exit() here
 // truncates a just-written --raw JSON payload before the reader sees it (a real silent-output bug).
@@ -47,9 +47,34 @@ const { setConfigValues } = configMod;
 const planningWorkspaceMod = require("./planning-workspace.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- config-file-read.cjs is an export= CommonJS module
 const configFileReadMod = require("./config-file-read.cjs");
-const { readConfigFileBounded } = configFileReadMod;
+const { readConfigFileForWrite, jsonErrorMessage, configShapeError, NOT_UTF8 } = configFileReadMod;
 const runtime_slash_cjs_1 = require("./runtime-slash.cjs");
 const project_context_cjs_1 = require("./project-context.cjs");
+/**
+ * The warning `setCapabilityState` returns, with no error, when materialization was requested
+ * but gsd-file-manifest.json is missing or unparseable, so the installed gsd-core source cannot
+ * be verified (#6331). Static text: it names no path.
+ */
+const MATERIALIZE_SKIPPED_UNVERIFIED_SOURCE = 'materialize skipped: gsd-file-manifest.json is missing or unparseable, so the installed gsd-core '
+    + 'source cannot be verified. The capability state is saved, but no runtime artifact was re-staged; '
+    + 'run the gsd-core installer to re-stage them.';
+/**
+ * Whether a materialize failure is the unverified-source skip (#6331): the installed gsd-core
+ * source could not be vouched for because gsd-file-manifest.json is missing or unparseable.
+ * MANIFEST_UNREADABLE is only ever the reason of a global-scope resolution. False when the layout
+ * module never loaded, or when reading the reason throws, so such a failure stays an error.
+ */
+function isUnverifiedSourceError(layoutModule, err) {
+    if (!layoutModule)
+        return false;
+    try {
+        return layoutModule.runtimeSurfaceSourceUnavailableReason(err) ===
+            layoutModule.RUNTIME_SURFACE_SOURCE_UNAVAILABLE.MANIFEST_UNREADABLE;
+    }
+    catch {
+        return false;
+    }
+}
 // ─── Implementation ───────────────────────────────────────────────────────────
 /**
  * Write-side capability state mutator.
@@ -106,7 +131,7 @@ function setCapabilityState(ctx, runtimeConfigDir, desired, opts) {
         const { id, enabled, gates } = entry;
         // Validate capability id
         if (!Object.prototype.hasOwnProperty.call(capabilitiesMap, id)) {
-            errors.push(`unknown capability: "${id}"`);
+            errors.push(`unknown capability: "${printableArg(id)}"`);
             continue;
         }
         const capObj = capabilitiesMap[id];
@@ -121,7 +146,7 @@ function setCapabilityState(ctx, runtimeConfigDir, desired, opts) {
         if (gates !== undefined) {
             for (const [key, val] of Object.entries(gates)) {
                 if (!Object.prototype.hasOwnProperty.call(configDef, key)) {
-                    errors.push(`unknown gate key "${key}" for capability "${id}"`);
+                    errors.push(`unknown gate key "${printableArg(key)}" for capability "${id}"`);
                     continue;
                 }
                 if (typeof val !== 'boolean') {
@@ -164,19 +189,24 @@ function setCapabilityState(ctx, runtimeConfigDir, desired, opts) {
             const configJsonPath = planningWorkspaceMod.projectConfigPath(ctx);
             // Bounded read (#5759): null is an absent file; a FIFO/device/oversized one throws to the
             // outer catch below ("cannot read the file path — not an error").
-            const raw = readConfigFileBounded(configJsonPath);
+            const raw = readConfigFileForWrite(configJsonPath);
             if (raw !== null) {
                 try {
-                    JSON.parse(raw);
+                    // #7517: valid JSON that is not an object loses the gate or cannot take it.
+                    const shapeError = configShapeError(JSON.parse(raw));
+                    if (shapeError !== null)
+                        errors.push(`config.json is malformed: ${shapeError}`);
                 }
                 catch (parseErr) {
-                    const msg = parseErr instanceof Error ? parseErr.message : String(parseErr);
-                    errors.push(`config.json is malformed: ${msg}`);
+                    errors.push(`config.json is malformed: ${jsonErrorMessage(parseErr, 'file')}`);
                 }
             }
         }
-        catch {
-            // Cannot read the file path — not an error (e.g. planningDir env-var issue); let setConfigValues handle it
+        catch (readErr) {
+            // #7517: bytes that are not UTF-8 are refused here, before any write. Any other read failure is left to
+            // setConfigValues (e.g. planningDir env-var issue).
+            if (readErr.message === NOT_UTF8)
+                errors.push(`config.json is malformed: ${NOT_UTF8}`);
         }
     }
     // ── Step 3: Early return on validation errors ────────────────────────────
@@ -263,9 +293,12 @@ function setCapabilityState(ctx, runtimeConfigDir, desired, opts) {
     // ── Materialize (optional) ────────────────────────────────────────────────
     if (opts?.materialize) {
         const { runtime, scope } = opts.materialize;
+        // Loaded inside the try: the gates are already written, so a load failure must become a
+        // `materialize failed` error, not an uncaught throw (#6331).
+        let runtimeArtifactLayout = null;
         try {
             // eslint-disable-next-line @typescript-eslint/no-require-imports
-            const runtimeArtifactLayout = require('./runtime-artifact-layout.cjs');
+            runtimeArtifactLayout = require('./runtime-artifact-layout.cjs');
             // #2322: thread the SAME composed registry (loaded above, includeInstalled:true)
             // into layout resolution so the skills kind's stage() closure can bind a
             // third-party capability skill to its declaring capId at staging time —
@@ -294,9 +327,25 @@ function setCapabilityState(ctx, runtimeConfigDir, desired, opts) {
         }
         catch (err) {
             const msg = err instanceof Error ? err.message : String(err);
-            // Fix C: materialise was explicitly requested — a failure is an error (non-zero exit),
-            // not merely advisory.
-            errors.push(`materialize failed: ${msg}`);
+            if (isUnverifiedSourceError(runtimeArtifactLayout, err)) {
+                // #6331: a missing or unparseable manifest must not fail `capability set`. Nothing was
+                // staged (sources resolve before any sync), so save the state as the no-`--runtime`
+                // path does and say that the next install re-stages it.
+                try {
+                    if (pendingSurfaceForCommit)
+                        writeSurface(resolvedConfigDir, pendingSurfaceForCommit);
+                    warnings.push(MATERIALIZE_SKIPPED_UNVERIFIED_SOURCE);
+                }
+                catch (writeErr) {
+                    const writeMsg = writeErr instanceof Error ? writeErr.message : String(writeErr);
+                    errors.push(`materialize skipped, and the capability state could not be saved: ${writeMsg}`);
+                }
+            }
+            else {
+                // Fix C: materialise was explicitly requested — a failure is an error (non-zero exit),
+                // not merely advisory.
+                errors.push(`materialize failed: ${msg}`);
+            }
         }
     }
     // ── Step 5: RE-RESOLVE ────────────────────────────────────────────────────
@@ -390,7 +439,7 @@ function cmdCapabilitySet(ctx, runtimeConfigDir, capId, options, raw) {
     // Human-readable summary: focus on the target capability
     const cap = result.capabilities.find((c) => c.id === capId);
     if (!cap) {
-        const msg = `capability "${capId}" not found in registry`;
+        const msg = `capability "${printableArg(capId)}" not found in registry`;
         coreOutput(msg, false, msg);
         return;
     }
@@ -401,4 +450,5 @@ function cmdCapabilitySet(ctx, runtimeConfigDir, capId, options, raw) {
 module.exports = {
     setCapabilityState,
     cmdCapabilitySet,
+    MATERIALIZE_SKIPPED_UNVERIFIED_SOURCE,
 };

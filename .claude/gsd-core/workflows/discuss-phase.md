@@ -35,8 +35,6 @@ this file under the discuss-phase byte budget (32000 bytes, #717; mirrors the ag
 | in `write_context` step | `workflows/discuss-phase/templates/context.md` |
 | in `git_commit` step | `workflows/discuss-phase/templates/discussion-log.md` |
 | writing checkpoints | `workflows/discuss-phase/templates/checkpoint.json` |
-
-Do not Read mode files unless the corresponding flag/condition is set.
 </progressive_disclosure>
 
 <downstream_awareness>
@@ -115,9 +113,9 @@ Phase: "API documentation"       → Structure/navigation, Code examples depth, 
 Phase number from argument (required).
 
 ```bash
-IFS= read -rd '' GSD_ARGS <<'GSD_ARGS_END_d869e75fe68d56fd9b36ccce8895cc17' || true
+IFS= read -rd '' GSD_ARGS <<'GSD_ARGS_END_13be830fafeb4ca2977ce8b976583991' || true
 $ARGUMENTS
-GSD_ARGS_END_d869e75fe68d56fd9b36ccce8895cc17
+GSD_ARGS_END_13be830fafeb4ca2977ce8b976583991
 GSD_ARGS=${GSD_ARGS%$'\n'}
 _GSD_SHIM_NAME="gsd-tools.cjs"; _GSD_RUNTIME_ROOT="${RUNTIME_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"; GSD_TOOLS="${_GSD_RUNTIME_ROOT}/gsd-core/bin/${_GSD_SHIM_NAME}"; _gsd_at() { for _p; do if [ -f "$_p" ]; then GSD_TOOLS="$_p"; return 0; fi; done; return 1; }; _gsd_main() { _G="$(git -C "$_GSD_RUNTIME_ROOT" worktree list --porcelain 2>/dev/null | LC_ALL=C sed -n '1s/^worktree //p')"; [ -n "$_G" ] || return 1; for _h in "" /.claude /.codex; do _gsd_at "$_G$_h/gsd-core/bin/$_GSD_SHIM_NAME" && return 0; done; return 1; }; _gsd_id_ok() { case "$("$1" runtime-identity --raw 2>/dev/null || true)" in '{"packageName":"@opengsd/gsd-core"'*'}') return 0;; *) return 1;; esac; }; _gsd_homes() { set -- "${CLAUDE_CONFIG_DIR:-/Users/lmarques/Dev/efx-motion-editor/.claude}" "${ANTIGRAVITY_CONFIG_DIR:-$HOME/.gemini/antigravity}" "$HOME/.gemini/antigravity-ide" "$HOME/.gemini/antigravity-cli" "${AUGMENT_CONFIG_DIR:-$HOME/.augment}" "${CLINE_CONFIG_DIR:-$HOME/.cline}" "${CODEBUDDY_CONFIG_DIR:-$HOME/.codebuddy}" "${CODEX_HOME:-$HOME/.codex}" "${COPILOT_CONFIG_DIR:-${COPILOT_HOME:-$HOME/.copilot}}" "${CURSOR_CONFIG_DIR:-$HOME/.cursor}" "${HERMES_HOME:-$HOME/.hermes}" "${KILO_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/kilo}" "${KIMI_CONFIG_DIR:-$HOME/.config/agents}" "$HOME/.agents" "${KIMI_CODE_HOME:-$HOME/.kimi-code}" "${OPENCODE_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/opencode}" "${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}" "${QWEN_CONFIG_DIR:-$HOME/.qwen}" "${TRAE_CONFIG_DIR:-$HOME/.trae}" "${WINDSURF_CONFIG_DIR:-$HOME/.codeium/windsurf}" "${ZCODE_CONFIG_DIR:-$HOME/.zcode}" "${GROK_AGENTS_HOME:-$HOME/.agents}"; for _h; do _gsd_at "$_h/gsd-core/bin/${_GSD_SHIM_NAME}" && return 0; done; return 1; }; if _gsd_at "${_GSD_RUNTIME_ROOT}/gsd-core/bin/${_GSD_SHIM_NAME}" "${_GSD_RUNTIME_ROOT}/.claude/gsd-core/bin/${_GSD_SHIM_NAME}" "${_GSD_RUNTIME_ROOT}/.codex/gsd-core/bin/${_GSD_SHIM_NAME}" || _gsd_main; then gsd_run() { node "$GSD_TOOLS" "$@"; }; elif _gsd_homes; then gsd_run() { node "$GSD_TOOLS" "$@"; }; elif unset -f gsd_run; _G="$(command -v gsd_run)"; [ -n "$_G" ] && _gsd_id_ok "$_G"; then GSD_TOOLS="$_G"; gsd_run() { "$GSD_TOOLS" "$@"; }; else echo "ERROR: gsd-tools.cjs not found at $GSD_TOOLS and no identity-proving gsd_run is on PATH. Run: npx -y @opengsd/gsd-core@latest --claude --local" >&2; exit 1; fi; GSD_IDENTITY_STATUS=unverified; _gsd_id_ok gsd_run && GSD_IDENTITY_STATUS=ok; export GSD_IDENTITY_STATUS; [ "$GSD_IDENTITY_STATUS" = ok ] || echo "WARNING: \"$GSD_TOOLS\" did not prove it is @opengsd/gsd-core - it is either a different package or an @opengsd/gsd-core older than the runtime-identity verb. See docs/how-to/diagnose-a-foreign-gsd-tools.md" >&2; if [ -n "${CLAUDE_ENV_FILE:-}" ] && [ -n "${GSD_TOOLS:-}" ]; then printf "export PATH='%s':\"\$PATH\"\n" "${GSD_TOOLS%/*}" >> "$CLAUDE_ENV_FILE" 2>/dev/null || true; fi
 GSD_WS=$(echo " $GSD_ARGS" | sed -nE 's/.* --ws +["'\'']?([A-Za-z0-9][A-Za-z0-9._-]*).*/--ws \1/p' | head -1)
@@ -212,6 +210,8 @@ ls ${phase_dir}/*-CONTEXT.md 2>/dev/null || true
 
 **If doesn't exist:**
 
+If `ls ${phase_dir}/*-CONTEXT-DRAFT.md` lists a draft, first follow **Draft** in `/Users/lmarques/Dev/efx-motion-editor/.claude/gsd-core/references/decision-format-check.md`.
+
 Check for an interrupted discussion checkpoint:
 ```bash
 ls ${phase_dir}/*-DISCUSS-CHECKPOINT.json 2>/dev/null || true
@@ -250,7 +250,7 @@ Read at most **3** prior CONTEXT.md files (most recent 3 phases before current).
 ```bash
 PLANNING_ROOT=$(gsd_run query planning.inspect ${GSD_WS:+--ws=${GSD_WS##* }} --pick generated_from.planning_root)
 : "${PLANNING_ROOT:?}"
-(find "${PLANNING_ROOT}/phases" -name "*-CONTEXT.md" 2>/dev/null || true) | sort -r
+(shopt -s dotglob||setopt cshnullglob globdots;ls -d "$PLANNING_ROOT"/phases{,/*}/*-CONTEXT.md /dev/null/x||:) 2>/dev/null|sort -r
 ```
 
 For each CONTEXT.md read: extract `<decisions>` (locked preferences), `<specifics>` (particular references), and patterns (e.g., "user prefers minimal UI", "user rejected single-key shortcuts").
@@ -267,7 +267,7 @@ If findings skills exist, read SKILL.md and reference files; extract validated p
 
 If raw spikes/sketches exist but no findings skill, note: `⚠ Unpackaged spikes/sketches detected — run /gsd-spike --wrap-up or /gsd-sketch --wrap-up to make findings available.`
 
-Build internal `<prior_decisions>` with sections for Project-Level (from PROJECT.md / REQUIREMENTS.md), From Prior Phases (per-phase decisions), and From Spike/Sketch Findings (validated patterns, landmines, design decisions).
+Build internal `<prior_decisions>` with sections for Project-Level (from PROJECT.md / REQUIREMENTS.md), From Prior Phases, and From Spike/Sketch Findings (patterns, landmines, design decisions).
 
 **Usage downstream:** `analyze_phase` skips already-decided gray areas; `present_gray_areas` annotates options ("You chose X in Phase 5"); `discuss_areas` pre-fills or flags conflicts.
 
@@ -301,6 +301,11 @@ Read `@/Users/lmarques/Dev/efx-motion-editor/.claude/gsd-core/references/scout-c
 
 <step name="dispatch_discuss_pre_hooks">
 ```bash
+IFS= read -rd '' GSD_ARGS <<'GSD_ARGS_END_13be830fafeb4ca2977ce8b976583991' || true
+$ARGUMENTS
+GSD_ARGS_END_13be830fafeb4ca2977ce8b976583991
+GSD_ARGS=${GSD_ARGS%$'\n'}
+GSD_WS=$(echo " $GSD_ARGS" | sed -nE 's/.* --ws +["'\'']?([A-Za-z0-9][A-Za-z0-9._-]*).*/--ws \1/p' | head -1)
 DISCUSS_PRE_HOOKS_JSON=$(gsd_run loop render-hooks discuss:pre ${GSD_WS:+--ws=${GSD_WS##* }} --raw)
 ```
 Apply each entry in `activeHooks` per @/Users/lmarques/Dev/efx-motion-editor/.claude/gsd-core/references/loop-hook-dispatch.md. Empty list → continue to `analyze_phase`.
@@ -415,11 +420,16 @@ The template documents variable substitutions and conditional sections. Substitu
 - Do NOT duplicate requirements text from SPEC.md into `<decisions>` — agents read SPEC.md directly.
 - The `<decisions>` section contains only implementation decisions from this discussion.
 
-Write the file.
+Write the file. Then, before any hook or commit, read `/Users/lmarques/Dev/efx-motion-editor/.claude/gsd-core/references/decision-format-check.md` and follow it.
 </step>
 
 <step name="dispatch_discuss_post_hooks">
 ```bash
+IFS= read -rd '' GSD_ARGS <<'GSD_ARGS_END_13be830fafeb4ca2977ce8b976583991' || true
+$ARGUMENTS
+GSD_ARGS_END_13be830fafeb4ca2977ce8b976583991
+GSD_ARGS=${GSD_ARGS%$'\n'}
+GSD_WS=$(echo " $GSD_ARGS" | sed -nE 's/.* --ws +["'\'']?([A-Za-z0-9][A-Za-z0-9._-]*).*/--ws \1/p' | head -1)
 DISCUSS_POST_HOOKS_JSON=$(gsd_run loop render-hooks discuss:post ${GSD_WS:+--ws=${GSD_WS##* }} --raw)
 ```
 Apply each entry in `activeHooks` per @/Users/lmarques/Dev/efx-motion-editor/.claude/gsd-core/references/loop-hook-dispatch.md. Empty list → continue to `confirm_creation`.
@@ -507,22 +517,22 @@ Otherwise, end here — `confirm_creation` already ran; do not route back to it.
 <success_criteria>
 - Phase validated against roadmap
 - Prior context loaded (PROJECT.md, REQUIREMENTS.md, STATE.md, prior CONTEXT.md files)
-- Already-decided questions not re-asked (carried forward from prior phases)
+- Already-decided questions not re-asked
 - Codebase scouted for reusable assets, patterns, and integration points
 - Gray areas identified with code and prior-decision annotations
 - User selected which areas to discuss (or `--all`/`--auto` auto-selected)
 - Each selected area explored under the active mode's rules until satisfied
 - Scope creep redirected to deferred ideas
 - CONTEXT.md captures actual decisions, not vague vision
-- CONTEXT.md includes canonical_refs section with full file paths to every spec/ADR/doc downstream agents need (MANDATORY)
+- CONTEXT.md includes canonical_refs with the full path of every spec/ADR/doc needed (MANDATORY)
 - CONTEXT.md includes code_context section with reusable assets and patterns
 - Deferred ideas preserved for future phases
 - STATE.md updated with session info
 - User knows next steps
-- Checkpoint file written after each area completes (incremental save)
+- Checkpoint file written after each area completes
 - Interrupted sessions can be resumed from checkpoint
 - Checkpoint file cleaned up after successful CONTEXT.md write
 - `--chain` triggers interactive discuss followed by auto plan+execute (no auto-answering)
 - `--chain` and `--auto` both persist chain flag and auto-advance to plan-phase
-- Per-mode bodies, templates, and advisor flow are lazy-loaded — parent stays under the workflow size budget enforced by `tests/workflow-size-budget.test.cjs`
+- Parent stays under the size budget (`tests/workflow-size-budget.test.cjs`)
 </success_criteria>

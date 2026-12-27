@@ -18,10 +18,12 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 const node_fs_1 = __importDefault(require("node:fs"));
 const node_path_1 = __importDefault(require("node:path"));
+const node_crypto_1 = require("node:crypto");
 const shell_command_projection_cjs_1 = require("./shell-command-projection.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const configFileReadMod = require("./config-file-read.cjs");
-const { readConfigFileBounded } = configFileReadMod;
+const { readConfigFileBounded, printablePath } = configFileReadMod;
+const security_cjs_1 = require("./security.cjs");
 const clock_cjs_1 = require("./clock.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const planningScopeMod = require("./planning-scope.cjs");
@@ -30,16 +32,20 @@ const { SCOPE } = planningScopeMod;
 const activeWorkstreamStore = require("./active-workstream-store.cjs");
 const project_context_cjs_1 = require("./project-context.cjs");
 const { createSharedPointerAdapter, createSessionScopedPointerAdapter, createMemoryPointerAdapter, getActiveWorkstream: getStoredActiveWorkstream, peekActiveWorkstream: peekStoredActiveWorkstream, setActiveWorkstream: setStoredActiveWorkstream, clearActiveWorkstream: clearStoredActiveWorkstream, diagnoseUnresolvedActiveWorkstream: diagnoseUnresolvedStoredActiveWorkstream, } = activeWorkstreamStore;
-// Track .planning/.lock files held by this process so they can be removed on exit.
-const _heldPlanningLocks = new Set();
+// Track .planning/.lock files held by this process, each with the body it wrote, so they can be removed on exit.
+const _heldPlanningLocks = new Map();
 process.on('exit', () => {
-    for (const lockPath of _heldPlanningLocks) {
-        try {
-            node_fs_1.default.unlinkSync(lockPath);
-        }
-        catch { /* already gone */ }
-    }
+    for (const [lockPath, body] of _heldPlanningLocks)
+        _releaseLockFile(lockPath, body);
 });
+/** Remove the lock at `lockPath` only while it holds `body`: a lock that replaced this one is another process's. */
+function _releaseLockFile(lockPath, body) {
+    try {
+        if (readConfigFileBounded(lockPath) === body)
+            node_fs_1.default.unlinkSync(lockPath);
+    }
+    catch { /* already released */ }
+}
 // ---------------------------------------------------------------------------
 // Lock liveness probe (test seam) — audit M1
 //
@@ -69,24 +75,85 @@ const _planningLockTestHooks = {};
 // Monotonic sequence for unique stale-steal rename targets (no crypto dependency).
 let _planningStealSeq = 0;
 /**
- * Is the holder recorded in the .lock body VERIFIED-LIVE? The body is JSON
- * { pid, cwd, acquired }. Returns true ONLY when the body parses AND the recorded
- * pid signals alive. A garbage / pid-less / unreadable body (or a dead pid) is NOT
- * verified-live, so the lock stays stealable — corrupt locks never block forever,
- * and a live holder is never force-stolen.
+ * The pid a `.lock` body records, or null when it records none. The body is JSON { pid, cwd, acquired, token }; a
+ * garbage or pid-less one names no live holder, so it never blocks forever.
  */
-function _planningHolderVerifiedLive(lockPath) {
+function _lockHolderPid(body) {
     let parsed;
     try {
-        parsed = JSON.parse(node_fs_1.default.readFileSync(lockPath, 'utf-8'));
+        parsed = JSON.parse(body);
     }
     catch {
-        return false; // unreadable / unparseable body → cannot verify → not verified-live
+        return null;
     }
     const pid = parsed?.pid;
-    if (typeof pid !== 'number' || !Number.isInteger(pid) || pid <= 0)
-        return false;
-    return _planningLockIsPidAlive(pid);
+    return typeof pid === 'number' && Number.isInteger(pid) && pid > 0 ? pid : null;
+}
+/** #7517: a `.lock` that could not be taken. gsd-tools.cjs reports it as a typed error, without a stack. */
+class LockUnavailableError extends Error {
+    code;
+    lockTimeout;
+    constructor(message, code) {
+        super(message);
+        this.name = 'LockUnavailableError';
+        if (code !== undefined)
+            this.code = code;
+    }
+}
+/**
+ * How long an empty lock counts as being written. Only a lock made without a hard link is ever empty; it is filled by
+ * the next call, so this is far above a write and still within a waiter's budget.
+ */
+const LOCK_EMPTY_GRACE_MS = 5000;
+/**
+ * Deadman ceiling (audit M1 / R4-FIX) — set ABOVE the wait budget so a holder that reads as alive but is actually a
+ * pid-reuse alias (the body has no startTime, so liveness alone cannot detect reuse) is still recovered once its lock,
+ * or its steal guard, ages past this absolute ceiling.
+ */
+const LOCK_DEADMAN_CEILING_MS = 60000;
+/**
+ * Take the lock: returns the body written, or throws (EEXIST when it is taken). The body goes to a file of this call's
+ * own, which is then linked to `lockPath`, so the lock is never seen without it. Where links do not work the lock is
+ * created and then written. Either way only a file this call made is ever removed.
+ */
+function _createLockFile(lockPath, cwd) {
+    const token = (0, node_crypto_1.randomBytes)(8).toString('hex');
+    const body = JSON.stringify({ pid: process.pid, cwd, acquired: new Date().toISOString(), token });
+    const own = `${lockPath}.new-${process.pid}-${token}`;
+    try {
+        node_fs_1.default.writeFileSync(own, body, { flag: 'wx' });
+        try {
+            node_fs_1.default.linkSync(own, lockPath);
+            return body;
+        }
+        catch (err) {
+            // Any other failure may be a file system without links; the create below says whether it is something else.
+            if (err.code === 'EEXIST')
+                throw err;
+        }
+    }
+    finally {
+        try {
+            node_fs_1.default.unlinkSync(own);
+        }
+        catch { /* never made */ }
+    }
+    const fd = node_fs_1.default.openSync(lockPath, 'wx');
+    let written = false;
+    try {
+        node_fs_1.default.writeFileSync(fd, body);
+        written = true;
+    }
+    finally {
+        node_fs_1.default.closeSync(fd);
+        if (!written) {
+            try {
+                node_fs_1.default.unlinkSync(lockPath);
+            }
+            catch { /* already gone */ }
+        }
+    }
+    return body;
 }
 // Transient errno codes that indicate a temporary filesystem condition under
 // concurrent O_EXCL races — Docker overlay-fs (ENOENT/EINVAL/EIO), NFS
@@ -121,6 +188,12 @@ function resolveEnvWorkstream() {
     const value = process.env['GSD_WORKSTREAM']?.trim();
     return value || null;
 }
+/** A project or workstream name that cannot be a path segment: a separator or `..` (`planningDirFrom` refuses it). */
+const BAD_SEGMENT = /[/\\]|\.\./;
+/** Whether `name` is a segment `planningDirFrom` builds as typed: non-empty, not padded with whitespace, no separator or `..`. */
+function isPlanningSegment(name) {
+    return name !== '' && name === name.trim() && !BAD_SEGMENT.test(name);
+}
 /**
  * The pure directory form of `planningDir`, for the callers whose root is a directory per call (an ancestor walk, a hub
  * request directory, an option bag) and not a resolved project. A caller that holds a ProjectContext uses `planningDir`.
@@ -135,12 +208,11 @@ function planningDirFrom(cwd, ws, project) {
     else if (typeof ws === 'string')
         ws = ws.trim() || null;
     // Reject path separators and traversal components in project/workstream names
-    const BAD_SEGMENT = /[/\\]|\.\./;
     if (project && BAD_SEGMENT.test(project)) {
-        throw new Error(`GSD_PROJECT contains invalid path characters: ${project}`);
+        throw new Error(`GSD_PROJECT contains invalid path characters: ${(0, security_cjs_1.sanitizeLabel)(project)}`);
     }
     if (ws && BAD_SEGMENT.test(ws)) {
-        throw new Error(`GSD_WORKSTREAM contains invalid path characters: ${ws}`);
+        throw new Error(`GSD_WORKSTREAM contains invalid path characters: ${(0, security_cjs_1.sanitizeLabel)(ws)}`);
     }
     let base = node_path_1.default.join(cwd, '.planning');
     if (project)
@@ -455,17 +527,231 @@ function planningPaths(ctx, ws) {
  */
 function withPlanningLock(ctx, fn, clock) {
     (0, project_context_cjs_1.requireProjectContext)(ctx, 'withPlanningLock');
-    const cwd = ctx.projectRoot;
+    return withDirLock(planningDir(ctx), ctx.projectRoot, fn, clock);
+}
+/**
+ * #7517: the one lock every writer of a config.json takes: the `.lock` of the folder the file is in, which is the
+ * planning lock of that folder. Unlike `withPlanningLock`, a process that already holds it runs `fn` at once, so a
+ * command holding the planning lock can write its config.
+ */
+function withConfigFileLock(configPath, fn, clock) {
+    const dir = node_path_1.default.dirname(configPath);
+    return _heldPlanningLocks.has(node_path_1.default.join(dir, '.lock')) ? fn() : withDirLock(dir, dir, fn, clock);
+}
+/**
+ * What names one lock in its guard files: its token, or its file identity when it has none. The body is another
+ * process's text, so only a token of this module's own shape reaches a file name.
+ */
+function _lockKey(stat, body) {
+    let token;
+    try {
+        token = JSON.parse(body)?.token;
+    }
+    catch { /* no token */ }
+    return typeof token === 'string' && /^[0-9a-f]{16}$/.test(token) ? token : `${stat.dev}.${stat.ino}.${stat.mtimeNs}`;
+}
+/** Whether the process that made `guard` has given up its turn: it is dead, or the guard is past the ceiling. */
+function _stealerGone(guard, now) {
+    try {
+        const age = now - Number(node_fs_1.default.lstatSync(guard).mtimeMs);
+        if (age > LOCK_DEADMAN_CEILING_MS)
+            return true;
+        const body = readConfigFileBounded(guard);
+        if (body === '')
+            return age > LOCK_EMPTY_GRACE_MS;
+        const pid = body === null ? null : _lockHolderPid(body);
+        return pid !== null && !_planningLockIsPidAlive(pid);
+    }
+    catch {
+        return false; // removed or unreadable: back off and look again
+    }
+}
+/**
+ * The one right to take over the lock that `base` names: guard `base-<n>`, made like a lock. A guard whose maker is
+ * gone is passed over for `n + 1` and never removed to be taken, which would be the same race again. Returns `n`, null
+ * when another process has the right, or throws when no guard can be made.
+ */
+function _takeStealGuard(base, cwd, now) {
+    for (let n = 1;; n++) {
+        const guard = `${base}-${n}`;
+        try {
+            _createLockFile(guard, cwd);
+            return n;
+        }
+        catch (err) {
+            if (err.code !== 'EEXIST')
+                throw err;
+        }
+        if (!_stealerGone(guard, now))
+            return null;
+    }
+}
+/**
+ * Remove the lock at `lockPath` when it is still the instance that was judged (`judged`, holding `body`). One process at
+ * a time may do so (_takeStealGuard); it confirms the instance under the guard, then renames it aside. A process that
+ * comes later may take a freed guard, and fails that confirmation. 'gone' when the lock vanished, 'taken' when it is
+ * another's to deal with.
+ *
+ * Two processes can still hold at once only where the holder or the stealer passed over may be running: past the ceiling
+ * or the empty grace, or when its pid cannot be seen from here (another container or host that shares the folder). Its
+ * release or rename then races this one. A lock the rename took by mistake is put back, unless `lockPath` was taken
+ * meanwhile (two holders), and may come back after its owner has tried to release it.
+ */
+function _removeJudgedLock(lockPath, cwd, judged, body, now) {
+    if (body === null)
+        return 'taken';
+    const base = `${lockPath}.steal-${_lockKey(judged, body)}`;
+    const turn = _takeStealGuard(base, cwd, now);
+    if (turn === null)
+        return 'taken';
+    let judgedIsGone = false;
+    try {
+        let confirmStat;
+        try {
+            confirmStat = node_fs_1.default.statSync(lockPath, { bigint: true });
+        }
+        catch (err) {
+            // Any other failure says nothing about the lock, and the earlier guards must stay.
+            if (err.code !== 'ENOENT')
+                return 'taken';
+            judgedIsGone = true;
+            return 'gone';
+        }
+        let confirmBody;
+        try {
+            confirmBody = readConfigFileBounded(lockPath);
+        }
+        catch {
+            return 'taken';
+        }
+        if (confirmStat.dev !== judged.dev || confirmStat.ino !== judged.ino || confirmBody !== body) {
+            judgedIsGone = confirmBody !== body;
+            return 'taken';
+        }
+        if (_planningLockTestHooks.beforeRename)
+            _planningLockTestHooks.beforeRename({ lockPath });
+        const stolen = lockPath + '.stale-' + process.pid + '-' + now + '-' + (_planningStealSeq++);
+        try {
+            (0, shell_command_projection_cjs_1.retryRenameSync)(lockPath, stolen);
+        }
+        catch {
+            return 'taken';
+        }
+        judgedIsGone = true;
+        // #7517: the rename takes whatever is there by now. A lock that replaced the judged one goes back.
+        let moved;
+        try {
+            moved = readConfigFileBounded(stolen);
+        }
+        catch {
+            moved = null;
+        }
+        if (moved !== null && moved !== body)
+            _putBackLockFile(stolen, lockPath, moved);
+        try {
+            node_fs_1.default.rmSync(stolen, { force: true });
+        }
+        catch { /* best-effort */ }
+        return moved === body ? 'removed' : 'taken';
+    }
+    finally {
+        // With the judged lock gone every guard for it is spent. While it may still be there, only this turn is given up.
+        for (let n = judgedIsGone ? 1 : turn; n <= turn; n++) {
+            try {
+                node_fs_1.default.unlinkSync(`${base}-${n}`);
+            }
+            catch { /* already removed */ }
+        }
+    }
+}
+/** The files a killed process can leave beside a lock: its private copy, the lock it moved aside, and a steal guard. */
+const LOCK_PRIVATE_FILE = /^\.lock(?:\.steal-(?:[0-9a-f]{16}|\d+\.\d+\.\d+)-\d+)?\.new-(\d+)-[0-9a-f]{16}$/;
+const LOCK_MOVED_FILE = /^\.lock\.stale-(\d+)-\d+-\d+$/;
+const LOCK_GUARD_FILE = /^\.lock\.steal-([0-9a-f]{16}|\d+\.\d+\.\d+)-\d+$/;
+/**
+ * Called with the lock of `dir` held (`body`): remove what dead processes left beside it, so `git add .planning` does not
+ * take it. A guard goes when it is for another lock than the one held. Nothing here fails the lock.
+ */
+function _removeLockLeftovers(dir, body) {
+    try {
+        const held = _lockKey(node_fs_1.default.statSync(node_path_1.default.join(dir, '.lock'), { bigint: true }), body);
+        for (const name of node_fs_1.default.readdirSync(dir)) {
+            const maker = LOCK_PRIVATE_FILE.exec(name)?.[1] ?? LOCK_MOVED_FILE.exec(name)?.[1];
+            const guarded = LOCK_GUARD_FILE.exec(name)?.[1];
+            const spent = maker !== undefined ? !_planningLockIsPidAlive(Number(maker)) : guarded !== undefined && guarded !== held;
+            if (!spent)
+                continue;
+            try {
+                node_fs_1.default.unlinkSync(node_path_1.default.join(dir, name));
+            }
+            catch { /* a folder, or already removed */ }
+        }
+    }
+    catch { /* the folder cannot be listed */ }
+}
+/** Restore the lock moved to `from`, unless `lockPath` has been taken meanwhile: a lock is never overwritten. */
+function _putBackLockFile(from, lockPath, body) {
+    try {
+        node_fs_1.default.linkSync(from, lockPath);
+    }
+    catch (err) {
+        if (err.code === 'EEXIST')
+            return;
+        try {
+            node_fs_1.default.writeFileSync(lockPath, body, { flag: 'wx' });
+        }
+        catch { /* taken, or not creatable */ }
+    }
+}
+/**
+ * #7517: one attempt at the lock of `configPath`'s folder, for a write that may be left undone (the loader's
+ * write-back on a read). It never waits and makes no folder; a lock whose recorded holder is dead is taken over once.
+ * Returns false, without running `fn`, when the lock is not free: held by a live process (this one included),
+ * holding no pid, or not creatable.
+ */
+function tryWithConfigFileLock(configPath, fn) {
+    const dir = node_path_1.default.dirname(configPath);
+    const lockPath = node_path_1.default.join(dir, '.lock');
+    let own = null;
+    const create = () => {
+        try {
+            own = _createLockFile(lockPath, dir);
+            return undefined;
+        }
+        catch (err) {
+            return err.code;
+        }
+    };
+    if (create() === 'EEXIST') {
+        try {
+            const judged = node_fs_1.default.statSync(lockPath, { bigint: true });
+            const body = readConfigFileBounded(lockPath);
+            const pid = body === null ? null : _lockHolderPid(body);
+            if (pid !== null && !_planningLockIsPidAlive(pid) && _removeJudgedLock(lockPath, dir, judged, body, Date.now()) === 'removed') {
+                create();
+            }
+        }
+        catch { /* gone, unreadable or no guard: not free */ }
+    }
+    const held = own;
+    if (held === null)
+        return false;
+    _heldPlanningLocks.set(lockPath, held);
+    try {
+        _removeLockLeftovers(dir, held);
+        fn();
+    }
+    finally {
+        _heldPlanningLocks.delete(lockPath);
+        _releaseLockFile(lockPath, held);
+    }
+    return true;
+}
+function withDirLock(dir, cwd, fn, clock) {
     if (clock === undefined)
         clock = clock_cjs_1.realClock;
-    const lockPath = node_path_1.default.join(planningDir(ctx), '.lock');
+    const lockPath = node_path_1.default.join(dir, '.lock');
     const lockTimeout = 10000; // 10 seconds
-    // Deadman ceiling (audit M1 / R4-FIX) — set ABOVE lockTimeout so a holder that reads
-    // as alive but is actually a pid-reuse alias (the .lock body has no startTime, so
-    // liveness alone cannot detect reuse) is still recovered once its lock ages past this
-    // absolute ceiling. Without it, a false-alive holder would make withPlanningLock throw
-    // on every call with no self-heal. Mirrors acquireStateLock's deadmanCeilingMs.
-    const deadmanCeilingMs = 60000;
     const start = clock.now();
     // Ensure .planning/ exists. A genuine failure here (EACCES/ENOSPC/EROFS/EMFILE)
     // MUST surface immediately: the prior `catch { /* ok */ }` swallowed it, the lock
@@ -475,34 +761,36 @@ function withPlanningLock(ctx, fn, clock) {
     // contention pointing at a nonexistent holder (epic #1879 / F16, #1884).
     // `mkdirSync(recursive:true)` does not throw on an existing dir, so the normal
     // path (dir already present) is unaffected; only real creation failures propagate.
-    (0, shell_command_projection_cjs_1.platformEnsureDir)(planningDir(ctx));
-    function acquireLock() {
-        // Atomic create — fails if file exists
-        node_fs_1.default.writeFileSync(lockPath, JSON.stringify({
-            pid: process.pid,
-            cwd,
-            acquired: new Date().toISOString(),
-        }), { flag: 'wx' });
-        _heldPlanningLocks.add(lockPath);
+    const cannotCreate = (err) => {
+        const code = err.code;
+        return new LockUnavailableError(`Could not create the lock ${printablePath(lockPath)} (${code ?? 'unknown error'})`, code);
+    };
+    try {
+        (0, shell_command_projection_cjs_1.platformEnsureDir)(dir);
     }
-    function runWithHeldLock() {
+    catch (err) {
+        throw cannotCreate(err);
+    }
+    // The last retryable errno, for a wait that ends without ever having seen a holder.
+    let lastFailure;
+    let sawHolder = false;
+    function runWithHeldLock(body) {
+        _heldPlanningLocks.set(lockPath, body);
         try {
+            _removeLockLeftovers(dir, body);
             return fn();
         }
         finally {
             _heldPlanningLocks.delete(lockPath);
-            try {
-                node_fs_1.default.unlinkSync(lockPath);
-            }
-            catch { /* already released */ }
+            _releaseLockFile(lockPath, body);
         }
     }
     while (clock.now() - start < lockTimeout) {
         let lockWasAcquired = false;
         try {
-            acquireLock();
+            const body = _createLockFile(lockPath, cwd);
             lockWasAcquired = true;
-            return runWithHeldLock();
+            return runWithHeldLock(body);
         }
         catch (err) {
             // Transient filesystem errors (Docker overlay-fs, NFS, OS signals, AV scanners)
@@ -512,19 +800,35 @@ function withPlanningLock(ctx, fn, clock) {
                 throw err;
             const nodeErr = err;
             if (PLANNING_LOCK_RETRY_ERRNOS.has(nodeErr.code ?? '')) {
+                lastFailure = err;
                 clock.sleep(100);
                 continue;
             }
             if (nodeErr.code === 'EEXIST') {
+                // #7517: a lock that is no regular file, or may not be read, does not clear by waiting.
+                const unreadable = (why, code) => new LockUnavailableError(`The lock ${printablePath(lockPath)} cannot be read (${why}). If no GSD command is running, remove it and try again.`, code);
+                let readsAsNone = false;
+                try {
+                    readsAsNone = readConfigFileBounded(lockPath) === null;
+                }
+                catch (readErr) {
+                    const code = readErr.code ?? '';
+                    if (!PLANNING_LOCK_RETRY_ERRNOS.has(code))
+                        throw unreadable(code, code);
+                }
+                // A link to nothing exists to O_EXCL and reads as no file, for ever.
+                if (readsAsNone && node_fs_1.default.lstatSync(lockPath, { throwIfNoEntry: false })?.isSymbolicLink()) {
+                    throw unreadable('a link to nothing', 'EDANGLING');
+                }
                 // Liveness-gated steal (audit M1). Steal the lock PROMPTLY only when its
                 // recorded holder is NOT verified-live (crashed/dead pid or garbage body).
                 // A verified-live holder is waited on — never force-stolen — because nuking
                 // a slow-but-live writer's lock corrupts the .planning/ critical section.
                 // The steal is an ATOMIC rename-then-recreate guarded by an identity re-confirm
                 // so a racer that recreates a fresh lock in the decision→steal gap never has
-                // its replacement deleted (audit M2 / PR #1532 review, window b). The body is
-                // written atomically (writeFileSync …{flag:'wx'}) so there is no empty-body
-                // create window here — only the double-steal needs hardening.
+                // its replacement deleted (audit M2 / PR #1532 review, window b). The lock is
+                // linked into place with its body (_createLockFile); only where links do not work
+                // is it seen empty, and then it counts as held while it is fresh (#7517).
                 try {
                     // Exact 64-bit (dev, ino): an NTFS file id does not fit a JS number (never serialized).
                     const decisionId = node_fs_1.default.statSync(lockPath, { bigint: true });
@@ -534,64 +838,39 @@ function withPlanningLock(ctx, fn, clock) {
                     // ino, ts) re-confirm.
                     let decisionBody;
                     try {
-                        decisionBody = node_fs_1.default.readFileSync(lockPath, 'utf-8');
+                        decisionBody = readConfigFileBounded(lockPath);
                     }
                     catch {
                         decisionBody = null;
                     }
-                    let stealable = !_planningHolderVerifiedLive(lockPath);
-                    if (!stealable) {
-                        // Verified-live, but recover anyway once the lock crosses the absolute
-                        // deadman ceiling — defeats a pid-reuse false-alive that would otherwise
-                        // block forever (R4-FIX; mtime age is from lock creation, not this call).
-                        const age = clock.now() - Number(decisionId.mtimeMs);
-                        stealable = age > deadmanCeilingMs;
-                    }
+                    // Verified-live only when the body records a pid that is alive. A live one is still
+                    // recovered once the lock crosses the absolute deadman ceiling — defeats a pid-reuse
+                    // false-alive that would otherwise block forever (R4-FIX; mtime age is from lock
+                    // creation, not this call).
+                    const age = clock.now() - Number(decisionId.mtimeMs);
+                    const pid = decisionBody === null ? null : _lockHolderPid(decisionBody);
+                    const stealable = decisionBody === ''
+                        ? age > LOCK_EMPTY_GRACE_MS
+                        : pid === null || !_planningLockIsPidAlive(pid) || age > LOCK_DEADMAN_CEILING_MS;
                     if (stealable) {
                         if (_planningLockTestHooks.beforeSteal)
                             _planningLockTestHooks.beforeSteal({ lockPath });
-                        // Identity re-confirm immediately before the steal: a racer that stole +
-                        // recreated a fresh lock in the decision→steal gap changes (dev, ino) → do
-                        // NOT delete the replacement; back off and re-evaluate.
-                        let confirmStat;
+                        // One stealer at a time, and an identity re-confirm before the steal (_removeJudgedLock):
+                        // a racer that stole + recreated a fresh lock in the decision→steal gap keeps it.
+                        // Freed or vanished retries the create at once; a lost race backs off first.
+                        let outcome;
                         try {
-                            confirmStat = node_fs_1.default.statSync(lockPath, { bigint: true });
+                            outcome = _removeJudgedLock(lockPath, cwd, decisionId, decisionBody, clock.now());
                         }
-                        catch {
-                            continue; // vanished between decision and steal — retry the create.
-                        }
-                        let confirmBody;
-                        try {
-                            confirmBody = node_fs_1.default.readFileSync(lockPath, 'utf-8');
-                        }
-                        catch {
-                            confirmBody = null;
-                        }
-                        const sameInstance = typeof decisionId.dev === 'bigint' && typeof decisionId.ino === 'bigint' &&
-                            confirmStat.dev === decisionId.dev && confirmStat.ino === decisionId.ino &&
-                            decisionBody !== null && confirmBody === decisionBody;
-                        if (!sameInstance) {
-                            clock.sleep(100); // a racer won the steal + recreated — re-evaluate, don't delete it.
+                        catch (guardErr) {
+                            // No guard could be made: waited out like any other failure to create the lock.
+                            lastFailure = guardErr;
+                            sawHolder = false;
+                            clock.sleep(100);
                             continue;
                         }
-                        // Atomic steal: rename the inode aside, then remove it. Only ONE racer can
-                        // win the rename; a failed rename means another process already stole it, so
-                        // we must NOT fall through to a delete — back off and retry the create.
-                        const stolen = lockPath + '.stale-' + process.pid + '-' + clock.now() + '-' + (_planningStealSeq++);
-                        let renamed = false;
-                        try {
-                            (0, shell_command_projection_cjs_1.retryRenameSync)(lockPath, stolen);
-                            renamed = true;
-                        }
-                        catch { /* another racer won */ }
-                        if (renamed) {
-                            try {
-                                node_fs_1.default.rmSync(stolen, { force: true });
-                            }
-                            catch { /* best-effort */ }
-                            continue; // dead/garbage/expired holder freed — retry immediately to grab it.
-                        }
-                        clock.sleep(100); // lost the steal race — back off and retry.
+                        if (outcome === 'taken')
+                            clock.sleep(100);
                         continue;
                     }
                 }
@@ -599,10 +878,11 @@ function withPlanningLock(ctx, fn, clock) {
                     continue;
                 }
                 // Live holder — wait and retry (cross-platform, no shell dependency).
+                sawHolder = true;
                 clock.sleep(100);
                 continue;
             }
-            throw err;
+            throw cannotCreate(err);
         }
     }
     // Timeout against a holder still present at budget exhaustion. The polite loop
@@ -611,8 +891,10 @@ function withPlanningLock(ctx, fn, clock) {
     // unconditional `unlinkSync(lockPath); acquireLock()` here (audit M1) robbed live
     // writers, and its re-acquire sat OUTSIDE any try so a concurrent re-create raced
     // a raw EEXIST out of the helper (audit M2). Surface a clear timeout error instead.
-    const timeoutErr = new Error('withPlanningLock: ' + lockPath + ' held by a live process for ' +
-        (clock.now() - start) + 'ms (exceeded ' + lockTimeout + 'ms budget)');
+    const waited = (clock.now() - start) + 'ms (exceeded ' + lockTimeout + 'ms budget)';
+    const timeoutErr = !sawHolder && lastFailure !== undefined
+        ? cannotCreate(lastFailure)
+        : new LockUnavailableError(`Another running process holds the lock ${printablePath(lockPath)}; waited ${waited}. Try again when it ends.`);
     timeoutErr.lockTimeout = true;
     throw timeoutErr;
 }
@@ -750,12 +1032,16 @@ module.exports = {
     resolvePhaseIdConvention,
     listAvailableWorkstreams,
     planningPaths,
+    isPlanningSegment,
     quickDirFrom,
     debugDirFrom,
     debugDir,
     todosDirFrom,
     todosDir,
     withPlanningLock,
+    withConfigFileLock,
+    tryWithConfigFileLock,
+    LockUnavailableError,
     getActiveWorkstream,
     peekActiveWorkstream,
     setActiveWorkstream,
@@ -777,8 +1063,11 @@ module.exports = {
     _setPlanningLockTestHooks(hooks) {
         if ('beforeSteal' in hooks)
             _planningLockTestHooks.beforeSteal = hooks.beforeSteal;
+        if ('beforeRename' in hooks)
+            _planningLockTestHooks.beforeRename = hooks.beforeRename;
     },
     _resetPlanningLockTestHooks() {
         delete _planningLockTestHooks.beforeSteal;
+        delete _planningLockTestHooks.beforeRename;
     },
 };

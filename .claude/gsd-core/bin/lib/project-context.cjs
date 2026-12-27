@@ -809,7 +809,26 @@ function probeGitTopLevel(dir, runner, opts) {
 function probeGitDirs(dir, runner, opts) {
     return runner([...(opts?.leading ?? []), 'rev-parse', '--git-dir', '--git-common-dir'], probeOpts(dir, opts));
 }
-function readGitFacts(start, execGit) {
+/**
+ * #6919: git runs in the physical directory, so a relative path it prints is relative to that, not to
+ * a start that is itself a symlink to a nested directory. Same question as the check on `start`,
+ * asked again from the real start. Returns the common dir resolved from the real start when the two
+ * dirs are one there; null when they are not, or the start has no other spelling or cannot be resolved.
+ */
+function commonDirFromPhysicalStart(start, gitDirText, commonText, realpath) {
+    let physical;
+    try {
+        physical = realpath(start);
+    }
+    catch {
+        return null;
+    }
+    if (physical === start)
+        return null;
+    const commonDir = node_path_1.default.resolve(physical, commonText);
+    return sameCheckout(node_path_1.default.resolve(physical, gitDirText), commonDir, realpath) ? commonDir : null;
+}
+function readGitFacts(start, execGit, realpath) {
     const run = (args) => {
         try {
             return execGit(args, { cwd: start, timeout: DEFAULT_GIT_TIMEOUT_MS });
@@ -838,10 +857,17 @@ function readGitFacts(start, execGit) {
         return lexicalFacts(start, 'not_git_repo', false, []);
     const worktreeRoot = node_path_1.default.resolve(start, topText);
     const gitCommonDir = commonText !== '' ? node_path_1.default.resolve(start, commonText) : null;
-    const linked = gitDirText !== '' && gitCommonDir !== null && node_path_1.default.resolve(start, gitDirText) !== gitCommonDir;
+    // #6919: git prints --git-dir and --git-common-dir in different spellings for one `.git`.
+    // After path.resolve the strings still differ when the start directory is not in git's own
+    // spelling (an 8.3 short name or a symlinked alias), so linked is decided by directory
+    // identity through the resolver's realpath seam, not by comparing the strings.
+    const linkedFromStart = gitDirText !== '' && gitCommonDir !== null
+        && !sameCheckout(node_path_1.default.resolve(start, gitDirText), gitCommonDir, realpath);
+    const physicalCommonDir = linkedFromStart ? commonDirFromPhysicalStart(start, gitDirText, commonText, realpath) : null;
+    const linked = linkedFromStart && physicalCommonDir === null;
     // A main checkout is its own repo root: no second git process.
     if (!linked) {
-        return { worktreeRoot, repoRoot: worktreeRoot, gitCommonDir, reason: 'ok', degraded: false, warnings: [] };
+        return { worktreeRoot, repoRoot: worktreeRoot, gitCommonDir: physicalCommonDir ?? gitCommonDir, reason: 'ok', degraded: false, warnings: [] };
     }
     const listed = run(['worktree', 'list', '--porcelain']);
     if (listed.timedOut)
@@ -878,7 +904,7 @@ function resolveProjectContext(startDir, opts = {}) {
     // the reader does not recognise goes to git, as every layout did before.
     const fromFilesystem = layoutReader(start);
     const layout = fromFilesystem === null ? 'git' : 'filesystem';
-    const facts = fromFilesystem ?? readGitFacts(start, execGit);
+    const facts = fromFilesystem ?? readGitFacts(start, execGit, realpath);
     const isLinkedWorktree = !sameCheckout(facts.worktreeRoot, facts.repoRoot, realpath);
     let projectRoot = start;
     let source = 'none';

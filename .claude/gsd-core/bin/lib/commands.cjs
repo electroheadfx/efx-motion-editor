@@ -14,6 +14,7 @@ const node_path_1 = __importDefault(require("node:path"));
 const text_lines_cjs_1 = require("./text-lines.cjs");
 const shell_command_projection_cjs_1 = require("./shell-command-projection.cjs");
 const pattern_cjs_1 = require("./pattern.cjs");
+const session_advisor_cjs_1 = require("./session-advisor.cjs");
 const git_commit_timeout_cjs_1 = require("./git-commit-timeout.cjs");
 const phase_entry_grammar_cjs_1 = require("./phase-entry-grammar.cjs");
 const install_manifest_record_cjs_1 = require("./install-manifest-record.cjs");
@@ -67,7 +68,8 @@ const planningWorkspace = require("./planning-workspace.cjs");
 const { planningDir, planningPaths, todosDir, resolvePhaseIdConvention } = planningWorkspace;
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const frontmatter = require("./frontmatter.cjs");
-const { extractFrontmatter, agentScalarNeedsDoubleQuoting, escapeDoubleQuotedScalar, FRONTMATTER_UNPARSEABLE } = frontmatter;
+const { extractFrontmatter, stripFrontmatter, agentScalarNeedsDoubleQuoting, escapeDoubleQuotedScalar, FRONTMATTER_UNPARSEABLE } = frontmatter;
+const state_document_cjs_1 = require("./state-document.cjs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const modelProfiles = require("./model-profiles.cjs");
 const { MODEL_PROFILES, VALID_PHASE_TYPES } = modelProfiles;
@@ -501,7 +503,12 @@ function cmdResolveModel(ctx, agentType, raw, fallbackAgent) {
     const result = agentModels
         ? { model, profile, effort, tier }
         : { model, profile, effort, tier, unknown_agent: true };
-    output(appliedFallback ? { ...result, fallback_agent: appliedFallback } : result, raw, model);
+    const payload = appliedFallback ? { ...result, fallback_agent: appliedFallback } : { ...result };
+    // #6208: report an active Claude Code advisor; absent otherwise so existing payloads are unchanged.
+    const hostModifiers = (0, session_advisor_cjs_1.advisorHostModifiers)(ctx);
+    if (hostModifiers)
+        payload['host_modifiers'] = hostModifiers;
+    output(payload, raw, model);
 }
 function cmdResolveGranularity(ctx, phaseType, raw, override) {
     (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdResolveGranularity');
@@ -2004,7 +2011,7 @@ function cmdCommit(ctx, message, files, raw, amend, noVerify, filesRemoved) {
             // token parsing (it is the single owner shared by the other 6 call sites
             // — see #2528 for the parallel drift problem in phase-locator/phase),
             // so this is the canonical path-segment-bound read, not a fourth copy.
-            const phaseNum = detectPhaseNumberFromFiles(files);
+            const phaseNum = detectPhaseNumberFromFiles(declaredPaths(files, filesRemoved));
             // #3734: a 999.x/0.x backlog sentinel is a parking-lot entry, not a real
             // phase — the phase arm must never branch-mutate for it (isSentinelPhaseId
             // is the invariant's single owner, src/phase-id.cts).
@@ -3845,12 +3852,11 @@ function cmdStats(ctx, format, raw) {
     let lastActivity = null;
     const stateContent = (0, shell_command_projection_cjs_1.platformReadSync)(statePath);
     if (stateContent !== null) {
-        const activityMatch = stateContent.match(/^last_activity:\s*(.+)$/im)
-            || stateContent.match(/\*\*Last Activity:\*\*\s*(.+)/i)
-            || stateContent.match(/^Last Activity:\s*(.+)$/im)
-            || stateContent.match(/^Last activity:\s*(.+)$/im);
-        if (activityMatch)
-            lastActivity = activityMatch[1].trim();
+        // The frontmatter value, else the body field as the sync reads it: at the
+        // start of a line and outside fences, never a mention inside other text.
+        const fm = extractFrontmatter(stateContent, statePath);
+        const body = (0, state_document_cjs_1.maskFencedLines)(stripFrontmatter(stateContent));
+        lastActivity = (0, state_document_cjs_1.stateFieldValue)(fm, body, 'last_activity', 'Last Activity').value || null;
     }
     // Git stats
     let gitCommits = 0;

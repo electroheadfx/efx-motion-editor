@@ -151,6 +151,16 @@ function channelKeyLine(line) {
  * the marker; the callers consume it.
  */
 const FRONTMATTER_UNPARSEABLE = Symbol('frontmatterUnparseable');
+/**
+ * #4863: a Symbol-keyed, NON-enumerable marker carried on the `{}` `extractFrontmatter` returns for a closed block whose YAML
+ * parsed to something other than a mapping: a sequence or a non-null scalar (`- a`, `[a]`, `hello`, `42`, and the quoted or
+ * tagged spellings `"null"`, `'~'`, `!!str null`). Such a block has no keys and says nothing, which is not the same as an empty
+ * block (`{}`, an unquoted `null`/`~`, nothing, only comments: a null root, unmarked). A `!!null` tag parses as an error and so
+ * reads as unparseable.
+ * A reader that needs "a mapping of facts" (`review-read-check`'s `readFrontmatter`) consults it; every other caller never
+ * sees it (not enumerable: invisible to keys, JSON, spread, `Object.assign` and deep equality).
+ */
+const FRONTMATTER_NON_MAPPING_ROOT = Symbol('frontmatterNonMappingRoot');
 function unparseableResult() {
     // Plain-prototype (post-remote-runner-fix, #3881): the PUBLIC parse surface must keep
     // handing callers ordinary `{}`-shaped objects — `assert.deepStrictEqual` compares
@@ -552,6 +562,24 @@ function repairAmbiguousColonValues(yaml) {
     })
         .join('\n');
 }
+/**
+ * Whether a region whose FAILSAFE parse is the string `value` is a YAML null document (`null`, `Null`, `NULL`, `~`, with
+ * any comment or `...` the grammar allows). `FAILSAFE_SCHEMA` has no null: it hands back the string for `null`, `"null"`,
+ * `'~'`, `!!str null`, `null#x` and `null` followed by a non-YAML space alike, so the one place that can tell them apart
+ * is YAML's own Core Schema. The same escaped region is loaded once more under `CORE_SCHEMA` (no second grammar, linear, and
+ * only for a scalar root, so the FAILSAFE load that already bounded the region bounds this one; the NUL escape triples a NUL
+ * byte, so no size is measured on the escaped text): it is null iff that load returns null without throwing; any throw, or
+ * any other value, is not null. A `!!null` tag is not known to FAILSAFE, so such a region already failed the FAILSAFE parse and
+ * reads as unparseable, never as null (fail-safe).
+ */
+function isCoreNullRoot(escaped) {
+    try {
+        return (0, js_yaml_cjs_1.load)(escaped, { schema: js_yaml_cjs_1.CORE_SCHEMA }) === null;
+    }
+    catch {
+        return false;
+    }
+}
 function parseGuardedYamlRegion(yaml) {
     refuseAnchorsAndAliases(yaml);
     refuseIfSentinelPresent(yaml);
@@ -562,13 +590,18 @@ function parseGuardedYamlRegion(yaml) {
         ? normalized
         : Object.create(null);
     const restored = restoreNullBytesDeep(root);
+    // `normalizeParsedValue` turns a null or empty root into `{}`, so `normalized` is a mapping, a sequence, or (FAILSAFE) a string scalar.
+    const nonMappingRoot = Array.isArray(normalized) || (typeof normalized !== 'object' && !isCoreNullRoot(escaped));
     const commentChannel = extractCommentChannel(yaml, Object.keys(restored));
     if (commentChannel) {
         restored[FULL_LINE_COMMENTS] = commentChannel;
     }
     // Plain-prototype at the public-surface boundary (post-remote-runner-fix, #3881): see
     // `toPlainValueTree`'s docblock. Everything above this line stays null-prototype internally.
-    return toPlainValueTree(restored);
+    const result = toPlainValueTree(restored);
+    if (nonMappingRoot)
+        Object.defineProperty(result, FRONTMATTER_NON_MAPPING_ROOT, { value: true, enumerable: false });
+    return result;
 }
 /**
  * ADR-3473 §8.1 (consequence 4): the #1882 truncation probe used to run the SAME parser
@@ -616,22 +649,40 @@ function countKeysBeforeTruncation(region) {
     const textual = countTopLevelKeyShapedLines(region);
     return Math.max(parsed, textual);
 }
+/** The most prefixes `parsedKeyCount` re-parses after the whole region fails to parse. */
+const MAX_PREFIX_RETRIES = 32;
 /** How many keys the real parser recovers from the longest line-prefix of `region` that parses
- * cleanly (the whole region itself, when it parses outright). Bounded to at most `region`'s own
- * line count re-parses — no worse than the whole-region parse already paid for on the caller's
- * unterminated-region path, which is itself bounded by ordinary `.planning/` document sizes (the
- * huge-bounded fixture parses successfully on the FIRST try and never reaches the shrink loop).
+ * cleanly (the whole region itself, when it parses outright). When the whole region does not parse
+ * it retries at most `MAX_PREFIX_RETRIES` prefixes, newest first (the region minus its last line,
+ * then minus its last two, and so on), over the region cut at a line boundary to at most
+ * `FRONTMATTER_PARSE_CAP_BYTES` UTF-8 bytes. Why bounded: the retries are the quadratic part (each
+ * re-reads a prefix as long as the region), and a hostile or merely broken block of many malformed
+ * lines took seconds at 64 KiB and minutes at 1 MB; a truncation as the probe means it is a few
+ * malformed lines at the end of the block, so the nearest prefixes are where the answer is. A region
+ * whose parseable prefix is further back than that (or is cut off by the cap) reports 0 parsed keys,
+ * and `countKeysBeforeTruncation` falls back to its textual lower bound, one linear pass over the text.
  */
 function parsedKeyCount(region) {
     try {
         return Object.keys(parseGuardedYamlRegion(region)).length;
     }
     catch {
-        const lines = (0, text_lines_cjs_1.splitLines)(region);
-        for (let n = lines.length - 1; n >= 1; n--) {
+        let lines = (0, text_lines_cjs_1.splitLines)(region);
+        if (Buffer.byteLength(region) > frontmatter_fence_cjs_1.FRONTMATTER_PARSE_CAP_BYTES) {
+            let bytes = 0;
+            let keep = 0;
+            while (keep < lines.length && bytes + Buffer.byteLength(lines[keep]) + 1 <= frontmatter_fence_cjs_1.FRONTMATTER_PARSE_CAP_BYTES) {
+                bytes += Buffer.byteLength(lines[keep]) + 1;
+                keep++;
+            }
+            lines = lines.slice(0, keep);
+        }
+        let tried = 0;
+        for (let n = lines.length - 1; n >= 1 && tried < MAX_PREFIX_RETRIES; n--) {
             const prefix = lines.slice(0, n).join('\n');
             if (prefix.trim() === '')
                 continue;
+            tried++;
             try {
                 return Object.keys(parseGuardedYamlRegion(prefix)).length;
             }
@@ -1450,6 +1501,8 @@ function spliceModule() {
 // Shared base for 'plan' and 'plan-gap-closure' below — a plain array reference (not
 // FRONTMATTER_SCHEMAS.plan.required) because the object literal that defines
 // FRONTMATTER_SCHEMAS cannot refer to itself mid-initialization (TDZ).
+// Also the list `verify plan-structure` checks (verify.cts). `requirements` is not in it (#6985):
+// quick plans carry none; phase coverage is the plan checker's and plan-phase step 13's job.
 const PLAN_REQUIRED_FIELDS = ['phase', 'plan', 'type', 'wave', 'depends_on', 'files_modified', 'autonomous', 'must_haves'];
 // `requiredValues` is optional per schema: when a field name is a key here, the
 // field must be PRESENT AND strictly equal (===) to the given value to satisfy
@@ -1631,6 +1684,42 @@ function dottedFieldOverMapError(before, field, surface, after = before) {
     }
     return null;
 }
+/**
+ * #5120: a target whose basename is `STATE.md` is read, spliced and written
+ * inside one STATE.md lock scope (ADR-3408 Amendment 4). The lock wait is acquireStateLock's. The
+ * basename match is case-sensitive, as the #5120 guard's and the stateIO adapter's are. state.cjs is
+ * loaded lazily because it imports this module.
+ */
+function underStateMdLock(fullPath, fn) {
+    if (node_path_1.default.basename(fullPath) !== 'STATE.md') {
+        fn();
+        return;
+    }
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- #5120: state.cjs imports this module, so it is loaded here, on first use
+    const { withStateLock } = require('./state.cjs');
+    withStateLock(fullPath, fn);
+}
+/**
+ * The target's content for set and merge, or null when it is gone. A STATE.md target is read under
+ * its lock: lstat first, then the non-blocking read readModifyWriteStateMd uses.
+ */
+function readTarget(fullPath) {
+    if (node_path_1.default.basename(fullPath) !== 'STATE.md')
+        return node_fs_1.default.existsSync(fullPath) ? node_fs_1.default.readFileSync(fullPath, 'utf-8') : null;
+    let st;
+    try {
+        st = node_fs_1.default.lstatSync(fullPath);
+    }
+    catch (err) {
+        if (err.code === 'ENOENT')
+            return null;
+        throw err;
+    }
+    if (!st.isFile())
+        error(`${fullPath} is not a regular file (a STATE.md that is a FIFO, device, socket, directory or symlink is refused)`);
+    const bytes = (0, shell_command_projection_cjs_1.platformReadBytesSync)(fullPath, { noFollow: true });
+    return bytes === null ? null : bytes.toString('utf-8');
+}
 function cmdFrontmatterSet(ctx, filePath, field, value, raw) {
     (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdFrontmatterSet');
     const cwd = ctx.projectRoot;
@@ -1643,50 +1732,59 @@ function cmdFrontmatterSet(ctx, filePath, field, value, raw) {
     }
     rejectControlCharacterFieldName(field);
     const fullPath = node_path_1.default.isAbsolute(filePath) ? filePath : node_path_1.default.join(cwd, filePath);
+    // One report for a missing file, made before the lock and again under it (the file can be
+    // removed while the command waits for the lock).
+    const reportMissing = () => { output({ error: 'File not found', path: filePath }, raw, undefined); };
     if (!node_fs_1.default.existsSync(fullPath)) {
-        output({ error: 'File not found', path: filePath }, raw, undefined);
+        reportMissing();
         return;
     }
-    const content = node_fs_1.default.readFileSync(fullPath, 'utf-8');
-    // Pass the resolved path so a truncated file is named in the diagnostic and deduplicated
-    // per file rather than per content digest (#1882, ADR-1411 wiring clause).
-    const fm = extractFrontmatter(content, fullPath);
-    let parsedValue;
-    try {
-        parsedValue = JSON.parse(value);
-    }
-    catch {
-        parsedValue = value;
-    }
-    const dottedErr = dottedFieldOverMapError(fm, field, 'set');
-    if (dottedErr) {
-        output({ error: dottedErr, code: FRONTMATTER_DOTTED_FIELD_OVER_MAP, field }, raw, undefined);
-        return;
-    }
-    // #1660 (broadened): a lossy object-list field being genuinely CHANGED must fail closed
-    // before it is regenerated, not just when the regenerated result happens to be byte-identical
-    // to the original (see objectListFieldWouldLoseData's docblock).
-    const lossyErr = objectListFieldWouldLoseData(content, field, parsedValue);
-    if (lossyErr) {
-        output({ error: lossyErr, field }, raw, undefined);
-        return;
-    }
-    setOwnField(fm, field, parsedValue);
-    const newContent = spliceOrReportRefusal(content, fm, filePath, raw);
-    if (newContent === null)
-        return;
-    // #1660: a no-op set (newContent unchanged) with a dict-valued field means the lossy
-    // frontmatter parser made the new value's projection equal the original's — the change
-    // did not apply (bites object-list fields like must_haves). Detection lives in the pure
-    // exported helper noOpObjectListSetError so the mutation gate (property/unit set) covers
-    // it — the cmd path itself is not in that set.
-    const noOpErr = noOpObjectListSetError(content, newContent, parsedValue);
-    if (noOpErr) {
-        output({ error: noOpErr, field }, raw, undefined);
-        return;
-    }
-    (0, shell_command_projection_cjs_1.platformWriteSync)(fullPath, newContent);
-    output({ updated: true, field, value: parsedValue }, raw, 'true');
+    underStateMdLock(fullPath, () => {
+        const content = readTarget(fullPath);
+        if (content === null) {
+            reportMissing();
+            return;
+        }
+        // Pass the resolved path so a truncated file is named in the diagnostic and deduplicated
+        // per file rather than per content digest (#1882, ADR-1411 wiring clause).
+        const fm = extractFrontmatter(content, fullPath);
+        let parsedValue;
+        try {
+            parsedValue = JSON.parse(value);
+        }
+        catch {
+            parsedValue = value;
+        }
+        const dottedErr = dottedFieldOverMapError(fm, field, 'set');
+        if (dottedErr) {
+            output({ error: dottedErr, code: FRONTMATTER_DOTTED_FIELD_OVER_MAP, field }, raw, undefined);
+            return;
+        }
+        // #1660 (broadened): a lossy object-list field being genuinely CHANGED must fail closed
+        // before it is regenerated, not just when the regenerated result happens to be byte-identical
+        // to the original (see objectListFieldWouldLoseData's docblock).
+        const lossyErr = objectListFieldWouldLoseData(content, field, parsedValue);
+        if (lossyErr) {
+            output({ error: lossyErr, field }, raw, undefined);
+            return;
+        }
+        setOwnField(fm, field, parsedValue);
+        const newContent = spliceOrReportRefusal(content, fm, filePath, raw);
+        if (newContent === null)
+            return;
+        // #1660: a no-op set (newContent unchanged) with a dict-valued field means the lossy
+        // frontmatter parser made the new value's projection equal the original's — the change
+        // did not apply (bites object-list fields like must_haves). Detection lives in the pure
+        // exported helper noOpObjectListSetError so the mutation gate (property/unit set) covers
+        // it — the cmd path itself is not in that set.
+        const noOpErr = noOpObjectListSetError(content, newContent, parsedValue);
+        if (noOpErr) {
+            output({ error: noOpErr, field }, raw, undefined);
+            return;
+        }
+        (0, shell_command_projection_cjs_1.platformWriteSync)(fullPath, newContent);
+        output({ updated: true, field, value: parsedValue }, raw, 'true');
+    });
 }
 /**
  * #1660: detect a frontmatter `set` that would be a silent no-op on a dict-valued field.
@@ -1778,14 +1876,13 @@ function cmdFrontmatterMerge(ctx, filePath, data, raw) {
         error('file and data required');
     }
     const fullPath = node_path_1.default.isAbsolute(filePath) ? filePath : node_path_1.default.join(cwd, filePath);
+    // One report for a missing file, made before the lock and again under it (the file can be
+    // removed while the command waits for the lock).
+    const reportMissing = () => { output({ error: 'File not found', path: filePath }, raw, undefined); };
     if (!node_fs_1.default.existsSync(fullPath)) {
-        output({ error: 'File not found', path: filePath }, raw, undefined);
+        reportMissing();
         return;
     }
-    const content = node_fs_1.default.readFileSync(fullPath, 'utf-8');
-    // Pass the resolved path so a truncated file is named in the diagnostic and deduplicated
-    // per file rather than per content digest (#1882, ADR-1411 wiring clause).
-    const fm = extractFrontmatter(content, fullPath);
     let mergeData;
     try {
         mergeData = JSON.parse(data);
@@ -1802,34 +1899,45 @@ function cmdFrontmatterMerge(ctx, filePath, data, raw) {
     }
     for (const key of Object.keys(mergeData))
         rejectControlCharacterFieldName(key);
-    // #1660 parity with `cmdFrontmatterSet`: a merged key that would flatten a lossy object-list
-    // field is refused before anything is written, reported in set's `{ error, field }` shape
-    // (found while implementing #5105).
-    // #6278: the document this merge would write, so a dotted key is checked against a map the
-    // same `--data` adds as well as one the file already holds, whatever the key order.
-    const merged = Object.assign(Object.create(null), fm);
-    for (const [key, value] of Object.entries(mergeData))
-        setOwnField(merged, key, value);
-    for (const [key, value] of Object.entries(mergeData)) {
-        // #6278 parity with `cmdFrontmatterSet`: a dotted key over a map is refused too.
-        const dottedErr = dottedFieldOverMapError(fm, key, 'merge', merged);
-        if (dottedErr) {
-            output({ error: dottedErr, code: FRONTMATTER_DOTTED_FIELD_OVER_MAP, field: key }, raw, undefined);
+    const fields = mergeData;
+    underStateMdLock(fullPath, () => {
+        const content = readTarget(fullPath);
+        if (content === null) {
+            reportMissing();
             return;
         }
-        const lossyErr = objectListFieldWouldLoseData(content, key, value);
-        if (lossyErr) {
-            output({ error: lossyErr, field: key }, raw, undefined);
-            return;
+        // Pass the resolved path so a truncated file is named in the diagnostic and deduplicated
+        // per file rather than per content digest (#1882, ADR-1411 wiring clause).
+        const fm = extractFrontmatter(content, fullPath);
+        // #1660 parity with `cmdFrontmatterSet`: a merged key that would flatten a lossy object-list
+        // field is refused before anything is written, reported in set's `{ error, field }` shape
+        // (found while implementing #5105).
+        // #6278: the document this merge would write, so a dotted key is checked against a map the
+        // same `--data` adds as well as one the file already holds, whatever the key order.
+        const merged = Object.assign(Object.create(null), fm);
+        for (const [key, value] of Object.entries(fields))
+            setOwnField(merged, key, value);
+        for (const [key, value] of Object.entries(fields)) {
+            // #6278 parity with `cmdFrontmatterSet`: a dotted key over a map is refused too.
+            const dottedErr = dottedFieldOverMapError(fm, key, 'merge', merged);
+            if (dottedErr) {
+                output({ error: dottedErr, code: FRONTMATTER_DOTTED_FIELD_OVER_MAP, field: key }, raw, undefined);
+                return;
+            }
+            const lossyErr = objectListFieldWouldLoseData(content, key, value);
+            if (lossyErr) {
+                output({ error: lossyErr, field: key }, raw, undefined);
+                return;
+            }
         }
-    }
-    for (const [key, value] of Object.entries(mergeData))
-        setOwnField(fm, key, value);
-    const newContent = spliceOrReportRefusal(content, fm, filePath, raw);
-    if (newContent === null)
-        return;
-    (0, shell_command_projection_cjs_1.platformWriteSync)(fullPath, newContent);
-    output({ merged: true, fields: Object.keys(mergeData) }, raw, 'true');
+        for (const [key, value] of Object.entries(fields))
+            setOwnField(fm, key, value);
+        const newContent = spliceOrReportRefusal(content, fm, filePath, raw);
+        if (newContent === null)
+            return;
+        (0, shell_command_projection_cjs_1.platformWriteSync)(fullPath, newContent);
+        output({ merged: true, fields: Object.keys(fields) }, raw, 'true');
+    });
 }
 function cmdFrontmatterValidate(ctx, filePath, schemaName, raw) {
     (0, project_context_cjs_1.requireProjectContext)(ctx, 'cmdFrontmatterValidate');
@@ -1944,6 +2052,7 @@ module.exports = {
     // objects produces the byte-identical string `extractFrontmatter` would have.
     flattenObjectListItem,
     FRONTMATTER_SCHEMAS,
+    PLAN_REQUIRED_FIELDS,
     cmdFrontmatterGet,
     cmdFrontmatterSet,
     cmdFrontmatterMerge,
@@ -1959,6 +2068,9 @@ module.exports = {
     frontmatterBlock,
     // #7010 / #5038: single owner of YAML Core Schema null-scalar classification under FAILSAFE_SCHEMA.
     isYamlNullScalar,
+    FRONTMATTER_NON_MAPPING_ROOT,
+    // #4863: the most line prefixes an unterminated block's key probe re-parses (a parity test pins the documented 32).
+    MAX_PREFIX_RETRIES,
     // #5105: the reader internals the writer (`frontmatter-splice.cts`) builds on. Not public
     // API — one bag, so the reader's public surface does not grow by eight names.
     spliceSeam: Object.freeze({

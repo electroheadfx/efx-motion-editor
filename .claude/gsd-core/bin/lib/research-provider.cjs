@@ -14,7 +14,7 @@
 // ---------------------------------------------------------------------------
 const PROVIDER_WATERFALL = {
     docs: ['context7', 'ref', 'jina', 'websearch'],
-    web: ['exa', 'tavily', 'perplexity', 'brave', 'serply', 'webrouter', 'websearch'],
+    web: ['exa', 'tavily', 'perplexity', 'brave', 'serply', 'keenable', 'webrouter', 'websearch'],
     scrape: ['firecrawl', 'jina'],
 };
 function authorityOf(provider) {
@@ -30,6 +30,7 @@ function authorityOf(provider) {
         case 'perplexity':
         case 'brave':
         case 'serply':
+        case 'keenable':
         case 'webrouter':
         case 'websearch':
             return 'web';
@@ -88,6 +89,7 @@ function providerAvailability(config) {
         ref: Boolean(cfg.ref_search),
         perplexity: Boolean(cfg.perplexity),
         serply: Boolean(cfg.serply_search),
+        keenable: Boolean(cfg.keenable_search),
         webrouter: Boolean(cfg.webrouter_search),
     };
 }

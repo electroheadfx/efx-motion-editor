@@ -15,6 +15,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.computeUiPlanGate = computeUiPlanGate;
 exports.evaluateUiPlanGate = evaluateUiPlanGate;
 const gate_verdict_cjs_1 = require("./gate-verdict.cjs");
+const gate_args_cjs_1 = require("./gate-args.cjs");
 const gate_phase_context_cjs_1 = require("./gate-phase-context.cjs");
 const ui_safety_gate_cjs_1 = require("./ui-safety-gate.cjs");
 const ui_frontend_evidence_cjs_1 = require("./ui-frontend-evidence.cjs");
@@ -77,7 +78,10 @@ function computeUiPlanGate(ctx, phase) {
 function evaluateUiPlanGate(input) {
     (0, project_context_cjs_1.requireProjectContext)(input.ctx, 'evaluateUiPlanGate');
     const ctx = input.ctx;
-    const phase = input.args[0] || '';
+    const read = (0, gate_args_cjs_1.readGateArgs)('ui-plan-gate', input.args);
+    if ('failure' in read)
+        return read;
+    const phase = read.words[0] ?? '';
     if (!phase) {
         return (0, gate_verdict_cjs_1.gateUsageFailure)(gate_verdict_cjs_1.GATE_FAILURE_CODE.SDK_MISSING_ARG, 'ui-plan-gate requires a phase argument: check ui-plan-gate <phase>');
     }

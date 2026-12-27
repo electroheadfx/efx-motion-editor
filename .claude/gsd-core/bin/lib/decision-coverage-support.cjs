@@ -49,12 +49,9 @@ const { scanPhasePlans } = planScanMod;
 const planningScopeMod = require("./planning-scope.cjs");
 const { SCOPE } = planningScopeMod;
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const planDocumentMod = require("./plan-document.cjs");
-const { parsePlanDocument } = planDocumentMod;
-// eslint-disable-next-line @typescript-eslint/no-require-imports
 const taskContentResolutionMod = require("./task-content-resolution.cjs");
 const project_context_cjs_1 = require("./project-context.cjs");
-const { resolveTaskContent, splitTrackerId, loadResolverCapabilities, isResolverFailure, contentTexts, } = taskContentResolutionMod;
+const { contentTexts, createTrackerResolver, listTrackerTasks, stripCommentsAndFences } = taskContentResolutionMod;
 // ─── Decision matching ────────────────────────────────────────────────────────
 function normalizePhrase(text) {
     // eslint-disable-next-line @typescript-eslint/no-base-to-string
@@ -157,16 +154,6 @@ function loadDecisionExtraction(contextPath) {
 }
 // ─── Plan surfaces scanned for a decision citation ────────────────────────────
 const DESIGNATED_HEADINGS_RE = /^#{1,6}\s+(?:must[_ ]haves?|truths?|tasks?|objective)\b/i;
-function stripCommentsAndFences(text) {
-    // HTML-comment stripping stays caller-side (the seam does not strip HTML comments).
-    // Stop-at-next-open body (ReDoS-safe, #2128); an UNCLOSED `<!--` does not match,
-    // so downstream tags are preserved (unlike a `(?:-->|$)` fallback, which would
-    // wipe to EOF and fail-close the decision-coverage gate).
-    const htmlStripped = text.replace(/<!--(?:(?!<!--)[\s\S])*?-->/g, ' ');
-    // Fenced-code stripping: delegate to the canonical CommonMark-correct seam.
-    // replaces the prior independent regex copy (```` ``` ``` ````  + `~~~ ~~~`).
-    return (0, markdown_sectionizer_cjs_1.stripFencedCode)(htmlStripped).text;
-}
 function extractPlanDesignatedSections(planContent) {
     if (!planContent)
         return '';
@@ -199,8 +186,7 @@ function extractPlanDesignatedSections(planContent) {
     parts.push((0, markdown_sectionizer_cjs_1.extractXmlTagBodies)(cleaned));
     return parts.join('\n\n');
 }
-/** Aggregate wall-clock budget for all resolver spawns in one gate run; registry load and each spawn's timeout are inside it (spawn timeouts are clamped to the remainder), so this is the true bound for resolver work. */
-exports.TRACKER_RESOLVE_BUDGET_MS = 120_000;
+exports.TRACKER_RESOLVE_BUDGET_MS = taskContentResolutionMod.TRACKER_RESOLVE_BUDGET_MS;
 const unreadable = (reason, span) => ({ kind: 'unreadable', reason, span });
 /**
  * Extra scannable text per plan (same index) from tracker-resolved task content; '' for plans without `tracker-id=`.
@@ -210,57 +196,19 @@ const unreadable = (reason, span) => ({ kind: 'unreadable', reason, span });
 function resolveTrackerBodies(ctx, planContents, deps = {}) {
     (0, project_context_cjs_1.requireProjectContext)(ctx, 'resolveTrackerBodies');
     let missingResolver = null;
-    let capabilities = null;
-    const seen = new Map();
-    const resolveFn = deps.resolveTaskContentFn ?? resolveTaskContent;
+    const resolver = createTrackerResolver(ctx, deps);
     const bodies = [];
-    const now = deps.now ?? (() => performance.now());
-    const startedAt = now();
     for (const raw of planContents) {
-        const content = stripCommentsAndFences(raw);
-        if (!/\btracker-id\s*=/i.test(content)) {
-            bodies.push('');
-            continue;
-        }
         const parts = [];
-        for (const task of parsePlanDocument(content).tasks) {
-            const trackerId = task.trackerId;
-            if (trackerId === null)
-                continue;
-            const cached = seen.get(trackerId);
-            if (cached) {
-                parts.push(...cached);
-                continue;
-            }
-            if (capabilities === null) {
-                try {
-                    capabilities = (deps.loadCapabilities ?? loadResolverCapabilities)(ctx);
-                }
-                catch (err) {
-                    return unreadable(`capability registry unreadable: ${err instanceof Error ? err.message : String(err)}`, trackerId);
-                }
-            }
-            // Floor: spawnSync rejects a fractional timeout, and a 0 timeout means unbounded, so a sub-ms remainder is a rejection.
-            const remainingMs = Math.floor(exports.TRACKER_RESOLVE_BUDGET_MS - (now() - startedAt));
-            if (remainingMs <= 0) {
-                return unreadable(`tracker resolution exceeded the ${exports.TRACKER_RESOLVE_BUDGET_MS} ms aggregate budget`, trackerId);
-            }
-            try {
-                const result = resolveFn({ trackerId, capabilities, timeoutOverrideMs: remainingMs });
-                if (result.kind === 'no-resolver') {
-                    missingResolver ??= { span: trackerId, reason: `no task-content resolver installed for tracker prefix "${splitTrackerId(trackerId)?.prefix}"` };
-                }
-                // Per field: an unclosed fence in one field must not swallow the rest.
-                const texts = result.kind === 'resolved' ? contentTexts(result.content).map(stripCommentsAndFences) : [];
-                seen.set(trackerId, texts);
-                parts.push(...texts);
-            }
-            catch (err) {
-                if (isResolverFailure(err)) {
-                    return unreadable(`tracker task content unresolved: ${err.message}`, trackerId);
-                }
-                throw err;
-            }
+        for (const { trackerId } of listTrackerTasks(raw, true)) {
+            const result = resolver.resolve(trackerId);
+            if (result.kind === 'failed')
+                return unreadable(result.reason, trackerId);
+            if (result.kind === 'no-resolver')
+                missingResolver ??= { span: trackerId, reason: result.reason };
+            // Per field: an unclosed fence in one field must not swallow the rest.
+            if (result.kind === 'resolved')
+                parts.push(...contentTexts(result.content).map(stripCommentsAndFences));
         }
         bodies.push(parts.join('\n'));
     }
@@ -301,13 +249,16 @@ function buildVerifyMessage(notHonored) {
  * The subjects and bodies of the PHASE'S OWN commits (#5164, ADR-5057 §4) — the evaluation-scope
  * resolver's commit set for `phaseDir`, not the last 200 commits of whatever branch is checked
  * out. A phase with no recorded task commits widens to the commits in its directory range (the
- * resolver says so); an unreadable phase or repository yields '' ("could not look"), and a git
- * failure on a non-git project dir writes nothing to the terminal.
+ * resolver says so); an unreadable phase or repository is `unreadable` with the reason, so "could
+ * not look" is not taken for "no messages" (#7317), and a git failure on a non-git project dir
+ * writes nothing to the terminal.
  */
 function phaseCommitMessages(ctx, phaseDir) {
     (0, project_context_cjs_1.requireProjectContext)(ctx, 'phaseCommitMessages');
     const scope = (0, gate_evaluation_scope_cjs_1.resolveEvaluationScope)(ctx, { kind: 'phase', phase: '', phaseDir }, { includeBody: true, includeFiles: false });
-    return scope.commits.map((c) => `${c.subject}\n${c.body ?? ''}`).join('\n');
+    if (scope.status === 'unresolvable')
+        return { kind: 'unreadable', reason: scope.reason ?? 'unresolvable' };
+    return (0, gate_evidence_cjs_1.evidenceFound)(scope.commits.map((c) => `${c.subject}\n${c.body ?? ''}`).join('\n'));
 }
 /** Cap on files read across all SUMMARYs, and on bytes read per file. */
 const MODIFIED_FILES_MAX_COUNT = 50;

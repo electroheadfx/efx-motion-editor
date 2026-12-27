@@ -25,6 +25,7 @@ exports.evaluateCodebaseDriftGate = evaluateCodebaseDriftGate;
 const node_fs_1 = __importDefault(require("node:fs"));
 const node_path_1 = __importDefault(require("node:path"));
 const gate_verdict_cjs_1 = require("./gate-verdict.cjs");
+const gate_args_cjs_1 = require("./gate-args.cjs");
 const gate_config_cjs_1 = require("./gate-config.cjs");
 const shell_command_projection_cjs_1 = require("./shell-command-projection.cjs");
 const runtime_slash_cjs_1 = require("./runtime-slash.cjs");
@@ -283,6 +284,9 @@ function evaluateCodebaseDriftGate(input) {
     // A non-context argument is a caller bug, not a "could not look" condition: it throws before the
     // non-blocking wrapper so it cannot be reported as an `unreadable` verdict.
     (0, project_context_cjs_1.requireProjectContext)(input.ctx, 'check verify-codebase-drift');
+    const read = (0, gate_args_cjs_1.readGateArgs)('verify-codebase-drift', input.args);
+    if ('failure' in read)
+        return read;
     // Non-blocking contract: a throw anywhere yields the non-blocking payload; the exit status says
     // "could not look" (#5170) rather than a clean exit 0.
     try {
