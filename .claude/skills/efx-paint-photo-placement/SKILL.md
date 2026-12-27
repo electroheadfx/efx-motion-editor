@@ -103,6 +103,15 @@ preview). Decal relief depth / normal / AO / the shade fold:
 - With Ignore paint mask OFF the photo counts as the mask: `uPhotoBase`
   weights the blank-paper gate union (`cs + ba*(1-cs)`) in the 18
   gate-bearing base consumers.
+- Pick path (quick 261227-ikj UAT round 2, the 67-UAT-2 amendment): the bake
+  stores the photo in the sheet's transmittance (white = no pigment), so a
+  painted placement's whites read alpha 0 and the pick fell through to the
+  paper fond. Where the SHEET has no pigment over a painted placement, the
+  1×1 picker and the Auto-color canvas source read the placement's graded
+  SOURCE pixel (`createPlacementPickSampler` / `placementSampler`); paint on
+  top still wins; the Auto-color Photo source reads the colour-reference
+  placement source where the placement has a pixel. Law detail:
+  `Skill("efx-paint-auto-color")`.
 
 ## UI and lifecycle
 
