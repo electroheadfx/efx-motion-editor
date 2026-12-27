@@ -1,6 +1,6 @@
 ---
 name: efx-paint-photo-placement
-description: EFX paint photo placement as a script event — the AquarellePhotoEvent payload event (kind 'photo', AQTL tag 3 / binary v12; fields blendMode, reliefDepth, colour grade), the Reference Paint handler (record placement → bake re-render, no purge), the look pipeline (stamp → colour grade → relief-shade fold shadeStampBytes with AO + presence mask → combine by coverage with blendMode), the bake photo compositor (engine dab law t_sheet x t_stamp^(1 - cover), captureCoverageFrame / combinePhotoByCoveragePixels), the commit law (plain coverage-composite — never the retired photo-under-sheet blend), per-key designation (DOCUMENT_PHOTO_DESIGNATION sentinel 0), the wireframe placeholder, delete → re-render. Keywords: photo placement, AquarellePhotoEvent, Reference Paint, photo under sheet, combinePhotoByCoveragePixels, captureCoverageFrame, reliefShade, shadeStampBytes, blendMode, reliefDepth, colour grade, applyReferenceColorGrade, AQTL v12, photoId, designation, zero-base floor, black photo holes, pow(0,0). Detail: references/photo-placement.md (seams, files, tests, UAT). Load before touching photo placements in the script, the bake photo compositor, the colour-grade / relief look, the capture of a photo frame, or the photo-object UI. Auto-color: efx-paint-auto-color; cache → editor display: efx-paint-editor-composite.
+description: EFX paint photo placement as a script event — the AquarellePhotoEvent payload event (kind 'photo', AQTL tag 3 / binary v12; fields blendMode, reliefDepth, colour grade), the Reference Paint handler (record placement → bake re-render, no purge), the look pipeline (stamp → colour grade → relief-shade fold shadeStampBytes with AO + presence mask → combine by coverage with blendMode), the bake photo compositor (engine dab law t_sheet x t_stamp^(1 - cover), captureCoverageFrame / combinePhotoByCoveragePixels), the commit law (plain coverage-composite — never the retired photo-under-sheet blend), per-key designation (DOCUMENT_PHOTO_DESIGNATION sentinel 0), the wireframe placeholder, delete → re-render. Keywords: photo placement, AquarellePhotoEvent, Reference Paint, photo under sheet, combinePhotoByCoveragePixels, captureCoverageFrame, reliefShade, shadeStampBytes, blendMode, reliefDepth, colour grade, applyReferenceColorGrade, AQTL v12, photoId, designation, zero-base floor, black photo holes, pow(0,0), photo reveal, photo reveal mode, aquarellePhotoRevealEnabled, hold to show photo, aquarellePhotoPeekHeld, PhysicsPaintPhotoPeekLayer, photo peek overlay. Detail: references/photo-placement.md (seams, files, tests, UAT). Load before touching photo placements in the script, the bake photo compositor, the colour-grade / relief look, the capture of a photo frame, or the photo-object UI. Auto-color: efx-paint-auto-color; cache → editor display: efx-paint-editor-composite.
 ---
 
 # EFX Paint — photo placement as a script event
@@ -113,6 +113,35 @@ preview). Decal relief depth / normal / AO / the shade fold:
   placement source where the placement has a pixel. Law detail:
   `Skill("efx-paint-auto-color")`.
 
+## Photo reveal mode + hold-to-peek (quick 261227-qi8)
+
+- **Photo reveal mode** — the Blend-over-photo law as a brush mode: the
+  `aquarellePhotoRevealEnabled` session signal (default OFF, never persisted),
+  the bare R toggle (`togglePhotoReveal` Studio action →
+  `toggleAquarellePhotoReveal`), the shared helpers `aquarelleStrokeTool()` /
+  `aquarelleStrokeParams()` feeding `applyLiveConfig` and
+  `snapshotAquarelleRecord`, and `handleVectorCommit` recording
+  `tool: snap.tool` (tool 'blender' with blendStrength 50 / dilution 50 /
+  blendIgnoreMask 100 on every record path — hand-painted and vector-commit;
+  zero payload change; lift untouched; non-surface responses inert; exclusive
+  with Auto-color).
+- **Hold-to-peek overlay** — `aquarellePhotoPeekHeld` (`view/aquarellePhotoPeek.ts`)
+  held by bare H through `hooks/useAquarellePhotoPeek.ts` (the Alt-hold picker
+  idiom: window capture keydown/keyup, release on keyup, window blur, document
+  visibilitychange hidden and unmount; modifiers, repeat and field targets
+  refused); `PhysicsPaintPhotoPeekLayer` draws the frame's placements
+  (`getAquarellePhotoEventsForFrame`) above the composite in the
+  `.physics-paint-photo-peek` seat beside the reference ghost, pointer-events
+  none, display-only — never the sheet, capture, export or flattened raster
+  (D-06); per placement `resolvePhotoPeekPlacement` (zoom = width /
+  projectWidth — the bake's `resolvePlacements` formula) then
+  `drawReferencePlacementGraded` with the placement's opacity and own grade
+  (hue/saturation/contrast/exposure); decode via
+  `physicPaintStore.getReferenceSourceBytes` → `getDecodedImage` (shared
+  decode-once cache — a pending decode draws nothing and re-fires on the
+  physicPaintVersion bump); inert without placements and during playback
+  (`shouldDrawPhotoPeek`).
+
 ## UI and lifecycle
 
 - Studio overlay: the placement renders as a **wireframe placeholder**
@@ -137,6 +166,7 @@ preview). Decal relief depth / normal / AO / the shade fold:
 
 - `pnpm --dir app exec vitest run src/components/physic-paint/roto/physicsPaintPhotoPlacementBake.test.ts src/components/physic-paint/roto/aquarelleCoverSeamContract.test.ts src/components/physic-paint/roto/physicsPaintReferenceColorGrade.test.ts src/components/physic-paint/view/PhysicsPaintPhotoReferenceDialog.test.ts`
 - `pnpm --dir app exec vitest run src/components/physic-paint/performance/scriptTimelineCodec.photo.test.ts src/components/physic-paint/roto/physicsPaintRotoScriptSchema.photo.test.ts src/components/physic-paint/view/aquarelleRecordState.photoEvent.test.ts src/stores/efxPaintStore.photoReference.test.ts src/efx-paint/document/efxPaintDocumentParsers.test.ts` (grade fields + AQTL v12 round-trip + parser legacy default)
+- `pnpm --dir app exec vitest run src/components/physic-paint/view/aquarellePhotoPeek.test.ts src/components/physic-paint/hooks/useAquarellePhotoPeek.test.ts src/components/physic-paint/view/PhysicsPaintPhotoPeekLayer.test.ts`
 - `pnpm --dir packages/efx-watercolor exec vitest run src/bake src/payload`
 - `pnpm --dir app exec tsc --noEmit`
 - after package `src` edits: rebuild (`pnpm --dir packages/efx-watercolor run build`, `pnpm --dir packages/efx-paint-host run build`)
