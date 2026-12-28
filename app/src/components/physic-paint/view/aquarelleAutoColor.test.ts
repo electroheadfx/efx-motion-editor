@@ -26,8 +26,10 @@ import {
   aquarelleAutoColorGridPx,
   aquarelleAutoColorResamplePx,
   aquarelleAutoColorSource,
+  aquarelleColorMode,
   aquarellePhotoRevealEnabled,
   autoColorResampleDue,
+  cycleAquarelleColorMode,
   hydrateAquarelleAutoColorOnce,
   lerpAutoColorHex,
   persistAquarelleAutoColor,
@@ -36,7 +38,6 @@ import {
   setAquarelleAutoColorResamplePx,
   setAquarelleAutoColorSource,
   setAquarellePhotoRevealEnabled,
-  toggleAquarellePhotoReveal,
 } from './aquarelleAutoColor';
 
 beforeEach(() => {
@@ -321,12 +322,47 @@ describe('aquarellePhotoRevealEnabled (quick 261227-qi8)', () => {
     }
   });
 
-  it('toggleAquarellePhotoReveal flips false -> true -> false', () => {
-    expect(aquarellePhotoRevealEnabled.peek()).toBe(false);
-    toggleAquarellePhotoReveal();
+  it('cycleAquarelleColorMode walks photo -> auto -> normal -> photo', async () => {
+    prefsBridge.save.mockResolvedValue(undefined);
+    expect(aquarelleColorMode()).toBe('normal');
+    // normal -> photo: session-only, persists nothing.
+    cycleAquarelleColorMode();
     expect(aquarellePhotoRevealEnabled.peek()).toBe(true);
-    toggleAquarellePhotoReveal();
+    expect(aquarelleAutoColorEnabled.peek()).toBe(false);
+    expect(aquarelleColorMode()).toBe('photo');
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(prefsBridge.save).not.toHaveBeenCalled();
+    // photo -> auto: clears the reveal, sets + persists Auto-color.
+    cycleAquarelleColorMode();
     expect(aquarellePhotoRevealEnabled.peek()).toBe(false);
+    expect(aquarelleAutoColorEnabled.peek()).toBe(true);
+    expect(aquarelleColorMode()).toBe('auto');
+    await vi.waitFor(() => expect(prefsBridge.save).toHaveBeenCalledTimes(1));
+    expect(prefsBridge.save).toHaveBeenLastCalledWith({ enabled: true, gridPx: 4, source: 'canvas', resamplePx: 0 });
+    // auto -> normal: clears + persists Auto-color.
+    cycleAquarelleColorMode();
+    expect(aquarelleAutoColorEnabled.peek()).toBe(false);
+    expect(aquarellePhotoRevealEnabled.peek()).toBe(false);
+    expect(aquarelleColorMode()).toBe('normal');
+    await vi.waitFor(() => expect(prefsBridge.save).toHaveBeenCalledTimes(2));
+    expect(prefsBridge.save).toHaveBeenLastCalledWith({ enabled: false, gridPx: 4, source: 'canvas', resamplePx: 0 });
+    // normal -> photo again: the cycle closes.
+    cycleAquarelleColorMode();
+    expect(aquarellePhotoRevealEnabled.peek()).toBe(true);
+    expect(aquarelleColorMode()).toBe('photo');
+  });
+
+  it('cycle from photo reveal with stored Auto-color ON lands on auto (reveal clears, Auto-color stays)', async () => {
+    prefsBridge.save.mockResolvedValue(undefined);
+    setAquarelleAutoColorEnabled(true);
+    setAquarellePhotoRevealEnabled(true);
+    expect(aquarelleColorMode()).toBe('photo');
+    cycleAquarelleColorMode();
+    expect(aquarellePhotoRevealEnabled.peek()).toBe(false);
+    expect(aquarelleAutoColorEnabled.peek()).toBe(true);
+    expect(aquarelleColorMode()).toBe('auto');
+    await vi.waitFor(() => expect(prefsBridge.save).toHaveBeenCalledTimes(1));
   });
 
   it('setAquarelleAutoColorEnabled(true) clears an ON reveal and turns Auto-color ON', () => {
@@ -354,15 +390,15 @@ describe('aquarellePhotoRevealEnabled (quick 261227-qi8)', () => {
     expect(aquarelleAutoColorEnabled.peek()).toBe(false);
   });
 
-  it('arming or toggling the reveal never changes Auto-color and queues no prefs save', async () => {
+  it('arming or clearing the reveal never changes Auto-color and queues no prefs save', async () => {
     setAquarelleAutoColorEnabled(true);
-    toggleAquarellePhotoReveal();
+    setAquarellePhotoRevealEnabled(true);
     expect(aquarellePhotoRevealEnabled.peek()).toBe(true);
     expect(aquarelleAutoColorEnabled.peek()).toBe(true);
     await Promise.resolve();
     await Promise.resolve();
     expect(prefsBridge.save).not.toHaveBeenCalled();
-    toggleAquarellePhotoReveal();
+    setAquarellePhotoRevealEnabled(false);
     await Promise.resolve();
     await Promise.resolve();
     expect(prefsBridge.save).not.toHaveBeenCalled();

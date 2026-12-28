@@ -4291,10 +4291,10 @@ describe('261019-mj2 Task 3 direct-paint auto-key self-promotion', () => {
     expect(moveSlice.indexOf('if (aquarellePhotoRevealEnabled.peek()) return;')).toBeLessThan(
       moveSlice.indexOf('const resamplePx = aquarelleAutoColorResamplePx.peek();'),
     );
-    // Bare R wiring: the Studio handler and its single actions-literal entry.
-    expect(studio).toContain('const handleTogglePhotoReveal = useCallback(() => {');
-    expect(studio).toContain('toggleAquarellePhotoReveal();');
-    expect(countOccurrences(studio, 'togglePhotoReveal: handleTogglePhotoReveal,')).toBe(1);
+    // Bare R wiring: the Studio colour-mode cycle handler and its single actions-literal entry.
+    expect(studio).toContain('const handleCycleColorMode = useCallback(() => {');
+    expect(studio).toContain('cycleAquarelleColorMode();');
+    expect(countOccurrences(studio, 'cycleColorMode: handleCycleColorMode,')).toBe(1);
     // The original auto-color guard count stays one.
     expect(countOccurrences(studio, 'if (!aquarelleAutoColorEnabled.peek()) return;')).toBe(1);
   });

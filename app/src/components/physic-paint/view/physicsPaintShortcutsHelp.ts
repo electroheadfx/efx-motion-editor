@@ -50,8 +50,9 @@ export const PHYSICS_PAINT_SHORTCUT_GROUPS: ShortcutGroup[] = [
       {keys: 'F', description: 'Flash-dry the sheet'},
       {keys: 'S', description: 'Toggle Script / Pixel recording'},
       {keys: 'C', description: 'Clear the current frame'},
-      // quick 261227-qi8: photo-reveal brush mode (bare R) and hold-to-peek (bare H).
-      {keys: 'R', description: 'Toggle photo reveal'},
+      // 2026-12-28 UAT round 4: bare R cycles photo reveal -> Auto-color ->
+      // normal colour; bare H holds to show the photo (quick 261227-qi8).
+      {keys: 'R', description: 'Cycle colour mode: photo reveal → Auto-color → normal'},
       {keys: 'H', description: 'Hold to show photo'},
     ],
   },

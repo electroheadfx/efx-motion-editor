@@ -118,7 +118,7 @@ import {
   sampleAquarelleStackColorGrid,
   toggleAquarellePickerLatched,
 } from './view/aquarelleColorPicker';
-import { aquarelleAutoColorEnabled, aquarelleAutoColorGridPx, aquarelleAutoColorResamplePx, aquarelleAutoColorSource, aquarellePhotoRevealEnabled, autoColorResampleDue, deactivateAquarelleAutoColorForManualPick, lerpAutoColorHex, toggleAquarellePhotoReveal } from './view/aquarelleAutoColor';
+import { aquarelleAutoColorEnabled, aquarelleAutoColorGridPx, aquarelleAutoColorResamplePx, aquarelleAutoColorSource, aquarellePhotoRevealEnabled, autoColorResampleDue, cycleAquarelleColorMode, deactivateAquarelleAutoColorForManualPick, lerpAutoColorHex } from './view/aquarelleAutoColor';
 import { useAquarelleColorPicker } from './hooks/useAquarelleColorPicker';
 import { useAquarellePhotoPeek } from './hooks/useAquarellePhotoPeek';
 import { createPhotoPickSampler, createPlacementPickSampler } from './view/aquarellePhotoPick';
@@ -2879,10 +2879,10 @@ export function PhysicsPaintStudio() {
     // quick 261121-mtu: the ONE tool-pick seam (same as the rail and the row).
     selectAquarellePaintTool(tool);
   }, []);
-  // quick 261227-qi8: bare R — the reveal toggle is session-only, exclusive
-  // with Auto-color (turning Auto-color ON clears it).
-  const handleTogglePhotoReveal = useCallback(() => {
-    toggleAquarellePhotoReveal();
+  // 2026-12-28 UAT round 4: bare R cycles the paint colour mode — photo
+  // reveal -> Auto-color -> normal colour (cycleAquarelleColorMode).
+  const handleCycleColorMode = useCallback(() => {
+    cycleAquarelleColorMode();
   }, []);
   // Quick 261217-lze: the shared pick plumbing — the live engine export, the
   // store's beneath composite and the photo sampler — extracted so the 1×1
@@ -7713,8 +7713,8 @@ export function PhysicsPaintStudio() {
       },
       selectAquarelleTool: handleSelectAquarelleTool,
       toggleAquarellePicker: handleToggleAquarellePicker,
-      // quick 261227-qi8: bare R toggles the photo-reveal brush mode.
-      togglePhotoReveal: handleTogglePhotoReveal,
+      // 2026-12-28 UAT round 4: bare R cycles the paint colour mode.
+      cycleColorMode: handleCycleColorMode,
       // 61-08 (D-05): bare V toggles the vector pen — the same module action
       // the rail button calls, so the two surfaces can never disagree.
       toggleVectorPen: vectorPathSession.toggleVectorPen,

@@ -117,8 +117,9 @@ preview). Decal relief depth / normal / AO / the shade fold:
 
 - **Photo reveal mode** — the photo-print stroke (quick 261228-fmr): the
   `aquarellePhotoRevealEnabled` session signal (default OFF, never persisted),
-  the bare R toggle (`togglePhotoReveal` Studio action →
-  `toggleAquarellePhotoReveal`). While ON (active tool not lift)
+  reached by the bare R colour-mode cycle (`cycleColorMode` Studio action →
+  `cycleAquarelleColorMode`: photo reveal → Auto-color → normal colour;
+  `aquarelleColorMode()` reads the active mode). While ON (active tool not lift)
   `aquarelleStrokeTool()` returns `'photoPrint'` and `aquarelleStrokeParams()`
   returns the live `aquarelleParams.value` bag unchanged
   (`PHOTO_REVEAL_BLEND_PARAMS` deleted); the engine tool `'photoPrint'`

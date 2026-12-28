@@ -84,8 +84,8 @@ function actions() {
     toggleAquarellePicker: vi.fn(),
     // 61-08 (D-05): the vector pen latch.
     toggleVectorPen: vi.fn(),
-    // quick 261227-qi8: bare R toggles the photo-reveal brush mode.
-    togglePhotoReveal: vi.fn(),
+    // 2026-12-28 UAT round 4: bare R cycles photo reveal -> Auto-color -> normal.
+    cycleColorMode: vi.fn(),
   };
 }
 
@@ -977,10 +977,10 @@ describe('61-08 (D-05) vector pen shortcut (V)', () => {
   });
 });
 
-describe('quick 261227-qi8 photo-reveal shortcut (R)', () => {
-  it('toggles photo reveal on a bare r key and consumes it', () => {
+describe('2026-12-28 UAT round 4 colour-mode cycle shortcut (R)', () => {
+  it('cycles the colour mode on a bare r key and consumes it', () => {
     const { handlers, preventDefault } = dispatch('r', new TestHTMLElement('canvas') as unknown as EventTarget);
-    expect(handlers.togglePhotoReveal).toHaveBeenCalledOnce();
+    expect(handlers.cycleColorMode).toHaveBeenCalledOnce();
     expect(preventDefault).toHaveBeenCalledOnce();
   });
 
@@ -990,7 +990,7 @@ describe('quick 261227-qi8 photo-reveal shortcut (R)', () => {
       new TestHTMLElement('canvas') as unknown as EventTarget,
       { shiftKey: true },
     );
-    expect(handlers.togglePhotoReveal).not.toHaveBeenCalled();
+    expect(handlers.cycleColorMode).not.toHaveBeenCalled();
     expect(preventDefault).not.toHaveBeenCalled();
   });
 
@@ -1001,14 +1001,14 @@ describe('quick 261227-qi8 photo-reveal shortcut (R)', () => {
         new TestHTMLElement('canvas') as unknown as EventTarget,
         overrides,
       );
-      expect(handlers.togglePhotoReveal).not.toHaveBeenCalled();
+      expect(handlers.cycleColorMode).not.toHaveBeenCalled();
       expect(preventDefault).not.toHaveBeenCalled();
     }
   });
 
   it('ignores r typed into a text field', () => {
     const { handlers, preventDefault } = dispatch('r', new TestHTMLElement('input') as unknown as EventTarget);
-    expect(handlers.togglePhotoReveal).not.toHaveBeenCalled();
+    expect(handlers.cycleColorMode).not.toHaveBeenCalled();
     expect(preventDefault).not.toHaveBeenCalled();
   });
 });

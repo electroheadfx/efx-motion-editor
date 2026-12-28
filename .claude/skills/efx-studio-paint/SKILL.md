@@ -1,6 +1,6 @@
 ---
 name: efx-studio-paint
-description: EFX Motion Studio paint engine — entry point and skill router for every paint/compositing change (Physic Paint, Studio watercolor washes, acrylic bristle media). Owns the one dab law (pigment replacement with coverage, the Body cliff) and routes to the focused paint skills (router table in SKILL.md): efx-paint-edge-layer, efx-paint-fibers, efx-paint-emboss-light, efx-paint-solid-bristle, efx-paint-parity-cache, efx-paint-photo-placement, efx-paint-decal-relief, efx-paint-auto-color, efx-paint-editor-composite. Keywords: paint, Studio, Physic Paint, watercolor, acrylic, bristle, compositing, live vs committed, capture merge, auto-color, photo placement, Blend tool, Blender tool, blendStrength, dilution, blendLaw, blendSpread, uBlend, pigment-free Medium stroke, dabBlend, blendIgnoreMask, uBlendIgnoreMask, Ignore paint mask, photo placement pickup canvas, photoBaseBound, uPhotoBase, photoBaseRaster, basePickupActive, relief, emboss, edge layer, parity, photo reveal, photo reveal mode, aquarellePhotoRevealEnabled, toggleAquarellePhotoReveal, photo reveal brush mode, hold to show photo, bare R photo reveal, photoPrint, setPhotoBase, photo base, ForegroundBackgroundSwatch, ImagePlus. Load FIRST before touching the aquarelle engine (@efxlab/efx-watercolor), its Studio layers, the key/sheet path, the capture merge, brush/mutation recording, medium records, or anything that changes what the paint looks like.
+description: EFX Motion Studio paint engine — entry point and skill router for every paint/compositing change (Physic Paint, Studio watercolor washes, acrylic bristle media). Owns the one dab law (pigment replacement with coverage, the Body cliff) and routes to the focused paint skills (router table in SKILL.md): efx-paint-edge-layer, efx-paint-fibers, efx-paint-emboss-light, efx-paint-solid-bristle, efx-paint-parity-cache, efx-paint-photo-placement, efx-paint-decal-relief, efx-paint-auto-color, efx-paint-editor-composite. Keywords: paint, Studio, Physic Paint, watercolor, acrylic, bristle, compositing, live vs committed, capture merge, auto-color, photo placement, Blend tool, Blender tool, blendStrength, dilution, blendLaw, blendSpread, uBlend, pigment-free Medium stroke, dabBlend, blendIgnoreMask, uBlendIgnoreMask, Ignore paint mask, photo placement pickup canvas, photoBaseBound, uPhotoBase, photoBaseRaster, basePickupActive, relief, emboss, edge layer, parity, photo reveal, photo reveal mode, aquarellePhotoRevealEnabled, cycleAquarelleColorMode, aquarelleColorMode, photo reveal brush mode, hold to show photo, bare R colour mode cycle, photoPrint, setPhotoBase, photo base, ForegroundBackgroundSwatch, ImagePlus. Load FIRST before touching the aquarelle engine (@efxlab/efx-watercolor), its Studio layers, the key/sheet path, the capture merge, brush/mutation recording, medium records, or anything that changes what the paint looks like.
 ---
 
 # EFX Studio Paint — core law and skill router
@@ -300,8 +300,9 @@ Consequences, and they are not negotiable:
   evidence). **Photo reveal mode (quick 261227-qi8; photo print 261228-fmr):**
   the session signal `aquarellePhotoRevealEnabled` (beside
   `aquarelleAutoColorEnabled` in `view/aquarelleAutoColor.ts`; default OFF,
-  never persisted) toggled by bare R (`togglePhotoReveal` in
-  `physicsPaintStudioKeyboard.ts`, wired to `toggleAquarellePhotoReveal`).
+  never persisted) cycled by bare R (`cycleColorMode` in
+  `physicsPaintStudioKeyboard.ts`, wired to `cycleAquarelleColorMode`:
+  photo reveal → Auto-color → normal colour).
   While ON and the active tool is not lift, `aquarelleStrokeTool()` returns
   `'photoPrint'` and `aquarelleStrokeParams()` returns the live
   `aquarelleParams.value` bag unchanged; the engine `case 'photoPrint'`

@@ -77,9 +77,40 @@ export function setAquarellePhotoRevealEnabled(next: boolean): void {
   aquarellePhotoRevealEnabled.value = next;
 }
 
-/** quick 261227-qi8 — bare R: flip the photo-reveal brush mode. */
-export function toggleAquarellePhotoReveal(): void {
-  setAquarellePhotoRevealEnabled(!aquarellePhotoRevealEnabled.peek());
+/**
+ * 2026-12-28 (photo-reveal UAT round 4) — the three paint colour modes:
+ * 'photo' (photo reveal ON — the photo-print stroke), 'auto' (Auto-color ON,
+ * reveal OFF — press-time colour sampling) and 'normal' (both OFF — the manual
+ * foreground colour). Reveal wins while both flags are ON (the mode-switch
+ * flip law leaves the stored Auto-color state untouched under reveal).
+ */
+export type AquarelleColorMode = 'photo' | 'auto' | 'normal';
+
+export function aquarelleColorMode(): AquarelleColorMode {
+  if (aquarellePhotoRevealEnabled.peek()) return 'photo';
+  return aquarelleAutoColorEnabled.peek() ? 'auto' : 'normal';
+}
+
+/**
+ * 2026-12-28 (photo-reveal UAT round 4) — bare R cycles the colour mode:
+ * photo reveal -> Auto-color -> normal colour. Entering Auto-color clears the
+ * reveal and persists the Auto-color pref (the mode switch's flip law);
+ * leaving Auto-color clears it and persists; entering photo reveal stays
+ * session-only (never persists, the stored Auto-color state untouched).
+ */
+export function cycleAquarelleColorMode(): void {
+  switch (aquarelleColorMode()) {
+    case 'photo':
+      setAquarelleAutoColorEnabled(true);
+      persistAquarelleAutoColor();
+      return;
+    case 'auto':
+      setAquarelleAutoColorEnabled(false);
+      persistAquarelleAutoColor();
+      return;
+    default:
+      setAquarellePhotoRevealEnabled(true);
+  }
 }
 
 export function setAquarelleAutoColorGridPx(next: AutoColorGridPx): void {
