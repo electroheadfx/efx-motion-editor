@@ -84,8 +84,8 @@ const COLOR_STOPS_FIRST_STOP = 83;
 const TWO_STOP_SECOND_I = COLOR_STOPS_FIRST_STOP + 7;
 
 describe('AQTL v14 colorStops (quick 261227-ikj)', () => {
-  it('pins the version constant at 14', () => {
-    expect(SCRIPT_TIMELINE_BINARY_VERSION).toBe(14);
+  it('pins the version constant at 15', () => {
+    expect(SCRIPT_TIMELINE_BINARY_VERSION).toBe(15);
   });
 
   it('round-trips stops (i 0 and 8) preserving i and lowercase hex; absent stays absent', () => {
@@ -207,7 +207,7 @@ describe('AQTL v14 colorStops (quick 261227-ikj)', () => {
       upgraded.byteOffset,
       upgraded.byteLength,
     );
-    expect(upgradedView.getUint16(4, true)).toBe(14);
+    expect(upgradedView.getUint16(4, true)).toBe(15);
     expect(upgraded).toEqual(MINIMAL_BYTES);
   });
 

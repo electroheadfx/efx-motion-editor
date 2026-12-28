@@ -851,34 +851,25 @@ export function aquarelleActiveCanonicalSize(): number {
 }
 
 /**
- * quick 261227-qi8 — photo-reveal brush mode routing (the settled law).
+ * quick 261228-fmr — photo-reveal photo-print routing (the photo-print law).
  * While `aquarellePhotoRevealEnabled` is ON the active Medium stroke is the
- * shipped 261227-e2b Blend-over-photo stroke: zero payload — the recorded
- * stroke is the Blend record `tool: 'blender'` with the canonical blend params
- * (blendStrength 50, dilution 50, blendIgnoreMask 100). Live engine and record
- * snapshot read these two helpers so they can never disagree. Lift is never
- * converted; reveal OFF returns the active tool and the live params reference
- * byte-identically.
+ * photo-print tool `'photoPrint'`: the recorded stroke keeps the live parameter
+ * bag unchanged — the photo-print dab reads the photo base, not a param
+ * override. Live engine and record snapshot read these two helpers so they can
+ * never disagree. Lift is never converted; reveal OFF returns the active tool
+ * and the live params reference byte-identically.
  */
-const PHOTO_REVEAL_BLEND_PARAMS = Object.freeze({
-  blendStrength: 50,
-  dilution: 50,
-  blendIgnoreMask: 100,
-});
 
-/** quick 261227-qi8 — the recorded/live tool: 'blender' under reveal, else the active tool. */
+/** quick 261228-fmr — the recorded/live tool: 'photoPrint' under reveal, else the active tool. */
 export function aquarelleStrokeTool(): AquarelleTool {
   return aquarellePhotoRevealEnabled.peek() && aquarelleActiveTool.value !== 'lift'
-    ? 'blender'
+    ? 'photoPrint'
     : aquarelleActiveTool.value;
 }
 
-/** quick 261227-qi8 — the live params: canonical blend params merged under reveal, else the live bag. */
+/** quick 261228-fmr — the live params bag in every state (photo-print reads the photo base, no overlay). */
 export function aquarelleStrokeParams(): AquarelleGlobalParams {
-  if (!aquarellePhotoRevealEnabled.peek() || aquarelleActiveTool.value === 'lift') {
-    return aquarelleParams.value;
-  }
-  return { ...aquarelleParams.value, ...PHOTO_REVEAL_BLEND_PARAMS };
+  return aquarelleParams.value;
 }
 
 /**
@@ -3864,6 +3855,43 @@ export function getAquarellePhotoEventsForFrame(
   return payloadTimeline.filter(
     (event): event is AquarellePhotoEvent =>
       isAquarellePhotoEvent(event) && event.playFrame === playFrame,
+  );
+}
+
+/**
+ * quick 261228-fmr — the recorded photo placements PRECEDING one payload
+ * event, in payload order. Cumulative, never frame-anchored: a placement
+ * recorded on any frame stays in effect for every later stroke until the next
+ * placement supersedes it, and a placement recorded after the event is
+ * excluded. No argument returns every recorded placement. `indexOf` works
+ * because `getAquarelleEventsForFrame` returns the same payloadTimeline entry
+ * objects. (`getAquarellePhotoEventsForFrame` stays for the peek overlay /
+ * Apply path.)
+ */
+export function getAquarellePhotoEventsBefore(
+  event?: AquarellePayloadEvent,
+): readonly AquarellePhotoEvent[] {
+  if (event === undefined) return getRecordedAquarellePhotoEvents();
+  const index = payloadTimeline.indexOf(event);
+  if (index <= 0) return [];
+  return payloadTimeline.slice(0, index).filter(isAquarellePhotoEvent);
+}
+
+/**
+ * quick 261228-fmr — the frame's recorded photo-print strokes, in payload
+ * order. The frame's script gate for the live photo-base sync: Dry, photo and
+ * non-photoPrint strokes are excluded. Cumulative payload-order selector, not
+ * frame-anchored (its placements come from `getAquarellePhotoEventsBefore` of
+ * the frame's last photoPrint stroke).
+ */
+export function getAquarellePhotoPrintStrokesForFrame(
+  playFrame: number,
+): readonly AquarellePayloadEvent[] {
+  return getAquarelleEventsForFrame(playFrame).filter(
+    (event) =>
+      !isAquarelleDryEvent(event) &&
+      !isAquarellePhotoEvent(event) &&
+      (event.engine as AquarelleStrokePayload).tool === 'photoPrint',
   );
 }
 

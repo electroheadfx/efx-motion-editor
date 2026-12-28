@@ -85,7 +85,8 @@ interface StrokeSpec {
   // `watercolor` at code 4 and keeps the legacy 0-3 values frozen.
   // quick 261225-hvk: the rail Pen left the studio — code 2 is reused by the
   // Blender (clean break: a legacy rail-pen snapshot decodes as blender).
-  tool: 'brush' | 'watercolor' | 'water' | 'blender' | 'lift';
+  // quick 261228-fmr: `photoPrint` appends at code 5.
+  tool: 'brush' | 'watercolor' | 'water' | 'blender' | 'lift' | 'photoPrint';
   params: Record<string, number>;
   mutationId?: number;
   diffusionFrames?: number;
@@ -230,7 +231,9 @@ const TOTAL_POINTS = 3 + 17 + 64 + 100 + 1;
 // break) — the JSON grows 4 bytes ('pen' → 'blender'): 18068 + 4 = 18072;
 // the binary tool slot is unchanged.
 // quick 261227-ikj: AQTL v14 adds one colorStops presence byte per stroke
-// (5 in FIXTURE): 3772 + 5 = 3777; the JSON baseline is unchanged.
+// (5 in FIXTURE): 3772 + 5 = 3777.
+// quick 261228-fmr: AQTL v15 appends tool code 5 only — no wire-layout
+// change, so the binary length stays 3777; the JSON baseline is unchanged.
 const JSON_BYTE_LENGTH = 18072;
 const BINARY_BYTE_LENGTH = 3777;
 const MEASURED_RATIO = 4.78;
@@ -253,7 +256,7 @@ function expectedCode(run: () => unknown): ScriptTimelineCodecErrorCode | 'no-th
 
 // ---------------------------------------------------------------------------
 // Minimal one-stroke buffer: a documented fixed layout so corrupt-byte tests
-// can address exact fields. Header 24 bytes, then (AQTL v14):
+// can address exact fields. Header 24 bytes, then (AQTL v15):
 //   24 kind | 25 mutation presence | 26 play presence | 27 ticks | 31 cuisson
 //   35 traceSeed | 39 recordedOrder(f64) | 47 brushId len | 49 brushId
 //   50 color presence | 51 overrides mask | 52 engine tool
@@ -396,11 +399,21 @@ describe('payload tool codes (quick 261121-mtu)', () => {
     expect(asStroke(fromBinary!).engine.tool).toBe('blender');
   });
 
-  it('keeps the four legacy codes 0-3 and appends watercolor at 4', () => {
+  // quick 261228-fmr: the photo-print reveal tool appends at code 5.
+  it('round-trips a photoPrint stroke through both codecs', () => {
+    const stroke = makeStroke({ ...STROKE_A, tool: 'photoPrint' }, 2);
+    const [fromJson] = decodeScriptTimelineJson(encodeScriptTimelineJson([stroke]));
+    expect(asStroke(fromJson!).engine.tool).toBe('photoPrint');
+    const [fromBinary] = decodeScriptTimelineBinary(encodeScriptTimelineBinary([stroke]));
+    expect(asStroke(fromBinary!).engine.tool).toBe('photoPrint');
+  });
+
+  it('keeps the four legacy codes 0-3 and appends watercolor at 4 then photoPrint at 5', () => {
     // Appending (never inserting) is the stored-project contract: every code
     // a shipped script already carries keeps its numeric value. quick
-    // 261225-hvk reuses code 2 for the Blender (the rail Pen's slot).
-    const codes = (['brush', 'water', 'blender', 'lift', 'watercolor'] as const).map((tool) => {
+    // 261225-hvk reuses code 2 for the Blender (the rail Pen's slot); quick
+    // 261228-fmr appends photoPrint at code 5.
+    const codes = (['brush', 'water', 'blender', 'lift', 'watercolor', 'photoPrint'] as const).map((tool) => {
       const base = minimalStroke();
       const stroke = { ...base, engine: { ...base.engine, tool } };
       return [tool, encodeScriptTimelineBinary([stroke])[MINIMAL_TOOL_OFFSET]];
@@ -411,6 +424,7 @@ describe('payload tool codes (quick 261121-mtu)', () => {
       ['blender', 2],
       ['lift', 3],
       ['watercolor', 4],
+      ['photoPrint', 5],
     ]);
   });
 });
@@ -453,14 +467,14 @@ describe('JSON baseline codec', () => {
 describe('AQTL packed binary codec', () => {
   it('pins the magic/version constants', () => {
     expect(SCRIPT_TIMELINE_BINARY_MAGIC).toBe('AQTL');
-    // quick 261227-ikj: AQTL v14 is the one encoded version (appends the
-    // per-stroke colorStops marker after solidPressureSize); v13
-    // (color-stops-less), v12 (pressure-size-less), v11 (saturation-less),
-    // v10 (grade-less), v9 (relief-depth-less),
-    // v8 (blend-mode-less), v7 (photo-less), v6 (offset-less), v5
-    // (tip-marker-less), v4 (hidden-less) and v3 (rotation-less) are read,
-    // and v1/v2 are refused below.
-    expect(SCRIPT_TIMELINE_BINARY_VERSION).toBe(14);
+    // quick 261228-fmr: AQTL v15 is the one encoded version (appends tool
+    // code 5 for photoPrint only — v14 is the colour-stops predecessor still
+    // read); v14 (tool-code-5-less), v13 (color-stops-less), v12
+    // (pressure-size-less), v11 (saturation-less), v10 (grade-less),
+    // v9 (relief-depth-less), v8 (blend-mode-less), v7 (photo-less),
+    // v6 (offset-less), v5 (tip-marker-less), v4 (hidden-less) and v3
+    // (rotation-less) are read, and v1/v2 are refused below.
+    expect(SCRIPT_TIMELINE_BINARY_VERSION).toBe(15);
     expect(POINT_UV_STEP).toBeCloseTo(1 / 65535, 12);
     expect(POINT_DEGREE_STEP).toBeCloseTo(0.02, 12);
   });
@@ -1204,7 +1218,7 @@ describe('AQTL fail-closed validation', () => {
     expect('solidPressureSize' in asStroke(decoded[0]!).engine).toBe(false);
     expect('colorStops' in asStroke(decoded[0]!).engine).toBe(false);
 
-    // The encoder still writes v14: the next save upgrades the body, and a
+    // The encoder writes v15: the next save upgrades the body, and a
     // rotation-less, visible stroke lands byte-identical to its v3 content
     // plus the six presence bytes.
     const upgraded = encodeScriptTimelineBinary(decoded);
@@ -1213,7 +1227,7 @@ describe('AQTL fail-closed validation', () => {
       upgraded.byteOffset,
       upgraded.byteLength,
     );
-    expect(upgradedView.getUint16(4, true)).toBe(14);
+    expect(upgradedView.getUint16(4, true)).toBe(15);
     expect(upgraded).toEqual(MINIMAL_BYTES);
   });
 
@@ -1388,7 +1402,7 @@ describe('AQTL v5 hidden-stroke marker (quick 261130-rvr)', () => {
     expect('solidPressureSize' in asStroke(decoded[0]!).engine).toBe(false);
     expect('colorStops' in asStroke(decoded[0]!).engine).toBe(false);
 
-    // The encoder writes v14: the next save upgrades the body, and an
+    // The encoder writes v15: the next save upgrades the body, and an
     // unmarked stroke lands byte-identical to its v4 content plus the five
     // presence bytes.
     const upgraded = encodeScriptTimelineBinary(decoded);
@@ -1397,7 +1411,7 @@ describe('AQTL v5 hidden-stroke marker (quick 261130-rvr)', () => {
       upgraded.byteOffset,
       upgraded.byteLength,
     );
-    expect(upgradedView.getUint16(4, true)).toBe(14);
+    expect(upgradedView.getUint16(4, true)).toBe(15);
     expect(upgraded).toEqual(MINIMAL_BYTES);
   });
 
@@ -1503,7 +1517,7 @@ describe('AQTL v6 tipStrokeAnchored marker (quick 261203-h8x)', () => {
     expect('solidPressureSize' in asStroke(decoded[0]!).engine).toBe(false);
     expect('colorStops' in asStroke(decoded[0]!).engine).toBe(false);
 
-    // The encoder writes v14: the next save upgrades the body, and an
+    // The encoder writes v15: the next save upgrades the body, and an
     // unmarked stroke lands byte-identical to its v5 content plus the four
     // presence bytes.
     const upgraded = encodeScriptTimelineBinary(decoded);
@@ -1512,7 +1526,7 @@ describe('AQTL v6 tipStrokeAnchored marker (quick 261203-h8x)', () => {
       upgraded.byteOffset,
       upgraded.byteLength,
     );
-    expect(upgradedView.getUint16(4, true)).toBe(14);
+    expect(upgradedView.getUint16(4, true)).toBe(15);
     expect(upgraded).toEqual(MINIMAL_BYTES);
   });
 
@@ -1542,7 +1556,7 @@ describe('AQTL v6 tipStrokeAnchored marker (quick 261203-h8x)', () => {
     expect('solidPressureSize' in asStroke(decoded[0]!).engine).toBe(false);
     expect('colorStops' in asStroke(decoded[0]!).engine).toBe(false);
 
-    // The encoder writes v14: the next save upgrades the body, and an
+    // The encoder writes v15: the next save upgrades the body, and an
     // absent-offset stroke lands byte-identical to its v6 content plus the
     // three 0 presence bytes.
     const upgraded = encodeScriptTimelineBinary(decoded);
@@ -1551,7 +1565,7 @@ describe('AQTL v6 tipStrokeAnchored marker (quick 261203-h8x)', () => {
       upgraded.byteOffset,
       upgraded.byteLength,
     );
-    expect(upgradedView.getUint16(4, true)).toBe(14);
+    expect(upgradedView.getUint16(4, true)).toBe(15);
     expect(upgraded).toEqual(MINIMAL_BYTES);
   });
 });
@@ -1583,7 +1597,7 @@ describe('AQTL v13 solidPressureSize marker (pressure-size-rerender)', () => {
     expect('solidPressureSize' in asStroke(decoded[0]!).engine).toBe(false);
     expect('colorStops' in asStroke(decoded[0]!).engine).toBe(false);
 
-    // The encoder writes v14: the next save upgrades the body, and an
+    // The encoder writes v15: the next save upgrades the body, and an
     // unmarked stroke lands byte-identical to its v7 content plus the two
     // presence bytes.
     const upgraded = encodeScriptTimelineBinary(decoded);
@@ -1592,7 +1606,7 @@ describe('AQTL v13 solidPressureSize marker (pressure-size-rerender)', () => {
       upgraded.byteOffset,
       upgraded.byteLength,
     );
-    expect(upgradedView.getUint16(4, true)).toBe(14);
+    expect(upgradedView.getUint16(4, true)).toBe(15);
     expect(upgraded).toEqual(MINIMAL_BYTES);
   });
 });

@@ -30,10 +30,14 @@ import {
   aquarelleStrokeSerial,
   aquarelleStrokeTool,
   aquarelleToolOverrides,
+  emitAquarelleDry,
+  getAquarellePhotoEventsBefore,
+  getAquarellePhotoPrintStrokesForFrame,
   getAquarelleStrokeKeyAnchors,
   getRecordedAquarelleDryEvents,
   getRecordedAquarellePayloadTimeline,
   getRecordedAquarelleStroke,
+  recordAquarellePhotoPlacement,
   recordAquarelleStroke,
   resetAquarelleRecordState,
   restoreAquarelleRecordTimeline,
@@ -334,19 +338,21 @@ describe('quick 261116-rp — a reopen keeps the raw pointer timing', () => {
   });
 });
 
-// quick 261227-qi8 — photo-reveal stroke routing: reveal ON routes the active
-// Medium stroke to the shipped 261227-e2b Blend record (tool 'blender',
-// blendStrength 50 / dilution 50 / blendIgnoreMask 100); lift and reveal OFF
-// return the active tool and the live params reference.
-describe('quick 261227-qi8 reveal stroke routing', () => {
+// quick 261228-fmr — photo-reveal photo-print routing: reveal ON routes the
+// active Medium stroke to the photo-print tool 'photoPrint' with the live
+// parameter bag unchanged (the photo-print dab reads the photo base, not a
+// param override); lift and reveal OFF return the active tool and the live
+// params reference.
+describe('quick 261228-fmr photo-print routing under photo reveal', () => {
   it('reveal OFF: the tool is the active tool and the params are the live bag reference', () => {
     setAquarelleTool('brush');
     expect(aquarelleStrokeTool()).toBe(aquarelleActiveTool.peek());
     expect(aquarelleStrokeTool()).toBe('brush');
     expect(aquarelleStrokeParams()).toBe(aquarelleParams.peek());
+    expect(snapshotAquarelleRecord().tool).toBe('brush');
   });
 
-  it('reveal ON: a Medium (brush) stroke routes to blender with the canonical blend params', () => {
+  it('reveal ON: a Medium (brush) stroke routes to photoPrint with the live params unchanged', () => {
     setAquarelleTool('brush');
     const previousBlendStrength = aquarelleParams.peek().blendStrength;
     const previousWater = aquarelleParams.peek().water;
@@ -355,19 +361,18 @@ describe('quick 261227-qi8 reveal stroke routing', () => {
       setAquarelleParam('water', 10);
       setAquarellePhotoRevealEnabled(true);
 
-      expect(aquarelleStrokeTool()).toBe('blender');
+      expect(aquarelleStrokeTool()).toBe('photoPrint');
       const params = aquarelleStrokeParams();
-      expect(params.blendStrength, 'blendStrength is overridden to the canonical 50').toBe(50);
-      expect(params.dilution, 'dilution is the canonical 50').toBe(50);
-      expect(params.blendIgnoreMask, 'blendIgnoreMask is the canonical 100').toBe(100);
-      expect(params.water, 'other live keys stay unchanged').toBe(10);
+      expect(params, 'the live bag reference is returned').toBe(aquarelleParams.peek());
+      expect(params.blendStrength, 'blendStrength is NOT overridden').toBe(30);
+      expect(params.water, 'water stays the live value').toBe(10);
       expect(params.size, 'size stays the live bag size').toBe(aquarelleParams.peek().size);
 
       const snap = snapshotAquarelleRecord();
-      expect(snap.tool).toBe('blender');
-      expect(snap.params.blendStrength).toBe(50);
-      expect(snap.params.dilution).toBe(50);
-      expect(snap.params.blendIgnoreMask).toBe(100);
+      expect(snap.tool).toBe('photoPrint');
+      expect(snap.params.blendStrength, 'the snapshot keeps the live blendStrength').toBe(30);
+      expect(snap.params.water, 'the snapshot keeps the live water').toBe(10);
+      expect(aquarelleStrokeParams()).toBe(aquarelleParams.peek());
     } finally {
       setAquarellePhotoRevealEnabled(false);
       setAquarelleParam('blendStrength', previousBlendStrength);
@@ -387,13 +392,14 @@ describe('quick 261227-qi8 reveal stroke routing', () => {
     }
   });
 
-  it('reveal ON: watercolor and water route to blender too', () => {
+  it('reveal ON: watercolor and water route to photoPrint too', () => {
     setAquarellePhotoRevealEnabled(true);
     try {
       setAquarelleTool('watercolor');
-      expect(aquarelleStrokeTool()).toBe('blender');
+      expect(aquarelleStrokeTool()).toBe('photoPrint');
+      expect(aquarelleStrokeParams()).toBe(aquarelleParams.peek());
       setAquarelleTool('water');
-      expect(aquarelleStrokeTool()).toBe('blender');
+      expect(aquarelleStrokeTool()).toBe('photoPrint');
     } finally {
       setAquarellePhotoRevealEnabled(false);
       setAquarelleTool('brush');
@@ -403,10 +409,86 @@ describe('quick 261227-qi8 reveal stroke routing', () => {
   it('reveal OFF again: back to the active tool and the live bag reference', () => {
     setAquarelleTool('brush');
     setAquarellePhotoRevealEnabled(true);
-    expect(aquarelleStrokeTool()).toBe('blender');
+    expect(aquarelleStrokeTool()).toBe('photoPrint');
     setAquarellePhotoRevealEnabled(false);
     expect(aquarelleStrokeTool()).toBe('brush');
     expect(aquarelleStrokeParams()).toBe(aquarelleParams.peek());
     expect(snapshotAquarelleRecord().tool).toBe('brush');
+  });
+});
+
+// quick 261228-fmr photo-base selectors — cumulative payload-order parity with
+// the bake's `photoBaseBeforeStroke`: placements recorded before a stroke are
+// in effect (on any frame), placements recorded after it are excluded, and
+// the frame's script gate lists only recorded photoPrint strokes.
+describe('quick 261228-fmr photo-base selectors', () => {
+  const placement = (playFrame: number, keyId: string, sourceRef: string) =>
+    recordAquarellePhotoPlacement({
+      playFrame,
+      keyId,
+      sourceRef,
+      transform: { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 },
+      opacity: 1,
+      projectWidth: 1920,
+      blendMode: 'normal',
+      reliefDepth: 1,
+      hue: 0,
+      saturation: 0,
+      contrast: 0,
+      exposure: 0,
+    });
+
+  const strokeInput = (tool: 'brush' | 'photoPrint', playFrame: number): AquarelleStroke => ({
+    tool,
+    color: '#000000',
+    params: { size: 10 },
+    brushId: 'round',
+    points: [{ x: 0.5, y: 0.5, p: 1, tx: 0, ty: 0, tw: 0 }],
+    timestamp: 0,
+    playFrame,
+  });
+
+  it('returns exactly the frame photoPrint strokes and the cumulative placements preceding each event', () => {
+    recordAquarelleStroke(10100, strokeInput('brush', 5));
+    const p0 = placement(0, 'key-a', 'ref-a');
+    recordAquarelleStroke(10101, strokeInput('photoPrint', 5));
+    const p1 = placement(5, 'key-b', 'ref-b');
+    recordAquarelleStroke(10102, strokeInput('photoPrint', 5));
+
+    const timeline = getRecordedAquarellePayloadTimeline();
+    const b = timeline[0]!;
+    const s1 = timeline[2]! as StudioStroke<AquarelleStrokePayload>;
+    const s2 = timeline[4]! as StudioStroke<AquarelleStrokePayload>;
+    expect(s1.engine.tool, 'the record stores the recorded tool').toBe(
+      'photoPrint',
+    );
+    expect(s2.engine.tool).toBe('photoPrint');
+
+    const printStrokes = getAquarellePhotoPrintStrokesForFrame(5);
+    expect(printStrokes).toHaveLength(2);
+    expect(printStrokes[0]).toBe(s1);
+    expect(printStrokes[1]).toBe(s2);
+    expect(printStrokes).toEqual([s1, s2]);
+
+    expect(getAquarellePhotoEventsBefore(b)).toEqual([]);
+    expect(getAquarellePhotoEventsBefore(p0)).toEqual([]);
+    expect(getAquarellePhotoEventsBefore(s1)).toEqual([p0]);
+    expect(getAquarellePhotoEventsBefore(s2)).toEqual([p0, p1]);
+    expect(getAquarellePhotoEventsBefore()).toEqual([p0, p1]);
+  });
+
+  it('never lists a Dry event, a photo event or another frame photoPrint stroke', () => {
+    recordAquarelleStroke(10200, strokeInput('photoPrint', 5));
+    const dry = emitAquarelleDry(1);
+    placement(5, 'key-a', 'ref-a');
+    recordAquarelleStroke(10201, strokeInput('brush', 5));
+    recordAquarelleStroke(10202, strokeInput('photoPrint', 6));
+
+    const timeline = getRecordedAquarellePayloadTimeline();
+    const s5 = timeline[0]!;
+    expect(getAquarellePhotoPrintStrokesForFrame(5)).toEqual([s5]);
+    expect(getAquarellePhotoPrintStrokesForFrame(5).includes(dry)).toBe(false);
+    const s6 = timeline[timeline.length - 1]!;
+    expect(getAquarellePhotoPrintStrokesForFrame(6)).toEqual([s6]);
   });
 });

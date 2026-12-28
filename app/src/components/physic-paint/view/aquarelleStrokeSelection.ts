@@ -59,6 +59,7 @@ import {
   type ScriptStrokeBounds,
   type ScriptStrokeDrag,
   type ScriptStrokeEditionPort,
+  type ScriptStrokeTool,
   type SelectableScriptStroke,
 } from './scriptStrokeEdition';
 import { LASSO_MIN_LOOP_POINTS, strokeFootprintInsideLoop } from './scriptStrokeLasso';
@@ -558,8 +559,9 @@ export function listSelectableAquarelleStrokes(
     const stackPosition = stackIndex < 0 ? stackTotal : stackTotal - stackIndex;
     const color = typeof stroke.color === 'string' && stroke.color.length > 0 ? stroke.color : '#111827';
     // 261031-euf: additive row metadata (both branches) — never a selection,
-    // hit-test or bounds input.
-    const tool = stroke.tool;
+    // hit-test or bounds input. quick 261228-fmr: the recorded photo-print
+    // stroke reads as the brush tool in the row (ScriptStrokeTool stays closed).
+    const tool: ScriptStrokeTool = stroke.tool === 'photoPrint' ? 'brush' : stroke.tool;
     const brushId = stroke.brushId;
     const customResponse = hasCustomToolOverrides(stroke.toolOverrides);
     // 62-UAT: the row's vector provenance — display metadata only.

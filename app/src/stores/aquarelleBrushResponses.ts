@@ -353,7 +353,9 @@ function captureVisibleParamValues(tool: AquarelleTool): Record<string, number> 
  */
 export async function saveBrushResponse(name: string): Promise<boolean> {
   const tool = aquarelleActiveTool.value;
-  if (tool === 'lift' || tool === 'blender') return false;
+  // quick 261228-fmr: the photo-print tool is a recorded routing identity with
+  // no save surface — the active tool's save family stays the three tools.
+  if (tool === 'lift' || tool === 'blender' || tool === 'photoPrint') return false;
   const trimmed = name.trim();
   if (
     trimmed.length === 0

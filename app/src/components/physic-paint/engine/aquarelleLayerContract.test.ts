@@ -744,6 +744,93 @@ describe('aquarelle layer is a compositor pigment layer (56-12)', () => {
   });
 });
 
+// quick 261228-fmr — the live photo base: the canvas layer binds the
+// photo-print photo base from the record (never the committed underlay),
+// record-gated and cumulative in payload order.
+describe('quick 261228-fmr live photo base (syncPhotoBase)', () => {
+  const keyCacheMarker = '// KEY = CACHE: the session starts on the key';
+  const syncUnderlayStart = 'const syncUnderlay = () => {';
+  const syncPhotoBaseStart = 'const syncPhotoBase = () => {';
+
+  it('defines syncPhotoBase after the KEY = CACHE marker, outside the syncUnderlay slice', () => {
+    const markerAt = layer.indexOf(keyCacheMarker);
+    expect(markerAt).toBeGreaterThan(-1);
+    expect(layer.indexOf(syncPhotoBaseStart)).toBeGreaterThan(markerAt);
+
+    // The pinned syncUnderlay slice is untouched: it spans up to the marker
+    // and holds none of the photo-base binding.
+    const underlaySlice = layer.slice(layer.indexOf(syncUnderlayStart), markerAt);
+    expect(underlaySlice.length).toBeGreaterThan(0);
+    expect(underlaySlice.includes('syncPhotoBase')).toBe(false);
+    expect(underlaySlice.includes('setPhotoBase')).toBe(false);
+    expect(underlaySlice.includes('appliedPhotoBaseKey')).toBe(false);
+  });
+
+  it('binds the cumulative payload-order placements through physicPaintStore into setPhotoBase', () => {
+    const start = layer.indexOf('let appliedPhotoBaseKey');
+    expect(start).toBeGreaterThan(layer.indexOf(keyCacheMarker));
+    const end = layer.indexOf('syncPhotoBase();', start);
+    expect(end).toBeGreaterThan(start);
+    const sync = layer.slice(start, end);
+    const expectSync = (needle: string): void => {
+      expect(sync.includes(needle), `missing source text: ${needle}`).toBe(true);
+    };
+    expectSync('let appliedPhotoBaseKey: string | null = null;');
+    expectSync('const frame = getPlayFrameRef.current();');
+    expectSync('const reveal = aquarellePhotoRevealEnabled.value;');
+    expectSync('const revision = aquarelleStrokesRevision.value;');
+    expectSync('const version = physicPaintVersion.value;');
+    expectSync('const width = widthRef.current;');
+    expectSync('const height = heightRef.current;');
+    expectSync('const printStrokes = getAquarellePhotoPrintStrokesForFrame(frame);');
+    expectSync("const gate = reveal ? 'reveal' : printStrokes.length > 0 ? 'script' : 'off';");
+    expectSync('if (key === appliedPhotoBaseKey) return;');
+    expectSync('appliedPhotoBaseKey = key;');
+    expectSync("if (gate === 'off') {");
+    expectSync('engine.setPhotoBase(null);');
+    expectSync('const placements =');
+    expectSync('getRecordedAquarellePhotoEvents()');
+    expectSync('getAquarellePhotoEventsBefore(printStrokes[printStrokes.length - 1]!)');
+    expectSync('if (placements.length === 0) {');
+    expectSync('createAquarellePhotoBaseRaster(');
+    expectSync('const bytes = physicPaintStore.getReferenceSourceBytes(sourceRef);');
+    expectSync('return bytes ? physicPaintStore.getDecodedImage(bytes) : null;');
+    expectSync('engine.setPhotoBase(builder(placements));');
+    // The gate is never the session-only reveal toggle alone.
+    expectSync("printStrokes.length > 0 ? 'script'");
+    // Cumulative selectors only — never the frame-anchored peek/Apply selector.
+    expect(
+      sync.includes('getAquarellePhotoEventsForFrame('),
+      'frame-anchored selector leaked into the live sync',
+    ).toBe(false);
+    // Never the committed underlay channel.
+    expect(sync.includes('underlayUrlRef')).toBe(false);
+    expect(sync.includes('setUnderlay')).toBe(false);
+  });
+
+  it('is called at mount after the first syncUnderlay() and in the tick after the second', () => {
+    const firstUnderlay = layer.indexOf('syncUnderlay();');
+    expect(firstUnderlay).toBeGreaterThan(-1);
+    const firstPhotoBase = layer.indexOf('syncPhotoBase();');
+    expect(firstPhotoBase).toBeGreaterThan(firstUnderlay);
+    const secondUnderlay = layer.indexOf('syncUnderlay();', firstUnderlay + 1);
+    expect(secondUnderlay).toBeGreaterThan(firstUnderlay);
+    const secondPhotoBase = layer.indexOf('syncPhotoBase();', firstPhotoBase + 1);
+    expect(secondPhotoBase).toBeGreaterThan(secondUnderlay);
+  });
+
+  it('the vector commit records tool: snap.tool with the photo-print comment and no stale Blend wording', () => {
+    const start = layer.indexOf('const handleVectorCommit = useCallback(');
+    const end = layer.indexOf('onStrokeEndRef.current?.(stroke);', start);
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    const commitSlice = layer.slice(start, end);
+    expect(commitSlice).toContain('tool: snap.tool,');
+    expect(commitSlice).toContain('photoPrint');
+    expect(commitSlice.includes('blender')).toBe(false);
+  });
+});
+
 describe('quick 261116-rp — the record keeps the raw pointer path', () => {
   it('records every raw sample with its real 60 Hz tick offset', () => {
     // A 60 Hz linear resample flattened the between-tick path; the engine

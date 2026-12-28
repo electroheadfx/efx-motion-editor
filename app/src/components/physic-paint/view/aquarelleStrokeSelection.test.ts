@@ -1948,6 +1948,12 @@ describe('261031-euf selectable listing metadata', () => {
       brushId: 'wc/flat-dry',
       toolOverrides: { ...NEUTRAL_TOOL_OVERRIDES },
     }));
+    // quick 261228-fmr: a recorded photo-print stroke (photo reveal) lists with
+    // the brush tool metadata.
+    recordAquarelleStroke(10107, {
+      ...stroke({ points: [point(0.5, 0.5)], playFrame: 950, brushId: 'wc/round-medium' }),
+      tool: 'photoPrint',
+    });
     // Deleted and other-frame strokes never appear.
     recordAquarelleStroke(10105, stroke({ points: [point(0.1, 0.5)], playFrame: 951 }));
     recordAquarelleStroke(10106, stroke({ points: [point(0.3, 0.5)], playFrame: 950 }));
@@ -1965,7 +1971,46 @@ describe('261031-euf selectable listing metadata', () => {
       [10102, 'water', 'water-mop', true],
       [10103, 'lift', 'round', true],
       [10104, 'brush', 'wc/flat-dry', false],
+      [10107, 'brush', 'wc/round-medium', false],
     ]);
+  });
+
+  // quick 261228-fmr: a recorded photo-print stroke is a paint entry — kind
+  // 'paint', matching the paint filter and never the lift filter.
+  it('lists a recorded photoPrint stroke as kind paint and matches the paint filter', () => {
+    recordAquarelleStroke(10131, {
+      ...stroke({ points: [point(0.2, 0.5)], playFrame: 955 }),
+      tool: 'photoPrint',
+    });
+    recordAquarelleStroke(10132, {
+      ...stroke({ points: [point(0.4, 0.5)], playFrame: 955 }),
+      tool: 'lift',
+    });
+
+    const all = listSelectableAquarelleStrokes(955, SHEET);
+    expect(all.map((entry) => [entry.mutationId, entry.kind, entry.tool])).toEqual([
+      [10131, 'paint', 'brush'],
+      [10132, 'lift', 'lift'],
+    ]);
+    expect(
+      listSelectableAquarelleStrokes(955, SHEET, 'paint').map((entry) => entry.mutationId),
+    ).toEqual([10131]);
+    expect(
+      listSelectableAquarelleStrokes(955, SHEET, 'lift').map((entry) => entry.mutationId),
+    ).toEqual([10132]);
+    expect(matchesAquarelleStrokeFilter({ tool: 'photoPrint' }, 'paint')).toBe(true);
+    expect(matchesAquarelleStrokeFilter({ tool: 'photoPrint' }, 'lift')).toBe(false);
+  });
+
+  // quick 261228-fmr: Duplicate keeps the recorded photo-print tool.
+  it('the Duplicate clone keeps the recorded photoPrint tool', () => {
+    const photoPrint: AquarelleStroke = {
+      ...stroke({ points: [point(0.3, 0.4)], playFrame: 956 }),
+      tool: 'photoPrint',
+    };
+    const clone = cloneAquarelleStrokeForDuplicate(photoPrint, 1234);
+    expect(clone.tool).toBe('photoPrint');
+    expect(clone).not.toBe(photoPrint);
   });
 
   // quick 261130-k7o: the recorded Cmd-held relief marker rides the row as

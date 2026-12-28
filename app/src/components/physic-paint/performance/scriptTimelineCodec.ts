@@ -9,7 +9,7 @@
 //  1. JSON baseline — JSON.stringify / JSON.parse, UTF-8.
 //     Exact and simple; repeats keys and writes decimal numbers.
 //
-//  2. AQTL v14 packed binary (61-05; textureId in 63-15; textureRotation in
+//  2. AQTL v15 packed binary (61-05; textureId in 63-15; textureRotation in
 //     quick 261116-inu; the hidden-stroke marker in quick 261130-rvr; the
 //     stroke-anchored tip marker in quick 261203-h8x; the photo placement
 //     event kind in quick 261217-s2u; the photo blend byte in quick
@@ -47,7 +47,7 @@
 //      mask (bit order tip, aspect, rotation, sizeCurve, scatter,
 //      capacity, grain, wetRound) + one f64 per set bit; engine block;
 //      u32 pointCount; point records.
-//    Engine block: u8 tool (brush=0, water=1, blender=2, lift=3); u8 color
+//    Engine block: u8 tool (brush=0, water=1, blender=2, lift=3, watercolor=4, photoPrint=5); u8 color
 //      presence + string; brushId string; u32 params count + (u16 key,
 //      f64 value) in sorted key order; u8 toolOverrides mask + f64
 //      values; u8 mutationId presence + u32; u8 diffusionFrames
@@ -141,9 +141,13 @@
 //  BEFORE allocating or reading. Every failure is a typed
 //  ScriptTimelineCodecError — never a raw RangeError.
 //
-//  VERSION LAW: v14 is the ONE encoded version (quick 261227-ikj: the
-//  engine block appends the per-stroke `colorStops` marker after
-//  solidPressureSize). The decoder reads v3..v14: v13 is the
+//  VERSION LAW: v15 is the ONE encoded version (quick 261228-fmr: appends
+//  tool code 5 for photoPrint; no wire-layout change — the body is v14's;
+//  v14 was quick 261227-ikj: the engine block appends the per-stroke
+//  `colorStops` marker after solidPressureSize). The decoder reads v3..v15:
+//  v14 is the tool-code-5-less predecessor whose only difference is the
+//  tool-code table (photoPrint code 5 never present — same wire layout);
+//  v13 is the
 //  color-stops-less predecessor whose only wire difference is the absent
 //  `engine.colorStops` presence byte; v12 is the pressure-size-less
 //  predecessor whose only wire difference is the absent
@@ -167,7 +171,7 @@
 //  `engine.hidden` presence byte (quick 261130-rvr); v3 lacks both that byte
 //  and the `engine.textureRotation` presence byte (quick 261116-inu).
 //  Snapshots saved before those quicks still carry the older bodies. Reading
-//  v3..v13 is not a migration — the next save re-encodes as v14.
+//  v3..v14 is not a migration — the next save re-encodes as v15.
 //  Versions 1 and 2 remain refused with `unsupported-version`: they predate
 //  the texture format and have no reader (project law: no backward
 //  compatibility for retired payloads).
@@ -195,11 +199,13 @@ import { SOLID_PRESSURE_SIZE_MAX, TIP_OFFSET_MAX } from '@efxlab/efx-watercolor'
 /** ASCII magic carried by every AQTL buffer. */
 export const SCRIPT_TIMELINE_BINARY_MAGIC = 'AQTL';
 
-/** The binary version this module always encodes (quick 261227-ikj: v14). */
-export const SCRIPT_TIMELINE_BINARY_VERSION = 14;
+/** The binary version this module always encodes (quick 261228-fmr: v15). */
+export const SCRIPT_TIMELINE_BINARY_VERSION = 15;
 
 /**
- * Versions this decoder reads. v13 differs from v14 by the absent per-stroke
+ * Versions this decoder reads. v14 differs from v15 by the tool-code table
+ * only (same wire layout — a v14 stroke never carries the photoPrint code 5),
+ * v13 differs from v14 by the absent per-stroke
  * colorStops marker (a v13 stroke has no `colorStops` and stays absent), v12
  * differs from v13 by the absent per-stroke
  * solid Pressure size marker (a v12 stroke has no `solidPressureSize` and
@@ -214,9 +220,9 @@ export const SCRIPT_TIMELINE_BINARY_VERSION = 14;
  * 3), v6 by the absent tip-offset marker, v5 by the absent tip-anchored
  * presence byte too, v4 by the absent hidden presence byte and v3 by the
  * absent rotation byte as well, so version-aware branches read them; the
- * encoder still writes v14, upgrading the body on the next save.
+ * encoder still writes v15, upgrading the body on the next save.
  */
-const SCRIPT_TIMELINE_BINARY_READ_VERSIONS = new Set([3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
+const SCRIPT_TIMELINE_BINARY_READ_VERSIONS = new Set([3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
 
 /** Photo blend mode wire codes (v9+ trailing u8, before the v10 reliefDepth f64): 0 normal .. 4 add. */
 const PHOTO_BLEND_CODES: Record<AquarellePhotoBlendMode, number> = {
@@ -320,7 +326,9 @@ const OVERRIDE_KEYS = [
 // quick 261225-hvk: slot 2 is reused by the Blender (clean break — a legacy
 // rail-pen snapshot decodes as the blender; brush 0, water 1, lift 3 and
 // watercolor 4 are unchanged).
-const TOOL_NAMES = ['brush', 'water', 'blender', 'lift', 'watercolor'] as const;
+// quick 261228-fmr: 'photoPrint' APPENDS at position 5 — never inserted in
+// the middle (the photo-print reveal tool).
+const TOOL_NAMES = ['brush', 'water', 'blender', 'lift', 'watercolor', 'photoPrint'] as const;
 
 const TOOL_CODE_BY_NAME: Readonly<Record<string, number>> = {
   brush: 0,
@@ -328,6 +336,7 @@ const TOOL_CODE_BY_NAME: Readonly<Record<string, number>> = {
   blender: 2,
   lift: 3,
   watercolor: 4,
+  photoPrint: 5,
 };
 
 // 61-05 vector block codes (D-01: exactly two anchor kinds; D-12: exactly

@@ -72,6 +72,9 @@ import {
   aquarelleWorkingHeight,
   clearAquarelleStrokeClone,
   getAquarelleLiveSampleColor,
+  getAquarellePhotoEventsBefore,
+  getAquarellePhotoPrintStrokesForFrame,
+  getRecordedAquarellePhotoEvents,
   getRecordedAquarelleStrokeEntries,
   onAquarelleDry,
   registerAquarelleColorStopSink,
@@ -79,6 +82,9 @@ import {
   snapshotAquarelleRecord,
 } from '../view/aquarelleRecordState';
 import { libraryRowFor } from '../../../stores/aquarelleBrushCatalog';
+import { physicPaintStore, physicPaintVersion } from '../../../stores/physicPaintStore';
+import { aquarellePhotoRevealEnabled } from '../view/aquarelleAutoColor';
+import { createAquarellePhotoBaseRaster } from '../roto/physicsPaintPhotoPlacementBake';
 import { aquarelleSelectMode } from '../view/aquarelleStrokeSelection';
 import { aquarellePickerActive } from '../view/aquarelleColorPicker';
 import { frozenCacheVisible } from '../view/scriptStrokeEdition';
@@ -795,9 +801,11 @@ export function AquarelleCanvasLayer(props: {
         ? { solidPressureSize: snap.solidPressureSize }
         : {}),
       toolOverrides: { ...snap.toolOverrides },
-      // quick 261227-qi8: the vector commit records the snapshot's reveal-aware
-      // tool — identical to the active tool when reveal is OFF (neutral vector
-      // path byte-identical), 'blender' with the reveal-overlaid params when ON.
+      // quick 261228-fmr: the vector commit records the snapshot's photo-print
+      // tool — aquarelleStrokeTool(): the active tool when reveal is OFF
+      // (neutral vector path byte-identical), 'photoPrint' when reveal is ON
+      // and the active tool is not lift (lift never converted; the params are
+      // the live bag, no overlay).
       tool: snap.tool,
       diffusionFrames: aquarelleVisibleSettleTicks(snap.params['dry'] ?? 50),
       timestamp: Date.now(),
@@ -1207,6 +1215,52 @@ export function AquarelleCanvasLayer(props: {
     // KEY = CACHE: the session starts on the key's cached image (the
     // underlay) with a blank sheet — never on a replay.
     syncUnderlay();
+    // quick 261228-fmr: the LIVE photo base for the photo-print tool. Bound
+    // from the record, never the committed underlay: the gate is the reveal
+    // toggle while authoring OR the frame's recorded photoPrint strokes (a
+    // frame whose script holds one keeps the channel bound after leave-reopen
+    // or reveal OFF), and the placement set is cumulative in payload order —
+    // the same snapshot the bake's photoBaseBeforeStroke binds per stroke.
+    let appliedPhotoBaseKey: string | null = null;
+    const syncPhotoBase = () => {
+      const frame = getPlayFrameRef.current();
+      const reveal = aquarellePhotoRevealEnabled.value;
+      const revision = aquarelleStrokesRevision.value;
+      const version = physicPaintVersion.value;
+      const width = widthRef.current;
+      const height = heightRef.current;
+      const printStrokes = getAquarellePhotoPrintStrokesForFrame(frame);
+      const gate = reveal ? 'reveal' : printStrokes.length > 0 ? 'script' : 'off';
+      const key =
+        gate === 'off'
+          ? 'off'
+          : frame + ':' + gate + ':' + revision + ':' + version + ':' + width + 'x' + height;
+      if (key === appliedPhotoBaseKey) return;
+      appliedPhotoBaseKey = key;
+      if (gate === 'off') {
+        engine.setPhotoBase(null);
+        return;
+      }
+      const placements =
+        gate === 'reveal'
+          ? getRecordedAquarellePhotoEvents()
+          : getAquarellePhotoEventsBefore(printStrokes[printStrokes.length - 1]!);
+      if (placements.length === 0) {
+        engine.setPhotoBase(null);
+        return;
+      }
+      const builder = createAquarellePhotoBaseRaster(
+        {
+          resolveImage: (sourceRef) => {
+            const bytes = physicPaintStore.getReferenceSourceBytes(sourceRef);
+            return bytes ? physicPaintStore.getDecodedImage(bytes) : null;
+          },
+        },
+        { width, height },
+      );
+      engine.setPhotoBase(builder(placements));
+    };
+    syncPhotoBase();
 
     // REFIT (261027 UAT round 4, Bug 3): the engine captures dpr + canvasSize
     // + view at construction (`fitCanvas`) and maps EVERY pointer through
@@ -1572,6 +1626,9 @@ export function AquarelleCanvasLayer(props: {
       // URL / cache-eye changes: compare-then-write, so an unchanged frame
       // costs one string and one signal read per tick.
       syncUnderlay();
+      // quick 261228-fmr: the live photo base follows the same compare-then-write
+      // cadence (its key embeds the gate, script revision and decoded-image clock).
+      syncPhotoBase();
       // EMPTY SHEET GATE: hide the opaque white sheet until it holds paint.
       // Read AFTER the frame-change clear above so a new sheet starts hidden
       // in the same tick (opacity keeps the canvas interactive). A blank key

@@ -385,6 +385,36 @@ describe('aquarelle script codec (261018-odm ODM-01)', () => {
     expect(schema.isPersistedRotoScriptAquarelleV1!(poisoned)).toBe(false);
   });
 
+  it('accepts photoPrint as an aquarelle engine tool and keeps it through the runtime projection (quick 261228-fmr)', async () => {
+    const schema = await loadSchema();
+    const value = schema.serializeAquarelleRotoScript!(aquarelleInput({
+      events: [aquarelleStrokeEvent({
+        engine: { ...aquarelleStrokeEvent().engine, tool: 'photoPrint' },
+      })],
+    }));
+    expect(schema.isPersistedRotoScriptAquarelleV1!(value)).toBe(true);
+    const parsed = schema.parseRotoScript!(value);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(schema.describePersistedRotoScriptRefusal!(value)).toBeNull();
+    const runtime = schema.persistedRotoScriptToRuntime!(parsed.document);
+    const projected = (runtime.aquarelleEvents ?? []).filter((event: any) => event.kind !== 'dry');
+    expect(projected).toHaveLength(1);
+    expect(projected[0].engine.tool).toBe('photoPrint');
+  });
+
+  it('refuses an unknown engine tool in an aquarelle document and names the tool slot (quick 261228-fmr)', async () => {
+    const schema = await loadSchema();
+    const value = schema.serializeAquarelleRotoScript!(aquarelleInput({
+      events: [aquarelleStrokeEvent()],
+    }));
+    const poisoned = structuredClone(value) as any;
+    poisoned.strokes[0].engine.tool = 'nope';
+    expect(schema.isPersistedRotoScriptAquarelleV1!(poisoned)).toBe(false);
+    expect(schema.parseRotoScript!(poisoned).ok).toBe(false);
+    expect(schema.describePersistedRotoScriptRefusal!(poisoned)).toBe('stroke 0: engine.tool');
+  });
+
   it('keeps the watercolor brushPack validation', async () => {
     const schema = await loadSchema();
     const value = schema.serializeAquarelleRotoScript!(aquarelleInput({ events: [aquarelleStrokeEvent()] }));
