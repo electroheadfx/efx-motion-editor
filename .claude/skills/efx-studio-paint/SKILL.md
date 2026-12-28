@@ -1,6 +1,6 @@
 ---
 name: efx-studio-paint
-description: EFX Motion Studio paint engine — entry point and skill router for every paint/compositing change (Physic Paint, Studio watercolor washes, acrylic bristle media). Owns the one dab law (pigment replacement with coverage, the Body cliff) and routes to the focused paint skills (router table in SKILL.md): efx-paint-edge-layer, efx-paint-fibers, efx-paint-emboss-light, efx-paint-solid-bristle, efx-paint-parity-cache, efx-paint-photo-placement, efx-paint-decal-relief, efx-paint-auto-color, efx-paint-editor-composite. Keywords: paint, Studio, Physic Paint, watercolor, acrylic, bristle, compositing, live vs committed, capture merge, auto-color, photo placement, Blend tool, Blender tool, blendStrength, dilution, blendLaw, blendSpread, uBlend, pigment-free Medium stroke, dabBlend, blendIgnoreMask, uBlendIgnoreMask, Ignore paint mask, photo placement pickup canvas, photoBaseBound, uPhotoBase, photoBaseRaster, basePickupActive, relief, emboss, edge layer, parity, photo reveal, photo reveal mode, aquarellePhotoRevealEnabled, toggleAquarellePhotoReveal, photo reveal brush mode, hold to show photo, bare R photo reveal. Load FIRST before touching the aquarelle engine (@efxlab/efx-watercolor), its Studio layers, the key/sheet path, the capture merge, brush/mutation recording, medium records, or anything that changes what the paint looks like.
+description: EFX Motion Studio paint engine — entry point and skill router for every paint/compositing change (Physic Paint, Studio watercolor washes, acrylic bristle media). Owns the one dab law (pigment replacement with coverage, the Body cliff) and routes to the focused paint skills (router table in SKILL.md): efx-paint-edge-layer, efx-paint-fibers, efx-paint-emboss-light, efx-paint-solid-bristle, efx-paint-parity-cache, efx-paint-photo-placement, efx-paint-decal-relief, efx-paint-auto-color, efx-paint-editor-composite. Keywords: paint, Studio, Physic Paint, watercolor, acrylic, bristle, compositing, live vs committed, capture merge, auto-color, photo placement, Blend tool, Blender tool, blendStrength, dilution, blendLaw, blendSpread, uBlend, pigment-free Medium stroke, dabBlend, blendIgnoreMask, uBlendIgnoreMask, Ignore paint mask, photo placement pickup canvas, photoBaseBound, uPhotoBase, photoBaseRaster, basePickupActive, relief, emboss, edge layer, parity, photo reveal, photo reveal mode, aquarellePhotoRevealEnabled, toggleAquarellePhotoReveal, photo reveal brush mode, hold to show photo, bare R photo reveal, photoPrint, setPhotoBase, photo base, ForegroundBackgroundSwatch, ImagePlus. Load FIRST before touching the aquarelle engine (@efxlab/efx-watercolor), its Studio layers, the key/sheet path, the capture merge, brush/mutation recording, medium records, or anything that changes what the paint looks like.
 ---
 
 # EFX Studio Paint — core law and skill router
@@ -297,27 +297,37 @@ Consequences, and they are not negotiable:
   OFF arm `blendIgnoreMask: 0` keeps it blank; a far-blank rect stays
   zero; the legacy rows pin `blendIgnoreMask: 0` — the 261226-qeu masked
   evidence), `replay` (digest equality), `screen` (live digest
-  evidence). **Photo reveal mode (quick 261227-qi8):** the 261227-e2b
-  Blend-over-photo law as a brush mode — the session signal
-  `aquarellePhotoRevealEnabled` (beside `aquarelleAutoColorEnabled` in
-  `view/aquarelleAutoColor.ts`; default OFF, never persisted) toggled by bare
-  R (`togglePhotoReveal` in `physicsPaintStudioKeyboard.ts`, wired to
-  `toggleAquarellePhotoReveal`). While ON the active Medium stroke routes
-  through `aquarelleStrokeTool()` (→ 'blender') and `aquarelleStrokeParams()`
-  (blendStrength 50, dilution 50, blendIgnoreMask 100) in `applyLiveConfig`,
-  `snapshotAquarelleRecord` and the vector commit (`handleVectorCommit`
-  records `snap.tool`) — every record path (hand-painted and vector) records
-  the shipped tool 'blender' Blend record (zero payload/codec/AQTL/engine
-  change; live = committed). Lift is never converted; the Blend's own gates
-  stay (`isSurfaceBristleResponse`, `blendStrength > 0` — a non-surface
-  response stays inert); blank stays blank where the photo has no pixel.
-  Exclusive with Auto-color: `setAquarelleAutoColorEnabled(true)` clears
-  reveal before its early return, and both Auto-color seams return early
-  while reveal is ON; the persisted pref is untouched. Mode OFF is
-  byte-identical; the Auto-color trigger shows the `is-photo-reveal` cue. The
-  hold-to-peek overlay is documented in `Skill("efx-paint-photo-placement")`.
-  The photo-blend / blender probe baselines are unchanged (the reveal stroke
-  is the shipped Blend path).
+  evidence). **Photo reveal mode (quick 261227-qi8; photo print 261228-fmr):**
+  the session signal `aquarellePhotoRevealEnabled` (beside
+  `aquarelleAutoColorEnabled` in `view/aquarelleAutoColor.ts`; default OFF,
+  never persisted) toggled by bare R (`togglePhotoReveal` in
+  `physicsPaintStudioKeyboard.ts`, wired to `toggleAquarellePhotoReveal`).
+  While ON and the active tool is not lift, `aquarelleStrokeTool()` returns
+  `'photoPrint'` and `aquarelleStrokeParams()` returns the live
+  `aquarelleParams.value` bag unchanged; the engine `case 'photoPrint'`
+  deposits the frame's photo-base pixel (the `setPhotoBase` raster,
+  `uPrintA`/`uPrintB`) through the shipped Medium tip shape, pressure dynamics
+  and relief with the continuous pressure alpha
+  `g.shape × uPressure × presence gate` (strictly monotone, opaque at full
+  pressure); no photo pixel, no placement or a non-surface response deposits
+  nothing (artist ruling — no Blend fallback). The recorded tool
+  `'photoPrint'` (AQTL v15 tool code 5, payload codec + Roto schema
+  fail-closed) replays identically: the bake binds `photoBaseRaster` through
+  `setPhotoBase` beside `setUnderlay(raster, false)` at each stroke's
+  cumulative `photoBaseBeforeStroke` snapshot; live
+  `AquarelleCanvasLayer.syncPhotoBase` is record-gated — reveal ON or the
+  frame's recorded photoPrint strokes — and binds the cumulative payload-order
+  placements `getRecordedAquarellePhotoEvents` /
+  `getAquarellePhotoEventsBefore`, never the committed underlay. Auto-color
+  exclusivity stays (`setAquarelleAutoColorEnabled(true)` clears reveal before
+  its early return; the persisted pref is untouched); the Auto-color menu
+  gains the Photo reveal toggle row with the Auto-color row/options disabled
+  while reveal is ON; the rail `ForegroundBackgroundSwatch` colour-source thumb
+  shows `ImagePlus` sky in reveal and `Pipette`/`Image` orange for the
+  Auto-color canvas/photo sources; the trigger `is-photo-reveal` cue stays.
+  The hold-to-peek overlay is documented in `Skill("efx-paint-photo-placement")`.
+  Mode OFF is byte-identical; the photo-blend / blender probe baselines are
+  unchanged.
 
 ## Paint skill family — load the focused skill(s) for the surface you touch
 

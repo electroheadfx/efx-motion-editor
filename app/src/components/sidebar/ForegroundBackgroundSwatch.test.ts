@@ -1,0 +1,283 @@
+// @vitest-environment node
+// ============================================================
+//  quick 261228-fmr — the rail FG/BG swatch colour-source thumb.
+//
+//  Node-env vnode pins (PhysicsPaintAutoColorButton.test.ts idiom):
+//  preact/hooks + the @preact/signals useSignal seam are mocked (one
+//  test-owned picker-target signal lets a click open the popover on the
+//  next render), the mini picker is a marker component exposing its props,
+//  paintStore + the Auto-color/reveal signals stay real.
+// ============================================================
+
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { signal } from '@preact/signals';
+import { Image, ImagePlus, Pipette } from 'lucide-preact';
+
+const harness = vi.hoisted(() => ({
+  pickerTarget: null as null | { value: unknown; peek: () => unknown },
+}));
+
+vi.mock('preact/hooks', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('preact/hooks')>();
+  return {
+    ...actual,
+    useCallback: (callback: unknown) => callback,
+  };
+});
+
+vi.mock('@preact/signals', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@preact/signals')>();
+  return {
+    ...actual,
+    useSignal: () => {
+      harness.pickerTarget ??= actual.signal(null);
+      return harness.pickerTarget;
+    },
+  };
+});
+
+vi.mock('./MiniColorPickerPopover', () => ({
+  MiniColorPickerPopover: (props: Record<string, unknown>) => ({
+    type: 'MiniColorPickerPopover',
+    props,
+  }),
+}));
+
+import { ForegroundBackgroundSwatch } from './ForegroundBackgroundSwatch';
+import { MiniColorPickerPopover } from './MiniColorPickerPopover';
+import { paintStore } from '../../stores/paintStore';
+import {
+  setAquarelleAutoColorEnabled,
+  setAquarelleAutoColorSource,
+  setAquarellePhotoRevealEnabled,
+} from '../physic-paint/view/aquarelleAutoColor';
+
+interface TestVNode {
+  type: unknown;
+  props: Record<string, unknown> & { children?: unknown };
+}
+
+function collect(node: unknown, out: TestVNode[] = []): TestVNode[] {
+  if (node === null || node === undefined || typeof node === 'boolean') return out;
+  if (Array.isArray(node)) {
+    for (const child of node) collect(child, out);
+    return out;
+  }
+  if (typeof node !== 'object') return out;
+  const vnode = node as TestVNode;
+  out.push(vnode);
+  const children = vnode.props?.children;
+  if (children !== undefined) collect(children, out);
+  return out;
+}
+
+const FG_TITLE_MANUAL =
+  'Foreground color — click to open the mini color picker; press X to swap, D to reset';
+const FG_TITLE_CANVAS =
+  'Auto-color (canvas) — click to open the mini color picker; pick a color to return to manual color';
+const FG_TITLE_PHOTO =
+  'Auto-color (photo) — click to open the mini color picker; pick a color to return to manual color';
+const FG_TITLE_REVEAL = 'Photo reveal — press R to return to paint';
+const BG_TITLE =
+  'Background color — click to open the mini color picker; press X to swap, D to reset';
+
+function render(onActiveColorChanged?: (color: string) => void): TestVNode[] {
+  return collect(
+    ForegroundBackgroundSwatch(onActiveColorChanged === undefined ? {} : { onActiveColorChanged }),
+  );
+}
+
+function fgButton(nodes: TestVNode[]): TestVNode {
+  const node = nodes.find((n) => n.props?.['data-color-source'] !== undefined);
+  expect(node, 'foreground colour-source button renders').toBeDefined();
+  return node!;
+}
+
+function bgButton(nodes: TestVNode[]): TestVNode {
+  const node = nodes.find((n) => n.type === 'button' && n.props?.title === BG_TITLE);
+  expect(node, 'background button renders').toBeDefined();
+  return node!;
+}
+
+function iconOf(button: TestVNode): TestVNode | null {
+  const children = button.props?.children;
+  if (children === null || children === undefined || typeof children === 'boolean') return null;
+  if (Array.isArray(children)) {
+    const visible = children.filter(
+      (child) => child !== null && child !== undefined && typeof child !== 'boolean',
+    );
+    expect(visible.length, 'single icon child').toBe(1);
+    return visible[0] as TestVNode;
+  }
+  return children as TestVNode;
+}
+
+function popoverOf(nodes: TestVNode[]): TestVNode {
+  const node = nodes.find((n) => n.type === MiniColorPickerPopover);
+  expect(node, 'MiniColorPickerPopover mounts').toBeDefined();
+  return node!;
+}
+
+beforeEach(() => {
+  paintStore.setForeground('#103c65');
+  paintStore.setBackground('#ffffff');
+  harness.pickerTarget ??= signal(null);
+  harness.pickerTarget.value = null;
+  setAquarelleAutoColorEnabled(false);
+  setAquarelleAutoColorSource('canvas');
+  setAquarellePhotoRevealEnabled(false);
+});
+
+describe('quick 261228-fmr ForegroundBackgroundSwatch colour-source thumb', () => {
+  it('manual: the FG button shows the FG colour, has no icon child and keeps the shipped title', () => {
+    const fg = fgButton(render());
+    expect(fg.props?.['data-color-source']).toBe('manual');
+    const style = fg.props?.style as Record<string, unknown>;
+    expect(style.backgroundColor).toBe('#103c65');
+    expect(style.display).toBeUndefined();
+    expect(iconOf(fg)).toBeNull();
+    expect(fg.props?.title).toBe(FG_TITLE_MANUAL);
+    expect(fg.type).toBe('button');
+    expect(fg.props?.class).toBe('absolute');
+    expect(style.left).toBe('0');
+    expect(style.top).toBe('0');
+    expect(style.border).toBe('2px solid #fff');
+    expect(style.zIndex).toBe(2);
+    expect(fg.props?.onClick).toBeTypeOf('function');
+  });
+
+  it('Auto-color canvas: Pipette #f59e0b on the #1f2937 chip with the canvas title', () => {
+    setAquarelleAutoColorEnabled(true);
+    const fg = fgButton(render());
+    expect(fg.props?.['data-color-source']).toBe('canvas');
+    const style = fg.props?.style as Record<string, unknown>;
+    expect(style.backgroundColor).toBe('#1f2937');
+    expect(style.display).toBe('flex');
+    expect(style.alignItems).toBe('center');
+    expect(style.justifyContent).toBe('center');
+    expect(style.left).toBe('0');
+    expect(style.top).toBe('0');
+    expect(style.border).toBe('2px solid #fff');
+    expect(style.zIndex).toBe(2);
+    const icon = iconOf(fg);
+    expect(icon?.type).toBe(Pipette);
+    expect(icon?.props?.size).toBe(16);
+    expect(icon?.props?.color).toBe('#f59e0b');
+    expect(icon?.props?.['aria-hidden']).toBe('true');
+    expect(fg.props?.title).toBe(FG_TITLE_CANVAS);
+  });
+
+  it('Auto-color photo: Image #f59e0b with the photo title', () => {
+    setAquarelleAutoColorEnabled(true);
+    setAquarelleAutoColorSource('photo');
+    const fg = fgButton(render());
+    expect(fg.props?.['data-color-source']).toBe('photo');
+    const style = fg.props?.style as Record<string, unknown>;
+    expect(style.backgroundColor).toBe('#1f2937');
+    const icon = iconOf(fg);
+    expect(icon?.type).toBe(Image);
+    expect(icon?.props?.size).toBe(16);
+    expect(icon?.props?.color).toBe('#f59e0b');
+    expect(icon?.props?.['aria-hidden']).toBe('true');
+    expect(fg.props?.title).toBe(FG_TITLE_PHOTO);
+  });
+
+  it('Photo reveal: ImagePlus #38bdf8 with the reveal title', () => {
+    setAquarellePhotoRevealEnabled(true);
+    const fg = fgButton(render());
+    expect(fg.props?.['data-color-source']).toBe('reveal');
+    const style = fg.props?.style as Record<string, unknown>;
+    expect(style.backgroundColor).toBe('#1f2937');
+    const icon = iconOf(fg);
+    expect(icon?.type).toBe(ImagePlus);
+    expect(icon?.props?.size).toBe(16);
+    expect(icon?.props?.color).toBe('#38bdf8');
+    expect(icon?.props?.['aria-hidden']).toBe('true');
+    expect(fg.props?.title).toBe(FG_TITLE_REVEAL);
+  });
+
+  it('precedence: Auto-color ON + reveal ON renders the reveal state and reveal OFF returns to the source', () => {
+    setAquarelleAutoColorEnabled(true);
+    setAquarelleAutoColorSource('photo');
+    setAquarellePhotoRevealEnabled(true);
+    const fg = fgButton(render());
+    expect(fg.props?.['data-color-source']).toBe('reveal');
+    expect(iconOf(fg)?.type).toBe(ImagePlus);
+    expect(fg.props?.title).toBe(FG_TITLE_REVEAL);
+
+    setAquarellePhotoRevealEnabled(false);
+    const after = fgButton(render());
+    expect(after.props?.['data-color-source']).toBe('photo');
+    expect(iconOf(after)?.type).toBe(Image);
+    expect(after.props?.title).toBe(FG_TITLE_PHOTO);
+  });
+
+  it('the BG button keeps the BG colour and its shipped title in every state', () => {
+    const setups: Array<() => void> = [
+      () => {},
+      () => setAquarelleAutoColorEnabled(true),
+      () => {
+        setAquarelleAutoColorEnabled(true);
+        setAquarelleAutoColorSource('photo');
+      },
+      () => setAquarellePhotoRevealEnabled(true),
+    ];
+    for (const setup of setups) {
+      setAquarelleAutoColorEnabled(false);
+      setAquarelleAutoColorSource('canvas');
+      setAquarellePhotoRevealEnabled(false);
+      setup();
+      const bg = bgButton(render());
+      const style = bg.props?.style as Record<string, unknown>;
+      expect(style.backgroundColor).toBe('#ffffff');
+      expect(bg.props?.title).toBe(BG_TITLE);
+      expect(bg.props?.['data-color-source']).toBeUndefined();
+    }
+    paintStore.setBackground('#445566');
+    const style = bgButton(render()).props?.style as Record<string, unknown>;
+    expect(style.backgroundColor).toBe('#445566');
+  });
+
+  it('clicking the FG button opens the picker targeted at fg with the FG hex; BG click targets bg with the BG hex', () => {
+    const closed = render();
+    expect(closed.some((node) => node.type === MiniColorPickerPopover)).toBe(false);
+    (fgButton(closed).props?.onClick as () => void)();
+    expect(harness.pickerTarget!.peek()).toBe('fg');
+    const popover = popoverOf(render());
+    expect(popover.props?.target).toBe('fg');
+    expect(popover.props?.initialColor).toBe('#103c65');
+
+    // onClose releases the target signal (the popover unmounts on the next render).
+    (popover.props?.onClose as () => void)();
+    expect(harness.pickerTarget!.peek()).toBeNull();
+    expect(render().some((node) => node.type === MiniColorPickerPopover)).toBe(false);
+
+    (bgButton(render()).props?.onClick as () => void)();
+    expect(harness.pickerTarget!.peek()).toBe('bg');
+    const bgPopover = popoverOf(render());
+    expect(bgPopover.props?.target).toBe('bg');
+    expect(bgPopover.props?.initialColor).toBe('#ffffff');
+  });
+
+  it('a popover pick on fg writes the foreground and notifies; on bg writes the background only', () => {
+    const onActiveColorChanged = vi.fn();
+    (fgButton(render(onActiveColorChanged)).props?.onClick as () => void)();
+    const fgPopover = popoverOf(render(onActiveColorChanged));
+    const onFgColorChange = fgPopover.props?.onColorChange as (color: string) => void;
+    expect(onFgColorChange).toBeTypeOf('function');
+    onFgColorChange('#ab12cd');
+    expect(paintStore.foregroundColor.peek()).toBe('#ab12cd');
+    expect(onActiveColorChanged).toHaveBeenCalledTimes(1);
+    expect(onActiveColorChanged).toHaveBeenCalledWith('#ab12cd');
+
+    harness.pickerTarget!.value = null;
+    (bgButton(render(onActiveColorChanged)).props?.onClick as () => void)();
+    const bgPopover = popoverOf(render(onActiveColorChanged));
+    const onBgColorChange = bgPopover.props?.onColorChange as (color: string) => void;
+    expect(onBgColorChange).toBeTypeOf('function');
+    onBgColorChange('#123456');
+    expect(paintStore.backgroundColorSwatch.peek()).toBe('#123456');
+    expect(paintStore.foregroundColor.peek()).toBe('#ab12cd');
+    expect(onActiveColorChanged).toHaveBeenCalledTimes(1);
+  });
+});

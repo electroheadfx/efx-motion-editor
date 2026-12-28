@@ -470,3 +470,134 @@ describe('quick 261227-ikj Re-sample row', () => {
     expect(aquarelleAutoColorMenuOpen.peek()).toBe(true);
   });
 });
+
+// quick 261228-fmr — the Photo reveal (R) toggle row in the Auto-color dropdown.
+describe('quick 261228-fmr Photo reveal toggle row', () => {
+  function checkboxes(nodes: TestVNode[]): TestVNode[] {
+    return nodes.filter((node) => node.type === 'input' && node.props?.type === 'checkbox');
+  }
+
+  function revealCheckbox(nodes: TestVNode[]): TestVNode {
+    const boxes = checkboxes(nodes);
+    expect(boxes.length, 'Auto-color + Photo reveal checkboxes').toBe(2);
+    return boxes[1]!;
+  }
+
+  it('the open menu renders two checkboxes in order — Auto-color first, Photo reveal second, before the 2 px row', () => {
+    setAquarelleAutoColorMenuOpen(true);
+    const nodes = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+    const boxes = checkboxes(nodes);
+    expect(boxes.length).toBe(2);
+    const [autoBox, revealBox] = boxes;
+    expect(nodes.indexOf(autoBox)).toBeLessThan(nodes.indexOf(revealBox));
+    const sizeButton = buttonByText(nodes, '2 px');
+    expect(nodes.indexOf(revealBox)).toBeLessThan(nodes.indexOf(sizeButton));
+    const revealSpan = nodes.find((node) => node.type === 'span' && textOf(node) === 'Photo reveal');
+    expect(revealSpan, 'Photo reveal label renders beside the checkbox').toBeDefined();
+    expect(nodes.indexOf(autoBox)).toBeLessThan(nodes.indexOf(revealSpan!));
+    expect(nodes.indexOf(revealSpan!)).toBeLessThan(nodes.indexOf(sizeButton));
+    const revealLabel = nodes[nodes.indexOf(revealBox) - 1]!;
+    expect(revealLabel.type).toBe('label');
+    expect(revealLabel.props?.class).toBe('physics-paint-onion-toggle-row');
+    expect(revealBox.props?.checked).toBe(false);
+    expect(revealBox.props?.disabled).toBe(false);
+  });
+
+  it('the reveal checkbox onChange toggles reveal, keeps the menu open and never persists', async () => {
+    setAquarelleAutoColorMenuOpen(true);
+    const nodes = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+    const revealBox = revealCheckbox(nodes);
+    const onChange = revealBox.props?.onChange as () => void;
+    expect(onChange).toBeTypeOf('function');
+    onChange();
+    expect(aquarellePhotoRevealEnabled.peek()).toBe(true);
+    expect(aquarelleAutoColorMenuOpen.peek()).toBe(true);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(prefsBridge.save).not.toHaveBeenCalled();
+
+    // checked follows the signal on the next render; a second toggle flips it back.
+    const next = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+    const checked = revealCheckbox(next);
+    expect(checked.props?.checked).toBe(true);
+    (checked.props?.onChange as () => void)();
+    expect(aquarellePhotoRevealEnabled.peek()).toBe(false);
+    expect(aquarelleAutoColorMenuOpen.peek()).toBe(true);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(prefsBridge.save).not.toHaveBeenCalled();
+  });
+
+  it('while reveal is ON the Auto-color controls render disabled and the stored marks stay, while the reveal checkbox stays enabled', () => {
+    setAquarelleAutoColorEnabled(true);
+    setAquarelleAutoColorGridPx(4);
+    setAquarelleAutoColorSource('canvas');
+    setAquarellePhotoRevealEnabled(true);
+    setAquarelleAutoColorMenuOpen(true);
+    const nodes = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+    const [autoBox, revealBox] = checkboxes(nodes);
+    expect(autoBox!.props?.disabled).toBe(true);
+    expect(revealBox!.props?.disabled).toBe(false);
+    expect(revealBox!.props?.checked).toBe(true);
+    const menuButtons = nodes.filter(
+      (node) => node.type === 'button' && node.props?.['data-auto-color-trigger'] !== 'true',
+    );
+    expect(menuButtons.length, 'three sizes + two sources').toBe(5);
+    for (const button of menuButtons) expect(button.props?.disabled).toBe(true);
+    const slider = nodes.find((node) => node.props?.ariaLabel === 'Auto-color re-sample distance');
+    expect(slider, 'Re-sample SliderStepper renders').toBeDefined();
+    expect(slider!.props?.disabled).toBe(true);
+    // The stored Auto-color marks still render underneath.
+    expect(autoBox!.props?.checked).toBe(true);
+    expect(buttonByText(nodes, '4 px').props?.['aria-pressed']).toBe(true);
+    expect(buttonByText(nodes, 'Canvas').props?.['aria-pressed']).toBe(true);
+
+    // The button's own disabled prop still disables the reveal checkbox too.
+    const disabledNodes = collect(PhysicsPaintAutoColorButton({ disabled: true }));
+    const [autoDisabled, revealDisabled] = checkboxes(disabledNodes);
+    expect(autoDisabled!.props?.disabled).toBe(true);
+    expect(revealDisabled!.props?.disabled).toBe(true);
+  });
+
+  it('turning reveal OFF re-enables every Auto-color control', () => {
+    setAquarelleAutoColorEnabled(true);
+    setAquarellePhotoRevealEnabled(true);
+    setAquarelleAutoColorMenuOpen(true);
+    setAquarellePhotoRevealEnabled(false);
+    const nodes = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+    const [autoBox, revealBox] = checkboxes(nodes);
+    expect(autoBox!.props?.disabled).toBe(false);
+    expect(revealBox!.props?.disabled).toBe(false);
+    const menuButtons = nodes.filter(
+      (node) => node.type === 'button' && node.props?.['data-auto-color-trigger'] !== 'true',
+    );
+    expect(menuButtons.length).toBe(5);
+    for (const button of menuButtons) expect(button.props?.disabled).toBe(false);
+    const slider = nodes.find((node) => node.props?.ariaLabel === 'Auto-color re-sample distance');
+    expect(slider!.props?.disabled).toBe(false);
+  });
+
+  it('the reveal row renders only while the menu is open and the trigger keeps the qi8 reveal cue', () => {
+    const closed = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+    expect(closed.some((node) => node.type === 'span' && textOf(node) === 'Photo reveal')).toBe(false);
+    expect(checkboxes(closed).length).toBe(0);
+
+    setAquarelleAutoColorMenuOpen(true);
+    const open = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+    (revealCheckbox(open).props?.onChange as () => void)();
+    expect(aquarellePhotoRevealEnabled.peek()).toBe(true);
+    const after = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+    const trigger = triggerButton(after);
+    expect(String(trigger.props?.class)).toContain('is-photo-reveal');
+    expect(String(trigger.props?.title)).toBe(
+      'Photo reveal on — press R or turn Auto-color on to paint again',
+    );
+  });
+
+  it('pins the reveal row and the disabled || reveal law in the component source', () => {
+    expect(COMPONENT_SOURCE).toContain('toggleAquarellePhotoReveal');
+    expect(COMPONENT_SOURCE).toContain('<span>Photo reveal</span>');
+    expect(COMPONENT_SOURCE).toContain('disabled={disabled || reveal}');
+    expect(COMPONENT_SOURCE).toContain('disabled={disabled || reveal || unavailable}');
+  });
+});

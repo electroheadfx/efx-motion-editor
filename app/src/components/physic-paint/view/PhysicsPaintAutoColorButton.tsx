@@ -22,6 +22,14 @@
 //  `is-photo-reveal` (sky) and a reveal title while `aquarellePhotoRevealEnabled`
 //  is ON; a click while reveal is ON turns Auto-color ON and clears the reveal
 //  (setAquarelleAutoColorEnabled does the clearing).
+//
+//  quick 261228-fmr: the dropdown gains a Photo reveal toggle row directly
+//  under the Auto-color checkbox row — checked while `aquarellePhotoRevealEnabled`
+//  is ON; onChange calls `toggleAquarellePhotoReveal` (never persists, never
+//  closes the menu). While reveal is ON the Auto-color checkbox, the grid px
+//  row, the source row and the Re-sample stepper render disabled
+//  (`disabled || reveal`) and the stored Auto-color state is preserved; the
+//  reveal checkbox is disabled only by the button's own `disabled` prop.
 // ============================================================
 
 import { useEffect, useRef } from 'preact/hooks';
@@ -43,6 +51,7 @@ import {
   setAquarelleAutoColorMenuOpen,
   setAquarelleAutoColorResamplePx,
   setAquarelleAutoColorSource,
+  toggleAquarellePhotoReveal,
 } from './aquarelleAutoColor';
 
 export function PhysicsPaintAutoColorButton({
@@ -130,7 +139,7 @@ export function PhysicsPaintAutoColorButton({
             <input
               type="checkbox"
               checked={enabled}
-              disabled={disabled}
+              disabled={disabled || reveal}
               onChange={(event) => {
                 const next = (event.target as HTMLInputElement).checked;
                 setAquarelleAutoColorEnabled(next);
@@ -140,6 +149,17 @@ export function PhysicsPaintAutoColorButton({
             />
             <span>Auto-color</span>
           </label>
+          <label class="physics-paint-onion-toggle-row">
+            <input
+              type="checkbox"
+              checked={reveal}
+              disabled={disabled}
+              onChange={() => {
+                toggleAquarellePhotoReveal();
+              }}
+            />
+            <span>Photo reveal</span>
+          </label>
           <div class="physics-paint-segmented-row" role="group" aria-label="Auto-color sample size">
             {AUTO_COLOR_GRID_PX_VALUES.map((value) => (
               <button
@@ -147,7 +167,7 @@ export function PhysicsPaintAutoColorButton({
                 key={value}
                 class={`physics-paint-segmented-button${gridPx === value ? ' active' : ''}`}
                 aria-pressed={gridPx === value}
-                disabled={disabled}
+                disabled={disabled || reveal}
                 onClick={() => {
                   setAquarelleAutoColorGridPx(value);
                   persistAquarelleAutoColor();
@@ -170,7 +190,7 @@ export function PhysicsPaintAutoColorButton({
                   title={value === 'canvas'
                     ? 'Sample the visible canvas (paint included)'
                     : unavailable ? 'No photo script on this key' : 'Sample the photo only'}
-                  disabled={disabled || unavailable}
+                  disabled={disabled || reveal || unavailable}
                   onClick={() => {
                     setAquarelleAutoColorSource(value);
                     persistAquarelleAutoColor();
@@ -190,7 +210,7 @@ export function PhysicsPaintAutoColorButton({
             step={1}
             precision={0}
             ariaLabel="Auto-color re-sample distance"
-            disabled={disabled}
+            disabled={disabled || reveal}
             onChange={(value) => setAquarelleAutoColorResamplePx(value)}
             onCommit={() => persistAquarelleAutoColor()}
           />

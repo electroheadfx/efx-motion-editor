@@ -1,6 +1,6 @@
 ---
 name: efx-paint-photo-placement
-description: EFX paint photo placement as a script event — the AquarellePhotoEvent payload event (kind 'photo', AQTL tag 3 / binary v12; fields blendMode, reliefDepth, colour grade), the Reference Paint handler (record placement → bake re-render, no purge), the look pipeline (stamp → colour grade → relief-shade fold shadeStampBytes with AO + presence mask → combine by coverage with blendMode), the bake photo compositor (engine dab law t_sheet x t_stamp^(1 - cover), captureCoverageFrame / combinePhotoByCoveragePixels), the commit law (plain coverage-composite — never the retired photo-under-sheet blend), per-key designation (DOCUMENT_PHOTO_DESIGNATION sentinel 0), the wireframe placeholder, delete → re-render. Keywords: photo placement, AquarellePhotoEvent, Reference Paint, photo under sheet, combinePhotoByCoveragePixels, captureCoverageFrame, reliefShade, shadeStampBytes, blendMode, reliefDepth, colour grade, applyReferenceColorGrade, AQTL v12, photoId, designation, zero-base floor, black photo holes, pow(0,0), photo reveal, photo reveal mode, aquarellePhotoRevealEnabled, hold to show photo, aquarellePhotoPeekHeld, PhysicsPaintPhotoPeekLayer, photo peek overlay. Detail: references/photo-placement.md (seams, files, tests, UAT). Load before touching photo placements in the script, the bake photo compositor, the colour-grade / relief look, the capture of a photo frame, or the photo-object UI. Auto-color: efx-paint-auto-color; cache → editor display: efx-paint-editor-composite.
+description: EFX paint photo placement as a script event — the AquarellePhotoEvent payload event (kind 'photo', AQTL tag 3 / binary v12; fields blendMode, reliefDepth, colour grade), the Reference Paint handler (record placement → bake re-render, no purge), the look pipeline (stamp → colour grade → relief-shade fold shadeStampBytes with AO + presence mask → combine by coverage with blendMode), the bake photo compositor (engine dab law t_sheet x t_stamp^(1 - cover), captureCoverageFrame / combinePhotoByCoveragePixels), the commit law (plain coverage-composite — never the retired photo-under-sheet blend), per-key designation (DOCUMENT_PHOTO_DESIGNATION sentinel 0), the wireframe placeholder, delete → re-render. Keywords: photo placement, AquarellePhotoEvent, Reference Paint, photo under sheet, combinePhotoByCoveragePixels, captureCoverageFrame, reliefShade, shadeStampBytes, blendMode, reliefDepth, colour grade, applyReferenceColorGrade, AQTL v12, photoId, designation, zero-base floor, black photo holes, pow(0,0), photo reveal, photo reveal mode, aquarellePhotoRevealEnabled, hold to show photo, aquarellePhotoPeekHeld, PhysicsPaintPhotoPeekLayer, photo peek overlay, photoPrint, setPhotoBase, syncPhotoBase, ForegroundBackgroundSwatch, ImagePlus. Detail: references/photo-placement.md (seams, files, tests, UAT). Load before touching photo placements in the script, the bake photo compositor, the colour-grade / relief look, the capture of a photo frame, or the photo-object UI. Auto-color: efx-paint-auto-color; cache → editor display: efx-paint-editor-composite.
 ---
 
 # EFX Paint — photo placement as a script event
@@ -113,18 +113,38 @@ preview). Decal relief depth / normal / AO / the shade fold:
   placement source where the placement has a pixel. Law detail:
   `Skill("efx-paint-auto-color")`.
 
-## Photo reveal mode + hold-to-peek (quick 261227-qi8)
+## Photo reveal mode + hold-to-peek (quick 261227-qi8; photo print 261228-fmr)
 
-- **Photo reveal mode** — the Blend-over-photo law as a brush mode: the
+- **Photo reveal mode** — the photo-print stroke (quick 261228-fmr): the
   `aquarellePhotoRevealEnabled` session signal (default OFF, never persisted),
   the bare R toggle (`togglePhotoReveal` Studio action →
-  `toggleAquarellePhotoReveal`), the shared helpers `aquarelleStrokeTool()` /
-  `aquarelleStrokeParams()` feeding `applyLiveConfig` and
-  `snapshotAquarelleRecord`, and `handleVectorCommit` recording
-  `tool: snap.tool` (tool 'blender' with blendStrength 50 / dilution 50 /
-  blendIgnoreMask 100 on every record path — hand-painted and vector-commit;
-  zero payload change; lift untouched; non-surface responses inert; exclusive
-  with Auto-color).
+  `toggleAquarellePhotoReveal`). While ON (active tool not lift)
+  `aquarelleStrokeTool()` returns `'photoPrint'` and `aquarelleStrokeParams()`
+  returns the live `aquarelleParams.value` bag unchanged
+  (`PHOTO_REVEAL_BLEND_PARAMS` deleted); the engine tool `'photoPrint'`
+  deposits the frame's photo-base pixel through the shipped Medium tip shape,
+  pressure dynamics and relief with the pressure alpha
+  (`g.shape × uPressure × presence gate`), and no pixel / no placement →
+  nothing (artist ruling — no Blend fallback). Recorded identity AQTL v15
+  tool code 5 (payload codec + Roto schema fail-closed; `handleVectorCommit`
+  records `tool: snap.tool`); the bake binds `setPhotoBase` beside
+  `setUnderlay(raster, false)` at each stroke's cumulative
+  `photoBaseBeforeStroke` snapshot; live `AquarelleCanvasLayer.syncPhotoBase()`
+  is record-gated (reveal ON or the frame's recorded photoPrint strokes) and
+  cumulative in payload order (`getAquarellePhotoEventsBefore` /
+  `getRecordedAquarellePhotoEvents`, not the committed underlay).
+- **Colour-source thumb** — `ForegroundBackgroundSwatch` (the rail FG/BG
+  swatch): manual shows the FG colour; Auto-color canvas shows `Pipette`
+  #f59e0b; Auto-color photo shows `Image` #f59e0b; Photo reveal shows
+  `ImagePlus` #38bdf8; `data-color-source` names the state; the FG title names
+  the mode (reveal: `Photo reveal — press R to return to paint`); a manual pick
+  clears reveal via `deactivateAquarelleAutoColorForManualPick` without
+  touching the persisted pref.
+- **Menu Photo reveal toggle row** — the Auto-color dropdown row under the
+  Auto-color checkbox: checked while reveal is ON, toggles
+  `toggleAquarellePhotoReveal` (never persists, never closes the menu); while
+  reveal is ON the Auto-color row/options render disabled and the stored state
+  returns after reveal OFF.
 - **Hold-to-peek overlay** — `aquarellePhotoPeekHeld` (`view/aquarellePhotoPeek.ts`)
   held by bare H through `hooks/useAquarellePhotoPeek.ts` (the Alt-hold picker
   idiom: window capture keydown/keyup, release on keyup, window blur, document

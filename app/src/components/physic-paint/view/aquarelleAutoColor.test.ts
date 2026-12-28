@@ -147,6 +147,44 @@ describe('deactivateAquarelleAutoColorForManualPick (quick 261218-qrc)', () => {
     await Promise.resolve();
     expect(prefsBridge.save).not.toHaveBeenCalled();
   });
+
+  // quick 261228-fmr: a manual pick also leaves photo reveal — the reveal
+  // clear runs first, before the Auto-color early return, so a reveal ON +
+  // Auto-color OFF session leaves reveal without writing any pref.
+  it('clears reveal first with no save when Auto-color is OFF and reveal is ON (quick 261228-fmr)', async () => {
+    vi.resetModules();
+    prefsBridge.save.mockReset();
+    const fresh = await import('./aquarelleAutoColor');
+    fresh.setAquarellePhotoRevealEnabled(true);
+    expect(fresh.aquarellePhotoRevealEnabled.peek()).toBe(true);
+    expect(fresh.aquarelleAutoColorEnabled.peek()).toBe(false);
+    fresh.deactivateAquarelleAutoColorForManualPick();
+    expect(fresh.aquarellePhotoRevealEnabled.peek()).toBe(false);
+    expect(fresh.aquarelleAutoColorEnabled.peek()).toBe(false);
+    // Flush the microtask queue: the reveal clear queues no save.
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(prefsBridge.save).not.toHaveBeenCalled();
+  });
+
+  it('clears both reveal and Auto-color and persists once when both are ON (quick 261228-fmr)', async () => {
+    vi.resetModules();
+    prefsBridge.save.mockReset();
+    const fresh = await import('./aquarelleAutoColor');
+    fresh.setAquarelleAutoColorEnabled(true);
+    fresh.setAquarelleAutoColorGridPx(16);
+    fresh.setAquarelleAutoColorSource('photo');
+    // Enable Auto-color FIRST: setAquarelleAutoColorEnabled(true) clears reveal,
+    // so the reverse order would leave reveal OFF.
+    fresh.setAquarellePhotoRevealEnabled(true);
+    expect(fresh.aquarellePhotoRevealEnabled.peek()).toBe(true);
+    expect(fresh.aquarelleAutoColorEnabled.peek()).toBe(true);
+    fresh.deactivateAquarelleAutoColorForManualPick();
+    expect(fresh.aquarellePhotoRevealEnabled.peek()).toBe(false);
+    expect(fresh.aquarelleAutoColorEnabled.peek()).toBe(false);
+    await vi.waitFor(() => expect(prefsBridge.save).toHaveBeenCalledTimes(1));
+    expect(prefsBridge.save).toHaveBeenCalledWith({ enabled: false, gridPx: 16, source: 'photo', resamplePx: 0 });
+  });
 });
 
 // Quick 261218-qrc — the canvas-toolbar dropdown open state.

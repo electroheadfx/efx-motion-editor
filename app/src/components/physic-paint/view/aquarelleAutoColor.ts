@@ -61,11 +61,14 @@ export function setAquarelleAutoColorEnabled(next: boolean): void {
 }
 
 /**
- * quick 261227-qi8 — the photo-reveal brush mode: a session-only mode, never
- * persisted (a mode, not a preference). While ON the active Medium stroke
- * paints the photo placement's pixels back (the 261227-e2b Blend-over-photo
- * stroke) instead of the palette pigment. Exclusive with Auto-color: turning
- * Auto-color ON clears it (the setter above).
+ * quick 261227-qi8 / 261228-fmr — the photo-reveal brush mode: a session-only
+ * mode, never persisted (a mode, not a preference). While ON the active Medium
+ * stroke is a photo-print stroke (quick 261228-fmr): `aquarelleStrokeTool()`
+ * records the tool `'photoPrint'` and the dab deposits the frame's photo-base
+ * pixel through the Medium tip shape, pressure dynamics and relief with
+ * pressure-scaled transparency — the photo-print law, not the 261227-e2b
+ * Blend-over-photo stroke. Exclusive with Auto-color: turning Auto-color ON
+ * clears it (the setter above).
  */
 export const aquarellePhotoRevealEnabled = signal(false);
 
@@ -142,8 +145,12 @@ export function setAquarelleAutoColorMenuOpen(next: boolean): void {
  * quick 261218-qrc: a manual colour pick (palette, color pad, eyedropper,
  * FG/BG swap or reset) turns Auto-color OFF so the chosen colour paints.
  * A no-op while already OFF — no state write, no save.
+ * quick 261228-fmr: a manual pick also leaves photo reveal — the reveal clear
+ * runs first, before the Auto-color early return, so reveal ON + Auto-color
+ * OFF leaves reveal without writing Auto-color state or the persisted pref.
  */
 export function deactivateAquarelleAutoColorForManualPick(): void {
+  if (aquarellePhotoRevealEnabled.peek()) setAquarellePhotoRevealEnabled(false);
   if (!aquarelleAutoColorEnabled.peek()) return;
   setAquarelleAutoColorEnabled(false);
   persistAquarelleAutoColor();
