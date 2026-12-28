@@ -5,10 +5,10 @@ current_phase: 67
 current_phase_name: Relief, Grain & Light Response
 status: verifying
 stopped_at: Completed quick task 261220-egc — Studio stroke settings filter; UAT APPROVED (artist) 2026-12-20
-last_updated: "2026-12-27T19:46:45.942Z"
-last_activity: 2026-12-27
-last_activity_desc: "Quick 261227-qi8 (Photo reveal brush mode — session-only aquarellePhotoRevealEnabled, bare R routes the Medium stroke to the 261227-e2b Blend-over-photo record, Auto-color exclusivity; hold-to-peek photo overlay — bare H, display-only PhysicsPaintPhotoPeekLayer; skill docs) — verification Needs Review; 10 SPEC live UAT rows PENDING. Previous: quick 261227-ikj (Auto-color continuous) UAT APPROVED (artist) 2026-12-27 — 8/8 rows"
-state_head: 395cb9cfd1da8642a1e9af7c382a61ad620be2b8
+last_updated: "2026-12-28T12:25:46.931Z"
+last_activity: 2026-12-28
+last_activity_desc: "Quick 261228-fmr (Photo reveal photo-print law — the Medium stroke deposits the photo placement's own pixel via the engine setPhotoBase channel, pressure → transparency, recorded tool 'photoPrint' AQTL v15; colour-source thumb Pipette/Image/ImagePlus on the rail FG/BG swatch; Auto-color menu Photo reveal toggle) — verification Needs Review; 10 SPEC live UAT rows PENDING. Previous: quick 261227-qi8 (Photo reveal brush mode + hold-to-peek overlay) Needs Review — 10 rows PENDING"
+state_head: dfaeefcf71dab84e7c11aad9ea8d60af8650557f
 progress:
   total_phases: 3
   completed_phases: 2
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-12-17 after Phase 66 completed)
 Phase: 67 (Relief, Grain & Light Response) — EXECUTING
 Plan: 11 of 11
 Status: Phase complete — ready for verification
-Last activity: 2026-12-27 - Completed quick task 261227-qi8: Photo reveal brush mode (bare R; Medium strokes route to the e2b Blend-over-photo record) + hold-to-peek photo overlay (bare H, display-only) + Auto-color exclusivity; skill docs; verification Needs Review — 10 SPEC UAT rows PENDING
+Last activity: 2026-12-28 - Completed quick task 261228-fmr: Photo reveal photo-print law (Medium stroke deposits the photo base pixel; pressure → transparency) + colour-source thumb (Pipette/Image/ImagePlus) + Auto-color menu Photo reveal toggle; verification Needs Review — 10 SPEC UAT rows PENDING
 
 
 ## Performance Metrics
@@ -900,6 +900,7 @@ Items acknowledged and carried forward from previous milestone close:
 | 261227-e2b | Blend over a projected photo — pigment-free Blend picks up a photo placement (stroke-scoped base pickup, uPhotoBase gate, bake photo base binding, photo-blend probe); UAT APPROVED (artist) 2026-12-27 (5/5 rows) | 2026-12-27 | 1466a53f6 | [261227-e2b-read-specs-v2-2-1-gsd-quick-prompt-09-ph](./quick/261227-e2b-read-specs-v2-2-1-gsd-quick-prompt-09-ph/) |
 | 261227-ikj | Auto-color continuous — re-sample canvas colour every N CSS px of stroke travel (autoColorResamplePx 0=off default, Re-sample row, press-frozen pick base, colorStops + per-sample pigment replay, color-stops probe; UAT round 1 bristle carrier step law; UAT round 2 coalesced seam, colour merge, per-sample live pigment ramp, painted-placement pick); UAT APPROVED (artist) 2026-12-27 (8/8 rows) | 2026-12-27 | 497a4b23b | [261227-ikj-read-specs-v2-2-1-gsd-quick-prompt-10-au](./quick/261227-ikj-read-specs-v2-2-1-gsd-quick-prompt-10-au/) |
 | 261227-qi8 | Photo reveal brush mode (bare R; Medium strokes route to the e2b Blend-over-photo record) + hold-to-peek photo overlay (bare H, display-only) + Auto-color exclusivity; skill docs; verification Needs Review — 10 SPEC UAT rows PENDING | 2026-12-27 | 395cb9cfd | [261227-qi8-read-specs-v2-2-1-gsd-quick-prompt-14-ph](./quick/261227-qi8-read-specs-v2-2-1-gsd-quick-prompt-14-ph/) |
+| 261228-fmr | Photo reveal photo-print law (Medium stroke deposits the photo base pixel; pressure → transparency) + colour-source thumb (Pipette/Image/ImagePlus) + Auto-color menu Photo reveal toggle; Needs Review — 10 SPEC UAT rows PENDING | 2026-12-28 | dfaeefcf7 | [261228-fmr-read-specs-v2-2-1-gsd-quick-prompt-15-ph](./quick/261228-fmr-read-specs-v2-2-1-gsd-quick-prompt-15-ph/) |
 
 ## Roadmap Evolution
 
