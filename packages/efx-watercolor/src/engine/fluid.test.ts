@@ -388,7 +388,7 @@ describe("tool 'blender'", () => {
 
 describe('tool union exhaustiveness', () => {
   it("the ENGINE exposes exactly 'brush' | 'water' | 'blender' | 'lift' — no fifth tool kind", () => {
-    expect([...ENGINE_TOOLS].sort()).toEqual(['blender', 'brush', 'lift', 'water'])
+    expect([...ENGINE_TOOLS].sort()).toEqual(['blender', 'brush', 'lift', 'photoPrint', 'water'])
   })
 
   it("rejects the payload-only 'watercolor' — it is not an engine mode", () => {

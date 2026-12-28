@@ -714,7 +714,7 @@ describe('64-22 — the bristle gather rides the one curve (T-64-72)', () => {
     // not the dab's pigment amount — the deposit is the gather's lerp weight.
     // Spike 004: the sixth argument is the reference's CONTACT pressure, not
     // the pointer's (the authored `pr` still owns the footprint and radius).
-    expectContains(brush, 'if (bristle) this.bristleInk(dx, dy, dr, angle, bristleBodyAlpha, contactPr, c1[3]!, alongPx, this.bristleEndCap, replace);')
+    expectContains(brush, 'if (bristle) this.bristleInk(dx, dy, dr, angle, bristleBodyAlpha, contactPr, this.dabPhotoPrint ? 0 : c1[3]!, alongPx, this.bristleEndCap, replace);')
     expectNotContains(brush, 'Math.pow(')
   })
 
@@ -869,7 +869,7 @@ describe('post-UAT — the bristle Body mask is gone, Body is film opacity', () 
     // canonical Size and is exactly 1 below the start; the per-dab ink
     // divides by the same factor so the wash per distance is unchanged.
     expectContains(ENGINE_SOURCE, 'return bristleSampleScale(engineScaleToSize(this.params.size));')
-    expectContains(ENGINE_SOURCE, "return tool === 'brush' || tool === 'blender' ? frac / this.samplingScale() : frac;")
+    expectContains(ENGINE_SOURCE, "return tool === 'brush' || tool === 'blender' || tool === 'photoPrint' ? frac / this.samplingScale() : frac;")
     // 2026-11-21 (261121-w5n): the declaration is `let` — the bristle dab floor
     // multiplies this same amount by the ratio it applied to the spacing, the
     // mirror of this divide, so wash per distance is still unchanged.
@@ -1618,7 +1618,7 @@ describe('261119-pod — the §3.3 smear, the snapshot and the four-side Feather
     // even when a rest catch-up already caught the curve up (a moved stroke).
     expectContains(ENGINE_SOURCE, 'if (s.started && !s.ending && !s.moved && !caughtUp) {')
     expectContains(ENGINE_SOURCE, 'if (s.started && s.ending && (!caughtUp || (bristleStroke && s.moved))) {')
-    expectContains(ENGINE_SOURCE, 'this.bristleInk(dx, dy, dr, angle, bristleBodyAlpha, contactPr, c1[3]!, alongPx, this.bristleEndCap, replace);')
+    expectContains(ENGINE_SOURCE, 'this.bristleInk(dx, dy, dr, angle, bristleBodyAlpha, contactPr, this.dabPhotoPrint ? 0 : c1[3]!, alongPx, this.bristleEndCap, replace);')
     // The end report: one smooth along profile reads as a knife cut, so the
     // hairs LIFT OFF at staggered points inside the cap band (mirroring the
     // landing ramp). The per-hair mask must never restore paint past the

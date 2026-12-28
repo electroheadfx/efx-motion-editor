@@ -260,7 +260,10 @@ describe('the ridge in bristleReliefFS and bristleReliefUnifiedSource (261222-vo
     expect(body).toContain('float alpha;')
     expect(body).toContain('float coverage;')
     expect(body).toContain('int nearest;')
-    expect((body.match(/;/g) ?? []).length).toBe(5)
+    // quick 261228-fmr: the extended (photo-print) gather adds the one
+    // continuous `shape` field; the raw struct source carries its conditional.
+    expect(body).toContain('float shape;')
+    expect((body.match(/;/g) ?? []).length).toBe(6)
     expect(body).not.toContain('ridge')
     expect(body).not.toContain('tilt')
   })

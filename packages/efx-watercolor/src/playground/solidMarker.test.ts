@@ -903,9 +903,10 @@ describe('drawDisplay picks the blended surface per texel (261206-gjh)', () => {
     expect((ENGINE.match(/this\.surfaceGain\(\)/g) ?? []).length).toBe(4)
     expectNotContains(ENGINE, 'uSolidGain')
     expectContains(ENGINE, '  SOLID_EMBOSS_REFERENCE,')
-    // Units 14 and 15 are bound nowhere else in the engine.
-    expect((ENGINE.match(/bindTex\(14,/g) ?? []).length).toBe(1)
-    expect((ENGINE.match(/bindTex\(15,/g) ?? []).length).toBe(1)
+    // Units 14 and 15 are bound in drawDisplay only (quick 261228-fmr adds the
+    // photo-print uPrintA/uPrintB binds on the same two units in bindGather).
+    expect((ENGINE.match(/bindTex\(14,/g) ?? []).length).toBe(2)
+    expect((ENGINE.match(/bindTex\(15,/g) ?? []).length).toBe(2)
   })
 
   it('binds uSolidLive and uLayerLaw on the layer surface arm only', () => {
@@ -1243,7 +1244,9 @@ describe('the gather binds the surface programs brush-strictly (261206-gjh)', ()
     // site — surface response && Emboss > 0 && Replace > 0.
     // 261226-qeu: the stamp() Blend guard is the TENTH surface predicate
     // site — a Blend stroke only runs for a surface-bristle response.
-    expect((ENGINE.match(/isSurfaceBristleResponse\(this\.brush\)/g) ?? []).length, 'exactly the ten surface gates [HEAD=9 EXPECT==10]').toBe(10)
+    // quick 261228-fmr: the stamp() photo-print guard is the ELEVENTH —
+    // a print dab only runs for a surface-bristle response with a photo base.
+    expect((ENGINE.match(/isSurfaceBristleResponse\(this\.brush\)/g) ?? []).length, 'exactly the eleven surface gates [HEAD=9 EXPECT==11]').toBe(11)
     expect((ENGINE.match(/isBristleResponse\(this\.brush\)/g) ?? []).length, 'the layer and carrier gates stay family-strict — Pen 1B keeps its own fast path [HEAD=9 EXPECT==3]').toBe(3)
     // The brush-id gates are closed: no `this.brush.id === 'bristle-solid'`
     // survives any path [HEAD=7 EXPECT==0] — the family predicate replaced

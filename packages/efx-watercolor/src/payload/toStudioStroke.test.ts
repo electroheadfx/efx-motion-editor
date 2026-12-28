@@ -434,7 +434,7 @@ describe('toStudioStroke raw pointer ticks (quick 261116-rp)', () => {
 
 describe('AquarelleTool payload union (quick 261121-mtu)', () => {
   it("lists exactly five payload tools, in tool-row order — 'watercolor' second", () => {
-    expect([...AQUARELLE_TOOLS]).toEqual(['brush', 'watercolor', 'water', 'blender', 'lift'])
+    expect([...AQUARELLE_TOOLS]).toEqual(['brush', 'watercolor', 'water', 'blender', 'lift', 'photoPrint'])
   })
 
   it('isAquarellePaintTool is true for brush and watercolor only', () => {

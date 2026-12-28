@@ -52,21 +52,26 @@ import type { AquarelleAnchor, AquarelleCurveMode } from './vectorPath'
 export type { AquarelleDryEvent, AquarellePayloadEvent } from './dryEvent'
 
 /**
- * The PAYLOAD tool union — five members (261121-mtu, quick 261225-hvk).
+ * The PAYLOAD tool union — six members (261121-mtu, quick 261225-hvk, quick
+ * 261228-fmr).
  *
  * The ENGINE union (`Engine.Tool`, `engine/deposit.ts`'s local
- * `ENGINE_TOOLS`) stays four (brush | water | blender | lift). `'watercolor'`
- * is a PAYLOAD-ONLY paint tool: it adds no deposit law and maps to the
- * engine's `brush` at the adapter seam. The distinction it carries is the
- * brush/medium family the tool exposes (the watercolor group and its
- * medium), not a fifth engine mode. Dry is a recorded timeline event, not
- * a paint tool (D-15).
+ * `ENGINE_TOOLS`) carries five (brush | water | blender | lift | photoPrint).
+ * `'watercolor'` is a PAYLOAD-ONLY paint tool: it adds no deposit law and
+ * maps to the engine's `brush` at the adapter seam. The distinction it
+ * carries is the brush/medium family the tool exposes (the watercolor group
+ * and its medium), not an extra engine mode. Dry is a recorded timeline
+ * event, not a paint tool (D-15).
  *
  * Quick 261225-hvk (Quick Prompt 03): the rail's once-pen slot now carries
  * the Blender — a real engine mode, not a payload alias — so the fourth
  * payload member is `blender`, not a renamed `pen`.
+ *
+ * Quick 261228-fmr: `photoPrint` is the reveal stroke's photo-print tool —
+ * a real engine mode of its own (the photo-base pixel deposited through the
+ * tip shape, pressure-scaled alpha and relief).
  */
-export type AquarelleTool = 'brush' | 'watercolor' | 'water' | 'blender' | 'lift'
+export type AquarelleTool = 'brush' | 'watercolor' | 'water' | 'blender' | 'lift' | 'photoPrint'
 
 /** Exhaustive payload tool list, in tool-row order (`'watercolor'` appended). */
 export const AQUARELLE_TOOLS: readonly AquarelleTool[] = Object.freeze([
@@ -75,6 +80,7 @@ export const AQUARELLE_TOOLS: readonly AquarelleTool[] = Object.freeze([
   'water',
   'blender',
   'lift',
+  'photoPrint',
 ] as const)
 
 /**

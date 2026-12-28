@@ -1879,7 +1879,7 @@ struct Gathered {
   vec3 cB;                   // carried absorbance 4..6
   float alpha;               // carried layer alpha
   float coverage;            // §4.4-thresholded body, 0..1
-  int nearest;               // the gathered centre bristle
+${extended ? '  float shape;               // the un-thresholded tip shape, 0..1 (photo print)\n' : ''}  int nearest;               // the gathered centre bristle
 };
 
 Gathered gatherBristle(vec2 uv){
@@ -1888,7 +1888,7 @@ Gathered gatherBristle(vec2 uv){
   g.cB = vec3(0.0);
   g.alpha = 0.0;
   g.coverage = 0.0;
-  g.nearest = 0;
+${extended ? '  g.shape = 0.0;\n' : ''}  g.nearest = 0;
   vec2 p = uv - uPoint;
   p.x *= uSheetAspect;
   vec2 q = vec2(dot(p, uAxis), dot(p, vec2(-uAxis.y, uAxis.x))) / uRadius;
@@ -2121,7 +2121,7 @@ ${extended ? featherBody : ''}  float threshold = uGrain * (1.0 - height) - 0.25
   // "the body gets lighter as the brush grows"), so the film keeps its full
   // weight and only the coverage gate breaks the end.
   float coverage = body * (0.3 + 0.7 * uPressure) * dryEdge * alongFade * trailSupport;
-  featherFade *= alongFade;
+${extended ? '  g.shape = clamp(body * dryEdge * alongFade * trailSupport, 0.0, 1.0);\n' : ''}  featherFade *= alongFade;
   // The band itself is the reference's constant; its width never moves.
   float inked = uSoftness > 0.0
     ? smoothstep(threshold - uSoftness, threshold + uSoftness, coverage)
@@ -2176,7 +2176,7 @@ ${extended ? featherBody : ''}  float threshold = uGrain * (1.0 - height) - 0.25
   // GAP-4: a texture tip bounds WHERE the dab lands (uTipMix = 0 keeps the
   // untextured law byte-identical: the multiply is never executed).
   if (uTipMix > 0.0) g.coverage *= tipMask(uv);
-  return g;
+${extended ? '  if (uTipMix > 0.0) g.shape *= tipMask(uv);\n' : ''}  return g;
 }
 `;
   const out = base ? applyGatherBase(source) : source;
@@ -2225,6 +2225,17 @@ export const BRISTLE_GATHER_SURFACE_CORNER = bristleGatherSource(true, true, tru
  */
 export const BRISTLE_GATHER_SURFACE_OFFSET = bristleGatherSource(true, true, false, true);
 export const BRISTLE_GATHER_SURFACE_OFFSET_CORNER = bristleGatherSource(true, true, true, true);
+/**
+ * quick 261228-fmr: the photo-print gather permutation — the surface gathers
+ * with the uPrintA / uPrintB samplers declared. The print consumers read
+ * g.shape (the un-thresholded tip shape) and multiply it by uPressure, so
+ * the shipped surface gathers stay byte-identical.
+ */
+export const BRISTLE_PRINT_UNIFORMS = 'uniform sampler2D uPrintA;\nuniform sampler2D uPrintB;\n';
+export const BRISTLE_PRINT_GATHER = `${BRISTLE_GATHER_SURFACE}${BRISTLE_PRINT_UNIFORMS}`;
+export const BRISTLE_PRINT_GATHER_CORNER = `${BRISTLE_GATHER_SURFACE_CORNER}${BRISTLE_PRINT_UNIFORMS}`;
+export const BRISTLE_PRINT_GATHER_OFFSET = `${BRISTLE_GATHER_SURFACE_OFFSET}${BRISTLE_PRINT_UNIFORMS}`;
+export const BRISTLE_PRINT_GATHER_OFFSET_CORNER = `${BRISTLE_GATHER_SURFACE_OFFSET_CORNER}${BRISTLE_PRINT_UNIFORMS}`;
 
 // 64-22 — the ink deposit. The gathered coefficients are the carried
 // values ALREADY in the engine's coefficient space, and the gather's
@@ -2997,8 +3008,9 @@ void main(){
  *      this channel into the sheet marker's union.
  *
  * A copy of bristleCoverFS's body — the gather and its guard included — that
- * recomputes the dab frame in main(): `struct Gathered` is never widened (it
- * is shared by every gather consumer) and the shipped program is untouched.
+ * recomputes the dab frame in main(): the shipped gather is never widened
+ * (the photo-print gather adds the extended `shape` field on its own variant,
+ * quick 261228-fmr) and the shipped program is untouched.
  */
 export const bristleCoverLayerFS = `${HEADER}${BRISTLE_GATHER}
 layout(location=0) out vec4 o0;
@@ -4526,6 +4538,51 @@ export const bristleCoverLayerSurfaceOffsetCornerFS = bristleCoverLayerFS.replac
 export const bristleMarkerSurfaceOffsetCornerFS = bristleMarkerFS.replace(
   BRISTLE_GATHER,
   () => BRISTLE_GATHER_SURFACE_OFFSET_CORNER,
+);
+
+// quick 261228-fmr: the photo-print consumers (the reveal stroke law). One
+// chained derivation per family — the print gather, the pressure-scaled
+// print alpha, and the photo-base colour/target — so the shipped consumers
+// stay byte-identical and only the print variants change.
+const PRINT_ALPHA =
+  'float a = clamp(g.shape, 0.0, 1.0) * clamp(uPressure, 0.0, 1.0) * step(1.0 / 255.0, texture(uPrintB, vUv).a);';
+const SHIPPED_ALPHA = 'float a = clamp(g.coverage, 0.0, 1.0);';
+const SHIPPED_COLOR = 'vec4 cA = g.cA;\n  vec3 cB = g.cB;';
+const PRINT_COLOR = 'vec4 cA = texture(uPrintA, vUv);\n  vec3 cB = texture(uPrintB, vUv).rgb;';
+const SHIPPED_TARGET = 'float target = a * uCoverTarget * g.alpha;';
+const PRINT_TARGET = 'float target = a;';
+
+function photoPrintDeposit(base: string, gather: string): string {
+  return base
+    .replace(BRISTLE_GATHER, () => gather)
+    .replace(SHIPPED_ALPHA, () => PRINT_ALPHA)
+    .replace(SHIPPED_COLOR, () => PRINT_COLOR);
+}
+
+function photoPrintCover(base: string, gather: string): string {
+  return base
+    .replace(BRISTLE_GATHER, () => gather)
+    .replace(SHIPPED_ALPHA, () => PRINT_ALPHA)
+    .replace(SHIPPED_TARGET, () => PRINT_TARGET);
+}
+
+export const bristleDepositPrintFS = photoPrintDeposit(bristleDepositFS, BRISTLE_PRINT_GATHER);
+export const bristleDepositPrintCornerFS = photoPrintDeposit(bristleDepositFS, BRISTLE_PRINT_GATHER_CORNER);
+export const bristleDepositPrintOffsetFS = photoPrintDeposit(bristleDepositFS, BRISTLE_PRINT_GATHER_OFFSET);
+export const bristleDepositPrintOffsetCornerFS = photoPrintDeposit(
+  bristleDepositFS,
+  BRISTLE_PRINT_GATHER_OFFSET_CORNER,
+);
+export const bristleCoverPrintFS = photoPrintCover(bristleCoverFS, BRISTLE_PRINT_GATHER);
+export const bristleCoverPrintCornerFS = photoPrintCover(bristleCoverFS, BRISTLE_PRINT_GATHER_CORNER);
+export const bristleCoverPrintOffsetFS = photoPrintCover(bristleCoverFS, BRISTLE_PRINT_GATHER_OFFSET);
+export const bristleCoverPrintOffsetCornerFS = photoPrintCover(bristleCoverFS, BRISTLE_PRINT_GATHER_OFFSET_CORNER);
+export const bristleCoverLayerPrintFS = photoPrintCover(bristleCoverLayerFS, BRISTLE_PRINT_GATHER);
+export const bristleCoverLayerPrintCornerFS = photoPrintCover(bristleCoverLayerFS, BRISTLE_PRINT_GATHER_CORNER);
+export const bristleCoverLayerPrintOffsetFS = photoPrintCover(bristleCoverLayerFS, BRISTLE_PRINT_GATHER_OFFSET);
+export const bristleCoverLayerPrintOffsetCornerFS = photoPrintCover(
+  bristleCoverLayerFS,
+  BRISTLE_PRINT_GATHER_OFFSET_CORNER,
 );
 
 // 261222-fhh Law 2 direct path: the unified telescoped relief shader — the

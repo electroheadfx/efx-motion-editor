@@ -203,7 +203,7 @@ export function strokeRandomForMutationId(mutationId: number): () => number {
 }
 
 /**
- * 261121-mtu: the payload union is five members, the engine's is four. This
+ * 261121-mtu: the payload union is six members, the engine's is five. This
  * frozen table is the ONE place the two vocabularies meet, and it states the
  * intent: `watercolor` is a paint stroke and deposits through the engine's
  * `brush` mode — the distinction it carries (watercolor brush family and
@@ -211,6 +211,9 @@ export function strokeRandomForMutationId(mutationId: number): () => number {
  *
  * Quick 261225-hvk (Quick Prompt 03): the once-pen slot carries `blender` —
  * a real engine mode of its own (`blender: 'blender'`).
+ *
+ * Quick 261228-fmr: `photoPrint` is a real engine mode of its own too
+ * (`photoPrint: 'photoPrint'`) — the reveal stroke's photo-print law.
  */
 const PAYLOAD_TOOL_TO_ENGINE: Readonly<Record<AquarelleTool, Tool>> = Object.freeze({
   brush: 'brush',
@@ -218,14 +221,15 @@ const PAYLOAD_TOOL_TO_ENGINE: Readonly<Record<AquarelleTool, Tool>> = Object.fre
   water: 'water',
   blender: 'blender',
   lift: 'lift',
+  photoPrint: 'photoPrint',
 })
 
 /**
- * Resolve a PAYLOAD tool to the engine's closed four-member union.
+ * Resolve a PAYLOAD tool to the engine's closed five-member union.
  *
  * A member resolves through the table above; anything genuinely unknown
  * (corrupt stored data, a future id) falls back to `'brush'` — fail-closed,
- * never a silent fifth engine mode.
+ * never a silent sixth engine mode.
  */
 export function engineToolForAquarelleTool(raw: string): Tool {
   return (PAYLOAD_TOOL_TO_ENGINE as Readonly<Record<string, Tool | undefined>>)[raw] ?? 'brush'
@@ -377,6 +381,14 @@ export function createAquarelleEngineAdapter(
    * EXTENSION seam — the host EngineAdapter interface is unchanged.
    */
   setUnderlay(source: HTMLCanvasElement | HTMLImageElement | null, basePickup?: boolean): void
+  /**
+   * quick 261228-fmr: bind the app-supplied photo base raster (placement-only,
+   * no committed paint) as the reveal stroke's photo-print source. The bake
+   * binds it at the placement's script position and clears it explicitly —
+   * `resetSheet` does NOT clear it. Optional EXTENSION seam — the host
+   * EngineAdapter interface is unchanged.
+   */
+  setPhotoBase(source: HTMLCanvasElement | HTMLImageElement | null): void
   /**
    * 64-24 (D-24): clock-only advance — adds `ms` to the virtual clock with NO
    * simulation tick and no render, so a bake can age one region of its sheet
@@ -778,6 +790,13 @@ export function createAquarelleEngineAdapter(
     ): void {
       if (disposed || !engine) return
       engine.setUnderlay(source, basePickup)
+    },
+    // quick 261228-fmr: the photo-print source seam — the bake binds the
+    // app-supplied photo base raster at the placement's script position.
+    // Extension seam: the host EngineAdapter interface is unchanged.
+    setPhotoBase(source: HTMLCanvasElement | HTMLImageElement | null): void {
+      if (disposed || !engine) return
+      engine.setPhotoBase(source)
     },
     // Phase 67 (PROJ-13): the GPU decal relief deposit seam — 67-06's bake
     // forwards the 67-04 placement raster before capture. Extension seam: the

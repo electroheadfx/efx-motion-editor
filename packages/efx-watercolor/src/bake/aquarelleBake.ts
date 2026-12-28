@@ -650,6 +650,7 @@ export function createAquarelleBake(
         source: HTMLCanvasElement | HTMLImageElement | null,
         basePickup?: boolean,
       ) => void
+      setPhotoBase?: (source: HTMLCanvasElement | HTMLImageElement | null) => void
     }
     const variation = options.paintSeedVariation ?? null
     // dup-hidden-marker-divergence (work item a): the first turn failure the
@@ -672,6 +673,12 @@ export function createAquarelleBake(
       failure.record('precondition', -1, new Error('photoBaseRaster needs the setUnderlay adapter seam'))
       return { ok: false, reason: 'failed', cause: failure.cause() }
     }
+    // quick 261228-fmr: an adapter without the setPhotoBase seam cannot bind the
+    // photo-print reveal's photo base — fail closed, never a silent option drop.
+    if (options.photoBaseRaster && typeof seams.setPhotoBase !== 'function') {
+      failure.record('precondition', -1, new Error('photoBaseRaster needs the setPhotoBase adapter seam'))
+      return { ok: false, reason: 'failed', cause: failure.cause() }
+    }
 
     if (options.paper) {
       const paper = options.paper
@@ -685,7 +692,10 @@ export function createAquarelleBake(
     // quick 261227-e2b: every bake starts with no bound photo base — the
     // underlay pair persists on the adapter across bakes, so clear it first.
     if (options.photoBaseRaster) {
-      void scheduleAdapter(() => seams.setUnderlay!(null))
+      void scheduleAdapter(() => {
+        seams.setUnderlay!(null)
+        seams.setPhotoBase!(null)
+      })
     }
 
     const strokes: StudioStroke<AquarelleStrokePayload>[] = []
@@ -1089,7 +1099,10 @@ export function createAquarelleBake(
       if (!pending || pending.length <= state.photoBase.bound) return
       const raster = await options.photoBaseRaster(pending)
       state.photoBase.bound = pending.length
-      if (raster != null) seams.setUnderlay!(raster, false)
+      if (raster != null) {
+        seams.setUnderlay!(raster, false)
+        seams.setPhotoBase!(raster)
+      }
     }
 
     /**
@@ -1259,7 +1272,10 @@ export function createAquarelleBake(
         if (frameIndex > 0) seams.resetSheet!()
         // quick 261227-e2b: resetSheet does not clear the underlay pair — a
         // replay clears the bound photo base before re-binding from scratch.
-        if (options.photoBaseRaster) seams.setUnderlay!(null)
+        if (options.photoBaseRaster) {
+          seams.setUnderlay!(null)
+          seams.setPhotoBase!(null)
+        }
         seams.setPaintSeedFrame!(frameIndex)
         diagnostics.paintSeedReplays += 1
         const state: ReplayState = {
@@ -1427,9 +1443,14 @@ export function createAquarelleBake(
           source: HTMLCanvasElement | HTMLImageElement | null,
           basePickup?: boolean,
         ) => void
+        setPhotoBase?: (source: HTMLCanvasElement | HTMLImageElement | null) => void
       }
       if (options.photoBaseRaster && typeof photoBaseSeam.setUnderlay !== 'function') {
         failure.record('precondition', -1, new Error('photoBaseRaster needs the setUnderlay adapter seam'))
+        return { ok: false, reason: 'failed', cause: failure.cause() }
+      }
+      if (options.photoBaseRaster && typeof photoBaseSeam.setPhotoBase !== 'function') {
+        failure.record('precondition', -1, new Error('photoBaseRaster needs the setPhotoBase adapter seam'))
         return { ok: false, reason: 'failed', cause: failure.cause() }
       }
       const frames: AquarelleBakeFrame[] = []
@@ -1464,7 +1485,10 @@ export function createAquarelleBake(
       }
       // quick 261227-e2b: clear the bound photo base before the first turn.
       if (options.photoBaseRaster) {
-        void scheduleAdapter(() => photoBaseSeam.setUnderlay!(null))
+        void scheduleAdapter(() => {
+          photoBaseSeam.setUnderlay!(null)
+          photoBaseSeam.setPhotoBase!(null)
+        })
       }
 
       for (let eventIndex = 0; eventIndex < events.length; eventIndex += 1) {
@@ -1514,7 +1538,10 @@ export function createAquarelleBake(
           // quick 261227-e2b: bind the photo base before the stroke replays.
           if (photoBasePending && options.photoBaseRaster) {
             const raster = await options.photoBaseRaster(photoBasePending)
-            if (raster != null) photoBaseSeam.setUnderlay!(raster, false)
+            if (raster != null) {
+              photoBaseSeam.setUnderlay!(raster, false)
+              photoBaseSeam.setPhotoBase!(raster)
+            }
           }
           adapter.applyStroke(stroke)
           // Bake-window law: stepTick across the stroke's own cuisson only.

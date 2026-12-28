@@ -221,11 +221,13 @@ describe('Blend shaders', () => {
 
 describe('Blend Engine wiring', () => {
   it('swaps the tool literal: blender in, pen tool out', () => {
-    expect(ENGINE_SOURCE).toContain("export type Tool = 'brush' | 'water' | 'blender' | 'lift';")
+    expect(ENGINE_SOURCE).toContain(
+      "export type Tool = 'brush' | 'water' | 'blender' | 'lift' | 'photoPrint';",
+    )
     expect(ENGINE_SOURCE).not.toContain("'pen' | 'lift'")
     expect(ENGINE_SOURCE).not.toContain("case 'pen'")
     expect(ENGINE_SOURCE).toContain(
-      "const STROKE_LABEL: Record<Tool, string> = { brush: 'Brush stroke', water: 'Water', blender: 'Blend', lift: 'Lift' };",
+      "const STROKE_LABEL: Record<Tool, string> = { brush: 'Brush stroke', water: 'Water', blender: 'Blend', lift: 'Lift', photoPrint: 'Photo print' };",
     )
   })
 
@@ -263,15 +265,15 @@ describe('Blend Engine wiring', () => {
     )
     // impressionMode
     expect(ENGINE_SOURCE).toContain(
-      "return !!b && (s.tool === 'brush' || s.tool === 'blender') && isBristleResponse(b) && isSurfaceBristleResponse(b) && (b.tipOffset ?? 1) === 0;",
+      "return !!b && (s.tool === 'brush' || s.tool === 'blender' || s.tool === 'photoPrint') && isBristleResponse(b) && isSurfaceBristleResponse(b) && (b.tipOffset ?? 1) === 0;",
     )
     // processInput and trace bristleStroke
     expect(
-      (ENGINE_SOURCE.match(/const bristleStroke = \(s\.tool === 'brush' \|\| s\.tool === 'blender'\) && isBristleResponse\(this\.brush\);/g) ?? []).length,
+      (ENGINE_SOURCE.match(/const bristleStroke = \(s\.tool === 'brush' \|\| s\.tool === 'blender' \|\| s\.tool === 'photoPrint'\) && isBristleResponse\(this\.brush\);/g) ?? []).length,
       'processInput and trace widen the tool clause',
     ).toBe(2)
     // recordEndRadius
-    expect(ENGINE_SOURCE).toContain("if (s.tool !== 'brush' && s.tool !== 'blender') return;")
+    expect(ENGINE_SOURCE).toContain("if (s.tool !== 'brush' && s.tool !== 'blender' && s.tool !== 'photoPrint') return;")
     // smoothRelief and updateCursor shaped stay brush-only
     expect(ENGINE_SOURCE).toContain("const smoothRelief = e.metaKey && tool === 'brush';")
     expect(ENGINE_SOURCE).toContain("const shaped = tool === 'brush' || tool === 'water';")
@@ -288,10 +290,10 @@ describe('Blend Engine wiring', () => {
   it("spacingFrac('blender') joins the brush arm in both ternaries", () => {
     const spacing = sliceBetween(ENGINE_SOURCE, 'private spacingFrac(', 'private stamp(')
     expect(spacing).toContain(
-      "const frac = tool === 'brush' || tool === 'water' || tool === 'blender' ? b.spacing * Math.sqrt(b.aspect) : 0.5;",
+      "const frac = tool === 'brush' || tool === 'water' || tool === 'blender' || tool === 'photoPrint' ? b.spacing * Math.sqrt(b.aspect) : 0.5;",
     )
     expect(spacing).toContain(
-      "return tool === 'brush' || tool === 'blender' ? frac / this.samplingScale() : frac;",
+      "return tool === 'brush' || tool === 'blender' || tool === 'photoPrint' ? frac / this.samplingScale() : frac;",
     )
   })
 
@@ -464,7 +466,7 @@ describe('blendStrength and dilution params', () => {
 
 describe('payload and adapter tool swap', () => {
   it('AQUARELLE_TOOLS carries blender in the rail pen slot', () => {
-    expect([...AQUARELLE_TOOLS]).toEqual(['brush', 'watercolor', 'water', 'blender', 'lift'])
+    expect([...AQUARELLE_TOOLS]).toEqual(['brush', 'watercolor', 'water', 'blender', 'lift', 'photoPrint'])
     expect(AQUARELLE_TOOLS).not.toContain('pen')
   })
 
@@ -481,6 +483,7 @@ describe('payload and adapter tool swap', () => {
     expect(engineToolForAquarelleTool('watercolor')).toBe('brush')
     expect(engineToolForAquarelleTool('water')).toBe('water')
     expect(engineToolForAquarelleTool('lift')).toBe('lift')
+    expect(engineToolForAquarelleTool('photoPrint')).toBe('photoPrint')
     expect(engineToolForAquarelleTool('nope')).toBe('brush')
   })
 })
@@ -490,8 +493,8 @@ describe('payload and adapter tool swap', () => {
 // ---------------------------------------------------------------------------
 
 describe('deposit.ts tool swap', () => {
-  it('ENGINE_TOOLS is brush | water | blender | lift with no pen constants or arm left', () => {
-    expect([...ENGINE_TOOLS]).toEqual(['brush', 'water', 'blender', 'lift'])
+  it('ENGINE_TOOLS is brush | water | blender | lift | photoPrint with no pen constants or arm left', () => {
+    expect([...ENGINE_TOOLS]).toEqual(['brush', 'water', 'blender', 'lift', 'photoPrint'])
     expect(DEPOSIT_SOURCE).not.toContain('PEN_')
     expect(DEPOSIT_SOURCE).not.toContain("case 'pen'")
     expect(DEPOSIT_SOURCE).toContain("case 'blender':")
@@ -509,7 +512,7 @@ describe('deposit.ts tool swap', () => {
   it('refuses the removed pen tool fail-closed', () => {
     const sheet = createSheet(8, 8)
     expect(() => stampTool(sheet, 'pen' as unknown as AquarelleTool, 4, 4, { radius: 2 })).toThrow(
-      'Unknown aquarelle tool: pen (expected brush | water | blender | lift)',
+      'Unknown aquarelle tool: pen (expected brush | water | blender | lift | photoPrint)',
     )
   })
 

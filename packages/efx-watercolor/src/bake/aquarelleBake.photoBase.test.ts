@@ -39,6 +39,7 @@ type UnderlaySeam = {
     source: HTMLCanvasElement | HTMLImageElement | null,
     basePickup?: boolean,
   ) => void
+  setPhotoBase?: (source: HTMLCanvasElement | HTMLImageElement | null) => void
 }
 
 function makeStroke(overrides: Partial<AquarelleStroke> = {}): StudioStroke<AquarelleStrokePayload> {
@@ -114,11 +115,12 @@ function makeFakeAdapter(width = 8, height = 8): {
   return { adapter, timeline, underlayCalls }
 }
 
-/** Attach the optional setUnderlay extension seam to a fake adapter. */
+/** Attach the optional setUnderlay + setPhotoBase extension seams to a fake adapter. */
 function withUnderlaySeam(
   adapter: EngineAdapter<AquarelleStrokePayload>,
   timeline: string[],
   underlayCalls: UnderlayCall[],
+  photoBaseCalls: unknown[] = [],
 ): void {
   ;(adapter as unknown as UnderlaySeam).setUnderlay = (source, basePickup) => {
     underlayCalls.push({ source, basePickup })
@@ -128,6 +130,15 @@ function withUnderlaySeam(
     }
     const tag = source === SENTINEL ? 'sentinel' : 'other'
     timeline.push(`underlay:${tag}:${basePickup === false ? 'false' : 'true'}`)
+  }
+  ;(adapter as unknown as UnderlaySeam).setPhotoBase = (source) => {
+    photoBaseCalls.push(source)
+    if (source === null) {
+      timeline.push('photoBase:null')
+      return
+    }
+    const tag = source === SENTINEL ? 'sentinel' : 'other'
+    timeline.push(`photoBase:${tag}`)
   }
 }
 
@@ -498,5 +509,204 @@ describe('aquarelleBake photo base (quick 261227-e2b)', () => {
       expect(seamAdapter.underlayCalls, String(frameCount)).toHaveLength(0)
       expect(seamAdapter.timeline, String(frameCount)).toEqual(plainAdapter.timeline)
     }
+  })
+
+  it('fails closed when photoBaseRaster is set on an adapter without the setPhotoBase seam', async () => {
+    for (const frameCount of [undefined, 1] as const) {
+      const { adapter } = makeFakeAdapter()
+      ;(adapter as unknown as UnderlaySeam).setUnderlay = () => undefined
+      const bake = createAquarelleBake(adapter, {
+        encodeWebp: async () => new Uint8Array([1]),
+        width: 8,
+        height: 8,
+        ...(frameCount === undefined ? {} : { frameCount }),
+        photoBaseRaster: () => SENTINEL,
+      })
+      const result = await bake.bake([makePhoto(), makeStroke({ mutationId: 1, timestamp: 1000 })])
+      expect(result.ok, String(frameCount)).toBe(false)
+      if (result.ok) continue
+      expect(result.reason).toBe('failed')
+      const message = String(result.cause instanceof Error ? result.cause.message : result.cause)
+      expect(message).toContain('precondition')
+      expect(message).toContain('photoBaseRaster needs the setPhotoBase adapter seam')
+    }
+  })
+
+  it('binds setPhotoBase with the raster right after setUnderlay(raster, false) at each bind', async () => {
+    for (const frameCount of [undefined, 1] as const) {
+      const { adapter, timeline, underlayCalls } = makeFakeAdapter()
+      const photoBaseCalls: unknown[] = []
+      withUnderlaySeam(adapter, timeline, underlayCalls, photoBaseCalls)
+      const photo = makePhoto({ recordedOrder: 100 })
+      const stroke = makeStroke({ mutationId: 1, timestamp: frameCount === 1 ? 0 : 1000 })
+      const spy = makeRasterSpy()
+      const bake = createAquarelleBake(adapter, {
+        encodeWebp: async () => new Uint8Array([1]),
+        width: 8,
+        height: 8,
+        ...(frameCount === undefined ? {} : { frameCount }),
+        photoBaseRaster: spy.fn,
+      })
+      const result = await bake.bake([photo, stroke])
+      expect(result.ok, String(frameCount)).toBe(true)
+      expect(photoBaseCalls, String(frameCount)).toEqual([null, SENTINEL])
+      const bindIndex = timeline.indexOf('underlay:sentinel:false')
+      expect(bindIndex, String(frameCount)).toBeGreaterThanOrEqual(0)
+      expect(timeline[bindIndex + 1], String(frameCount)).toBe('photoBase:sentinel')
+      expect(timeline.indexOf('photoBase:null'), String(frameCount)).toBeGreaterThanOrEqual(0)
+      expect(timeline.indexOf('photoBase:null'), String(frameCount)).toBeLessThan(bindIndex)
+    }
+  })
+
+  it('clears setPhotoBase(null) at bake start, after resetSheet on replay, and at the legacy pre-clear', async () => {
+    // Progressive path with paintSeedVariation: start clear + one clear per replay.
+    const { adapter, timeline, underlayCalls } = makeFakeAdapter()
+    const photoBaseCalls: unknown[] = []
+    withUnderlaySeam(adapter, timeline, underlayCalls, photoBaseCalls)
+    const seams = adapter as unknown as {
+      setPaintSeedFrame: (frame: number | null) => void
+      resetSheet: () => void
+    }
+    seams.setPaintSeedFrame = (frame) => {
+      timeline.push(`seed:${frame}`)
+    }
+    seams.resetSheet = () => {
+      timeline.push('reset')
+    }
+    const photo = makePhoto({ recordedOrder: 100 })
+    const stroke = makeStroke({ mutationId: 1, timestamp: 1000 })
+    const bake = createAquarelleBake(adapter, {
+      encodeWebp: async () => new Uint8Array([1]),
+      width: 8,
+      height: 8,
+      frameCount: 3,
+      paintSeedVariation: 'progressive',
+      photoBaseRaster: makeRasterSpy().fn,
+    })
+    const result = await bake.bake([photo, stroke])
+    expect(result.ok).toBe(true)
+    expect(photoBaseCalls).toEqual([null, null, SENTINEL, null, SENTINEL, null, SENTINEL])
+    const filtered = timeline.filter(
+      (entry) =>
+        entry === 'reset' ||
+        entry.startsWith('underlay:') ||
+        entry.startsWith('photoBase:') ||
+        entry.startsWith('seed:') ||
+        entry.startsWith('feed:'),
+    )
+    expect(filtered).toEqual([
+      'underlay:null',
+      'photoBase:null',
+      'underlay:null',
+      'photoBase:null',
+      'seed:0',
+      'underlay:sentinel:false',
+      'photoBase:sentinel',
+      'feed:1',
+      'reset',
+      'underlay:null',
+      'photoBase:null',
+      'seed:1',
+      'underlay:sentinel:false',
+      'photoBase:sentinel',
+      'feed:1',
+      'feed:2',
+      'reset',
+      'underlay:null',
+      'photoBase:null',
+      'seed:2',
+      'underlay:sentinel:false',
+      'photoBase:sentinel',
+      'feed:1',
+      'feed:2',
+    ])
+
+    // Legacy path: the pre-clear runs before the bind.
+    const legacy = makeFakeAdapter()
+    const legacyPhotoBaseCalls: unknown[] = []
+    withUnderlaySeam(legacy.adapter, legacy.timeline, legacy.underlayCalls, legacyPhotoBaseCalls)
+    const legacyBake = createAquarelleBake(legacy.adapter, {
+      encodeWebp: async () => new Uint8Array([1]),
+      width: 8,
+      height: 8,
+      photoBaseRaster: makeRasterSpy().fn,
+    })
+    const legacyResult = await legacyBake.bake([makePhoto({ recordedOrder: 100 }), stroke])
+    expect(legacyResult.ok).toBe(true)
+    expect(legacyPhotoBaseCalls).toEqual([null, SENTINEL])
+    const clearIndex = legacy.timeline.indexOf('photoBase:null')
+    const bindIndex = legacy.timeline.indexOf('underlay:sentinel:false')
+    expect(clearIndex).toBeGreaterThanOrEqual(0)
+    expect(clearIndex).toBeLessThan(bindIndex)
+    expect(legacy.timeline[bindIndex + 1]).toBe('photoBase:sentinel')
+  })
+
+  it('a bake without the photoBaseRaster option never calls setPhotoBase', async () => {
+    for (const frameCount of [undefined, 1] as const) {
+      const { adapter, timeline, underlayCalls } = makeFakeAdapter()
+      const photoBaseCalls: unknown[] = []
+      withUnderlaySeam(adapter, timeline, underlayCalls, photoBaseCalls)
+      const bake = createAquarelleBake(adapter, {
+        encodeWebp: async () => new Uint8Array([1]),
+        width: 8,
+        height: 8,
+        ...(frameCount === undefined ? {} : { frameCount }),
+      })
+      const result = await bake.bake([
+        makePhoto({ recordedOrder: 100 }),
+        makeStroke({ mutationId: 1, timestamp: 1000 }),
+      ])
+      expect(result.ok, String(frameCount)).toBe(true)
+      expect(photoBaseCalls, String(frameCount)).toHaveLength(0)
+      expect(timeline.filter((entry) => entry.startsWith('photoBase:'))).toHaveLength(0)
+    }
+  })
+
+  it('binds a photo with a later playFrame that precedes the stroke in payload order, and never a placement recorded after the stroke', async () => {
+    for (const frameCount of [undefined, 1] as const) {
+      const { adapter, timeline, underlayCalls } = makeFakeAdapter()
+      const photoBaseCalls: unknown[] = []
+      withUnderlaySeam(adapter, timeline, underlayCalls, photoBaseCalls)
+      const photo = makePhoto({ photoId: 1, recordedOrder: 100, playFrame: 4 })
+      const stroke = makeStroke({ mutationId: 1, timestamp: frameCount === 1 ? 0 : 1000 })
+      const spy = makeRasterSpy()
+      const bake = createAquarelleBake(adapter, {
+        encodeWebp: async () => new Uint8Array([1]),
+        width: 8,
+        height: 8,
+        ...(frameCount === undefined ? {} : { frameCount }),
+        photoBaseRaster: spy.fn,
+      })
+      const result = await bake.bake([photo, stroke])
+      expect(result.ok, String(frameCount)).toBe(true)
+      expect(spy.calls, String(frameCount)).toHaveLength(1)
+      expect(spy.calls[0], String(frameCount)).toEqual([photo])
+      expect(photoBaseCalls, String(frameCount)).toEqual([null, SENTINEL])
+    }
+
+    // A placement recorded AFTER a stroke never enters that stroke's bind —
+    // asserted on setPhotoBase (the underlay pin covers the sibling seam).
+    const after = makeFakeAdapter()
+    const afterPhotoBaseCalls: unknown[] = []
+    withUnderlaySeam(after.adapter, after.timeline, after.underlayCalls, afterPhotoBaseCalls)
+    const photoEarly = makePhoto({ photoId: 1, recordedOrder: 100 })
+    const photoLate = makePhoto({ photoId: 2, recordedOrder: 900, playFrame: 4 })
+    const lateSpy = makeRasterSpy()
+    const lateBake = createAquarelleBake(after.adapter, {
+      encodeWebp: async () => new Uint8Array([1]),
+      width: 8,
+      height: 8,
+      photoBaseRaster: lateSpy.fn,
+    })
+    const lateResult = await lateBake.bake([
+      photoEarly,
+      makeStroke({ mutationId: 1, timestamp: 1000 }),
+      photoLate,
+    ])
+    expect(lateResult.ok).toBe(true)
+    expect(lateSpy.calls).toHaveLength(1)
+    expect(lateSpy.calls[0]).toEqual([photoEarly])
+    expect(afterPhotoBaseCalls).toEqual([null, SENTINEL])
+    expect(afterPhotoBaseCalls.filter((call) => call === SENTINEL)).toHaveLength(1)
   })
 })

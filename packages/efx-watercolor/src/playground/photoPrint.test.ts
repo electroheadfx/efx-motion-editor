@@ -1,0 +1,489 @@
+// ============================================================
+//  Photo print — the reveal stroke law (quick 261228-fmr).
+//
+//  While the Studio's photo-reveal mode is ON the recorded tool is
+//  'photoPrint' and the engine dab deposits the frame's photo-base pixel
+//  (uPrintA / uPrintB, the setPhotoBase pair) through the shipped Medium
+//  tip shape, pressure dynamics and relief, with a continuous pressure
+//  alpha (g.shape * uPressure * presence gate). No photo pixel, no
+//  placement or a non-surface response deposits nothing — no Blend
+//  fallback, no crash.
+//
+//  Family: source-scan on the existing setup (vitest has no WebGL2) — the
+//  shader derivation pins, the Engine wiring pins, the payload / adapter /
+//  CPU-oracle tool pins and the NEUTRAL-gather byte identity.
+// ============================================================
+
+import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { describe, expect, it } from 'vitest'
+import type { StudioStroke } from '@efxlab/efx-paint-host/animation'
+import {
+  BRISTLE_GATHER,
+  BRISTLE_GATHER_NEUTRAL,
+  BRISTLE_GATHER_SURFACE,
+  BRISTLE_GATHER_SURFACE_CORNER,
+  BRISTLE_GATHER_SURFACE_OFFSET,
+  BRISTLE_GATHER_SURFACE_OFFSET_CORNER,
+  BRISTLE_PRINT_GATHER,
+  BRISTLE_PRINT_GATHER_CORNER,
+  BRISTLE_PRINT_GATHER_OFFSET,
+  BRISTLE_PRINT_GATHER_OFFSET_CORNER,
+  BRISTLE_PRINT_UNIFORMS,
+  bristleCoverFS,
+  bristleCoverLayerFS,
+  bristleCoverLayerPrintCornerFS,
+  bristleCoverLayerPrintFS,
+  bristleCoverLayerPrintOffsetCornerFS,
+  bristleCoverLayerPrintOffsetFS,
+  bristleCoverPrintCornerFS,
+  bristleCoverPrintFS,
+  bristleCoverPrintOffsetCornerFS,
+  bristleCoverPrintOffsetFS,
+  bristleDepositFS,
+  bristleDepositPrintCornerFS,
+  bristleDepositPrintFS,
+  bristleDepositPrintOffsetCornerFS,
+  bristleDepositPrintOffsetFS,
+} from './shaders'
+import {
+  AQUARELLE_TOOLS,
+  isAquarellePaintTool,
+  toStudioStroke,
+  type AquarelleStroke,
+  type AquarelleStrokePayload,
+  type AquarelleTool,
+} from '../payload/toStudioStroke'
+import { parse, serialize } from '../payload/codec'
+import { engineToolForAquarelleTool } from '../adapter/engineAdapter'
+import { ENGINE_TOOLS, stampTool } from '../engine/deposit'
+import { createSheet, totalPigment, wetPixelCount, type FluidSheet } from '../engine/fluid'
+
+const HERE = dirname(fileURLToPath(import.meta.url))
+const ENGINE_SOURCE = readFileSync(resolve(HERE, 'Engine.ts'), 'utf8')
+const SHADERS_SOURCE = readFileSync(resolve(HERE, 'shaders.ts'), 'utf8')
+
+/** Slice a source between two literal anchors; throws when absent. */
+function sliceBetween(source: string, startAnchor: string, endAnchor: string): string {
+  const start = source.indexOf(startAnchor)
+  expect(start, `anchor not found: ${startAnchor}`).toBeGreaterThanOrEqual(0)
+  const end = source.indexOf(endAnchor, start + startAnchor.length)
+  expect(end, `anchor not found after start: ${endAnchor}`).toBeGreaterThan(start)
+  return source.slice(start, end)
+}
+
+/** FNV-1a over UTF-16 code units — the byte-identity digest used here. */
+function fnv1a(str: string): string {
+  let h = 0x811c9dc5
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i)
+    h = Math.imul(h, 0x01000193) >>> 0
+  }
+  return (h >>> 0).toString(16).padStart(8, '0')
+}
+
+/** Count of pixels carrying any pigment (mirrors fluid.test.ts). */
+function countPigmented(sheet: FluidSheet): number {
+  let n = 0
+  for (let i = 0; i < sheet.mobile.length; i++) {
+    if ((sheet.mobile[i] ?? 0) + (sheet.fixed[i] ?? 0) > 1e-6) n++
+  }
+  return n
+}
+
+// The print derivation literals (the shipped consumer -> print consumer).
+const PRINT_ALPHA =
+  'float a = clamp(g.shape, 0.0, 1.0) * clamp(uPressure, 0.0, 1.0) * step(1.0 / 255.0, texture(uPrintB, vUv).a);'
+const SHIPPED_ALPHA = 'float a = clamp(g.coverage, 0.0, 1.0);'
+const SHIPPED_COLOR = 'vec4 cA = g.cA;\n  vec3 cB = g.cB;'
+const PRINT_COLOR = 'vec4 cA = texture(uPrintA, vUv);\n  vec3 cB = texture(uPrintB, vUv).rgb;'
+const SHIPPED_TARGET = 'float target = a * uCoverTarget * g.alpha;'
+const PRINT_TARGET = 'float target = a;'
+
+function deriveDepositPrint(base: string, gather: string): string {
+  return base
+    .replace(BRISTLE_GATHER, () => gather)
+    .replace(SHIPPED_ALPHA, () => PRINT_ALPHA)
+    .replace(SHIPPED_COLOR, () => PRINT_COLOR)
+}
+
+function deriveCoverPrint(base: string, gather: string): string {
+  return base
+    .replace(BRISTLE_GATHER, () => gather)
+    .replace(SHIPPED_ALPHA, () => PRINT_ALPHA)
+    .replace(SHIPPED_TARGET, () => PRINT_TARGET)
+}
+
+// ---------------------------------------------------------------------------
+// 1. The print gathers + the NEUTRAL byte identity
+// ---------------------------------------------------------------------------
+
+describe('photo-print gathers (quick 261228-fmr)', () => {
+  it('the extended gather carries the continuous shape field; the NEUTRAL gather stays byte-identical', () => {
+    const struct = sliceBetween(BRISTLE_GATHER, 'struct Gathered {', '};')
+    expect(struct).toContain('float shape;')
+    expect(BRISTLE_GATHER).toContain('g.shape = 0.0;')
+    const coverLine = '  float coverage = body * (0.3 + 0.7 * uPressure) * dryEdge * alongFade * trailSupport;\n'
+    const coverAt = BRISTLE_GATHER.indexOf(coverLine)
+    expect(coverAt, 'shipped coverage line').toBeGreaterThanOrEqual(0)
+    expect(BRISTLE_GATHER.slice(coverAt + coverLine.length)).toMatch(
+      /^  g\.shape = clamp\(body \* dryEdge \* alongFade \* trailSupport, 0\.0, 1\.0\);\n/,
+    )
+    expect(BRISTLE_GATHER).toContain('if (uTipMix > 0.0) g.shape *= tipMask(uv);')
+    // The NEUTRAL gather is literally the pre-change source — no shape field.
+    expect(BRISTLE_GATHER_NEUTRAL).not.toContain('float shape;')
+    expect(BRISTLE_GATHER_NEUTRAL).not.toContain('g.shape')
+    expect(BRISTLE_GATHER_NEUTRAL.length).toBe(37060)
+    expect(fnv1a(BRISTLE_GATHER_NEUTRAL)).toBe('4d88411b')
+  })
+
+  it('declares uPrintA/uPrintB and composes each print gather as its surface gather + the print uniforms', () => {
+    expect(BRISTLE_PRINT_UNIFORMS).toBe('uniform sampler2D uPrintA;\nuniform sampler2D uPrintB;\n')
+    expect(BRISTLE_PRINT_GATHER).toBe(BRISTLE_GATHER_SURFACE + BRISTLE_PRINT_UNIFORMS)
+    expect(BRISTLE_PRINT_GATHER_CORNER).toBe(BRISTLE_GATHER_SURFACE_CORNER + BRISTLE_PRINT_UNIFORMS)
+    expect(BRISTLE_PRINT_GATHER_OFFSET).toBe(BRISTLE_GATHER_SURFACE_OFFSET + BRISTLE_PRINT_UNIFORMS)
+    expect(BRISTLE_PRINT_GATHER_OFFSET_CORNER).toBe(
+      BRISTLE_GATHER_SURFACE_OFFSET_CORNER + BRISTLE_PRINT_UNIFORMS,
+    )
+  })
+
+  it('the shipped surface gathers keep the shipped coverage literal', () => {
+    for (const gather of [
+      BRISTLE_GATHER,
+      BRISTLE_GATHER_SURFACE,
+      BRISTLE_GATHER_SURFACE_CORNER,
+      BRISTLE_GATHER_SURFACE_OFFSET,
+      BRISTLE_GATHER_SURFACE_OFFSET_CORNER,
+    ]) {
+      expect(gather).toContain(
+        'float coverage = body * (0.3 + 0.7 * uPressure) * dryEdge * alongFade * trailSupport;',
+      )
+      expect(gather).toContain('g.coverage = inked * featherFade;')
+      expect(gather).toContain('if (uTipMix > 0.0) g.coverage *= tipMask(uv);')
+    }
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 2. The 12 print consumer shaders
+// ---------------------------------------------------------------------------
+
+describe('photo-print consumer shaders', () => {
+  const depositCases = [
+    ['bristleDepositPrintFS', bristleDepositPrintFS, BRISTLE_PRINT_GATHER],
+    ['bristleDepositPrintCornerFS', bristleDepositPrintCornerFS, BRISTLE_PRINT_GATHER_CORNER],
+    ['bristleDepositPrintOffsetFS', bristleDepositPrintOffsetFS, BRISTLE_PRINT_GATHER_OFFSET],
+    ['bristleDepositPrintOffsetCornerFS', bristleDepositPrintOffsetCornerFS, BRISTLE_PRINT_GATHER_OFFSET_CORNER],
+  ] as const
+  const coverCases = [
+    ['bristleCoverPrintFS', bristleCoverPrintFS, BRISTLE_PRINT_GATHER],
+    ['bristleCoverPrintCornerFS', bristleCoverPrintCornerFS, BRISTLE_PRINT_GATHER_CORNER],
+    ['bristleCoverPrintOffsetFS', bristleCoverPrintOffsetFS, BRISTLE_PRINT_GATHER_OFFSET],
+    ['bristleCoverPrintOffsetCornerFS', bristleCoverPrintOffsetCornerFS, BRISTLE_PRINT_GATHER_OFFSET_CORNER],
+  ] as const
+  const coverLayerCases = [
+    ['bristleCoverLayerPrintFS', bristleCoverLayerPrintFS, BRISTLE_PRINT_GATHER],
+    ['bristleCoverLayerPrintCornerFS', bristleCoverLayerPrintCornerFS, BRISTLE_PRINT_GATHER_CORNER],
+    ['bristleCoverLayerPrintOffsetFS', bristleCoverLayerPrintOffsetFS, BRISTLE_PRINT_GATHER_OFFSET],
+    ['bristleCoverLayerPrintOffsetCornerFS', bristleCoverLayerPrintOffsetCornerFS, BRISTLE_PRINT_GATHER_OFFSET_CORNER],
+  ] as const
+
+  it('the four deposit print consumers carry the print alpha, photo colour and print gather', () => {
+    for (const [name, src, gather] of depositCases) {
+      expect(src, name).toBe(deriveDepositPrint(bristleDepositFS, gather))
+      expect(src, name).toContain(PRINT_ALPHA)
+      expect(src, name).toContain(gather)
+      expect(src, name).toContain('vec4 cA = texture(uPrintA, vUv);')
+      expect(src, name).toContain('vec3 cB = texture(uPrintB, vUv).rgb;')
+      expect(src, name).not.toContain('vec4 cA = g.cA;')
+    }
+  })
+
+  it('the cover and coverLayer print consumers write target = a directly (no uCoverTarget gate)', () => {
+    for (const [name, src, gather] of coverCases) {
+      expect(src, name).toBe(deriveCoverPrint(bristleCoverFS, gather))
+      expect(src, name).toContain(PRINT_ALPHA)
+      expect(src, name).toContain(gather)
+      expect(src, name).toContain(PRINT_TARGET)
+      expect(src, name).not.toContain('a * uCoverTarget * g.alpha')
+      expect(src, name).toContain('o0 = vec4(target, 0.0, 0.0, a);')
+    }
+    for (const [name, src, gather] of coverLayerCases) {
+      expect(src, name).toBe(deriveCoverPrint(bristleCoverLayerFS, gather))
+      expect(src, name).toContain(PRINT_ALPHA)
+      expect(src, name).toContain(gather)
+      expect(src, name).toContain(PRINT_TARGET)
+      expect(src, name).not.toContain('a * uCoverTarget * g.alpha')
+      expect(src, name).toContain('o0 = vec4(target, uReplaceW * target, 0.0, a);')
+    }
+  })
+
+  it('the shipped consumers keep their coverage-alpha and colour/target literals', () => {
+    expect(bristleDepositFS).toContain(SHIPPED_ALPHA)
+    expect(bristleDepositFS).toContain(SHIPPED_COLOR)
+    expect(bristleCoverFS).toContain(SHIPPED_ALPHA)
+    expect(bristleCoverFS).toContain(SHIPPED_TARGET)
+    expect(bristleCoverLayerFS).toContain(SHIPPED_ALPHA)
+    expect(bristleCoverLayerFS).toContain(SHIPPED_TARGET)
+    // And every shipped consumer still embeds the shipped gather.
+    for (const shipped of [bristleDepositFS, bristleCoverFS, bristleCoverLayerFS]) {
+      expect(shipped).toContain(BRISTLE_GATHER)
+    }
+  })
+
+  it('no shaders.ts text matches /blender/i', () => {
+    expect(SHADERS_SOURCE).not.toMatch(/blender/i)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 3. Engine wiring — the photoPrint tool, guard, gates, channel, binds
+// ---------------------------------------------------------------------------
+
+const PRINT_GUARD =
+  'if (this.dabPhotoPrint && (!isSurfaceBristleResponse(this.brush) || !this.photoPrintBound())) break;'
+const BLEND_GUARD =
+  'if (blend && (!isSurfaceBristleResponse(this.brush) || P.blendStrength <= 0 || !(this.hasPaint || this.wetPeak > 0 || this.photoBaseBound()))) break;'
+const PRINT_BRANCH =
+  "if (this.dabPhotoPrint && (which === 'bristleDeposit' || which === 'bristleCover' || which === 'bristleCoverLayer')) return this.printGatherProgram(which);"
+const WET_LINE =
+  'if (wet > 0) this.brushWet(dx, dy, dr * (1 + 0.12 * b.wetRound), angle, wet, b.wetRound, dryness, grainThr);'
+const SPLAT_LINE =
+  'if (moving && b.water > 0 && !blend) this.splatVelocity(x, y, r * 1.2, vx, vy, (15 + P.flow * 95) * 0.25 * b.flow);'
+const SNAPSHOT_LINE =
+  'if (this.dabBlend ? this.params.blendStrength > 0 : this.params.pickup > 0) this.bristleSnapshot(rect);'
+
+describe('photo-print Engine wiring', () => {
+  it('adds the photoPrint Tool member and its STROKE_LABEL', () => {
+    expect(ENGINE_SOURCE).toContain("export type Tool = 'brush' | 'water' | 'blender' | 'lift' | 'photoPrint';")
+    expect(ENGINE_SOURCE).toContain(
+      "const STROKE_LABEL: Record<Tool, string> = { brush: 'Brush stroke', water: 'Water', blender: 'Blend', lift: 'Lift', photoPrint: 'Photo print' };",
+    )
+  })
+
+  it('declares dabPhotoPrint beside dabBlend and snapshots it after the dabBlend snapshot', () => {
+    expect(ENGINE_SOURCE).toContain('private dabPhotoPrint = false;')
+    const decl = sliceBetween(ENGINE_SOURCE, 'private dabTiltY = 0;', 'private g: GL;')
+    expect(decl).toContain('private dabBlend = false;')
+    expect(decl).toContain('private dabPhotoPrint = false;')
+    const head = sliceBetween(ENGINE_SOURCE, 'private stamp(', "case 'blender':")
+    const dabAt = head.indexOf("this.dabBlend = s.tool === 'blender';")
+    const printAt = head.indexOf("this.dabPhotoPrint = s.tool === 'photoPrint';")
+    expect(dabAt).toBeGreaterThanOrEqual(0)
+    expect(printAt).toBeGreaterThan(dabAt)
+  })
+
+  it("lays case 'photoPrint' above case 'blender' and runs the print guard before the Blend guard", () => {
+    expect(ENGINE_SOURCE).toContain("case 'photoPrint':\n      case 'blender':\n      case 'brush': {")
+    const brushCase = sliceBetween(ENGINE_SOURCE, "case 'brush': {", "case 'water': {")
+    const blendAt = brushCase.indexOf("const blend = s.tool === 'blender';")
+    const guardAt = brushCase.indexOf(PRINT_GUARD)
+    const blendGuardAt = brushCase.indexOf(BLEND_GUARD)
+    const smoothAt = brushCase.indexOf('if (s.smoothRelief) {')
+    expect(blendAt, 'const blend line').toBeGreaterThanOrEqual(0)
+    expect(guardAt, 'print guard').toBeGreaterThan(blendAt)
+    expect(blendGuardAt, 'Blend guard').toBeGreaterThan(guardAt)
+    expect(smoothAt, 'the smoothRelief branch stays after the Blend guard').toBeGreaterThan(blendGuardAt)
+  })
+
+  it('widens only the print-eligible gates to include photoPrint', () => {
+    expect(ENGINE_SOURCE).toContain(
+      "return !!b && (s.tool === 'brush' || s.tool === 'blender' || s.tool === 'photoPrint') && isBristleResponse(b) && isSurfaceBristleResponse(b) && (b.tipOffset ?? 1) === 0;",
+    )
+    expect(
+      (
+        ENGINE_SOURCE.match(
+          /const bristleStroke = \(s\.tool === 'brush' \|\| s\.tool === 'blender' \|\| s\.tool === 'photoPrint'\) && isBristleResponse\(this\.brush\);/g,
+        ) ?? []
+      ).length,
+      'processInput and trace widen the tool clause',
+    ).toBe(2)
+    expect(ENGINE_SOURCE).toContain(
+      "if (s.tool !== 'brush' && s.tool !== 'blender' && s.tool !== 'photoPrint') return;",
+    )
+    const radius = sliceBetween(ENGINE_SOURCE, 'private radius(', 'private brushRadius(')
+    expect(radius).toContain("case 'photoPrint': return this.brushRadius(pr, speed, widthFactor);")
+    expect(radius).toContain(
+      "case 'blender': return this.brushRadius(pr, speed, widthFactor) * blendSpread(this.params.dilution);",
+    )
+    const spacing = sliceBetween(ENGINE_SOURCE, 'private spacingFrac(', 'private stamp(')
+    expect(spacing).toContain(
+      "const frac = tool === 'brush' || tool === 'water' || tool === 'blender' || tool === 'photoPrint' ? b.spacing * Math.sqrt(b.aspect) : 0.5;",
+    )
+    expect(spacing).toContain(
+      "return tool === 'brush' || tool === 'blender' || tool === 'photoPrint' ? frac / this.samplingScale() : frac;",
+    )
+  })
+
+  it('leaves layerStrokeActive, shaped and smoothRelief brush/blender-only', () => {
+    const layerGate = sliceBetween(ENGINE_SOURCE, 'private layerStrokeActive(', 'private ensureLayer(')
+    expect(layerGate).toContain(
+      "&& (s.tool === 'brush' || s.tool === 'blender') && isBristleResponse(this.brush);",
+    )
+    expect(layerGate).not.toContain('photoPrint')
+    expect(ENGINE_SOURCE).toContain("const smoothRelief = e.metaKey && tool === 'brush';")
+    expect(ENGINE_SOURCE).toContain("const shaped = tool === 'brush' || tool === 'water';")
+    expect(ENGINE_SOURCE).not.toContain(
+      "const shaped = tool === 'brush' || tool === 'water' || tool === 'photoPrint';",
+    )
+    expect(ENGINE_SOURCE).not.toContain("const smoothRelief = e.metaKey && tool === 'brush' || tool === 'photoPrint';")
+  })
+
+  it('wraps the wet, dilute, splat and snapshot consumers out of a print dab; bristleInk gets scatter 0', () => {
+    const brushCase = sliceBetween(ENGINE_SOURCE, "case 'brush': {", "case 'water': {")
+    const wetAt = brushCase.indexOf(WET_LINE)
+    expect(wetAt).toBeGreaterThanOrEqual(0)
+    expect(brushCase.slice(Math.max(0, wetAt - 80), wetAt)).toContain('if (!this.dabPhotoPrint) {')
+    const splatAt = brushCase.indexOf(SPLAT_LINE)
+    expect(splatAt).toBeGreaterThanOrEqual(0)
+    expect(brushCase.slice(Math.max(0, splatAt - 80), splatAt)).toContain('if (!this.dabPhotoPrint) {')
+    expect(brushCase).toContain(
+      "if (wet > 0 && !this.dabPhotoPrint && brushGroupOf(b) === 'watercolor') {",
+    )
+    const ink = sliceBetween(ENGINE_SOURCE, 'private bristleInk(', 'private bristleSnapshot(')
+    const snapAt = ink.indexOf(SNAPSHOT_LINE)
+    expect(snapAt).toBeGreaterThanOrEqual(0)
+    expect(ink.slice(Math.max(0, snapAt - 80), snapAt)).toContain('if (!this.dabPhotoPrint) {')
+    expect(ENGINE_SOURCE).toContain(
+      'if (bristle) this.bristleInk(dx, dy, dr, angle, bristleBodyAlpha, contactPr, this.dabPhotoPrint ? 0 : c1[3]!, alongPx, this.bristleEndCap, replace);',
+    )
+  })
+
+  it('mirrors the underlay pair as the photo-base channel (tex, target, convert, release, setPhotoBase)', () => {
+    expect(ENGINE_SOURCE).toContain('private photoBaseTex: WebGLTexture | null = null;')
+    expect(ENGINE_SOURCE).toContain('private photoBaseTarget: Target | null = null;')
+    expect(ENGINE_SOURCE).toContain('private photoPrintBound(): boolean')
+    expect(ENGINE_SOURCE).toContain('return this.photoBaseTarget !== null;')
+    expect(ENGINE_SOURCE).toContain('setPhotoBase(source: HTMLCanvasElement | HTMLImageElement | null): void {')
+    expect(ENGINE_SOURCE).toContain('private convertPhotoBase(): void {')
+    expect(ENGINE_SOURCE).toContain('private releasePhotoBasePair(): void {')
+    // Lifecycle: the document reset sites null the target, the doc-size sites
+    // release the pair, and every underlay re-convert re-converts the photo base.
+    expect((ENGINE_SOURCE.match(/this\.photoBaseTarget = null;/g) ?? []).length).toBeGreaterThanOrEqual(2)
+    expect((ENGINE_SOURCE.match(/this\.releasePhotoBasePair\(\);/g) ?? []).length).toBeGreaterThanOrEqual(2)
+    expect(
+      (ENGINE_SOURCE.match(/if \(this\.photoBaseTex !== null\) this\.convertPhotoBase\(\);/g) ?? []).length,
+    ).toBe(4)
+    const destroy = sliceBetween(ENGINE_SOURCE, 'destroy() {', 'this.g.disposeTargets();')
+    expect(destroy).toContain('if (this.photoBaseTex) this.gl.deleteTexture(this.photoBaseTex);')
+    expect(destroy).toContain('this.photoBaseTex = null;')
+    expect(destroy).toContain('this.releasePhotoBasePair();')
+  })
+
+  it('selects the print gathers in gatherProgram before basePickupActive, via printGatherProgram defined above it', () => {
+    const printGatherAt = ENGINE_SOURCE.indexOf('private printGatherProgram(')
+    const gatherProgramAt = ENGINE_SOURCE.indexOf('private gatherProgram(')
+    expect(printGatherAt).toBeGreaterThanOrEqual(0)
+    expect(gatherProgramAt).toBeGreaterThan(printGatherAt)
+    expect(ENGINE_SOURCE).toContain(
+      "private printGatherProgram(which: 'bristleDeposit' | 'bristleCover' | 'bristleCoverLayer'): Program {",
+    )
+    expect(ENGINE_SOURCE).toContain('private gatherPrint:')
+    expect(ENGINE_SOURCE).toContain('private gatherPrintCorner:')
+    expect(ENGINE_SOURCE).toContain('private gatherPrintOffset:')
+    expect(ENGINE_SOURCE).toContain('private gatherPrintOffsetCorner:')
+    const gp = sliceBetween(ENGINE_SOURCE, 'private gatherProgram(', 'private featherLawActive(')
+    const surfaceAt = gp.indexOf('if (isSurfaceBristleResponse(this.brush)) {')
+    const printAt = gp.indexOf(PRINT_BRANCH)
+    const baseAt = gp.indexOf('if (this.basePickupActive())', Math.max(0, surfaceAt))
+    expect(surfaceAt, 'surface branch').toBeGreaterThanOrEqual(0)
+    expect(printAt, 'print branch').toBeGreaterThan(surfaceAt)
+    expect(baseAt, 'basePickupActive line').toBeGreaterThan(printAt)
+  })
+
+  it('binds the print coefficient pair on units 14/15 after uPhotoBase and zeroes uSmear for a print dab', () => {
+    const gather = sliceBetween(ENGINE_SOURCE, 'private bindGather(', 'private bristleInk(')
+    expect(gather).toContain('if (this.dabPhotoPrint) gl.uniform1f(p.u.uSmear!, 0);')
+    expect(gather).toContain('else if (this.dabBlend) {')
+    expect(gather).toContain(
+      'gl.uniform1f(p.u.uSmear!, this.pickupResponse(blendWeight(this.params.blendStrength)));',
+    )
+    expect(gather).toContain('gl.uniform1f(p.u.uSmear!, this.pickupResponse(this.params.pickup));')
+    // The Blend pins stay verbatim.
+    expect(gather).toContain('const pc = this.dabBlend ? ZERO_PIGMENT : this.pigment.coeffs;')
+    expect(gather).toContain('gl.uniform1f(p.u.uBlend!, this.dabBlend ? 1 : 0);')
+    const photoBaseBind = 'gl.uniform1f(p.u.uPhotoBase!, this.photoBaseBound() ? 1 : 0);'
+    expect(gather).toContain(photoBaseBind)
+    // uPhotoBase stays the next uniform bind after uBlendIgnoreMask.
+    const maskLine = 'gl.uniform1f(p.u.uBlendIgnoreMask!, this.params.blendIgnoreMask);'
+    const afterMask = gather.slice(gather.indexOf(maskLine) + maskLine.length)
+    const nextUniform = afterMask.indexOf('gl.uniform')
+    expect(nextUniform, 'a uniform bind follows uBlendIgnoreMask').toBeGreaterThan(-1)
+    expect(afterMask.slice(nextUniform, nextUniform + photoBaseBind.length)).toBe(photoBaseBind)
+    // The print samplers bind after uPhotoBase on the free units 14/15.
+    const afterPhotoBase = gather.slice(gather.indexOf(photoBaseBind) + photoBaseBind.length)
+    expect(afterPhotoBase).toContain('if (this.dabPhotoPrint && this.photoBaseTarget) {')
+    expect(afterPhotoBase).toContain('gl.uniform1i(p.u.uPrintA!, g.bindTex(14, this.photoBaseTarget.tex[0]!));')
+    expect(afterPhotoBase).toContain('gl.uniform1i(p.u.uPrintB!, g.bindTex(15, this.photoBaseTarget.tex[1]!));')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 4. Payload, adapter and CPU oracle tool swap
+// ---------------------------------------------------------------------------
+
+function makeStrokeEvent(overrides: Partial<AquarelleStroke> = {}): StudioStroke<AquarelleStrokePayload> {
+  return toStudioStroke({
+    tool: 'brush',
+    color: '#2244aa',
+    params: { size: 12, water: 50, flow: 50 },
+    brushId: 'wc/round-medium',
+    points: [
+      { x: 20, y: 32, p: 0.5, tx: 0, ty: 0, tw: 0 },
+      { x: 28, y: 32, p: 0.6, tx: 0, ty: 0, tw: 0 },
+    ],
+    mutationId: 42,
+    timestamp: 1000,
+    ...overrides,
+  })
+}
+
+describe('photoPrint payload, adapter and CPU oracle', () => {
+  it('AQUARELLE_TOOLS appends photoPrint; photoPrint is not a paint tool', () => {
+    expect([...AQUARELLE_TOOLS]).toEqual(['brush', 'watercolor', 'water', 'blender', 'lift', 'photoPrint'])
+    expect(isAquarellePaintTool('photoPrint')).toBe(false)
+    expect(isAquarellePaintTool('brush')).toBe(true)
+    expect(isAquarellePaintTool('watercolor')).toBe(true)
+    expect(isAquarellePaintTool('water')).toBe(false)
+    expect(isAquarellePaintTool('blender')).toBe(false)
+    expect(isAquarellePaintTool('lift')).toBe(false)
+  })
+
+  it('maps photoPrint to the engine photoPrint tool (unknown still falls back to brush)', () => {
+    expect(engineToolForAquarelleTool('photoPrint')).toBe('photoPrint')
+    expect(engineToolForAquarelleTool('nope')).toBe('brush')
+  })
+
+  it('the payload codec round-trips a photoPrint stroke and refuses an unknown tool', () => {
+    const stroke = makeStrokeEvent({ tool: 'photoPrint' })
+    const round = parse(serialize(stroke)) as StudioStroke<AquarelleStrokePayload> | null
+    expect(round).not.toBeNull()
+    expect(round?.engine.tool).toBe('photoPrint')
+    const wire = serialize(makeStrokeEvent()) as {
+      schemaVersion: number
+      event: StudioStroke<AquarelleStrokePayload>
+    }
+    const tampered = {
+      schemaVersion: wire.schemaVersion,
+      event: { ...wire.event, engine: { ...wire.event.engine, tool: 'nope' } },
+    }
+    expect(parse(tampered)).toBeNull()
+  })
+
+  it('ENGINE_TOOLS carries five tools and the assert message names photoPrint', () => {
+    expect([...ENGINE_TOOLS]).toEqual(['brush', 'water', 'blender', 'lift', 'photoPrint'])
+    const sheet = createSheet(8, 8)
+    expect(() => stampTool(sheet, 'pen' as unknown as AquarelleTool, 4, 4, { radius: 2 })).toThrow(
+      'Unknown aquarelle tool: pen (expected brush | water | blender | lift | photoPrint)',
+    )
+  })
+
+  it('a photoPrint stamp on the CPU oracle is a no-op — nothing wetted, no pigment stamped', () => {
+    const sheet = createSheet(32, 32)
+    stampTool(sheet, 'photoPrint', 16, 16, { radius: 4, water: 1 })
+    expect(wetPixelCount(sheet)).toBe(0)
+    expect(totalPigment(sheet)).toBe(0)
+    expect(countPigmented(sheet)).toBe(0)
+  })
+})

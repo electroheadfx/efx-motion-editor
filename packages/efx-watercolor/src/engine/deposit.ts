@@ -38,20 +38,22 @@ export type { AquarelleTool } from '../payload/toStudioStroke'
 export { AQUARELLE_TOOLS } from '../payload/toStudioStroke'
 
 /**
- * The ENGINE's closed tool union (AQUA-02 / D-18) — four deposit modes.
+ * The ENGINE's closed tool union (AQUA-02 / D-18) — five deposit modes.
  *
  * 261121-mtu: deliberately LOCAL, never derived from the payload
  * `AQUARELLE_TOOLS`. The payload union gained the paint-only `'watercolor'`
  * member (it maps to the engine's `brush` at the adapter), so deriving this
- * guard from the payload list would silently let a fifth value reach
+ * guard from the payload list would silently let a sixth value reach
  * `stampTool` / `depositStrokeOnSheet` as a pigment mode. The fail-closed
- * guard stays closed on exactly these four.
+ * guard stays closed on exactly these five. Quick 261228-fmr: `photoPrint`
+ * joined as its own engine mode (a no-op on the CPU oracle).
  */
 export const ENGINE_TOOLS: readonly AquarelleTool[] = Object.freeze([
   'brush',
   'water',
   'blender',
   'lift',
+  'photoPrint',
 ] as const)
 
 const TOOL_SET: ReadonlySet<string> = new Set<string>(ENGINE_TOOLS)
@@ -59,7 +61,7 @@ const TOOL_SET: ReadonlySet<string> = new Set<string>(ENGINE_TOOLS)
 /** Fail-closed tool guard — throws on any kind outside the ENGINE union. */
 export function assertAquarelleTool(tool: string): asserts tool is AquarelleTool {
   if (!TOOL_SET.has(tool)) {
-    throw new RangeError(`Unknown aquarelle tool: ${tool} (expected brush | water | blender | lift)`)
+    throw new RangeError(`Unknown aquarelle tool: ${tool} (expected brush | water | blender | lift | photoPrint)`)
   }
 }
 
@@ -425,6 +427,11 @@ export function stampTool(
     case 'blender':
       // 261226-qeu: the CPU oracle's Blend is a no-op — the Blend law (the
       // pigment-free Medium stroke) is an engine-render law on the live sheet.
+      return
+    case 'photoPrint':
+      // quick 261228-fmr: the CPU oracle's photo print is a no-op — the
+      // photo-print law (the photo-base pixel through the tip shape, pressure
+      // alpha and relief) is an engine-render law on the live sheet.
       return
     default:
       // Unreachable — assertAquarelleTool already threw.

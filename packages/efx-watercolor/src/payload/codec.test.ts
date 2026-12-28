@@ -252,6 +252,44 @@ describe('textureId carrier (quick-261115-oh9)', () => {
 })
 
 // ---------------------------------------------------------------------------
+// 2c. photoPrint tool (quick 261228-fmr) — the payload codec validates by
+// AQUARELLE_TOOLS membership: 'photoPrint' is accepted, an unknown tool is
+// refused fail-closed.
+// ---------------------------------------------------------------------------
+
+describe('photoPrint payload tool (quick 261228-fmr)', () => {
+  it('accepts a wire whose engine.tool is photoPrint and round-trips it', () => {
+    const stroke = makeStrokeEvent()
+    const wire = serialize(stroke) as {
+      schemaVersion: number
+      event: StudioStroke<AquarelleStrokePayload>
+    }
+    const printWire = {
+      schemaVersion: wire.schemaVersion,
+      event: { ...wire.event, engine: { ...wire.event.engine, tool: 'photoPrint' } },
+    }
+    const reparsed = parse(printWire)
+    expect(reparsed).not.toBeNull()
+    const round = reparsed as StudioStroke<AquarelleStrokePayload>
+    expect(round.engine.tool).toBe('photoPrint')
+    expect(parse(serialize(round))).toEqual(round)
+  })
+
+  it('refuses an unknown tool fail-closed', () => {
+    const stroke = makeStrokeEvent()
+    const wire = serialize(stroke) as {
+      schemaVersion: number
+      event: StudioStroke<AquarelleStrokePayload>
+    }
+    const tampered = {
+      schemaVersion: wire.schemaVersion,
+      event: { ...wire.event, engine: { ...wire.event.engine, tool: 'nope' } },
+    }
+    expect(parse(tampered) === null).toBe(true)
+  })
+})
+
+// ---------------------------------------------------------------------------
 // 3. Dry event shape (D-16) — distinguished union member, one payload union
 // ---------------------------------------------------------------------------
 

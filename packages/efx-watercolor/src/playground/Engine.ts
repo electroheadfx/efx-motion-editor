@@ -91,7 +91,7 @@ import { bodyCurve, scatteringDeposit } from './scattering';
 // tip frame and the Studio cursor ring share it (preview = render).
 import { advanceTravelHeading, TIP_CURVATURE_MAX_RADII, tipHeadingMinTravel, type TravelHeadingState } from './tipHeading';
 
-export type Tool = 'brush' | 'water' | 'blender' | 'lift';
+export type Tool = 'brush' | 'water' | 'blender' | 'lift' | 'photoPrint';
 
 /**
  * Phase 64 (v2.2.0) — the Viscosity law, recorded once here and applied at
@@ -618,7 +618,7 @@ interface StepMeta {
   /** Boundary (resize) steps: the whole sheet as it was, and where its paper sat. */
   whole?: WholeDoc; paperOrigin?: [number, number];
 }
-const STROKE_LABEL: Record<Tool, string> = { brush: 'Brush stroke', water: 'Water', blender: 'Blend', lift: 'Lift' };
+const STROKE_LABEL: Record<Tool, string> = { brush: 'Brush stroke', water: 'Water', blender: 'Blend', lift: 'Lift', photoPrint: 'Photo print' };
 /**
  * 2026-11-20 (artist): the synthetic (pressureless pointer) speed → pressure
  * map. Speed is in document heights per second and every drawing stroke is
@@ -850,6 +850,10 @@ export class WatercolorEngine {
   private dabTiltY = 0;
   // 261226-qeu: the current dab is a Blend dab (stamp() snapshots the tool).
   private dabBlend = false;
+  // quick 261228-fmr: the current dab is a photo-print dab (stamp() snapshots
+  // the tool): the photo-base pixel is deposited through the tip shape,
+  // pressure-scaled alpha and relief — no wet, no splat, no snapshot.
+  private dabPhotoPrint = false;
 
   private g: GL;
   private gl: WebGL2RenderingContext;
@@ -908,6 +912,17 @@ export class WatercolorEngine {
     Program
   > | null = null;
   /**
+   * quick 261228-fmr: the photo-print gather permutations — the surface
+   * selection's tip-offset / corner variants over the three print consumers
+   * (bristleDeposit / bristleCover / bristleCoverLayer), compiled lazily at
+   * their first photo-print dab. No base-pickup flavour (the print never reads
+   * the underlay channel).
+   */
+  private gatherPrint: Record<'bristleDeposit' | 'bristleCover' | 'bristleCoverLayer', Program> | null = null;
+  private gatherPrintCorner: Record<'bristleDeposit' | 'bristleCover' | 'bristleCoverLayer', Program> | null = null;
+  private gatherPrintOffset: Record<'bristleDeposit' | 'bristleCover' | 'bristleCoverLayer', Program> | null = null;
+  private gatherPrintOffsetCorner: Record<'bristleDeposit' | 'bristleCover' | 'bristleCoverLayer', Program> | null = null;
+  /**
    * 261217-h8y: the base-pickup gather permutations (the same five consumers
    * x the neutral/extended/surface/corner/offset flavors) and the base
    * snapshot — compiled lazily ONLY while a committed base is bound
@@ -959,6 +974,16 @@ export class WatercolorEngine {
    * display underlay stays bound). Default true = the h8y base pickup.
    */
   private underlayPickup = true;
+  /**
+   * quick 261228-fmr: the photo-print source pair — the frame's photo base
+   * (placement-only raster, no committed paint) uploaded through setPhotoBase.
+   * Mirrors the underlay pair: sRGB texture -> coefficient pair in the sheet's
+   * inkA/inkB layout (uPrintA / uPrintB, units 14/15). NOT a docTargets()
+   * entry — the document lifecycle releases or nulls it explicitly and
+   * re-converts after allocateTargets.
+   */
+  private photoBaseTex: WebGLTexture | null = null;
+  private photoBaseTarget: Target | null = null;
   private baseCanvasProg: Program | null = null;
   private bristleCarrierBase: Program | null = null;
   private fitPadding = FIT_PADDING;             // CSS px around the sheet when fitted
@@ -2118,11 +2143,13 @@ export class WatercolorEngine {
     // 261125-kvl: the layer targets are about to be freed with everything else;
     // a surviving field would make ensureLayer() skip re-allocation.
     this.underlayBase = null;
+    this.photoBaseTarget = null;
     this.decalNormal = null;
     this.forgetLayer();
     this.g.disposeTargets();
     this.allocateTargets();
     if (this.underlayTex !== null) this.convertUnderlay();
+    if (this.photoBaseTex !== null) this.convertPhotoBase();
     this.allocateHistory();
 
     // 64-21: a pinned seed makes the sheet a recorded constant across replays;
@@ -2178,10 +2205,12 @@ export class WatercolorEngine {
     // 261217-h8y: the converted base pair is document-sized and outside
     // docTargets() — release it before the size change, re-convert after.
     this.releaseUnderlayBase();
+    this.releasePhotoBasePair();
     this.forgetLayer();
     this.dw = w; this.dh = h;
     this.allocateTargets();
     if (this.underlayTex !== null) this.convertUnderlay();
+    if (this.photoBaseTex !== null) this.convertPhotoBase();
     this.history.beginBoundary({ kind: 'resize', label: `Resize ${w} × ${h}` }, meta, w, h);
 
     // the overlap of the old sheet (shifted by ox, oy) and the new one
@@ -2313,11 +2342,13 @@ export class WatercolorEngine {
     // 261125-kvl: same rule as resize — the old layer set is freed below.
     // 261217-h8y: the converted base pair follows the document size.
     this.releaseUnderlayBase();
+    this.releasePhotoBasePair();
     this.releaseDecalNormal();
     this.forgetLayer();
     this.dw = whole.w; this.dh = whole.h;
     this.allocateTargets();
     if (this.underlayTex !== null) this.convertUnderlay();
+    if (this.photoBaseTex !== null) this.convertPhotoBase();
     old.forEach(t => this.g.disposeTarget(t));
     this.history.resize(this.dw, this.dh);
     this.paperOrigin = [...paperOrigin];
@@ -2442,12 +2473,14 @@ export class WatercolorEngine {
     // 261125-kvl: disposeTargets() frees every docTargets() entry, the layer
     // set included — null the fields first (never clear a freed target).
     this.underlayBase = null;
+    this.photoBaseTarget = null;
     this.decalNormal = null;
     this.forgetLayer();
     this.g.disposeTargets();
     this.dw = w; this.dh = h;
     this.allocateTargets();
     if (this.underlayTex !== null) this.convertUnderlay();
+    if (this.photoBaseTex !== null) this.convertPhotoBase();
     this.allocateHistory();
     this.resetPaintState();
 
@@ -2607,6 +2640,14 @@ export class WatercolorEngine {
   }
 
   /**
+   * quick 261228-fmr: true when a photo-base pair is converted and bound —
+   * the photo-print stroke's source. No photo base, nothing deposited.
+   */
+  private photoPrintBound(): boolean {
+    return this.photoBaseTarget !== null;
+  }
+
+  /**
    * 261217-h8y: one full-screen pass converts the uploaded underlay into the
    * coefficient pair (half-float, LINEAR + CLAMP_TO_EDGE). The pass samples the
    * uploaded texture at document uv, exactly like displayFS; the pair is
@@ -2636,6 +2677,33 @@ export class WatercolorEngine {
     }
   }
 
+  /**
+   * quick 261228-fmr: the photo-print source pair — the same conversion pass
+   * as convertUnderlay, fed the setPhotoBase texture. The pair is allocated at
+   * the current document size and re-converted on every re-upload and document
+   * (re)allocation.
+   */
+  private convertPhotoBase(): void {
+    if (this.photoBaseTex === null) return;
+    const { gl, g } = this;
+    if (this.photoBaseTarget === null) {
+      this.photoBaseTarget = this.g.target(this.dw, this.dh, [HALF_FLOAT_RGBA, HALF_FLOAT_RGBA], gl.LINEAR);
+    }
+    const p = (this.baseCanvasProg ??= this.g.program(S.baseCanvasFS));
+    p.bind();
+    gl.disable(gl.BLEND);
+    gl.uniform1i(p.u.uUnderlay!, g.bindTex(0, this.photoBaseTex));
+    g.draw(this.photoBaseTarget);
+  }
+
+  /** quick 261228-fmr: free the converted photo-base pair (dropped source / destroy). */
+  private releasePhotoBasePair(): void {
+    if (this.photoBaseTarget !== null) {
+      this.g.disposeTarget(this.photoBaseTarget);
+      this.photoBaseTarget = null;
+    }
+  }
+
   setUnderlay(source: HTMLCanvasElement | HTMLImageElement | null, basePickup = true): void {
     const { gl } = this;
     if (!source) {
@@ -2659,6 +2727,36 @@ export class WatercolorEngine {
     this.underlayTex = tex;
     this.underlayPickup = basePickup;
     this.convertUnderlay();
+    this.redraw();
+  }
+
+  /**
+   * quick 261228-fmr: the frame's photo base (placement-only raster) for the
+   * reveal stroke's photo-print law. Same texture upload as setUnderlay, no
+   * basePickup flag: the print never reads the underlay channel.
+   */
+  setPhotoBase(source: HTMLCanvasElement | HTMLImageElement | null): void {
+    const { gl } = this;
+    if (!source) {
+      if (this.photoBaseTex === null) return;
+      this.releasePhotoBasePair();
+      gl.deleteTexture(this.photoBaseTex);
+      this.photoBaseTex = null;
+      this.redraw();
+      return;
+    }
+    const tex = this.photoBaseTex ?? gl.createTexture()!;
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, source);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    this.photoBaseTex = tex;
+    this.convertPhotoBase();
     this.redraw();
   }
 
@@ -3863,7 +3961,7 @@ export class WatercolorEngine {
    *  0). Local `b` keeps the closed surface-site count in solidMarker.test.ts. */
   private impressionMode(s: Stroke): boolean {
     const b = this.brush;
-    return !!b && (s.tool === 'brush' || s.tool === 'blender') && isBristleResponse(b) && isSurfaceBristleResponse(b) && (b.tipOffset ?? 1) === 0;
+    return !!b && (s.tool === 'brush' || s.tool === 'blender' || s.tool === 'photoPrint') && isBristleResponse(b) && isSurfaceBristleResponse(b) && (b.tipOffset ?? 1) === 0;
   }
 
   /** The sheet targets History.restoreCurrent reverts, positionally matching
@@ -4096,6 +4194,9 @@ export class WatercolorEngine {
     if (this.underlayTex) this.gl.deleteTexture(this.underlayTex);
     this.underlayTex = null;
     this.releaseUnderlayBase();
+    this.releasePhotoBasePair();
+    if (this.photoBaseTex) this.gl.deleteTexture(this.photoBaseTex);
+    this.photoBaseTex = null;
     this.decalNormal = null;
     this.g.disposeTargets();
     // 261222-fhh Law 2 (direct path): the unified MRT framebuffer owns no
@@ -4352,6 +4453,9 @@ export class WatercolorEngine {
       // 261226-qeu: the Blend stroke is the Medium stroke with palette pigment
       // suppressed; dilution widens the shared brush footprint by blendSpread.
       case 'blender': return this.brushRadius(pr, speed, widthFactor) * blendSpread(this.params.dilution);
+      // quick 261228-fmr: the photo-print stroke keeps the shipped brush tip
+      // footprint — the photo is printed in the Medium tip's own shape.
+      case 'photoPrint': return this.brushRadius(pr, speed, widthFactor);
       case 'brush': return this.brushRadius(pr, speed, widthFactor);
       case 'water': return this.brushRadius(pr, speed, widthFactor) * 1.3 * (1 + Math.min(speed, 2.5) * 0.12);
       case 'lift': return (0.012 + 0.03 * pr) * m;
@@ -4424,7 +4528,7 @@ export class WatercolorEngine {
     // it — a texture tip stamped twice at two different radii (quick 261116-rp
     // apply: "the text is doubled"). Resting is a NEXT-tick law.
     const startedThisTick = !s.started;
-    const bristleStroke = (s.tool === 'brush' || s.tool === 'blender') && isBristleResponse(this.brush);
+    const bristleStroke = (s.tool === 'brush' || s.tool === 'blender' || s.tool === 'photoPrint') && isBristleResponse(this.brush);
     for (const q of this.queue) {
       // a tilted pen tells us which way it leans; a vertical one tells us nothing
       if (Math.hypot(q.tx, q.ty) > 12) s.azimuth = Math.atan2(-q.ty, q.tx);
@@ -4616,7 +4720,7 @@ export class WatercolorEngine {
    *  (params, brush size, tuning — test harnesses) records nothing, so the
    *  hold law stays inert there. */
   private recordEndRadius(s: Stroke): void {
-    if (s.tool !== 'brush' && s.tool !== 'blender') return;
+    if (s.tool !== 'brush' && s.tool !== 'blender' && s.tool !== 'photoPrint') return;
     if (!this.params || !this.brush || !this.brush.size || !this.solidTuning) return;
     let radii = s.endRadii;
     if (!radii) {
@@ -4889,7 +4993,7 @@ export class WatercolorEngine {
     const aspect = this.dw / this.dh;
     // 261121-w5n: the SAME predicate processInput uses for the no-dwell law —
     // the dab floor below is scoped to it, so no third predicate is invented.
-    const bristleStroke = (s.tool === 'brush' || s.tool === 'blender') && isBristleResponse(this.brush);
+    const bristleStroke = (s.tool === 'brush' || s.tool === 'blender' || s.tool === 'photoPrint') && isBristleResponse(this.brush);
     // quick 261213-tpo: ONE surface consultation for both trace gates — the
     // stamp-mode gate below and the look-ahead hold gate share the routing
     // predicate (the `surfaceStroke` precedent of the gather path), so the
@@ -5151,8 +5255,8 @@ export class WatercolorEngine {
   private spacingFrac(tool: Tool) {
     const b = this.brush;
     // flat tips need tighter spacing: the footprint is thin across one axis
-    const frac = tool === 'brush' || tool === 'water' || tool === 'blender' ? b.spacing * Math.sqrt(b.aspect) : 0.5;
-    return tool === 'brush' || tool === 'blender' ? frac / this.samplingScale() : frac;
+    const frac = tool === 'brush' || tool === 'water' || tool === 'blender' || tool === 'photoPrint' ? b.spacing * Math.sqrt(b.aspect) : 0.5;
+    return tool === 'brush' || tool === 'blender' || tool === 'photoPrint' ? frac / this.samplingScale() : frac;
   }
 
   /** One dab of the current tool. `moving` = 0 with `dt` set means a dwell. */
@@ -5165,14 +5269,22 @@ export class WatercolorEngine {
     // 261226-qeu: the dab's tool snapshot — beginBristles, carrierPass,
     // bindGather, bristleInk and the gather consumers read it.
     this.dabBlend = s.tool === 'blender';
+    this.dabPhotoPrint = s.tool === 'photoPrint';
     let r = this.radius(s.tool, pr, s.speed, widthFactor);
     const dwell = moving ? 1 : dt * 8;
     switch (s.tool) {
       // 261226-qeu: the Blend stroke is the Medium surface-bristle stroke with
       // palette pigment suppressed — the label falls through into the brush case.
+      // quick 261228-fmr: the photo-print stroke is the reveal law's Medium
+      // stroke — the photo-base pixel through the tip shape, pressure-scaled
+      // alpha and relief; the print guard below discards it when no photo base.
+      case 'photoPrint':
       case 'blender':
       case 'brush': {
         const blend = s.tool === 'blender';
+        // quick 261228-fmr: a photo-print dab only runs for a surface-bristle
+        // response with a bound photo base — no photo, nothing deposited.
+        if (this.dabPhotoPrint && (!isSurfaceBristleResponse(this.brush) || !this.photoPrintBound())) break;
         // 261226-qeu: a Blend dab only runs for a surface-bristle response with
         // blendStrength > 0 on a woken sheet (hasPaint || wetPeak > 0).
         // 261227-e2b: a bound photo base (the only base present) also wakes
@@ -5405,7 +5517,7 @@ export class WatercolorEngine {
           // in coefficient space — and its layer alpha is the same lerp's
           // weight times Body's opacity, so the film and its paint can never
           // disagree. Every other response keeps the shipped chain, untouched.
-          if (bristle) this.bristleInk(dx, dy, dr, angle, bristleBodyAlpha, contactPr, c1[3]!, alongPx, this.bristleEndCap, replace);
+          if (bristle) this.bristleInk(dx, dy, dr, angle, bristleBodyAlpha, contactPr, this.dabPhotoPrint ? 0 : c1[3]!, alongPx, this.bristleEndCap, replace);
           else if (coverAmount > 0) this.coverageDeposit(dx, dy, dr, angle, coverAmount, coverDensity, c, c1[3]!, dryness, grainThr);
           else this.brushInk(dx, dy, dr, angle, c0, c1, dryness, grainThr);
           // 64-24 (D-24): the dab records its own touch AFTER depositing and
@@ -5493,7 +5605,10 @@ export class WatercolorEngine {
           }
           // soft brushes wet a little beyond the tip; textured ones keep their
           // edges. A waterless brush never wakes the fluid sim at all.
-          if (wet > 0) this.brushWet(dx, dy, dr * (1 + 0.12 * b.wetRound), angle, wet, b.wetRound, dryness, grainThr);
+          // quick 261228-fmr: a photo-print dab pushes no fluid.
+          if (!this.dabPhotoPrint) {
+            if (wet > 0) this.brushWet(dx, dy, dr * (1 + 0.12 * b.wetRound), angle, wet, b.wetRound, dryness, grainThr);
+          }
           // 261223-nih (water dilution law): a watercolor-group brush dilutes
           // the emboss thickness per dab on the wet stamp's own footprint —
           // T <- T * (1 - dilute * m). Drawn AFTER the wet pass: its touch
@@ -5501,7 +5616,7 @@ export class WatercolorEngine {
           // one Cmd+Z restores paint and relief together and no new touch is
           // added. Medium surface responses and Pen 1B (group 'acrylic') fail
           // the gate -> no draw, byte-identical.
-          if (wet > 0 && brushGroupOf(b) === 'watercolor') {
+          if (wet > 0 && !this.dabPhotoPrint && brushGroupOf(b) === 'watercolor') {
             const dilute = reliefDilute(wet);
             if (dilute > 0) this.reliefErode(dx, dy, dr * (1 + 0.12 * b.wetRound), angle, dilute, dryness, grainThr, b.wetRound);
           }
@@ -5510,7 +5625,10 @@ export class WatercolorEngine {
         // was stirring the sheet under the dry bristle response, making
         // separate strokes blend like a wet medium.
         // 261226-qeu: a Blend stroke pushes no fluid.
-        if (moving && b.water > 0 && !blend) this.splatVelocity(x, y, r * 1.2, vx, vy, (15 + P.flow * 95) * 0.25 * b.flow);
+        // quick 261228-fmr: a photo-print stroke pushes no fluid either.
+        if (!this.dabPhotoPrint) {
+          if (moving && b.water > 0 && !blend) this.splatVelocity(x, y, r * 1.2, vx, vy, (15 + P.flow * 95) * 0.25 * b.flow);
+        }
         break;
       }
       case 'water': {
@@ -6279,6 +6397,44 @@ export class WatercolorEngine {
     return this.tipCornerFade > 0 ? this.programs.bristleReliefUnifiedCorner! : this.programs.bristleReliefUnified!;
   }
 
+  /**
+   * quick 261228-fmr: the photo-print gather selection — the surface
+   * permutations' tip-offset / corner order over the three print consumers,
+   * compiled lazily at their first photo-print dab.
+   */
+  private printGatherProgram(which: 'bristleDeposit' | 'bristleCover' | 'bristleCoverLayer'): Program {
+    if ((this.brush.tipOffset ?? 1) !== 1) {
+      if (this.tipCornerFade > 0) {
+        this.gatherPrintOffsetCorner ??= {
+          bristleDeposit: this.g.program(S.bristleDepositPrintOffsetCornerFS),
+          bristleCover: this.g.program(S.bristleCoverPrintOffsetCornerFS),
+          bristleCoverLayer: this.g.program(S.bristleCoverLayerPrintOffsetCornerFS),
+        };
+        return this.gatherPrintOffsetCorner[which];
+      }
+      this.gatherPrintOffset ??= {
+        bristleDeposit: this.g.program(S.bristleDepositPrintOffsetFS),
+        bristleCover: this.g.program(S.bristleCoverPrintOffsetFS),
+        bristleCoverLayer: this.g.program(S.bristleCoverLayerPrintOffsetFS),
+      };
+      return this.gatherPrintOffset[which];
+    }
+    if (this.tipCornerFade > 0) {
+      this.gatherPrintCorner ??= {
+        bristleDeposit: this.g.program(S.bristleDepositPrintCornerFS),
+        bristleCover: this.g.program(S.bristleCoverPrintCornerFS),
+        bristleCoverLayer: this.g.program(S.bristleCoverLayerPrintCornerFS),
+      };
+      return this.gatherPrintCorner[which];
+    }
+    this.gatherPrint ??= {
+      bristleDeposit: this.g.program(S.bristleDepositPrintFS),
+      bristleCover: this.g.program(S.bristleCoverPrintFS),
+      bristleCoverLayer: this.g.program(S.bristleCoverLayerPrintFS),
+    };
+    return this.gatherPrint[which];
+  }
+
   private gatherProgram(
     which: 'bristleDeposit' | 'bristleCover' | 'bristleRelief' | 'bristleCoverLayer' | 'bristleMarker',
   ): Program {
@@ -6294,6 +6450,7 @@ export class WatercolorEngine {
     // non-surface callers (Pen 1B included) and for the permutation source
     // pins; no surface bristle response reaches it.
     if (isSurfaceBristleResponse(this.brush)) {
+      if (this.dabPhotoPrint && (which === 'bristleDeposit' || which === 'bristleCover' || which === 'bristleCoverLayer')) return this.printGatherProgram(which);
       if (this.basePickupActive()) return this.baseGatherProgram(which, true);
       // quick 261213-tpo (UAT follow-up rev 2): a stroke whose recorded tip
       // offset is not the shipped 1 draws the OFFSET permutation — the
@@ -6616,7 +6773,10 @@ export class WatercolorEngine {
     // other bound tip takes, with the live tip rows applied. The neutral
     // and extended programs do not declare it (location is null).
     gl.uniform1f(p.u.uTipStudyRibbon!, isStudyTipTexture(this.brush.textureId) ? 1 : 0);
-    if (this.dabBlend) {
+    // quick 261228-fmr: a photo-print dab never smears — the photo-base pixel
+    // is the deposit, no carried colour is mixed in.
+    if (this.dabPhotoPrint) gl.uniform1f(p.u.uSmear!, 0);
+    else if (this.dabBlend) {
       // 261226-qeu: the Blend stroke replaces Pickup with its blend weight.
       gl.uniform1f(p.u.uSmear!, this.pickupResponse(blendWeight(this.params.blendStrength)));
     } else {
@@ -6673,6 +6833,11 @@ export class WatercolorEngine {
     // 261227-e2b: 1 = the only base present is a photo base (the Ignore paint
     // mask OFF blank-paper gate reads the union cover weight).
     gl.uniform1f(p.u.uPhotoBase!, this.photoBaseBound() ? 1 : 0);
+    if (this.dabPhotoPrint && this.photoBaseTarget) {
+      // quick 261228-fmr: the photo-print source pair on the free units 14/15.
+      gl.uniform1i(p.u.uPrintA!, g.bindTex(14, this.photoBaseTarget.tex[0]!));
+      gl.uniform1i(p.u.uPrintB!, g.bindTex(15, this.photoBaseTarget.tex[1]!));
+    }
   }
 
   /**
@@ -6713,7 +6878,10 @@ export class WatercolorEngine {
     // Pickup 0 skips the draw entirely and the weight is zero besides.
     // 261226-qeu: a Blend dab snapshots at blendStrength > 0 (blendStrength 0
     // never reaches stamp() at all).
-    if (this.dabBlend ? this.params.blendStrength > 0 : this.params.pickup > 0) this.bristleSnapshot(rect);
+    // quick 261228-fmr: a photo-print dab never snapshots (no smear, no pickup).
+    if (!this.dabPhotoPrint) {
+      if (this.dabBlend ? this.params.blendStrength > 0 : this.params.pickup > 0) this.bristleSnapshot(rect);
+    }
     // 261125-kvl: while a stroke layer is open the dab lands on the LAYER —
     // the sheet stays untouched until the stroke-end merge. The guard sits
     // after the shared rect/snapshot bookkeeping so the undo tiles, the active
