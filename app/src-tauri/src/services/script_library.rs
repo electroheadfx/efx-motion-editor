@@ -2684,6 +2684,10 @@ fn validate_brush_pack(value: Option<&Value>) -> Result<(), String> {
 /// 261027-klx: the watercolor engine is the only script writer, so `cuisson`
 /// is always 0 and every non-Dry stroke is a primary. 261018-odm: Dry markers
 /// are legal empty-pt entries that do not consume a brush slot.
+/// 2026-12-28 (UAT fix): the quick 261217-s2u Photo placement markers are the
+/// same shape — empty pts, engine.kind "photo" — and skip the brush slot and
+/// point budget like Dry (they previously fell through to the primary
+/// point-count error and refused every script containing a photo placement).
 fn validate_strokes(value: Option<&Value>, engine_id: &str) -> Result<(), String> {
     let strokes = value
         .and_then(Value::as_array)
@@ -2694,12 +2698,11 @@ fn validate_strokes(value: Option<&Value>, engine_id: &str) -> Result<(), String
     let mut total_points = 0usize;
     let mut brushes = 0usize;
     for stroke in strokes {
-        let is_dry = stroke
+        let engine_kind = stroke
             .get("engine")
             .and_then(|e| e.get("kind"))
-            .and_then(Value::as_str)
-            == Some("dry");
-        if is_dry {
+            .and_then(Value::as_str);
+        if matches!(engine_kind, Some("dry" | "photo")) {
             validate_envelope_stroke(stroke, engine_id)?;
             continue;
         }
@@ -2763,6 +2766,49 @@ fn validate_envelope_stroke(value: &Value, engine_id: &str) -> Result<usize, Str
             return Err("Dry marker color must be null".to_string());
         }
         validate_engine_payload_dry(stroke.get("engine"))?;
+        return Ok(0);
+    }
+    let is_photo = stroke
+        .get("engine")
+        .and_then(|e| e.get("kind"))
+        .and_then(Value::as_str)
+        == Some("photo");
+    if is_photo {
+        // Photo placement marker (quick 261217-s2u): empty pts, ticks 0,
+        // cuisson 0, brushId = aquarelle engine.
+        if !pts.is_empty() {
+            return Err("Photo marker must have zero points".to_string());
+        }
+        if stroke.get("ticks").and_then(Value::as_u64) != Some(0) {
+            return Err("Photo marker ticks must be 0".to_string());
+        }
+        if stroke.get("cuisson").and_then(Value::as_u64) != Some(0) {
+            return Err("Photo marker cuisson must be 0".to_string());
+        }
+        if !stroke.get("motion").is_some_and(Value::is_null) {
+            return Err("Stroke motion must be null".to_string());
+        }
+        if stroke.get("brushId").and_then(Value::as_str) != Some(SCRIPT_ENGINE_ID_AQUARELLE) {
+            return Err("Invalid stroke brushId".to_string());
+        }
+        if stroke
+            .get("toolOverrides")
+            .and_then(Value::as_object)
+            .is_some_and(|map| !map.is_empty())
+        {
+            return Err("Photo marker toolOverrides must be empty".to_string());
+        }
+        if stroke.get("traceSeed").and_then(Value::as_f64) != Some(0.0) {
+            return Err("Photo marker traceSeed must be 0".to_string());
+        }
+        finite_number(stroke.get("recordedOrder"), "recordedOrder")?;
+        if stroke.get("playFrame").is_some_and(|v| !v.is_null()) {
+            return Err("Photo marker playFrame must be null".to_string());
+        }
+        if stroke.get("color").is_some_and(|v| !v.is_null()) {
+            return Err("Photo marker color must be null".to_string());
+        }
+        validate_engine_payload_photo(stroke.get("engine"))?;
         return Ok(0);
     }
     if pts.is_empty() || pts.len() > MAX_POINTS_PER_BRUSH {
@@ -2881,6 +2927,63 @@ fn validate_engine_payload_dry(value: Option<&Value>) -> Result<(), String> {
     }
     non_negative_integer(engine.get("tick"), "tick")?;
     finite_number(engine.get("recordedOrder"), "recordedOrder")?;
+    Ok(())
+}
+
+/// quick 261217-s2u: aquarelle Photo-marker engine-slot guard
+/// (AquarellePhotoEvent). Mirrors the TS `isEnginePayloadAquarellePhoto`
+/// guard: a recorded photo placement travels as an empty-pt stroke whose
+/// engine slot carries `kind: "photo"` — it must save and reload beside the
+/// strokes (2026-12-28 fix: it fell through to the primary point-count error
+/// and refused every script containing a photo placement).
+fn validate_engine_payload_photo(value: Option<&Value>) -> Result<(), String> {
+    let engine = value
+        .and_then(Value::as_object)
+        .ok_or_else(|| "Invalid engine payload".to_string())?;
+    if engine.get("kind").and_then(Value::as_str) != Some("photo") {
+        return Err("Invalid photo marker kind".to_string());
+    }
+    non_negative_integer(engine.get("tick"), "tick")?;
+    finite_number(engine.get("recordedOrder"), "recordedOrder")?;
+    non_negative_integer(engine.get("photoId"), "photoId")?;
+    non_negative_integer(engine.get("playFrame"), "playFrame")?;
+    for key in ["keyId", "sourceRef"] {
+        if engine
+            .get(key)
+            .and_then(Value::as_str)
+            .filter(|text| !text.is_empty())
+            .is_none()
+        {
+            return Err(format!("Invalid {key}"));
+        }
+    }
+    let transform = engine
+        .get("transform")
+        .and_then(Value::as_object)
+        .ok_or_else(|| "Invalid photo transform".to_string())?;
+    finite_number(transform.get("x"), "transform.x")?;
+    finite_number(transform.get("y"), "transform.y")?;
+    finite_number(transform.get("rotation"), "transform.rotation")?;
+    for key in ["scaleX", "scaleY"] {
+        match transform.get(key).and_then(Value::as_f64) {
+            Some(scale) if scale.is_finite() && scale != 0.0 => {}
+            _ => return Err(format!("Invalid transform.{key}")),
+        }
+    }
+    finite_range(engine.get("opacity"), "opacity", 0.0, 1.0)?;
+    match engine.get("projectWidth").and_then(Value::as_f64) {
+        Some(width) if width.is_finite() && width > 0.0 => {}
+        _ => return Err("Invalid projectWidth".to_string()),
+    }
+    match engine.get("blendMode").and_then(Value::as_str) {
+        Some("normal" | "screen" | "multiply" | "overlay" | "add") => {}
+        _ => return Err("Invalid photo blendMode".to_string()),
+    }
+    finite_range(engine.get("reliefDepth"), "reliefDepth", 0.0, 1.0)?;
+    finite_range(engine.get("hue"), "hue", -180.0, 180.0)?;
+    finite_range(engine.get("saturation"), "saturation", -1.0, 1.0)?;
+    finite_range(engine.get("contrast"), "contrast", -1.0, 1.0)?;
+    finite_range(engine.get("exposure"), "exposure", -2.0, 2.0)?;
     Ok(())
 }
 
@@ -4034,6 +4137,73 @@ mod tests {
         assert!(
             validate_document(document, None).is_ok(),
             "the photoPrint tool must validate on an aquarelle document"
+        );
+    }
+
+    /// quick 261217-s2u photo placement marker shape (empty-pt stroke,
+    /// engine.kind "photo") as the TS serializer writes it.
+    fn photo_marker_stroke() -> Value {
+        json!({
+            "pts": [], "ticks": 0, "cuisson": 0, "motion": null,
+            "brushId": SCRIPT_ENGINE_ID_AQUARELLE,
+            "toolOverrides": {}, "traceSeed": 0,
+            "recordedOrder": 30, "playFrame": null, "color": null,
+            "engine": {
+                "kind": "photo", "tick": 9, "recordedOrder": 30,
+                "photoId": 5, "playFrame": 2,
+                "keyId": "460e4a68-5e93-4501-ab04-d9e96c77e1ee",
+                "sourceRef": "1a707cb2-f962-46ad-9c74-ce7066cf2ba7",
+                "transform": { "x": 0.0, "y": 0.0, "scaleX": 1.0, "scaleY": 1.0, "rotation": 0.0 },
+                "opacity": 0.33, "projectWidth": 1080.0,
+                "blendMode": "normal", "reliefDepth": 0.2,
+                "hue": 0.0, "saturation": 0.1, "contrast": 0.1, "exposure": 0.0
+            }
+        })
+    }
+
+    #[test]
+    fn validate_document_accepts_photo_marker() {
+        // 2026-12-28 UAT fix: a Photo placement marker (quick 261217-s2u) saves
+        // beside the strokes — it previously fell through to the primary
+        // point-count error ("Primary stroke point count is outside the
+        // supported range") and refused every script with a photo placement.
+        let mut document = aquarelle_document(SCRIPT_ENGINE_ID_AQUARELLE);
+        document["strokes"]
+            .as_array_mut()
+            .expect("strokes array")
+            .push(photo_marker_stroke());
+        assert!(
+            validate_document(document, None).is_ok(),
+            "a photo placement marker must validate beside the strokes"
+        );
+    }
+
+    #[test]
+    fn validate_document_rejects_malformed_photo_marker() {
+        // Points on a photo marker refuse like a dry marker with points.
+        let mut with_points = aquarelle_document(SCRIPT_ENGINE_ID_AQUARELLE);
+        let mut marker = photo_marker_stroke();
+        marker["pts"] = json!([{ "x": 0.25, "y": 0.75, "p": 0.8, "tx": 0, "ty": 0, "tw": 0, "tick": 0 }]);
+        with_points["strokes"]
+            .as_array_mut()
+            .expect("strokes array")
+            .push(marker);
+        assert!(
+            validate_document(with_points, None).is_err(),
+            "a photo marker carrying points must refuse"
+        );
+
+        // A malformed photo engine slot refuses (opacity outside 0..1).
+        let mut bad_opacity = aquarelle_document(SCRIPT_ENGINE_ID_AQUARELLE);
+        let mut marker = photo_marker_stroke();
+        marker["engine"]["opacity"] = json!(1.5);
+        bad_opacity["strokes"]
+            .as_array_mut()
+            .expect("strokes array")
+            .push(marker);
+        assert!(
+            validate_document(bad_opacity, None).is_err(),
+            "a photo marker with opacity outside 0..1 must refuse"
         );
     }
 
