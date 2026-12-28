@@ -83,7 +83,7 @@ coverage:
         ref: "app/src/components/physic-paint/view/PhysicsPaintAutoColorButton.test.ts (26 passed: tabs/tabByText/tabPanels, activation laws, exclusivity, menu stays open, old switch absent, scoped CSS pins); app/src/components/physic-paint/view/PhysicsPaintCanvasActionStack.test.ts (photoRevealFollowOpacity wiring pin)"
         status: pass
     human_judgment: true
-    rationale: "The sidebar tab look, the active-tab mirror of the mode and the open-menu tab switch are visual / interaction behaviour — artist live UAT (SPEC rows 1-3) is awaiting sign-off; automated pin tests are green."
+    rationale: "The sidebar tab look, the active-tab mirror of the mode and the open-menu tab switch are visual / interaction behaviour — APPROVED (artist) 2026-12-28; automated pin tests are green."
   - id: D2
     description: "Photo opacity pref + row + Default reset + follow thread: photoRevealOpacity 0..100 integer or null = follow in paintPreferences (key, normalizeAutoColorPhotoRevealOpacity, load/save); signal aquarellePhotoRevealOpacity + compare-then-write setAquarellePhotoRevealOpacity (hydrate/persist 5-field); SliderStepper 'Photo opacity' (ariaLabel 'Photo reveal opacity override', 0..100 step 1 precision 0, persist on commit) + Default reset; photoRevealFollowOpacityPercent (reference -> last recorded -> null) threaded Studio -> View -> ActionStack -> Button"
     requirement: qv5-02
@@ -92,7 +92,7 @@ coverage:
         ref: "app/src/lib/paintPreferences.autoColor.test.ts (normalize / round-trip / 5 keys); app/src/components/physic-paint/view/aquarelleAutoColor.test.ts (signal, compare-then-write setter, hydrate/persist); app/src/components/physic-paint/view/aquarellePhotoSource.test.ts (photoRevealFollowOpacityPercent); app/src/components/physic-paint/view/PhysicsPaintAutoColorButton.test.ts (slider + commit persist + Default reset); app/src/components/physic-paint/PhysicsPaintStudio.test.ts (photoRevealFollowOpacity thread, 536 passed)"
         status: pass
     human_judgment: true
-    rationale: "That the row reads the compositing opacity while following, that override 100 / 60 / 0 paint as stated, and that Default returns to the 40 % law (SPEC rows 4-9) is the artist's live UAT — awaiting sign-off."
+    rationale: "That the row reads the compositing opacity while following, that override 100 / 60 / 0 paint as stated, and that Default returns to the 40 % law (SPEC rows 4-9) is the artist's live UAT — APPROVED (artist) 2026-12-28."
   - id: D3
     description: "Override scope — reveal photo base only: applyPhotoRevealOpacity (null -> same array; set -> copied placements, opacity clamp 0..1) at live syncPhotoBase (key ':' + (photoOpacity ?? 'follow'), setPhotoBase(builder(applyPhotoRevealOpacity(placements, photoOpacity)))) and at the Play + Apply bake sites (photoBaseRaster wrapper reading aquarellePhotoRevealOpacity.peek()); aquarelleBake photoBasePickupRaster (Blend pickup keeps the compositing raster via setUnderlay(pickup, false), setPhotoBase gets the overridden raster; pickup without base fails closed); ghost / compositor / H peek / Photo Reference dialog Opacity / payload untouched"
     requirement: qv5-03
@@ -104,7 +104,7 @@ coverage:
         ref: "probe compare.mjs photo-blend / blender / neutral-identity / watercolor-50 — all 12 fields equal; baselines byte-identical"
         status: pass
     human_judgment: true
-    rationale: "That the reveal paints at the override while the projection / ghost stays at 40 %, that H peek stays at the compositing opacity and that a re-render / re-bake reflects the current override (SPEC rows 4-12) is the artist's live UAT — awaiting sign-off."
+    rationale: "That the reveal paints at the override while the projection / ghost stays at 40 %, that H peek stays at the compositing opacity and that a re-render / re-bake reflects the current override (SPEC rows 4-12) is the artist's live UAT — APPROVED (artist) 2026-12-28."
   - id: D4
     description: "Parity & tests: pref load/save/normalize, setter compare-then-write, placement opacity mapping (reference + recorded placements), follow-percent helper, syncPhotoBase key + overridden setPhotoBase, bake pickup split + precondition, controller builder/pickup pins, dropdown row pins, untouched pins (peek, ghost, compositor, Blend pickup), mock shapes photoRevealOpacity: null in PhysicsPaintRightPanel.test.ts and PhysicsPaintPalette.test.ts"
     requirement: qv5-04
@@ -128,6 +128,8 @@ coverage:
 duration: 14min
 completed: 2026-12-28
 status: complete
+uat: approved
+uat_approved: 2026-12-28
 plan_head_before: 574f79433da93194f5482acbce212f7108f1ee40
 commits: 4
 plan_head_after: 304726a3e9cffb9077851b246b6ad14d895343e9
@@ -267,27 +269,33 @@ Each task was committed atomically:
 
 None — no stub, placeholder or TODO introduced.
 
-## Live UAT — SPEC acceptance rows (awaiting artist sign-off)
+## Live UAT — SPEC acceptance rows (all APPROVED, artist live UAT 2026-12-28)
 
-Automated verification is not live UAT. Every SPEC acceptance row below awaits the artist's live sign-off in the Studio.
+Automated verification is not live UAT. Every SPEC acceptance row below is **APPROVED** — confirmed by the artist in the live app on 2026-12-28.
 
 | # | Scenario | Expected | Status |
 |---|---|---|---|
-| 1 | Open the Auto-color dropdown | two tabs — `Auto color` and `Photo reveal` (sidebar tab look); the active tab is the current mode; selecting a tab activates its mode and shows only its settings; the menu stays open on a tab switch | PENDING |
-| 2 | Auto color tab | only the Auto-color settings: sample size 2/4/16 px, source Canvas/Photo, Re-sample | PENDING |
-| 3 | Photo reveal tab | only the Photo-reveal settings: the Photo opacity override row | PENDING |
-| 4 | Photo reference Opacity e.g. 40 %; photo reveal (R) with the Medium response | the photo reveals at the compositing opacity (40 %) — today's law unchanged | PENDING |
-| 5 | Auto-color dropdown: set the Photo opacity override to 100; paint photo reveal over the photo | the photo reveals at full strength (100 %) — the projection/ghost stays at 40 % | PENDING |
-| 6 | Override at e.g. 60; paint, then several passes | the reveal paints at the override opacity; the compositing stays at 40 % | PENDING |
-| 7 | Override 0 | the reveal deposits nothing (empty photo base) | PENDING |
-| 8 | Default reset (follow the compositing) | the row reads the compositing opacity again; the reveal paints at 40 % as in row 4 | PENDING |
-| 9 | Hold H (peek) with an override active | the peek shows the photo at the compositing opacity (unchanged) | PENDING |
-| 10 | Undo / redo, leave-reopen, Apply, Play Script bake | the reveal strokes replay with the same opacity (the bake reads the same override) | PENDING |
-| 11 | Change the override after painting (re-render / re-bake) | the re-render reflects the current override (a paint setting read at build time, like the reference itself) | PENDING |
-| 12 | Trigger button, bare R, manual colour pick | unchanged — the three-mode cycle, the trigger toggle, the manual pick's reveal clear; existing records byte-identical | PENDING |
+| 1 | Open the Auto-color dropdown | two tabs — `Auto color` and `Photo reveal` (sidebar tab look); the active tab is the current mode; selecting a tab activates its mode and shows only its settings; the menu stays open on a tab switch | APPROVED |
+| 2 | Auto color tab | only the Auto-color settings: sample size 2/4/16 px, source Canvas/Photo, Re-sample | APPROVED |
+| 3 | Photo reveal tab | only the Photo-reveal settings: the Photo opacity override row | APPROVED |
+| 4 | Photo reference Opacity e.g. 40 %; photo reveal (R) with the Medium response | the photo reveals at the compositing opacity (40 %) — today's law unchanged | APPROVED |
+| 5 | Auto-color dropdown: set the Photo opacity override to 100; paint photo reveal over the photo | the photo reveals at full strength (100 %) — the projection/ghost stays at 40 % | APPROVED |
+| 6 | Override at e.g. 60; paint, then several passes | the reveal paints at the override opacity; the compositing stays at 40 % | APPROVED |
+| 7 | Override 0 | the reveal deposits nothing (empty photo base) | APPROVED |
+| 8 | Default reset (follow the compositing) | the row reads the compositing opacity again; the reveal paints at 40 % as in row 4 | APPROVED |
+| 9 | Hold H (peek) with an override active | the peek shows the photo at the compositing opacity (unchanged) | APPROVED |
+| 10 | Undo / redo, leave-reopen, Apply, Play Script bake | the reveal strokes replay with the same opacity (the bake reads the same override) | APPROVED |
+| 11 | Change the override after painting (re-render / re-bake) | the re-render reflects the current override (a paint setting read at build time, like the reference itself) | APPROVED |
+| 12 | Trigger button, bare R, manual colour pick | unchanged — the three-mode cycle, the trigger toggle, the manual pick's reveal clear; existing records byte-identical | APPROVED |
 
-- Live UAT status: awaiting artist sign-off (0/12 rows) — no done before the live UAT passes.
+- Live UAT status: **APPROVED** (12/12 rows) — artist live UAT 2026-12-28.
 - Pre-UAT automated state: automated-ready (all deterministic gates green, probe compares unchanged, baselines byte-identical).
+
+## Live UAT — artist APPROVED (2026-12-28)
+
+_All 12 rows above: artist APPROVED live in the Studio on 2026-12-28._
+
+- Shipped law accepted as-is — no retune. Post-qv5 fixes approved in the same live UAT session: the Auto-color trigger only opens/closes the menu and never changes the paint colour mode — Photo reveal stays ON (a14073bca); the script save accepts photo placement markers — Rust `validate_engine_payload_photo` (dd8007e8d).
 
 ## Next Phase Readiness
 
@@ -295,11 +303,11 @@ Automated verification is not live UAT. Every SPEC acceptance row below awaits t
 - `photoRevealOpacity` (0..100 integer or null = follow) is a persisted Auto-color pref; the Photo reveal tab's Photo opacity row edits it (persist on commit) and Default returns to follow; the follow display reads the resolved reference placement, else the last recorded placement, else 0.
 - The override applies ONLY to the reveal photo base — live `syncPhotoBase` (key `(photoOpacity ?? 'follow')`) and every bake path (`photoBaseRaster` wrapper at Play + Apply); the Blend pickup keeps the compositing raster through `photoBasePickupRaster`; ghost, compositor, H peek, Photo Reference dialog Opacity and payload / AQTL v16 untouched.
 - Automated proof: package build / check / suite (78 files, 1996 passed | 8 skipped), app tsc + suite (pre-existing failures only), probe photo-blend / blender / neutral-identity / watercolor-50 compares unchanged, baselines byte-identical, skill greps, SUMMARY greps.
-- Open: the 12 SPEC live UAT rows (awaiting the artist), plus the two pre-existing app test files.
+- Open: the two pre-existing app test files.
 
 ---
 *Phase: 261228-qv5-read-specs-v2-2-1-gsd-quick-prompt-19-ph*
-*Completed: 2026-12-28 — automated gates green, live UAT awaiting artist sign-off*
+*Completed: 2026-12-28 — artist UAT APPROVED 2026-12-28 (12/12 rows)*
 
 ## Self-Check: PASSED
 
@@ -309,5 +317,5 @@ Automated verification is not live UAT. Every SPEC acceptance row below awaits t
 - FOUND: 564c3e78c (ancestor of HEAD)
 - FOUND: 304726a3e (ancestor of HEAD)
 - Ledger: plan_head_before `574f79433da93194f5482acbce212f7108f1ee40`, plan_head_after `304726a3e9cffb9077851b246b6ad14d895343e9`, measured commits 4 (= frontmatter `commits: 4`)
-- Coverage block: `uat.classify-coverage` → mode coverage, total 5 (D1–D5), `missing_block: false`, `errors: []`; D4/D5 auto-passed; D1–D3 human judgment (live UAT awaiting artist sign-off)
+- Coverage block: `uat.classify-coverage` → mode coverage, total 5 (D1–D5), `missing_block: false`, `errors: []`; D4/D5 auto-passed; D1–D3 human judgment (artist APPROVED 2026-12-28)
 - UAT rows: 12 SPEC rows verbatim, 12 status cells; SUMMARY gates exit 0
