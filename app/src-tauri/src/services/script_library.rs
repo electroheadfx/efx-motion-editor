@@ -2817,12 +2817,14 @@ fn validate_engine_payload(value: Option<&Value>) -> Result<(), String> {
 
 /// 261018-odm: aquarelle stroke engine-slot guard (AquarelleStrokePayload).
 /// quick 261225-hvk: the accepted tool set equals the payload AquarelleTool
-/// union (brush | watercolor | water | blender | lift) — a recorded blender
-/// stroke saves and reloads, watercolor is reconciled, and the removed rail
-/// pen tool refuses on the clean break.
+/// union (brush | watercolor | water | blender | lift | photoPrint) — a
+/// recorded blender stroke saves and reloads, watercolor is reconciled, and
+/// the removed rail pen tool refuses on the clean break.
+/// quick 261228-obg: the union also carries photoPrint (the photo reveal
+/// stroke) — a recorded reveal stroke saves and reloads.
 fn validate_engine_payload_aquarelle(engine: &serde_json::Map<String, Value>) -> Result<(), String> {
     match engine.get("tool").and_then(Value::as_str) {
-        Some("brush" | "watercolor" | "water" | "blender" | "lift") => {}
+        Some("brush" | "watercolor" | "water" | "blender" | "lift" | "photoPrint") => {}
         _ => return Err("Invalid stroke tool".to_string()),
     }
     if let Some(color) = engine.get("color") {
@@ -4020,6 +4022,19 @@ mod tests {
                 "the {tool} tool must validate on an aquarelle document"
             );
         }
+    }
+
+    #[test]
+    fn validate_document_accepts_photo_print_engine_tool() {
+        // quick 261228-obg: the photo-reveal stroke records engine.tool
+        // "photoPrint" (the payload AquarelleTool union) — it must save and
+        // reload instead of refusing with "Invalid stroke tool".
+        let mut document = aquarelle_document(SCRIPT_ENGINE_ID_AQUARELLE);
+        document["strokes"][0]["engine"]["tool"] = json!("photoPrint");
+        assert!(
+            validate_document(document, None).is_ok(),
+            "the photoPrint tool must validate on an aquarelle document"
+        );
     }
 
     #[test]
