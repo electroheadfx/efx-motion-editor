@@ -4,13 +4,12 @@
 //
 //  Auto-color moved out of the right-sidebar Color tab into the canvas
 //  action stack (between the Photo reference button and Dry). The trigger
-//  is a true toggle coupled to the dropdown (quick 261219-p9u, artist ruling
-//  2026-12-19): a click while closed turns Auto-color ON and opens the
-//  options; a click while open closes the dropdown and turns Auto-color OFF —
-//  both persist through `persistAquarelleAutoColor`. Any menu toggle or
-//  selection persists and CLOSES the dropdown; the icon reads orange while
-//  Auto-color is ON (`is-on`). The dropdown opens vertically centred on the
-//  trigger, to the LEFT of the right-edge stack.
+//  only opens/closes the dropdown (artist fix 2026-12-28): it never changes
+//  the paint colour mode — a click while on Photo reveal keeps the reveal,
+//  and a click while Auto-color is ON keeps it ON. The mode is chosen from
+//  the two tabs or bare R; the icon reads orange while Auto-color is ON
+//  (`is-on`). The dropdown opens vertically centred on the trigger, to the
+//  LEFT of the right-edge stack.
 //
 //  Open-state listener law (PhysicsPaintTextureMenu idiom): while open, a
 //  capture-phase pointerdown outside the anchor (and not on the trigger)
@@ -20,8 +19,9 @@
 //
 //  quick 261227-qi8: the trigger also carries the photo-reveal mode cue —
 //  `is-photo-reveal` (sky) and a reveal title while `aquarellePhotoRevealEnabled`
-//  is ON; a click while reveal is ON turns Auto-color ON and clears the reveal
-//  (setAquarelleAutoColorEnabled does the clearing).
+//  is ON. 2026-12-28 artist fix: the trigger click only toggles the menu — it
+//  no longer turns Auto-color ON / clears the reveal (the Auto color tab and
+//  bare R do).
 //
 //  quick 261228-qv5: the dropdown is a two-tab strip (Auto color | Photo
 //  reveal) using the sidebar tab idiom scoped to the 184 px menu — one
@@ -112,18 +112,10 @@ export function PhysicsPaintAutoColorButton({
     };
   }, [open]);
 
-  // quick 261219-p9u (artist ruling 2026-12-19): the trigger is a true toggle —
-  // click 1 = ON + menu open, click 2 = menu closed + OFF; both persist.
+  // 2026-12-28 (artist fix): the trigger only toggles the dropdown — it never
+  // changes the paint colour mode (Photo reveal stays ON when the menu opens).
   const onTriggerClick = () => {
-    if (!open) {
-      setAquarelleAutoColorMenuOpen(true);
-      setAquarelleAutoColorEnabled(true);
-      persistAquarelleAutoColor();
-      return;
-    }
-    setAquarelleAutoColorMenuOpen(false);
-    setAquarelleAutoColorEnabled(false);
-    persistAquarelleAutoColor();
+    setAquarelleAutoColorMenuOpen(!open);
   };
 
   return (
@@ -136,10 +128,10 @@ export function PhysicsPaintAutoColorButton({
         aria-label="Auto-color"
         title={
           reveal
-            ? 'Photo reveal on — press R or turn Auto-color on to paint again'
+            ? 'Photo reveal on — press R or pick Auto color to paint again'
             : enabled
-              ? 'Turn off Auto-color and close options'
-              : 'Turn on Auto-color and open options'
+              ? 'Auto-color on — open options'
+              : 'Open Auto-color options'
         }
         aria-haspopup="menu"
         aria-expanded={open}

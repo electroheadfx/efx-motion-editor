@@ -196,8 +196,13 @@ live pigment, colour merge; the hold-step `pigStep` flag is retired).
   settings — Auto color: 2/4/16 px sizes, Canvas/Photo source, Re-sample
   stepper (disabled only by the component `disabled` / source unavailable);
   Photo reveal: the Photo opacity row + Default reset. The old moi mode
-  switch is removed (no `role="switch"`, no checkbox input); the trigger, bare
-  R, shortcuts help and Escape / outside-click close are unchanged.
+  switch is removed (no `role="switch"`, no checkbox input). The trigger
+  only opens/closes the menu (2026-12-28 artist fix — a click never changes
+  the paint colour mode: Photo reveal stays ON, Auto-color ON stays ON; the
+  mode changes come from the two tabs, bare R or a manual colour pick); bare
+  R, shortcuts help and Escape / outside-click close are unchanged. Trigger
+  titles: `Open Auto-color options` / `Auto-color on — open options` /
+  `Photo reveal on — press R or pick Auto color to paint again`.
 - **Photo opacity row + Default reset (quick 261228-qv5)** — the Photo reveal
   tab hosts a `SliderStepper` label "Photo opacity", ariaLabel "Photo reveal
   opacity override", min 0, max 100, step 1, precision 0, disabled only by the
@@ -224,7 +229,7 @@ live pigment, colour merge; the hold-step `pigStep` flag is retired).
   pref write when Auto-color is OFF; when Auto-color is ON it persists once
   as before).
 - Turning Auto-color ON through `setAquarelleAutoColorEnabled(true)` (the
-  Auto-color trigger / the Auto color tab) clears the reveal BEFORE the
+  Auto color tab / bare R) clears the reveal BEFORE the
   compare-then-write early return, so it always returns to paint mode.
 - While reveal is ON both Auto-color seams return early
   (`handleAquarelleAutoColorSample` after its `aquarelleAutoColorEnabled`
@@ -233,7 +238,7 @@ live pigment, colour merge; the hold-step `pigStep` flag is retired).
 - Toggling reveal never changes the persisted `autoColorEnabled` pref (paint
   mode comes back as it was).
 - The Auto-color trigger shows the `is-photo-reveal` cue and the title
-  `Photo reveal on — press R or turn Auto-color on to paint again`; hold H
+  `Photo reveal on — press R or pick Auto color to paint again`; hold H
   shows the photo reference first then the recorded placements (see
   `Skill("efx-paint-photo-placement")`).
 

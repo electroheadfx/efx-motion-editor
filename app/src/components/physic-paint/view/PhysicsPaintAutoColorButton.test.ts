@@ -163,36 +163,37 @@ describe('quick 261218-qrc PhysicsPaintAutoColorButton', () => {
     expect(nodes.some((node) => node.props?.role === 'menu')).toBe(false);
   });
 
-  it('clicking the closed trigger turns Auto-color ON and opens the menu; clicking the open trigger closes it and turns Auto-color OFF, persisting both', async () => {
+  it('2026-12-28: the trigger only toggles the menu — it never changes the mode or persists; opening while Photo reveal is ON keeps the reveal', () => {
+    // Closed trigger with nothing armed: opens the menu only.
     const closed = triggerButton(collect(PhysicsPaintAutoColorButton({ disabled: false })));
     const openClick = closed.props?.onClick as () => void;
     expect(openClick).toBeTypeOf('function');
     openClick();
     expect(aquarelleAutoColorMenuOpen.peek()).toBe(true);
-    expect(aquarelleAutoColorEnabled.peek()).toBe(true);
-    await vi.waitFor(() => expect(prefsBridge.save).toHaveBeenCalledTimes(1));
-    expect(prefsBridge.save).toHaveBeenCalledWith({
-      enabled: true,
-      gridPx: 4,
-      source: 'canvas',
-      resamplePx: 0,
-      photoRevealOpacity: null,
-    });
+    expect(aquarelleAutoColorEnabled.peek()).toBe(false);
+    expect(aquarellePhotoRevealEnabled.peek()).toBe(false);
+    expect(prefsBridge.save).not.toHaveBeenCalled();
 
+    // Open trigger: closes the menu only — an enabled Auto-color stays ON.
+    setAquarelleAutoColorEnabled(true);
     const opened = triggerButton(collect(PhysicsPaintAutoColorButton({ disabled: false })));
     expect(opened.props?.['aria-expanded']).toBe(true);
     const closeClick = opened.props?.onClick as () => void;
     closeClick();
     expect(aquarelleAutoColorMenuOpen.peek()).toBe(false);
+    expect(aquarelleAutoColorEnabled.peek()).toBe(true);
+    expect(prefsBridge.save).not.toHaveBeenCalled();
+
+    // Photo reveal ON: opening the menu keeps the reveal (no Auto-color switch).
+    setAquarelleAutoColorEnabled(false);
+    setAquarellePhotoRevealEnabled(true);
+    const revealTrigger = triggerButton(collect(PhysicsPaintAutoColorButton({ disabled: false })));
+    const revealOpen = revealTrigger.props?.onClick as () => void;
+    revealOpen();
+    expect(aquarelleAutoColorMenuOpen.peek()).toBe(true);
+    expect(aquarellePhotoRevealEnabled.peek()).toBe(true);
     expect(aquarelleAutoColorEnabled.peek()).toBe(false);
-    await vi.waitFor(() => expect(prefsBridge.save).toHaveBeenCalledTimes(2));
-    expect(prefsBridge.save).toHaveBeenLastCalledWith({
-      enabled: false,
-      gridPx: 4,
-      source: 'canvas',
-      resamplePx: 0,
-      photoRevealOpacity: null,
-    });
+    expect(prefsBridge.save).not.toHaveBeenCalled();
   });
 
   it('open menu renders the two-tab strip, the Auto color panel settings and the signal marks', () => {
@@ -374,19 +375,17 @@ describe('quick 261218-qrc PhysicsPaintAutoColorButton', () => {
     expect(panels[0]!.props?.['aria-label']).toBe('Auto color options');
   });
 
-  it('the trigger reads is-on only while Auto-color is enabled, and its title names the toggle', () => {
+  it('the trigger reads is-on only while Auto-color is enabled, and its title opens the options', () => {
     const off = triggerButton(collect(PhysicsPaintAutoColorButton({ disabled: false })));
     expect(String(off.props?.class)).toBe('physics-paint-icon-button physics-paint-auto-color-button');
-    expect(String(off.props?.title)).toContain('Turn on');
-    expect(String(off.props?.title)).toBe('Turn on Auto-color and open options');
+    expect(String(off.props?.title)).toBe('Open Auto-color options');
 
     setAquarelleAutoColorEnabled(true);
     const on = triggerButton(collect(PhysicsPaintAutoColorButton({ disabled: false })));
     expect(String(on.props?.class)).toBe(
       'physics-paint-icon-button physics-paint-auto-color-button is-on',
     );
-    expect(String(on.props?.title)).toContain('Turn off');
-    expect(String(on.props?.title)).toBe('Turn off Auto-color and close options');
+    expect(String(on.props?.title)).toBe('Auto-color on — open options');
   });
 
   it('disabled natively disables the trigger and every menu control', () => {
@@ -448,7 +447,7 @@ describe('quick 261218-qrc PhysicsPaintAutoColorButton', () => {
       'physics-paint-icon-button physics-paint-auto-color-button is-photo-reveal',
     );
     expect(String(solo.props?.title)).toBe(
-      'Photo reveal on — press R or turn Auto-color on to paint again',
+      'Photo reveal on — press R or pick Auto color to paint again',
     );
 
     // Reveal ON with Auto-color ON: reachable by turning Auto-color ON first and
@@ -463,7 +462,7 @@ describe('quick 261218-qrc PhysicsPaintAutoColorButton', () => {
       'physics-paint-icon-button physics-paint-auto-color-button is-on is-photo-reveal',
     );
     expect(String(both.props?.title)).toBe(
-      'Photo reveal on — press R or turn Auto-color on to paint again',
+      'Photo reveal on — press R or pick Auto color to paint again',
     );
 
     // Reveal OFF brings the existing enabled title back.
@@ -472,7 +471,7 @@ describe('quick 261218-qrc PhysicsPaintAutoColorButton', () => {
     expect(String(painted.props?.class)).toBe(
       'physics-paint-icon-button physics-paint-auto-color-button is-on',
     );
-    expect(String(painted.props?.title)).toBe('Turn off Auto-color and close options');
+    expect(String(painted.props?.title)).toBe('Auto-color on — open options');
   });
 
   it('quick 261227-qi8: pins the sky is-photo-reveal CSS rules (after the is-on rules) and the reveal signal read', () => {
