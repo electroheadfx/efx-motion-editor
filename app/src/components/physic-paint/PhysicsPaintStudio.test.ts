@@ -2508,7 +2508,7 @@ describe('quick 261228-jgk reference-first photo source wiring (Studio)', () => 
     expect(studio).toContain(
       'resolvePhotoReferencePlacementAt(launch.layerId, plan.frame + frame, launch.width ?? DEFAULT_PHYSICS_PAINT_CANVAS_WIDTH)',
     );
-    expect(studio).toContain("import { resolvePhotoReferencePlacementAt } from './view/aquarellePhotoSource';");
+    expect(studio).toContain("import { photoRevealFollowOpacityPercent, resolvePhotoReferencePlacementAt } from './view/aquarellePhotoSource';");
   });
 
   it('the lift-erase callback reads the ref-derived launch, never the render-state launch context', () => {
@@ -2521,6 +2521,35 @@ describe('quick 261228-jgk reference-first photo source wiring (Studio)', () => 
       'resolvePhotoReferencePlacementAt(launch.layerId, plan.frame + frame, launch.width ?? DEFAULT_PHYSICS_PAINT_CANVAS_WIDTH)',
     );
     expect(slice.includes('launchContext?.layerId')).toBe(false);
+  });
+});
+
+describe('quick 261228-qv5 photoRevealFollowOpacity thread (Studio)', () => {
+  it('computes the follow percent in the view model from the resolved reference placement, else the recorded placements', () => {
+    expect(studio).toContain('photoRevealFollowOpacity: (() => {');
+    const start = studio.indexOf('photoRevealFollowOpacity: (() => {');
+    expect(start).toBeGreaterThan(-1);
+    const slice = studio.slice(start, start + 600);
+    expect(slice).toContain('void efxPaintVersion.value;');
+    expect(slice).toContain('void aquarelleStrokesRevision.value;');
+    expect(slice).toContain(
+      'resolvePhotoReferencePlacementAt(launchContext.layerId, currentFrame, projectCanvasWidth)',
+    );
+    expect(slice).toContain('getRecordedAquarellePhotoEvents()');
+    expect(slice).toContain('photoRevealFollowOpacityPercent(');
+    // The recorded photo placements helper is imported from the record-state module.
+    expect(studio).toContain('getRecordedAquarellePhotoEvents,');
+  });
+
+  it('threads photoRevealFollowOpacity through the Studio view and the canvas action stack', () => {
+    expect(studioView).toContain('photoRevealFollowOpacity?: number | null;');
+    expect(studioView).toContain('photoRevealFollowOpacity={photoRevealFollowOpacity}');
+    const viewSlice = studioView.slice(
+      studioView.indexOf('<PhysicsPaintCanvasActionStack'),
+      studioView.indexOf('<PhysicsPaintCanvasActionStack') + 1500,
+    );
+    expect(viewSlice).toContain('photoRevealFollowOpacity={photoRevealFollowOpacity}');
+    expect(studioView).toContain('autoColorPhotoAvailable, photoRevealFollowOpacity,');
   });
 });
 

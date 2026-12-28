@@ -1698,6 +1698,35 @@ button.destructive {
   gap: 6px;
 }
 
+/* quick 261228-qv5: the Auto-color dropdown is a two-tab strip (Auto color |
+   Photo reveal) using the sidebar tab idiom scoped to the 184 px menu — 28 px
+   rows, the compound selector's specificity (0,2,0) beats the later sidebar
+   tab base (0,1,0 at the sidebar tab rules). */
+.physics-paint-auto-color-menu .physics-paint-auto-color-tabs {
+  height: 28px;
+  padding: 0;
+}
+
+.physics-paint-auto-color-tabs .physics-paint-options-tab {
+  flex: 1 1 0;
+  height: 28px;
+  padding: 0 4px;
+  font-size: 11px;
+  line-height: 28px;
+  white-space: nowrap;
+}
+
+.physics-paint-auto-color-tabs .physics-paint-options-tab.active {
+  border-bottom-color: #181a1e !important;
+}
+
+.physics-paint-auto-color-tab-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
 .physics-paint-canvas-toast {
   position: absolute;
   top: 18px;
@@ -8018,7 +8047,8 @@ button.destructive {
   gap: 8px;
 }
 
-.physics-paint-photo-reference-geometry-reset {
+.physics-paint-photo-reference-geometry-reset,
+.physics-paint-auto-color-photo-opacity-reset {
   flex: 0 0 auto;
   height: 24px;
   padding: 0 10px;
@@ -8034,18 +8064,21 @@ button.destructive {
   cursor: pointer;
 }
 
-.physics-paint-photo-reference-geometry-reset:hover:not(:disabled) {
+.physics-paint-photo-reference-geometry-reset:hover:not(:disabled),
+.physics-paint-auto-color-photo-opacity-reset:hover:not(:disabled) {
   border-color: #f5a623;
   background: #3a2d14;
   color: #f5a623;
 }
 
-.physics-paint-photo-reference-geometry-reset:focus-visible {
+.physics-paint-photo-reference-geometry-reset:focus-visible,
+.physics-paint-auto-color-photo-opacity-reset:focus-visible {
   outline: 2px solid #f5a623;
   outline-offset: 1px;
 }
 
-.physics-paint-photo-reference-geometry-reset:disabled {
+.physics-paint-photo-reference-geometry-reset:disabled,
+.physics-paint-auto-color-photo-opacity-reset:disabled {
   opacity: 0.45;
   cursor: default;
 }

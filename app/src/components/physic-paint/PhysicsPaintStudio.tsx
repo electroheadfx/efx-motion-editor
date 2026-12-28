@@ -122,7 +122,7 @@ import { aquarelleAutoColorEnabled, aquarelleAutoColorGridPx, aquarelleAutoColor
 import { useAquarelleColorPicker } from './hooks/useAquarelleColorPicker';
 import { useAquarellePhotoPeek } from './hooks/useAquarellePhotoPeek';
 import { createPhotoPickSampler, createPlacementPickSampler } from './view/aquarellePhotoPick';
-import { resolvePhotoReferencePlacementAt } from './view/aquarellePhotoSource';
+import { photoRevealFollowOpacityPercent, resolvePhotoReferencePlacementAt } from './view/aquarellePhotoSource';
 import {
   DOCUMENT_PHOTO_DESIGNATION,
   aquarellePhotoDesignation,
@@ -289,6 +289,7 @@ import {
   getAquarellePhotoEventsForFrame,
   getAquarelleStrokeKeyAnchors,
   getRecordedAquarellePayloadTimeline,
+  getRecordedAquarellePhotoEvents,
   getRecordedAquarelleStroke,
   hasAquarellePaintScriptForFrame,
   hasAquarelleScriptForFrame,
@@ -14111,6 +14112,18 @@ export function PhysicsPaintStudio() {
     // script on the current key — without one the menu greys Photo out and
     // Canvas reads as the default.
     autoColorPhotoAvailable: listPhotoObjectRows(currentFrame).length > 0,
+    // quick 261228-qv5: the compositing opacity percent shown by the Auto-color
+    // Photo opacity row while following — the resolved reference placement
+    // first, else the last recorded placement, else null. The two void reads
+    // register the subscriptions (reference edits + recorded photo placements).
+    photoRevealFollowOpacity: (() => {
+      void efxPaintVersion.value;
+      void aquarelleStrokesRevision.value;
+      return photoRevealFollowOpacityPercent(
+        launchContext ? resolvePhotoReferencePlacementAt(launchContext.layerId, currentFrame, projectCanvasWidth) : null,
+        getRecordedAquarellePhotoEvents(),
+      );
+    })(),
     backgroundPicker: {
       open: backgroundPicker.open.value,
       images: backgroundPicker.images.value,

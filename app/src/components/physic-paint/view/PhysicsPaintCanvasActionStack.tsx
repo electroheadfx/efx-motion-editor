@@ -63,6 +63,9 @@ export interface PhysicsPaintCanvasActionStackProps {
   /** quick 261218-vgz UAT round 7: false when the current key carries no photo
    *  script — the Auto-color menu greys its Photo source to Canvas default. */
   photoSourceAvailable?: boolean;
+  /** quick 261228-qv5 — the compositing opacity percent shown by the Auto-color
+   *  Photo opacity row while following, resolved by the Studio. */
+  photoRevealFollowOpacity?: number | null;
 }
 
 export function PhysicsPaintCanvasActionStack({
@@ -80,6 +83,7 @@ export function PhysicsPaintCanvasActionStack({
   soundOpen,
   onOpenSound,
   photoSourceAvailable,
+  photoRevealFollowOpacity,
 }: PhysicsPaintCanvasActionStackProps) {
   const busyNow = busy?.value === true;
   const gated = disabled || busyNow;
@@ -124,7 +128,7 @@ export function PhysicsPaintCanvasActionStack({
       >
         <AudioWaveform size={16} aria-hidden="true" />
       </button>
-      <PhysicsPaintAutoColorButton disabled={gated} photoSourceAvailable={photoSourceAvailable} />
+      <PhysicsPaintAutoColorButton disabled={gated} photoSourceAvailable={photoSourceAvailable} photoRevealFollowOpacity={photoRevealFollowOpacity} />
       <TopBarDryButton disabled={gated} />
     </div>
   );

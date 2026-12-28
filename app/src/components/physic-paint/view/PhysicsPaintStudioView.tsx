@@ -549,6 +549,9 @@ export interface PhysicsPaintStudioViewProps {
   /** quick 261218-vgz UAT round 7: false when the current key carries no photo
    *  script — the Auto-color menu greys its Photo source to Canvas default. */
   autoColorPhotoAvailable?: boolean;
+  /** quick 261228-qv5 — the compositing opacity percent shown by the Auto-color
+   *  Photo opacity row while following, resolved by the Studio. */
+  photoRevealFollowOpacity?: number | null;
   toolRail: ComponentProps<typeof PhysicsPaintToolRail>;
   canvas: PhysicsPaintCanvasStackViewProps;
   rightPanel: ComponentProps<typeof MemoizedPhysicsPaintRightPanel>;
@@ -597,7 +600,7 @@ export interface PhysicsPaintStudioViewProps {
 
 export function PhysicsPaintStudioView(props: PhysicsPaintStudioViewProps) {
   recordPhysicsPaintPerformanceCounter('render.studioView');
-  const { layout, topBar, operationInFlight, photoReferenceAction, documentSoundAction, autoColorPhotoAvailable, toolRail, canvas, rightPanel, playScriptDialog, railConversionDialog, referenceDialog, scriptPickerDialog, strokeSettingsDialog, memoryModal, railMotionDialog, onCloseRailMotionDialog, workflow, status, onCloseShortcuts, backgroundPicker, referencePicker, audioPicker, audioModal } = props;
+  const { layout, topBar, operationInFlight, photoReferenceAction, documentSoundAction, autoColorPhotoAvailable, photoRevealFollowOpacity, toolRail, canvas, rightPanel, playScriptDialog, railConversionDialog, referenceDialog, scriptPickerDialog, strokeSettingsDialog, memoryModal, railMotionDialog, onCloseRailMotionDialog, workflow, status, onCloseShortcuts, backgroundPicker, referencePicker, audioPicker, audioModal } = props;
   // 260923-fhn (Quick 4): while either gallery picker is open, every parent
   // modal steps aside — the picker overlay is absolute z-20 inside the canvas
   // region, the parents are fixed z-70/72, and stacked they fight for space.
@@ -691,6 +694,7 @@ export function PhysicsPaintStudioView(props: PhysicsPaintStudioViewProps) {
               soundOpen={documentSoundAction?.open === true}
               onOpenSound={documentSoundAction?.onOpenSound}
               photoSourceAvailable={autoColorPhotoAvailable}
+              photoRevealFollowOpacity={photoRevealFollowOpacity}
             />
           ) : null}
           {/* quick 261024-p5q: the Stroke Settings dialog seats top-right inside

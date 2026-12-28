@@ -23,20 +23,19 @@
 //  is ON; a click while reveal is ON turns Auto-color ON and clears the reveal
 //  (setAquarelleAutoColorEnabled does the clearing).
 //
-//  quick 261228-moi: the Auto-color dropdown shows ONE two-position mode
-//  switch (Auto-color ⇄ Photo reveal) using the Photo Reference dialog's
-//  mode-switch idiom — the switch role (one role=switch button),
-//  `aria-checked` true = Photo reveal position, class
-//  `.physics-paint-photo-reference-mode-switch` (+ `is-on`
-//  while reveal), a `-mode-switch-label` span reading the ACTIVE mode
-//  (`Photo reveal` / `Auto-color`) and a `-mode-switch-knob` span (CSS already
-//  exists, no CSS edit). Flip law: Auto-color → reveal calls
-//  `setAquarellePhotoRevealEnabled(true)` only — session-only, never persists,
-//  the stored Auto-color state stays untouched, menu stays open; reveal →
-//  Auto-color calls `setAquarelleAutoColorEnabled(true)` (clears reveal) +
-//  `persistAquarelleAutoColor()` and the menu stays open. The switch is
-//  disabled only by the button's own `disabled` prop; the grid px row, source
-//  row and Re-sample stepper keep `disabled || reveal`.
+//  quick 261228-qv5: the dropdown is a two-tab strip (Auto color | Photo
+//  reveal) using the sidebar tab idiom scoped to the 184 px menu — one
+//  role=tablist row of two role=tab buttons (aria-selected, .active), one
+//  rendered role=tabpanel body per tab. Selecting a tab activates its mode:
+//  Auto color -> `setAquarelleAutoColorEnabled(true)` + `persistAquarelleAutoColor()`;
+//  Photo reveal -> `setAquarellePhotoRevealEnabled(true)` only (session-only,
+//  never persists, the stored Auto-color state untouched). The menu stays open
+//  on a tab switch; the active tab mirrors `aquarellePhotoRevealEnabled`. Each
+//  tab renders only its settings: Auto color -> 2/4/16 px sizes, Canvas/Photo
+//  source, Re-sample stepper (gated only by the component `disabled` / source
+//  unavailable); Photo reveal -> the Photo opacity override SliderStepper
+//  (`aquarellePhotoRevealOpacity`, shows the Studio's photoRevealFollowOpacity
+//  while following) + the Default reset (returns to follow, persists).
 // ============================================================
 
 import { useEffect, useRef } from 'preact/hooks';
@@ -52,6 +51,7 @@ import {
   aquarelleAutoColorResamplePx,
   aquarelleAutoColorSource,
   aquarellePhotoRevealEnabled,
+  aquarellePhotoRevealOpacity,
   persistAquarelleAutoColor,
   setAquarelleAutoColorEnabled,
   setAquarelleAutoColorGridPx,
@@ -59,17 +59,23 @@ import {
   setAquarelleAutoColorResamplePx,
   setAquarelleAutoColorSource,
   setAquarellePhotoRevealEnabled,
+  setAquarellePhotoRevealOpacity,
 } from './aquarelleAutoColor';
 
 export function PhysicsPaintAutoColorButton({
   disabled,
   photoSourceAvailable = true,
+  photoRevealFollowOpacity = null,
 }: {
   disabled: boolean;
   /** quick 261218-vgz UAT round 7: false when the current key carries no photo
    *  script (no photo placement) — the Photo source greys out and Canvas is
    *  the default. */
   photoSourceAvailable?: boolean;
+  /** quick 261228-qv5 — the compositing opacity percent shown by the Photo
+   *  opacity row while following, resolved by the Studio, null when nothing
+   *  resolves. */
+  photoRevealFollowOpacity?: number | null;
 }) {
   // Narrow signal reads (efx-preact-reactivity rule 5): one read per signal
   // per render body, no writes here.
@@ -79,6 +85,7 @@ export function PhysicsPaintAutoColorButton({
   const gridPx = aquarelleAutoColorGridPx.value;
   const source = aquarelleAutoColorSource.value;
   const resamplePx = aquarelleAutoColorResamplePx.value;
+  const photoRevealOpacity = aquarellePhotoRevealOpacity.value;
   const effectiveSource = photoSourceAvailable ? source : 'canvas';
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -142,78 +149,128 @@ export function PhysicsPaintAutoColorButton({
       </button>
       {open ? (
         <div class="physics-paint-auto-color-menu" role="menu" aria-label="Auto-color options">
-          <button
-            type="button"
-            role="switch"
-            aria-checked={reveal ? 'true' : 'false'}
-            disabled={disabled}
-            class={`physics-paint-photo-reference-mode-switch${reveal ? ' is-on' : ''}`}
-            onClick={() => {
-              if (reveal) {
+          <div
+            class="physics-paint-options-tabs physics-paint-auto-color-tabs"
+            role="tablist"
+            aria-label="Auto-color mode"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={!reveal}
+              class={`physics-paint-options-tab physics-paint-auto-color-tab${!reveal ? ' active' : ''}`}
+              disabled={disabled}
+              onClick={() => {
                 setAquarelleAutoColorEnabled(true);
                 persistAquarelleAutoColor();
-                return;
-              }
-              setAquarellePhotoRevealEnabled(true);
-            }}
-          >
-            <span class="physics-paint-photo-reference-mode-switch-label">{reveal ? 'Photo reveal' : 'Auto-color'}</span>
-            <span class="physics-paint-photo-reference-mode-switch-knob" aria-hidden="true" />
-          </button>
-          <div class="physics-paint-segmented-row" role="group" aria-label="Auto-color sample size">
-            {AUTO_COLOR_GRID_PX_VALUES.map((value) => (
+              }}
+            >
+              Auto color
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={reveal}
+              class={`physics-paint-options-tab physics-paint-auto-color-tab${reveal ? ' active' : ''}`}
+              disabled={disabled}
+              onClick={() => setAquarellePhotoRevealEnabled(true)}
+            >
+              Photo reveal
+            </button>
+          </div>
+          {reveal ? (
+            <div
+              class="physics-paint-auto-color-tab-panel"
+              role="tabpanel"
+              aria-label="Photo reveal options"
+            >
+              <SliderStepper
+                label="Photo opacity"
+                value={photoRevealOpacity ?? photoRevealFollowOpacity ?? 0}
+                min={0}
+                max={100}
+                step={1}
+                precision={0}
+                ariaLabel="Photo reveal opacity override"
+                disabled={disabled}
+                onChange={(value) => setAquarellePhotoRevealOpacity(value)}
+                onCommit={() => persistAquarelleAutoColor()}
+              />
               <button
                 type="button"
-                key={value}
-                class={`physics-paint-segmented-button${gridPx === value ? ' active' : ''}`}
-                aria-pressed={gridPx === value}
-                disabled={disabled || reveal}
+                class="physics-paint-auto-color-photo-opacity-reset"
+                disabled={disabled || photoRevealOpacity === null}
+                title="Follow the compositing opacity"
                 onClick={() => {
-                  setAquarelleAutoColorGridPx(value);
+                  setAquarellePhotoRevealOpacity(null);
                   persistAquarelleAutoColor();
-                  setAquarelleAutoColorMenuOpen(false);
                 }}
               >
-                {value} px
+                Default
               </button>
-            ))}
-          </div>
-          <div class="physics-paint-segmented-row" role="group" aria-label="Auto-color sample source">
-            {AUTO_COLOR_SOURCE_VALUES.map((value) => {
-              const unavailable = value === 'photo' && !photoSourceAvailable;
-              return (
-                <button
-                  type="button"
-                  key={value}
-                  class={`physics-paint-segmented-button${effectiveSource === value ? ' active' : ''}`}
-                  aria-pressed={effectiveSource === value}
-                  title={value === 'canvas'
-                    ? 'Sample the visible canvas (paint included)'
-                    : unavailable ? 'No photo script on this key' : 'Sample the photo only'}
-                  disabled={disabled || reveal || unavailable}
-                  onClick={() => {
-                    setAquarelleAutoColorSource(value);
-                    persistAquarelleAutoColor();
-                    setAquarelleAutoColorMenuOpen(false);
-                  }}
-                >
-                  {value === 'canvas' ? 'Canvas' : 'Photo'}
-                </button>
-              );
-            })}
-          </div>
-          <SliderStepper
-            label="Re-sample"
-            value={resamplePx}
-            min={0}
-            max={AUTO_COLOR_RESAMPLE_PX_MAX}
-            step={1}
-            precision={0}
-            ariaLabel="Auto-color re-sample distance"
-            disabled={disabled || reveal}
-            onChange={(value) => setAquarelleAutoColorResamplePx(value)}
-            onCommit={() => persistAquarelleAutoColor()}
-          />
+            </div>
+          ) : (
+            <div
+              class="physics-paint-auto-color-tab-panel"
+              role="tabpanel"
+              aria-label="Auto color options"
+            >
+              <div class="physics-paint-segmented-row" role="group" aria-label="Auto-color sample size">
+                {AUTO_COLOR_GRID_PX_VALUES.map((value) => (
+                  <button
+                    type="button"
+                    key={value}
+                    class={`physics-paint-segmented-button${gridPx === value ? ' active' : ''}`}
+                    aria-pressed={gridPx === value}
+                    disabled={disabled}
+                    onClick={() => {
+                      setAquarelleAutoColorGridPx(value);
+                      persistAquarelleAutoColor();
+                      setAquarelleAutoColorMenuOpen(false);
+                    }}
+                  >
+                    {value} px
+                  </button>
+                ))}
+              </div>
+              <div class="physics-paint-segmented-row" role="group" aria-label="Auto-color sample source">
+                {AUTO_COLOR_SOURCE_VALUES.map((value) => {
+                  const unavailable = value === 'photo' && !photoSourceAvailable;
+                  return (
+                    <button
+                      type="button"
+                      key={value}
+                      class={`physics-paint-segmented-button${effectiveSource === value ? ' active' : ''}`}
+                      aria-pressed={effectiveSource === value}
+                      title={value === 'canvas'
+                        ? 'Sample the visible canvas (paint included)'
+                        : unavailable ? 'No photo script on this key' : 'Sample the photo only'}
+                      disabled={disabled || unavailable}
+                      onClick={() => {
+                        setAquarelleAutoColorSource(value);
+                        persistAquarelleAutoColor();
+                        setAquarelleAutoColorMenuOpen(false);
+                      }}
+                    >
+                      {value === 'canvas' ? 'Canvas' : 'Photo'}
+                    </button>
+                  );
+                })}
+              </div>
+              <SliderStepper
+                label="Re-sample"
+                value={resamplePx}
+                min={0}
+                max={AUTO_COLOR_RESAMPLE_PX_MAX}
+                step={1}
+                precision={0}
+                ariaLabel="Auto-color re-sample distance"
+                disabled={disabled}
+                onChange={(value) => setAquarelleAutoColorResamplePx(value)}
+                onCommit={() => persistAquarelleAutoColor()}
+              />
+            </div>
+          )}
         </div>
       ) : null}
     </div>
