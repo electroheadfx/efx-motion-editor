@@ -23,23 +23,20 @@
 //  is ON; a click while reveal is ON turns Auto-color ON and clears the reveal
 //  (setAquarelleAutoColorEnabled does the clearing).
 //
-//  quick 261228-fmr: the dropdown gains a Photo reveal toggle row directly
-//  under the Auto-color checkbox row — checked while `aquarellePhotoRevealEnabled`
-//  is ON; onChange calls `toggleAquarellePhotoReveal` (never persists, never
-//  closes the menu). While reveal is ON the Auto-color checkbox, the grid px
-//  row, the source row and the Re-sample stepper render disabled
-//  (`disabled || reveal`) and the stored Auto-color state is preserved; the
-//  reveal checkbox is disabled only by the button's own `disabled` prop.
-//
-//  quick 261228-jgk: the two rows are switch toggles — `role="switch"`,
-//  `aria-checked`, track + knob reusing the Photo Reference dialog switch CSS
-//  (`.physics-paint-photo-reference-switch` / `-switch-track` / `-switch-knob`
-//  / `-switch-label`; self-contained, no CSS edit). Same behaviour as the fmr
-//  rows: the Auto-color switch flips enabled, persists and closes the menu;
-//  the Photo reveal switch calls `toggleAquarellePhotoReveal` (never persists,
-//  never closes). The disabled law is unchanged — the Auto-color switch, grid
-//  px row, source row and Re-sample stepper render `disabled || reveal`; the
-//  reveal switch is disabled only by the button's own `disabled` prop.
+//  quick 261228-moi: the Auto-color dropdown shows ONE two-position mode
+//  switch (Auto-color ⇄ Photo reveal) using the Photo Reference dialog's
+//  mode-switch idiom — the switch role (one role=switch button),
+//  `aria-checked` true = Photo reveal position, class
+//  `.physics-paint-photo-reference-mode-switch` (+ `is-on`
+//  while reveal), a `-mode-switch-label` span reading the ACTIVE mode
+//  (`Photo reveal` / `Auto-color`) and a `-mode-switch-knob` span (CSS already
+//  exists, no CSS edit). Flip law: Auto-color → reveal calls
+//  `setAquarellePhotoRevealEnabled(true)` only — session-only, never persists,
+//  the stored Auto-color state stays untouched, menu stays open; reveal →
+//  Auto-color calls `setAquarelleAutoColorEnabled(true)` (clears reveal) +
+//  `persistAquarelleAutoColor()` and the menu stays open. The switch is
+//  disabled only by the button's own `disabled` prop; the grid px row, source
+//  row and Re-sample stepper keep `disabled || reveal`.
 // ============================================================
 
 import { useEffect, useRef } from 'preact/hooks';
@@ -61,7 +58,7 @@ import {
   setAquarelleAutoColorMenuOpen,
   setAquarelleAutoColorResamplePx,
   setAquarelleAutoColorSource,
-  toggleAquarellePhotoReveal,
+  setAquarellePhotoRevealEnabled,
 } from './aquarelleAutoColor';
 
 export function PhysicsPaintAutoColorButton({
@@ -148,35 +145,20 @@ export function PhysicsPaintAutoColorButton({
           <button
             type="button"
             role="switch"
-            aria-checked={enabled ? 'true' : 'false'}
-            disabled={disabled || reveal}
-            class={`physics-paint-photo-reference-switch physics-paint-auto-color-switch${enabled ? ' is-on' : ''}`}
-            onClick={() => {
-              const next = !enabled;
-              setAquarelleAutoColorEnabled(next);
-              persistAquarelleAutoColor();
-              setAquarelleAutoColorMenuOpen(false);
-            }}
-          >
-            <span class="physics-paint-photo-reference-switch-track" aria-hidden="true">
-              <span class="physics-paint-photo-reference-switch-knob" />
-            </span>
-            <span class="physics-paint-photo-reference-switch-label">Auto-color</span>
-          </button>
-          <button
-            type="button"
-            role="switch"
             aria-checked={reveal ? 'true' : 'false'}
             disabled={disabled}
-            class={`physics-paint-photo-reference-switch physics-paint-auto-color-switch${reveal ? ' is-on' : ''}`}
+            class={`physics-paint-photo-reference-mode-switch${reveal ? ' is-on' : ''}`}
             onClick={() => {
-              toggleAquarellePhotoReveal();
+              if (reveal) {
+                setAquarelleAutoColorEnabled(true);
+                persistAquarelleAutoColor();
+                return;
+              }
+              setAquarellePhotoRevealEnabled(true);
             }}
           >
-            <span class="physics-paint-photo-reference-switch-track" aria-hidden="true">
-              <span class="physics-paint-photo-reference-switch-knob" />
-            </span>
-            <span class="physics-paint-photo-reference-switch-label">Photo reveal</span>
+            <span class="physics-paint-photo-reference-mode-switch-label">{reveal ? 'Photo reveal' : 'Auto-color'}</span>
+            <span class="physics-paint-photo-reference-mode-switch-knob" aria-hidden="true" />
           </button>
           <div class="physics-paint-segmented-row" role="group" aria-label="Auto-color sample size">
             {AUTO_COLOR_GRID_PX_VALUES.map((value) => (

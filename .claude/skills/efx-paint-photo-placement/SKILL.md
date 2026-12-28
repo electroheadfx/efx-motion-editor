@@ -1,6 +1,6 @@
 ---
 name: efx-paint-photo-placement
-description: EFX paint photo placement as a script event — the AquarellePhotoEvent payload event (kind 'photo', AQTL tag 3 / binary v12; fields blendMode, reliefDepth, colour grade), the Reference Paint handler (record placement → bake re-render, no purge), the look pipeline (stamp → colour grade → relief-shade fold shadeStampBytes with AO + presence mask → combine by coverage with blendMode), the bake photo compositor (engine dab law t_sheet x t_stamp^(1 - cover), captureCoverageFrame / combinePhotoByCoveragePixels), the commit law (plain coverage-composite — never the retired photo-under-sheet blend), per-key designation (DOCUMENT_PHOTO_DESIGNATION sentinel 0), the wireframe placeholder, delete → re-render. Keywords: photo placement, AquarellePhotoEvent, Reference Paint, photo under sheet, combinePhotoByCoveragePixels, captureCoverageFrame, reliefShade, shadeStampBytes, blendMode, reliefDepth, colour grade, applyReferenceColorGrade, AQTL v12, photoId, designation, zero-base floor, black photo holes, pow(0,0), photo reveal, photo reveal mode, aquarellePhotoRevealEnabled, hold to show photo, aquarellePhotoPeekHeld, PhysicsPaintPhotoPeekLayer, photo peek overlay, photoPrint, setPhotoBase, syncPhotoBase, resolvePhotoReferencePlacementAt, photoReferencePlacement, photoBaseReference, AquarellePhotoSourcePlacement, photoSourcePlacementSignature, printPress, uEdgePress, PRINT_PRESS_POW, ForegroundBackgroundSwatch, ImagePlus. Detail: references/photo-placement.md (seams, files, tests, UAT). Load before touching photo placements in the script, the bake photo compositor, the colour-grade / relief look, the capture of a photo frame, or the photo-object UI. Auto-color: efx-paint-auto-color; cache → editor display: efx-paint-editor-composite.
+description: EFX paint photo placement as a script event — the AquarellePhotoEvent payload event (kind 'photo', AQTL tag 3 / binary v12; fields blendMode, reliefDepth, colour grade), the Reference Paint handler (record placement → bake re-render, no purge), the look pipeline (stamp → colour grade → relief-shade fold shadeStampBytes with AO + presence mask → combine by coverage with blendMode), the bake photo compositor (engine dab law t_sheet x t_stamp^(1 - cover), captureCoverageFrame / combinePhotoByCoveragePixels), the commit law (plain coverage-composite — never the retired photo-under-sheet blend), per-key designation (DOCUMENT_PHOTO_DESIGNATION sentinel 0), the wireframe placeholder, delete → re-render. Keywords: photo placement, AquarellePhotoEvent, Reference Paint, photo under sheet, combinePhotoByCoveragePixels, captureCoverageFrame, reliefShade, shadeStampBytes, blendMode, reliefDepth, colour grade, applyReferenceColorGrade, AQTL v12, photoId, designation, zero-base floor, black photo holes, pow(0,0), photo reveal, photo reveal mode, aquarellePhotoRevealEnabled, hold to show photo, aquarellePhotoPeekHeld, PhysicsPaintPhotoPeekLayer, photo peek overlay, photoPrint, setPhotoBase, syncPhotoBase, resolvePhotoReferencePlacementAt, photoReferencePlacement, photoBaseReference, AquarellePhotoSourcePlacement, photoSourcePlacementSignature, printPress, uEdgePress, PRINT_PRESS_POW, PRINT_PRESS_FULL, mode switch, layerStrokeActive, aEff, stampPhotoFS, coverDepositPhotoFS, brushGroupOf, watercolor reveal, ForegroundBackgroundSwatch, ImagePlus. Detail: references/photo-placement.md (seams, files, tests, UAT). Load before touching photo placements in the script, the bake photo compositor, the colour-grade / relief look, the capture of a photo frame, or the photo-object UI. Auto-color: efx-paint-auto-color; cache → editor display: efx-paint-editor-composite.
 ---
 
 # EFX Paint — photo placement as a script event
@@ -124,19 +124,72 @@ preview). Decal relief depth / normal / AO / the shade fold:
   (`PHOTO_REVEAL_BLEND_PARAMS` deleted); the engine tool `'photoPrint'`
   deposits the frame's photo-base pixel through the shipped Medium tip shape,
   pressure dynamics and relief with the authored pen-pressure print alpha —
-  `printPress(p) = clamp01(p)^PRINT_PRESS_POW` (`PRINT_PRESS_POW = 2`, the
-  `ridgePress` precedent in `toothGate.ts`) read from the AUTHORED stroke
-  pressure through `uEdgePress` (GLSL twin in `BRISTLE_PRINT_UNIFORMS`; the
-  gather's contact `uPressure` is pinned at 1 by `pressureLink 0`, NOT the
-  print weight) — light press translucent, repeated passes accumulate toward
-  opaque, full press 100 %, zero pressure nothing (non-finite → 0); replay is
-  carried by the recorded `AquarellePoint.p` (AQTL stays v15, no payload
-  change); no pixel / no placement → nothing (artist ruling — no Blend
-  fallback). Recorded identity AQTL v15 tool code 5 (payload codec + Roto
-  schema fail-closed; `handleVectorCommit` records `tool: snap.tool`); the
-  bake binds `setPhotoBase` beside `setUnderlay(raster, false)` at each
-  stroke's cumulative `photoBaseBeforeStroke` snapshot; live
-  `AquarelleCanvasLayer.syncPhotoBase()` is record-gated.
+  **full-reach pressure curve** (quick 261228-moi):
+  `printPress(p) = clamp01(p / PRINT_PRESS_FULL)^PRINT_PRESS_POW` with the
+  exported `PRINT_PRESS_FULL = 0.8` (`PRINT_PRESS_POW = 2`, the `ridgePress`
+  precedent in `toothGate.ts`), the TS twin (`toothGate.printPress`) and the
+  GLSL twin (`BRISTLE_PRINT_UNIFORMS`, `const float PRINT_PRESS_FULL` via
+  `glslFloat`) sharing the constant. A firm pen press (≥ 0.8) reaches full
+  print (100 % at Opacity 100), mouse/touch `simPressure` (0.9..1) prints at
+  exactly 1, a light press stays faint (0.4 → 0.25, 0.2 → 0.0625), zero and
+  non-finite → 0, continuous and monotone — read from the AUTHORED stroke
+  pressure through `uEdgePress` (the gather's contact `uPressure` is pinned
+  at 1 by `pressureLink 0`, NOT the print weight); repeated light passes
+  accumulate toward opaque; replay is carried by the recorded
+  `AquarellePoint.p` (AQTL stays v15, no payload change); no pixel / no
+  placement → nothing (artist ruling — no Blend fallback). Recorded identity
+  AQTL v15 tool code 5 (payload codec + Roto schema fail-closed;
+  `handleVectorCommit` records `tool: snap.tool`); the bake binds `setPhotoBase`
+  beside `setUnderlay(raster, false)` at each stroke's cumulative
+  `photoBaseBeforeStroke` snapshot; live
+  `AquarelleCanvasLayer.syncPhotoBase()` is record-gated (the record gate is
+  tool-based — `.tool === 'photoPrint'`, never a response/brush id, so a
+  watercolor photoPrint stroke binds live and in the bake too).
+- **Opacity ceiling through the stroke layer (quick 261228-moi)** —
+  `layerStrokeActive(s)` admits `'photoPrint'` beside `'brush' | 'blender'`
+  under the shipped gate (`!s.smoothRelief`, `edgeFade > 0 || edgeBlur > 0 ||
+  motionLayerActive()`, `isBristleResponse(this.brush)`). With the layer open
+  the print dab lands on the layer (`bristleLayerInk` via the print gather /
+  print cover-layer variants) and the stroke-end commit merges
+  `aEff = A·cover_L` (`A = 1 − clamp(edgeFade, 0, 1)`) — a strong-pressure
+  pass tops out at exactly the Opacity parameter; a light press stays faint;
+  repeated passes accumulate through the shipped union. The layer fallback
+  marker arm (`bristleMarker`) uses the honest print marker variants
+  `bristleMarkerPrintFS` / `-CornerFS` / `-OffsetFS` / `-OffsetCornerFS`
+  (derived from `bristleMarkerFS` with the matching `BRISTLE_PRINT_GATHER*`,
+  marker body byte-identical, no printPress factor) selected through
+  `printGatherProgram` / `gatherProgram`'s print branch. Opacity 100 +
+  Edge blur 0 + motion off opens no layer → the shipped direct path stays
+  byte-identical.
+- **Watercolor reveal (quick 261228-moi)** — the `photoPrint` dab guard
+  admits `brushGroupOf(this.brush) === 'watercolor'` (the 11 watercolor
+  presets: Round, Detail, Rigger, Flat, Hake, Filbert, Mop, Sponge, Spatter,
+  Sumi, Dagger) beside the 8 Medium surface responses; Pen 1B stays excluded
+  (neither a surface response nor a watercolor response); `photoPrintBound()`
+  applies to every response. For a watercolor response a photoPrint dab
+  deposits the photo colour in place of the pigment: `stampPhotoFS` (Body 0
+  additive stamp — `brushInk` → `drawStamp`, from `stampFS`) and
+  `coverDepositPhotoFS` (Body > 0 — `coverageDeposit`, from `coverDepositFS`)
+  sample the photo pair (`uPrintA` / `uPrintB`, units 14/15, at `vUv`) with
+  the presence gate `step(1.0 / 255.0, texture(uPrintB, vUv).a)`. The dab's
+  own alpha is the image's alpha (`f` in the Body-0 stamp,
+  `a = uAmount·(1 − e^(−uDensity·m))` in the coverage deposit); **no
+  printPress factor** on the watercolor path; scatter lane 0; `bodyCoverFS` /
+  `coverMaskFS` unchanged; the wet gate keeps excluding `dabPhotoPrint`. The
+  watercolor context keeps no Opacity / Edge blur rows.
+- **One mode switch** — the Auto-color dropdown shows ONE two-position mode
+  switch (Auto-color ⇄ Photo reveal) using the Photo Reference dialog's
+  mode-switch idiom (quick 261228-moi): one `role="switch"` button,
+  `aria-checked` true = Photo reveal position, class
+  `.physics-paint-photo-reference-mode-switch` (+ `is-on` while reveal), the
+  `-mode-switch-label` span reading the ACTIVE mode (`Photo reveal` /
+  `Auto-color`), a `-mode-switch-knob` span. Flip law: Auto-color → reveal
+  calls `setAquarellePhotoRevealEnabled(true)` only (session-only, never
+  persists, stored Auto-color state untouched, menu stays open); reveal →
+  Auto-color calls `setAquarelleAutoColorEnabled(true)` +
+  `persistAquarelleAutoColor()` (menu stays open). The switch is disabled
+  only by the button's own `disabled` prop; the grid px row, source row and
+  Re-sample stepper keep `disabled || reveal` while reveal is ON.
 - **Reveal photo source — the photo reference first (quick 261228-jgk)** —
   a `photoPrint` stroke's photo base is the document `photoReference` track
   first: `resolvePhotoReferencePlacementAt(layerId, frame, projectWidth)`
@@ -166,17 +219,6 @@ preview). Decal relief depth / normal / AO / the shade fold:
   the mode (reveal: `Photo reveal — press R to return to paint`); a manual pick
   clears reveal via `deactivateAquarelleAutoColorForManualPick` without
   touching the persisted pref.
-- **Menu switch toggles** — the Auto-color dropdown's two rows (Auto-color,
-  Photo reveal) are `role="switch"` switch toggles (`aria-checked`, track +
-  knob + label spans reusing the photo-reference switch CSS
-  `.physics-paint-photo-reference-switch` / `-switch-track` / `-switch-knob`
-  / `-switch-label`, self-contained). The Auto-color switch flips enabled,
-  persists and closes the menu; the Photo reveal switch calls
-  `toggleAquarellePhotoReveal` (never persists, never closes the menu); while
-  reveal is ON the Auto-color switch, grid px row, source row and Re-sample
-  stepper render `disabled || reveal` and the stored state returns after
-  reveal OFF; the reveal switch is disabled only by the button's own
-  `disabled` prop.
 - **Hold-to-peek overlay** — `aquarellePhotoPeekHeld` (`view/aquarellePhotoPeek.ts`)
   held by bare H through `hooks/useAquarellePhotoPeek.ts` (the Alt-hold picker
   idiom: window capture keydown/keyup, release on keyup, window blur, document

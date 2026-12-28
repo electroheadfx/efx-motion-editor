@@ -1,6 +1,6 @@
 ---
 name: efx-paint-edge-layer
-description: EFX paint edge laws — the transient per-stroke layer behind ONE global Opacity (stored edgeFade, shown inverted 100 = opaque; the lateral Edge-transparency/falloff law is retired), the alpha law (aEff = A·cover_L, uniform glaze, no rim opening), the coefficient-space commit lerp with the live layer compositor (live = committed), the Edge blur spatial band (reach 4..16, mask-confined min pair, product-gather commit, byte-identical at 0), the feather-noise threshold law (0 clean / 20 shipped base / 40–100 dense fine breakup; neutral/extended shader permutation) and Feather falloff. Keywords: opacity, glaze, transparency, edge blur, feather noise, raggedness, stroke layer, edgeFade, edgeBlur, featherFalloff, fringe, zebra band, soft edge, bristle edge, rim, breakup. Load before touching the bristle edge layer, Opacity, Noise rows, or their shaders.
+description: EFX paint edge laws — the transient per-stroke layer behind ONE global Opacity (stored edgeFade, shown inverted 100 = opaque; the lateral Edge-transparency/falloff law is retired), the alpha law (aEff = A·cover_L, uniform glaze, no rim opening), the coefficient-space commit lerp with the live layer compositor (live = committed), the Edge blur spatial band (reach 4..16, mask-confined min pair, product-gather commit, byte-identical at 0), the feather-noise threshold law (0 clean / 20 shipped base / 40–100 dense fine breakup; neutral/extended shader permutation) and Feather falloff. Keywords: opacity, glaze, transparency, edge blur, feather noise, raggedness, stroke layer, edgeFade, edgeBlur, featherFalloff, fringe, zebra band, soft edge, bristle edge, rim, breakup, photoPrint, layerStrokeActive. Load before touching the bristle edge layer, Opacity, Noise rows, or their shaders.
 ---
 
 # EFX Paint — edge layer, Opacity, Edge blur, Feather noise
@@ -38,6 +38,10 @@ it died.
 `edgeFade === 0` (or a non-bristle tool) never allocates a layer and never draws
 a merge — the shipped deposit renders byte-identically (`layerAllocated false`,
 `mergeDraws 0`). Keep the predicate in `Engine.layerStrokeActive()`.
+`layerStrokeActive` admits `'photoPrint'` beside `'brush' | 'blender'` (quick
+261228-moi): the photoPrint reveal joins the stroke layer so the Opacity
+parameter / Edge blur govern it, the merge `aEff = A·cover_L` (A = 1 − edgeFade)
+is the ceiling.
 
 **The stroke layer.** While a stroke with `edgeFade > 0` is live, its dabs
 render into a transient LAYER instead of the sheet (lazy, 40 B/px: ink pair

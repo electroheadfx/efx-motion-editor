@@ -308,17 +308,20 @@ Consequences, and they are not negotiable:
   deposits the frame's photo-base pixel (the `setPhotoBase` raster,
   `uPrintA`/`uPrintB`) through the shipped Medium tip shape, pressure dynamics
   and relief with the authored pen-pressure print alpha —
-  `printPress(p) = clamp01(p)^PRINT_PRESS_POW` (`PRINT_PRESS_POW = 2`, the
-  `ridgePress` precedent in `toothGate.ts`) read from the AUTHORED stroke
-  pressure through the `uEdgePress` uniform (GLSL twin in
-  `BRISTLE_PRINT_UNIFORMS`; the print gather/consumer bases carry
-  `uEdgePress`; the gather's contact `uPressure` is pinned at 1 by
-  `pressureLink 0` and is NOT the print weight), continuous and monotone:
-  light press faint/translucent, repeated passes accumulate toward opaque,
-  full press 100 %, zero pressure nothing (non-finite → 0); replay is
+  `printPress(p) = clamp01(p / PRINT_PRESS_FULL)^PRINT_PRESS_POW`
+  (`PRINT_PRESS_FULL = 0.8`, `PRINT_PRESS_POW = 2`, the `ridgePress`
+  precedent in `toothGate.ts`; the TS twin and the GLSL const in
+  `BRISTLE_PRINT_UNIFORMS` share the constant via `glslFloat`) read from the
+  AUTHORED stroke pressure through the `uEdgePress` uniform (the print
+  gather/consumer bases carry `uEdgePress`; the gather's contact `uPressure`
+  is pinned at 1 by `pressureLink 0` and is NOT the print weight),
+  continuous and monotone: light press faint/translucent (0.4 → 0.25,
+  0.2 → 0.0625), repeated passes accumulate toward opaque, a firm press
+  ≥ 0.8 — and mouse/touch simPressure 0.9..1 — reaches full 100 %, zero
+  pressure nothing (non-finite → 0); replay is
   carried by the recorded `AquarellePoint.p` (AQTL stays v15) — no photo
-  pixel, no placement or a non-surface response deposits nothing (artist
-  ruling — no Blend fallback). The photo base is the document
+  pixel, no placement or a non-surface / non-watercolor response deposits
+  nothing (artist ruling — no Blend fallback). The photo base is the document
   `photoReference` track first: `resolvePhotoReferencePlacementAt(layerId,
   frame, projectWidth)` yields one `AquarellePhotoSourcePlacement` via
   `photoReferencePlacement(track, verdict.ref, projectWidth)` in
@@ -337,12 +340,41 @@ Consequences, and they are not negotiable:
   frame's recorded photoPrint strokes — resolves the reference first for both
   gates and falls back to the cumulative payload-order placements
   `getRecordedAquarellePhotoEvents` /
-  `getAquarellePhotoEventsBefore`, never the committed underlay. Auto-color
-  exclusivity stays (`setAquarelleAutoColorEnabled(true)` clears reveal before
-  its early return; the persisted pref is untouched); the Auto-color menu's
-  two rows (Auto-color, Photo reveal) are `role="switch"` switch toggles
-  (track + knob reusing the photo-reference switch CSS) with the Auto-color
-  row/options disabled while reveal is ON; the rail
+  `getAquarellePhotoEventsBefore`, never the committed underlay. **On the
+  stroke layer (quick 261228-moi):** `layerStrokeActive` admits `'photoPrint'`
+  beside `'brush' | 'blender'` under the shipped gate, so the Opacity
+  parameter (`edgeFade`, shown inverted) and Edge blur govern the reveal; the
+  print dab lands on the layer and the merge caps it at `aEff = A·cover_L`
+  (A = 1 − edgeFade) — a strong-pressure pass tops out at the Opacity value,
+  Opacity 100 + edgeBlur 0 + motion off opens no layer (direct path
+  byte-identical); the layer fallback marker arm uses the honest
+  `bristleMarkerPrint*` variants (derived from `bristleMarkerFS` with the
+  print gather; `printGatherProgram`'s union/records/literals and
+  `gatherProgram`'s print branch include `'bristleMarker'`). **Watercolor
+  reveal (quick 261228-moi):** the guard admits
+  `brushGroupOf(this.brush) === 'watercolor'` (the 11 watercolor presets;
+  Pen 1B still excluded) beside the 8 surface responses; the photo colour
+  replaces the pigment in `stampPhotoFS` (Body 0) and `coverDepositPhotoFS`
+  (Body > 0), sampled at `vUv` with the presence gate
+  `step(1.0 / 255.0, texture(uPrintB, vUv).a)`; the watercolor dab's own
+  alpha is the image's alpha (no printPress factor, scatter lane 0, the wet
+  gate keeps excluding dabPhotoPrint, no Opacity / Edge blur rows in the
+  watercolor context); `drawStamp` / `coverageDeposit` select the photo
+  program under `dabPhotoPrint && photoBaseTarget !== null` and bind
+  `uPrintA`/`uPrintB` on units 14/15; the shipped `stampFS` /
+  `coverDepositFS` / `bodyCoverFS` / `coverMaskFS` stay byte-identical; the
+  record gate is tool-based (`tool === 'photoPrint'`, never a response id).
+  Auto-color exclusivity stays (`setAquarelleAutoColorEnabled(true)` clears
+  reveal before its early return; the persisted pref is untouched); the
+  Auto-color menu's mode row is ONE two-position mode switch (quick
+  261228-moi: one `role="switch"`, `aria-checked` true = Photo reveal,
+  `.physics-paint-photo-reference-mode-switch` + `is-on`, the
+  `-mode-switch-label` reads the active mode `Photo reveal` / `Auto-color`,
+  `-mode-switch-knob`; flip to reveal is session-only and never persists,
+  flip back to Auto-color sets enabled + persists, the menu stays open; the
+  grid px row / source row / Re-sample stepper render `disabled || reveal`
+  while reveal is ON; the switch is disabled only by the button's own
+  `disabled` prop); the rail
   `ForegroundBackgroundSwatch` colour-source thumb shows `ImagePlus` sky in
   reveal and `Pipette`/`Image` orange for the Auto-color canvas/photo
   sources; the trigger `is-photo-reveal` cue stays. The hold-to-peek overlay

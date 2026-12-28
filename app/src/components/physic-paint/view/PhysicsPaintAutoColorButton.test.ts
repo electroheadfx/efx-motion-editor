@@ -109,16 +109,10 @@ function switches(nodes: TestVNode[]): TestVNode[] {
   return nodes.filter((node) => node.type === 'button' && node.props?.role === 'switch');
 }
 
-function autoColorSwitch(nodes: TestVNode[]): TestVNode {
+function modeSwitch(nodes: TestVNode[]): TestVNode {
   const rows = switches(nodes);
-  expect(rows.length, 'Auto-color + Photo reveal switches').toBe(2);
+  expect(rows.length, 'ONE two-position mode switch').toBe(1);
   return rows[0]!;
-}
-
-function revealSwitch(nodes: TestVNode[]): TestVNode {
-  const rows = switches(nodes);
-  expect(rows.length, 'Auto-color + Photo reveal switches').toBe(2);
-  return rows[1]!;
 }
 
 function insideSwitch(switchNode: TestVNode): TestVNode[] {
@@ -192,17 +186,24 @@ describe('quick 261218-qrc PhysicsPaintAutoColorButton', () => {
     expect(menu!.props?.role).toBe('menu');
     expect(menu!.props?.['aria-label']).toBe('Auto-color options');
 
-    const autoSwitch = autoColorSwitch(nodes);
-    expect(autoSwitch.props?.['aria-checked']).toBe('true');
+    const mode = modeSwitch(nodes);
+    expect(mode.props?.['aria-checked'], 'reveal off -> Auto-color position').toBe('false');
+    expect(String(mode.props?.class)).toBe('physics-paint-photo-reference-mode-switch');
     expect(
       nodes.some(
         (node) =>
           node.type === 'span' &&
-          node.props?.class === 'physics-paint-photo-reference-switch-label' &&
+          node.props?.class === 'physics-paint-photo-reference-mode-switch-label' &&
           textOf(node) === 'Auto-color',
       ),
-      'Auto-color label renders beside the switch',
+      'the label span reads the active mode',
     ).toBe(true);
+    const knob = insideSwitch(mode).find(
+      (node) =>
+        node.type === 'span' && node.props?.class === 'physics-paint-photo-reference-mode-switch-knob',
+    );
+    expect(knob, 'mode-switch knob renders').toBeDefined();
+    expect(knob!.props?.['aria-hidden']).toBe('true');
 
     const sizeRow = nodes.find((node) => node.props?.['aria-label'] === 'Auto-color sample size');
     expect(sizeRow, 'sample-size segmented row').toBeDefined();
@@ -269,21 +270,69 @@ describe('quick 261218-qrc PhysicsPaintAutoColorButton', () => {
     expect(prefsBridge.save).toHaveBeenCalledWith({ enabled: true, gridPx: 4, source: 'photo', resamplePx: 0 });
   });
 
-  it('toggling the Auto-color switch flips enabled, closes the menu and persists once', async () => {
+  it('flip Auto-color -> Photo reveal is session-only: reveal ON, stored Auto-color state untouched, menu open, never persists', async () => {
     setAquarelleAutoColorEnabled(false);
     setAquarelleAutoColorGridPx(4);
     setAquarelleAutoColorSource('canvas');
     setAquarelleAutoColorMenuOpen(true);
     const nodes = collect(PhysicsPaintAutoColorButton({ disabled: false }));
-    const autoSwitch = autoColorSwitch(nodes);
-    expect(autoSwitch.props?.['aria-checked']).toBe('false');
-    const onClick = autoSwitch.props?.onClick as () => void;
+    const mode = modeSwitch(nodes);
+    expect(mode.props?.['aria-checked']).toBe('false');
+    const onClick = mode.props?.onClick as () => void;
     expect(onClick).toBeTypeOf('function');
     onClick();
+    expect(aquarellePhotoRevealEnabled.peek()).toBe(true);
+    expect(aquarelleAutoColorEnabled.peek(), 'stored Auto-color state untouched').toBe(false);
+    expect(aquarelleAutoColorMenuOpen.peek()).toBe(true);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(prefsBridge.save).not.toHaveBeenCalled();
+
+    // Next render: aria-checked flips to true, is-on, the label reads Photo reveal.
+    const revealed = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+    const on = modeSwitch(revealed);
+    expect(on.props?.['aria-checked']).toBe('true');
+    expect(String(on.props?.class)).toBe('physics-paint-photo-reference-mode-switch is-on');
+    expect(
+      revealed.some(
+        (node) =>
+          node.type === 'span' &&
+          node.props?.class === 'physics-paint-photo-reference-mode-switch-label' &&
+          textOf(node) === 'Photo reveal',
+      ),
+    ).toBe(true);
+  });
+
+  it('flip Photo reveal -> Auto-color sets enabled, persists once, clears reveal and keeps the menu open', async () => {
+    setAquarelleAutoColorEnabled(false);
+    setAquarelleAutoColorGridPx(4);
+    setAquarelleAutoColorSource('canvas');
+    setAquarellePhotoRevealEnabled(true);
+    setAquarelleAutoColorMenuOpen(true);
+    const nodes = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+    const mode = modeSwitch(nodes);
+    expect(mode.props?.['aria-checked']).toBe('true');
+    const onClick = mode.props?.onClick as () => void;
+    expect(onClick).toBeTypeOf('function');
+    onClick();
+    expect(aquarellePhotoRevealEnabled.peek()).toBe(false);
     expect(aquarelleAutoColorEnabled.peek()).toBe(true);
-    expect(aquarelleAutoColorMenuOpen.peek()).toBe(false);
+    expect(aquarelleAutoColorMenuOpen.peek()).toBe(true);
     await vi.waitFor(() => expect(prefsBridge.save).toHaveBeenCalledTimes(1));
     expect(prefsBridge.save).toHaveBeenCalledWith({ enabled: true, gridPx: 4, source: 'canvas', resamplePx: 0 });
+
+    const back = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+    const off = modeSwitch(back);
+    expect(off.props?.['aria-checked']).toBe('false');
+    expect(String(off.props?.class)).toBe('physics-paint-photo-reference-mode-switch');
+    expect(
+      back.some(
+        (node) =>
+          node.type === 'span' &&
+          node.props?.class === 'physics-paint-photo-reference-mode-switch-label' &&
+          textOf(node) === 'Auto-color',
+      ),
+    ).toBe(true);
   });
 
   it('the trigger reads is-on only while Auto-color is enabled, and its title names the toggle', () => {
@@ -305,12 +354,11 @@ describe('quick 261218-qrc PhysicsPaintAutoColorButton', () => {
     setAquarelleAutoColorMenuOpen(true);
     const nodes = collect(PhysicsPaintAutoColorButton({ disabled: true }));
     expect(triggerButton(nodes).props?.disabled).toBe(true);
-    expect(autoColorSwitch(nodes).props?.disabled).toBe(true);
-    expect(revealSwitch(nodes).props?.disabled).toBe(true);
+    expect(modeSwitch(nodes).props?.disabled).toBe(true);
     const menuButtons = nodes.filter(
       (node) => node.type === 'button' && node.props?.['data-auto-color-trigger'] !== 'true',
     );
-    expect(menuButtons.length, 'two switches + three sizes + two sources').toBe(7);
+    expect(menuButtons.length, 'one mode switch + three sizes + two sources').toBe(6);
     for (const button of menuButtons) expect(button.props?.disabled).toBe(true);
   });
 
@@ -491,10 +539,9 @@ describe('quick 261227-ikj Re-sample row', () => {
   });
 });
 
-// quick 261228-fmr — the Photo reveal (R) toggle row in the Auto-color dropdown.
-// quick 261228-jgk: the two rows are role="switch" switch toggles (track + knob
-// reusing the photo-reference switch CSS); no checkbox input remains.
-describe('quick 261228-fmr Photo reveal toggle row', () => {
+// quick 261228-moi — ONE two-position mode switch (Auto-color ⇄ Photo reveal)
+// in the Auto-color dropdown, the Photo Reference dialog's mode-switch idiom.
+describe('quick 261228-moi Auto-color / Photo reveal mode switch', () => {
   function segmentedButtons(nodes: TestVNode[]): TestVNode[] {
     const buttons = nodes.filter(
       (node) =>
@@ -506,82 +553,113 @@ describe('quick 261228-fmr Photo reveal toggle row', () => {
     return buttons;
   }
 
-  it('the open menu renders two switches in order — Auto-color first, Photo reveal second, before the 2 px row', () => {
+  it('the open menu renders ONE mode switch first, before the 2 px row, with the label reading the active mode', () => {
     setAquarelleAutoColorMenuOpen(true);
     const nodes = collect(PhysicsPaintAutoColorButton({ disabled: false }));
-    const rows = switches(nodes);
-    expect(rows.length).toBe(2);
-    const [autoRow, revealRow] = rows;
-    expect(nodes.indexOf(autoRow!)).toBeLessThan(nodes.indexOf(revealRow!));
+    expect(switches(nodes).length, 'exactly one role="switch" in the menu').toBe(1);
+    const mode = modeSwitch(nodes);
     const sizeButton = buttonByText(nodes, '2 px');
-    expect(nodes.indexOf(revealRow!)).toBeLessThan(nodes.indexOf(sizeButton));
-    const revealLabel = nodes.find(
+    const menuButtons = nodes.filter(
+      (node) => node.type === 'button' && node.props?.['data-auto-color-trigger'] !== 'true',
+    );
+    expect(menuButtons[0], 'the mode switch is the first menu button').toBe(mode);
+    expect(nodes.indexOf(mode)).toBeLessThan(nodes.indexOf(sizeButton));
+    expect(mode.props?.['aria-checked']).toBe('false');
+    expect(mode.props?.disabled).toBe(false);
+    expect(String(mode.props?.class)).toBe('physics-paint-photo-reference-mode-switch');
+    const inner = insideSwitch(mode);
+    const label = inner.find(
       (node) =>
         node.type === 'span' &&
-        node.props?.class === 'physics-paint-photo-reference-switch-label' &&
-        textOf(node) === 'Photo reveal',
+        node.props?.class === 'physics-paint-photo-reference-mode-switch-label',
     );
-    expect(revealLabel, 'Photo reveal label renders beside the switch').toBeDefined();
-    expect(nodes.indexOf(autoRow!)).toBeLessThan(nodes.indexOf(revealLabel!));
-    expect(nodes.indexOf(revealLabel!)).toBeLessThan(nodes.indexOf(sizeButton));
-    expect(revealRow!.props?.['aria-checked']).toBe('false');
-    expect(revealRow!.props?.disabled).toBe(false);
-    for (const row of [autoRow!, revealRow!]) {
-      expect(String(row.props?.class).startsWith('physics-paint-photo-reference-switch')).toBe(true);
-      const inner = insideSwitch(row);
-      const track = inner.find(
-        (node) =>
-          node.type === 'span' && node.props?.class === 'physics-paint-photo-reference-switch-track',
-      );
-      expect(track, 'switch track renders').toBeDefined();
-      expect(track!.props?.['aria-hidden']).toBe('true');
-      const knob = insideSwitch(track!).find(
-        (node) =>
-          node.type === 'span' && node.props?.class === 'physics-paint-photo-reference-switch-knob',
-      );
-      expect(knob, 'switch knob renders inside the track').toBeDefined();
-    }
+    expect(label, 'mode-switch label renders').toBeDefined();
+    expect(textOf(label!)).toBe('Auto-color');
+    const knob = inner.find(
+      (node) =>
+        node.type === 'span' && node.props?.class === 'physics-paint-photo-reference-mode-switch-knob',
+    );
+    expect(knob, 'mode-switch knob renders').toBeDefined();
+    expect(knob!.props?.['aria-hidden']).toBe('true');
   });
 
-  it('the reveal switch onClick toggles reveal, keeps the menu open and never persists', async () => {
+  it('flip Auto-color -> Photo reveal is session-only: reveal ON, stored Auto-color state untouched, menu open, never persists', async () => {
+    setAquarelleAutoColorEnabled(false);
+    setAquarelleAutoColorGridPx(4);
+    setAquarelleAutoColorSource('canvas');
     setAquarelleAutoColorMenuOpen(true);
     const nodes = collect(PhysicsPaintAutoColorButton({ disabled: false }));
-    const reveal = revealSwitch(nodes);
-    expect(reveal.props?.['aria-checked']).toBe('false');
-    const onClick = reveal.props?.onClick as () => void;
+    const mode = modeSwitch(nodes);
+    expect(mode.props?.['aria-checked']).toBe('false');
+    const onClick = mode.props?.onClick as () => void;
     expect(onClick).toBeTypeOf('function');
     onClick();
     expect(aquarellePhotoRevealEnabled.peek()).toBe(true);
+    expect(aquarelleAutoColorEnabled.peek(), 'stored Auto-color state untouched').toBe(false);
     expect(aquarelleAutoColorMenuOpen.peek()).toBe(true);
     await Promise.resolve();
     await Promise.resolve();
     expect(prefsBridge.save).not.toHaveBeenCalled();
 
-    // aria-checked follows the signal on the next render; a second click flips it back.
-    const next = collect(PhysicsPaintAutoColorButton({ disabled: false }));
-    const checked = revealSwitch(next);
-    expect(checked.props?.['aria-checked']).toBe('true');
-    (checked.props?.onClick as () => void)();
-    expect(aquarellePhotoRevealEnabled.peek()).toBe(false);
-    expect(aquarelleAutoColorMenuOpen.peek()).toBe(true);
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(prefsBridge.save).not.toHaveBeenCalled();
+    // Next render: aria-checked flips to true, is-on, the label reads Photo reveal.
+    const revealed = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+    const on = modeSwitch(revealed);
+    expect(on.props?.['aria-checked']).toBe('true');
+    expect(String(on.props?.class)).toBe('physics-paint-photo-reference-mode-switch is-on');
+    expect(
+      revealed.some(
+        (node) =>
+          node.type === 'span' &&
+          node.props?.class === 'physics-paint-photo-reference-mode-switch-label' &&
+          textOf(node) === 'Photo reveal',
+      ),
+      'the label reads Photo reveal while reveal is ON',
+    ).toBe(true);
   });
 
-  it('while reveal is ON the Auto-color controls render disabled and the stored marks stay, while the reveal switch stays enabled', () => {
+  it('flip Photo reveal -> Auto-color sets enabled, persists once, clears reveal and keeps the menu open', async () => {
+    setAquarelleAutoColorEnabled(false);
+    setAquarelleAutoColorGridPx(4);
+    setAquarelleAutoColorSource('canvas');
+    setAquarellePhotoRevealEnabled(true);
+    setAquarelleAutoColorMenuOpen(true);
+    const nodes = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+    const mode = modeSwitch(nodes);
+    expect(mode.props?.['aria-checked']).toBe('true');
+    const onClick = mode.props?.onClick as () => void;
+    expect(onClick).toBeTypeOf('function');
+    onClick();
+    expect(aquarellePhotoRevealEnabled.peek()).toBe(false);
+    expect(aquarelleAutoColorEnabled.peek()).toBe(true);
+    expect(aquarelleAutoColorMenuOpen.peek()).toBe(true);
+    await vi.waitFor(() => expect(prefsBridge.save).toHaveBeenCalledTimes(1));
+    expect(prefsBridge.save).toHaveBeenCalledWith({ enabled: true, gridPx: 4, source: 'canvas', resamplePx: 0 });
+
+    const back = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+    const off = modeSwitch(back);
+    expect(off.props?.['aria-checked']).toBe('false');
+    expect(String(off.props?.class)).toBe('physics-paint-photo-reference-mode-switch');
+    expect(
+      back.some(
+        (node) =>
+          node.type === 'span' &&
+          node.props?.class === 'physics-paint-photo-reference-mode-switch-label' &&
+          textOf(node) === 'Auto-color',
+      ),
+      'the label reads Auto-color again',
+    ).toBe(true);
+  });
+
+  it('while reveal is ON the one switch stays enabled (Photo reveal position) while the five options are disabled and the stored marks stay', () => {
     setAquarelleAutoColorEnabled(true);
     setAquarelleAutoColorGridPx(4);
     setAquarelleAutoColorSource('canvas');
     setAquarellePhotoRevealEnabled(true);
     setAquarelleAutoColorMenuOpen(true);
     const nodes = collect(PhysicsPaintAutoColorButton({ disabled: false }));
-    const autoSwitch = autoColorSwitch(nodes);
-    const reveal = revealSwitch(nodes);
-    expect(autoSwitch.props?.['aria-checked']).toBe('true');
-    expect(autoSwitch.props?.disabled).toBe(true);
-    expect(reveal.props?.disabled).toBe(false);
-    expect(reveal.props?.['aria-checked']).toBe('true');
+    const mode = modeSwitch(nodes);
+    expect(mode.props?.['aria-checked']).toBe('true');
+    expect(mode.props?.disabled, 'the switch is the way back — never disabled by reveal').toBe(false);
     for (const button of segmentedButtons(nodes)) expect(button.props?.disabled).toBe(true);
     const slider = nodes.find((node) => node.props?.ariaLabel === 'Auto-color re-sample distance');
     expect(slider, 'Re-sample SliderStepper renders').toBeDefined();
@@ -590,41 +668,42 @@ describe('quick 261228-fmr Photo reveal toggle row', () => {
     expect(buttonByText(nodes, '4 px').props?.['aria-pressed']).toBe(true);
     expect(buttonByText(nodes, 'Canvas').props?.['aria-pressed']).toBe(true);
 
-    // The button's own disabled prop still disables both switches.
+    // The component's own disabled prop disables the switch.
     const disabledNodes = collect(PhysicsPaintAutoColorButton({ disabled: true }));
-    expect(autoColorSwitch(disabledNodes).props?.disabled).toBe(true);
-    expect(revealSwitch(disabledNodes).props?.disabled).toBe(true);
+    expect(modeSwitch(disabledNodes).props?.disabled).toBe(true);
   });
 
-  it('turning reveal OFF re-enables every Auto-color control', () => {
-    setAquarelleAutoColorEnabled(true);
+  it('flipping back to Auto-color by click re-enables every option', () => {
+    setAquarelleAutoColorEnabled(false);
     setAquarellePhotoRevealEnabled(true);
     setAquarelleAutoColorMenuOpen(true);
-    setAquarellePhotoRevealEnabled(false);
     const nodes = collect(PhysicsPaintAutoColorButton({ disabled: false }));
-    expect(autoColorSwitch(nodes).props?.disabled).toBe(false);
-    expect(revealSwitch(nodes).props?.disabled).toBe(false);
-    for (const button of segmentedButtons(nodes)) expect(button.props?.disabled).toBe(false);
-    const slider = nodes.find((node) => node.props?.ariaLabel === 'Auto-color re-sample distance');
+    (modeSwitch(nodes).props?.onClick as () => void)();
+    expect(aquarellePhotoRevealEnabled.peek()).toBe(false);
+    const after = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+    const mode = modeSwitch(after);
+    expect(mode.props?.['aria-checked']).toBe('false');
+    expect(mode.props?.disabled).toBe(false);
+    for (const button of segmentedButtons(after)) expect(button.props?.disabled).toBe(false);
+    const slider = after.find((node) => node.props?.ariaLabel === 'Auto-color re-sample distance');
     expect(slider!.props?.disabled).toBe(false);
   });
 
-  it('the switch rows render only while the menu is open and the trigger keeps the qi8 reveal cue', () => {
+  it('the closed menu renders no role="switch" node and no label span; the trigger keeps the qi8 reveal cue', () => {
     const closed = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+    expect(closed.some((node) => node.props?.role === 'switch')).toBe(false);
     expect(
       closed.some(
         (node) =>
           node.type === 'span' &&
-          node.props?.class === 'physics-paint-photo-reference-switch-label' &&
-          textOf(node) === 'Photo reveal',
+          node.props?.class === 'physics-paint-photo-reference-mode-switch-label',
       ),
     ).toBe(false);
-    expect(closed.some((node) => node.props?.role === 'switch')).toBe(false);
 
     setAquarelleAutoColorMenuOpen(true);
     const open = collect(PhysicsPaintAutoColorButton({ disabled: false }));
-    expect(switches(open).length).toBe(2);
-    (revealSwitch(open).props?.onClick as () => void)();
+    expect(switches(open).length).toBe(1);
+    (modeSwitch(open).props?.onClick as () => void)();
     expect(aquarellePhotoRevealEnabled.peek()).toBe(true);
     const after = collect(PhysicsPaintAutoColorButton({ disabled: false }));
     const trigger = triggerButton(after);
@@ -634,22 +713,23 @@ describe('quick 261228-fmr Photo reveal toggle row', () => {
     );
   });
 
-  it('pins the switch markup and the disabled || reveal law in the component source', () => {
+  it('pins the one mode-switch markup, the flip law and the disabled || reveal law in the component source', () => {
     expect(COMPONENT_SOURCE).toContain('role="switch"');
     expect(COMPONENT_SOURCE).toContain('aria-checked');
-    expect(COMPONENT_SOURCE).toContain('physics-paint-photo-reference-switch');
-    expect(COMPONENT_SOURCE).toContain('physics-paint-photo-reference-switch-track');
-    expect(COMPONENT_SOURCE).toContain('physics-paint-photo-reference-switch-knob');
-    expect(COMPONENT_SOURCE).toContain('physics-paint-photo-reference-switch-label');
-    expect(COMPONENT_SOURCE).toContain(
-      '<span class="physics-paint-photo-reference-switch-label">Auto-color</span>',
-    );
-    expect(COMPONENT_SOURCE).toContain(
-      '<span class="physics-paint-photo-reference-switch-label">Photo reveal</span>',
-    );
-    expect(COMPONENT_SOURCE).toContain('toggleAquarellePhotoReveal');
+    expect(COMPONENT_SOURCE).toContain('physics-paint-photo-reference-mode-switch');
+    expect(COMPONENT_SOURCE).toContain('physics-paint-photo-reference-mode-switch-label');
+    expect(COMPONENT_SOURCE).toContain('physics-paint-photo-reference-mode-switch-knob');
+    expect(COMPONENT_SOURCE).toContain("{reveal ? 'Photo reveal' : 'Auto-color'}");
+    expect(COMPONENT_SOURCE).toContain('setAquarellePhotoRevealEnabled(true)');
+    expect(COMPONENT_SOURCE).toContain('setAquarelleAutoColorEnabled(true)');
+    expect(COMPONENT_SOURCE).toContain('persistAquarelleAutoColor()');
     expect(COMPONENT_SOURCE).toContain('disabled={disabled || reveal}');
     expect(COMPONENT_SOURCE).toContain('disabled={disabled || reveal || unavailable}');
+    expect((COMPONENT_SOURCE.match(/role="switch"/g) ?? []).length, 'ONE mode switch').toBe(1);
     expect(COMPONENT_SOURCE).not.toContain('type="checkbox"');
+    // The two-row switch classes and the toggle helper are gone.
+    expect(COMPONENT_SOURCE).not.toContain('physics-paint-photo-reference-switch');
+    expect(COMPONENT_SOURCE).not.toContain('-switch-track');
+    expect(COMPONENT_SOURCE).not.toContain('toggleAquarellePhotoReveal');
   });
 });
