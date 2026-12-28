@@ -49,4 +49,18 @@ describe('bake photo compositor wiring', () => {
     expect(source.match(/const resolvePhotoImage = \(sourceRef: string\) => \{/g)).toHaveLength(2);
     expect(source.match(/resolveImage: resolvePhotoImage/g)).toHaveLength(4);
   });
+
+  it('quick 261228-qv5: both photoBaseRaster wrappers apply the reveal opacity override and conditionally split the pickup raster', () => {
+    expect(source).toMatch(
+      /import \{ applyPhotoRevealOpacity, resolvePhotoReferencePlacementAt \} from '\.\.\/view\/aquarellePhotoSource';/,
+    );
+    expect(source).toMatch(/import \{ aquarellePhotoRevealOpacity \} from '\.\.\/view\/aquarelleAutoColor';/);
+    expect(
+      source.split('photoBaseRasterBuilder(applyPhotoRevealOpacity(placements, aquarellePhotoRevealOpacity.peek()))')
+        .length - 1,
+    ).toBe(2);
+    expect(source.match(/photoBasePickupRaster:/g)).toHaveLength(2);
+    expect(source.match(/photoBaseRasterBuilder\(placements\)/g)).toHaveLength(2);
+    expect(source.match(/\.\.\.\(aquarellePhotoRevealOpacity\.peek\(\) !== null/g)).toHaveLength(2);
+  });
 });

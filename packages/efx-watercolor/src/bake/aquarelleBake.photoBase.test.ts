@@ -963,3 +963,117 @@ describe('aquarelleBake photoBaseReference seam (quick 261228-jgk)', () => {
     expect(spy.calls).toHaveLength(0)
   })
 })
+
+describe('aquarelleBake photoBasePickupRaster split (quick 261228-qv5)', () => {
+  const PICKUP_SENTINEL = { pickup: true } as unknown as HTMLCanvasElement
+
+  it('binds setUnderlay(pickup, false) with the pickup raster and setPhotoBase with the reveal raster, before the stroke replays', async () => {
+    for (const frameCount of [undefined, 1] as const) {
+      const { adapter, timeline, underlayCalls } = makeFakeAdapter()
+      const photoBaseCalls: unknown[] = []
+      withUnderlaySeam(adapter, timeline, underlayCalls, photoBaseCalls)
+      const photo = makePhoto({ recordedOrder: 100 })
+      const stroke = makeStroke({ mutationId: 1, timestamp: frameCount === 1 ? 0 : 1000 })
+      const rasterSpy = makeRasterSpy(SENTINEL)
+      const pickupSpy = makeRasterSpy(PICKUP_SENTINEL)
+      const bake = createAquarelleBake(adapter, {
+        encodeWebp: async () => new Uint8Array([1]),
+        width: 8,
+        height: 8,
+        ...(frameCount === undefined ? {} : { frameCount }),
+        photoBaseRaster: rasterSpy.fn,
+        photoBasePickupRaster: pickupSpy.fn,
+      })
+      const result = await bake.bake([photo, stroke])
+      expect(result.ok, String(frameCount)).toBe(true)
+      expect(rasterSpy.calls, String(frameCount)).toHaveLength(1)
+      expect(pickupSpy.calls, String(frameCount)).toHaveLength(1)
+      expect(pickupSpy.calls[0], String(frameCount)).toEqual([photo])
+      expect(photoBaseCalls, String(frameCount)).toEqual([null, SENTINEL])
+      expect(
+        underlayCalls.map((call) => [call.source, call.basePickup]),
+        String(frameCount),
+      ).toEqual([
+        [null, undefined],
+        [PICKUP_SENTINEL, false],
+      ])
+      const bindIndex = timeline.indexOf('underlay:other:false')
+      expect(bindIndex, String(frameCount)).toBeGreaterThanOrEqual(0)
+      expect(timeline[bindIndex + 1], String(frameCount)).toBe('photoBase:sentinel')
+      const replayIndex = timeline.findIndex(
+        (entry) => entry === 'apply' || entry.startsWith('feed:'),
+      )
+      expect(replayIndex, String(frameCount)).toBeGreaterThan(bindIndex)
+    }
+  })
+
+  it('a null pickup skips the underlay bind while setPhotoBase still binds the reveal raster', async () => {
+    for (const frameCount of [undefined, 1] as const) {
+      const { adapter, timeline, underlayCalls } = makeFakeAdapter()
+      const photoBaseCalls: unknown[] = []
+      withUnderlaySeam(adapter, timeline, underlayCalls, photoBaseCalls)
+      const photo = makePhoto({ recordedOrder: 100 })
+      const stroke = makeStroke({ mutationId: 1, timestamp: frameCount === 1 ? 0 : 1000 })
+      const pickupSpy = makeRasterSpy(null)
+      const bake = createAquarelleBake(adapter, {
+        encodeWebp: async () => new Uint8Array([1]),
+        width: 8,
+        height: 8,
+        ...(frameCount === undefined ? {} : { frameCount }),
+        photoBaseRaster: makeRasterSpy(SENTINEL).fn,
+        photoBasePickupRaster: pickupSpy.fn,
+      })
+      const result = await bake.bake([photo, stroke])
+      expect(result.ok, String(frameCount)).toBe(true)
+      expect(pickupSpy.calls, String(frameCount)).toHaveLength(1)
+      // Only the bake-start null clear — no underlay bind for the placement.
+      expect(underlayCalls.map((call) => call.source), String(frameCount)).toEqual([null])
+      expect(photoBaseCalls, String(frameCount)).toEqual([null, SENTINEL])
+      expect(timeline.includes('underlay:other:false'), String(frameCount)).toBe(false)
+    }
+  })
+
+  it('option absent keeps the shipped single-raster bind (same raster object to both seams)', async () => {
+    for (const frameCount of [undefined, 1] as const) {
+      const { adapter, timeline, underlayCalls } = makeFakeAdapter()
+      const photoBaseCalls: unknown[] = []
+      withUnderlaySeam(adapter, timeline, underlayCalls, photoBaseCalls)
+      const photo = makePhoto({ recordedOrder: 100 })
+      const stroke = makeStroke({ mutationId: 1, timestamp: frameCount === 1 ? 0 : 1000 })
+      const bake = createAquarelleBake(adapter, {
+        encodeWebp: async () => new Uint8Array([1]),
+        width: 8,
+        height: 8,
+        ...(frameCount === undefined ? {} : { frameCount }),
+        photoBaseRaster: makeRasterSpy(SENTINEL).fn,
+      })
+      const result = await bake.bake([photo, stroke])
+      expect(result.ok, String(frameCount)).toBe(true)
+      expect(underlayCalls.filter((call) => call.source !== null), String(frameCount)).toEqual([
+        { source: SENTINEL, basePickup: false },
+      ])
+      expect(photoBaseCalls, String(frameCount)).toEqual([null, SENTINEL])
+    }
+  })
+
+  it('photoBasePickupRaster without photoBaseRaster fails closed on both paths', async () => {
+    for (const frameCount of [undefined, 1] as const) {
+      const { adapter, timeline, underlayCalls } = makeFakeAdapter()
+      withUnderlaySeam(adapter, timeline, underlayCalls)
+      const bake = createAquarelleBake(adapter, {
+        encodeWebp: async () => new Uint8Array([1]),
+        width: 8,
+        height: 8,
+        ...(frameCount === undefined ? {} : { frameCount }),
+        photoBasePickupRaster: () => SENTINEL,
+      })
+      const result = await bake.bake([makePhoto({ recordedOrder: 100 }), makeStroke({ mutationId: 1, timestamp: 1000 })])
+      expect(result.ok, String(frameCount)).toBe(false)
+      if (result.ok) continue
+      expect(result.reason, String(frameCount)).toBe('failed')
+      const message = String(result.cause instanceof Error ? result.cause.message : result.cause)
+      expect(message, String(frameCount)).toContain('precondition')
+      expect(message, String(frameCount)).toContain('photoBasePickupRaster needs the photoBaseRaster option')
+    }
+  })
+})

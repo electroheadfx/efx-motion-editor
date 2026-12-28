@@ -272,6 +272,21 @@ export interface AquarelleBakeOptions {
     | null
     | Promise<HTMLCanvasElement | HTMLImageElement | null>
   /**
+   * quick 261228-qv5: the compositing-opacity raster for the 261227-e2b
+   * Blend-over-photo pickup while the app overrides the reveal photo-base
+   * opacity. When supplied, `setUnderlay(pickup, false)` receives this raster
+   * and `setPhotoBase` receives the `photoBaseRaster` result; absent → the
+   * shipped single-raster bind. Requires `photoBaseRaster` (fail-closed
+   * precondition).
+   */
+  photoBasePickupRaster?: (
+    placements: readonly AquarellePhotoSourcePlacement[],
+  ) =>
+    | HTMLCanvasElement
+    | HTMLImageElement
+    | null
+    | Promise<HTMLCanvasElement | HTMLImageElement | null>
+  /**
    * quick 261228-jgk: the document photo reference as the photo-print source,
    * resolved at the stroke's frame (`startFrameOf`). A `photoPrint` stroke
    * binds `[reference]` when the resolver returns one; null falls back to the
@@ -691,6 +706,12 @@ export function createAquarelleBake(
     // photo-print reveal's photo base — fail closed, never a silent option drop.
     if (options.photoBaseRaster && typeof seams.setPhotoBase !== 'function') {
       failure.record('precondition', -1, new Error('photoBaseRaster needs the setPhotoBase adapter seam'))
+      return { ok: false, reason: 'failed', cause: failure.cause() }
+    }
+    // quick 261228-qv5: the pickup split is meaningless without the reveal
+    // raster — fail closed rather than silently dropping the option.
+    if (options.photoBasePickupRaster && !options.photoBaseRaster) {
+      failure.record('precondition', -1, new Error('photoBasePickupRaster needs the photoBaseRaster option'))
       return { ok: false, reason: 'failed', cause: failure.cause() }
     }
 
@@ -1135,7 +1156,15 @@ export function createAquarelleBake(
       const raster = await options.photoBaseRaster(pending)
       state.photoBase.signature = signature
       if (raster != null) {
-        seams.setUnderlay!(raster, false)
+        if (options.photoBasePickupRaster) {
+          // quick 261228-qv5: the Blend-over-photo pickup keeps the
+          // compositing-opacity raster while setPhotoBase gets the overridden
+          // reveal raster.
+          const pickup = await options.photoBasePickupRaster(pending)
+          if (pickup != null) seams.setUnderlay!(pickup, false)
+        } else {
+          seams.setUnderlay!(raster, false)
+        }
         seams.setPhotoBase!(raster)
       }
     }
@@ -1490,6 +1519,12 @@ export function createAquarelleBake(
         failure.record('precondition', -1, new Error('photoBaseRaster needs the setPhotoBase adapter seam'))
         return { ok: false, reason: 'failed', cause: failure.cause() }
       }
+      // quick 261228-qv5: the pickup split is meaningless without the reveal
+      // raster — fail closed rather than silently dropping the option.
+      if (options.photoBasePickupRaster && !options.photoBaseRaster) {
+        failure.record('precondition', -1, new Error('photoBasePickupRaster needs the photoBaseRaster option'))
+        return { ok: false, reason: 'failed', cause: failure.cause() }
+      }
       // quick 261228-jgk: the frame-parameterized reference option needs an
       // explicit frameCount (the legacy path has no frame) — fail closed
       // rather than silently dropping the option.
@@ -1583,7 +1618,15 @@ export function createAquarelleBake(
           if (photoBasePending && options.photoBaseRaster) {
             const raster = await options.photoBaseRaster(photoBasePending)
             if (raster != null) {
-              photoBaseSeam.setUnderlay!(raster, false)
+              if (options.photoBasePickupRaster) {
+                // quick 261228-qv5: the Blend-over-photo pickup keeps the
+                // compositing-opacity raster while setPhotoBase gets the
+                // overridden reveal raster.
+                const pickup = await options.photoBasePickupRaster(photoBasePending)
+                if (pickup != null) photoBaseSeam.setUnderlay!(pickup, false)
+              } else {
+                photoBaseSeam.setUnderlay!(raster, false)
+              }
               photoBaseSeam.setPhotoBase!(raster)
             }
           }

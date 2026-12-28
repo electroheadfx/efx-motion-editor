@@ -84,8 +84,8 @@ import {
 import { libraryRowFor } from '../../../stores/aquarelleBrushCatalog';
 import { physicPaintStore, physicPaintVersion } from '../../../stores/physicPaintStore';
 import { efxPaintVersion } from '../../../stores/efxPaintStore';
-import { aquarellePhotoRevealEnabled } from '../view/aquarelleAutoColor';
-import { resolvePhotoReferencePlacementAt } from '../view/aquarellePhotoSource';
+import { aquarellePhotoRevealEnabled, aquarellePhotoRevealOpacity } from '../view/aquarelleAutoColor';
+import { applyPhotoRevealOpacity, resolvePhotoReferencePlacementAt } from '../view/aquarellePhotoSource';
 import { createAquarellePhotoBaseRaster } from '../roto/physicsPaintPhotoPlacementBake';
 import { aquarelleSelectMode } from '../view/aquarelleStrokeSelection';
 import { aquarellePickerActive } from '../view/aquarelleColorPicker';
@@ -1249,6 +1249,7 @@ export function AquarelleCanvasLayer(props: {
     const syncPhotoBase = () => {
       const frame = getPlayFrameRef.current();
       const reveal = aquarellePhotoRevealEnabled.value;
+      const photoOpacity = aquarellePhotoRevealOpacity.value;
       const revision = aquarelleStrokesRevision.value;
       const version = physicPaintVersion.value;
       const referenceVersion = efxPaintVersion.value;
@@ -1273,7 +1274,9 @@ export function AquarelleCanvasLayer(props: {
             ':' +
             width +
             'x' +
-            height;
+            height +
+            ':' +
+            (photoOpacity ?? 'follow');
       if (key === appliedPhotoBaseKey) return;
       appliedPhotoBaseKey = key;
       if (gate === 'off') {
@@ -1295,7 +1298,7 @@ export function AquarelleCanvasLayer(props: {
         },
         { width, height },
       );
-      engine.setPhotoBase(builder(placements));
+      engine.setPhotoBase(builder(applyPhotoRevealOpacity(placements, photoOpacity)));
     };
     syncPhotoBase();
 

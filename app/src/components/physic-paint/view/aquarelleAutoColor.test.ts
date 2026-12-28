@@ -7,8 +7,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const prefsBridge = vi.hoisted(() => ({
-  load: vi.fn<() => Promise<{ enabled: boolean; gridPx: 2 | 4 | 16; source: 'canvas' | 'photo'; resamplePx: number }>>(),
-  save: vi.fn<(prefs: { enabled: boolean; gridPx: 2 | 4 | 16; source: 'canvas' | 'photo'; resamplePx: number }) => Promise<void>>(),
+  load: vi.fn<() => Promise<{ enabled: boolean; gridPx: 2 | 4 | 16; source: 'canvas' | 'photo'; resamplePx: number; photoRevealOpacity: number | null }>>(),
+  save: vi.fn<(prefs: { enabled: boolean; gridPx: 2 | 4 | 16; source: 'canvas' | 'photo'; resamplePx: number; photoRevealOpacity: number | null }) => Promise<void>>(),
 }));
 
 vi.mock('../../../lib/paintPreferences', async (importOriginal) => {
@@ -28,6 +28,7 @@ import {
   aquarelleAutoColorSource,
   aquarelleColorMode,
   aquarellePhotoRevealEnabled,
+  aquarellePhotoRevealOpacity,
   autoColorResampleDue,
   cycleAquarelleColorMode,
   hydrateAquarelleAutoColorOnce,
@@ -38,6 +39,7 @@ import {
   setAquarelleAutoColorResamplePx,
   setAquarelleAutoColorSource,
   setAquarellePhotoRevealEnabled,
+  setAquarellePhotoRevealOpacity,
 } from './aquarelleAutoColor';
 
 beforeEach(() => {
@@ -48,17 +50,19 @@ beforeEach(() => {
   setAquarelleAutoColorGridPx(4);
   setAquarelleAutoColorSource('canvas');
   setAquarelleAutoColorResamplePx(0);
+  setAquarellePhotoRevealOpacity(null);
 });
 
 describe('aquarelleAutoColor hydration + persistence (WR-01)', () => {
   it('hydrates once — a second call never re-reads or overwrites a newer toggle', async () => {
-    prefsBridge.load.mockResolvedValue({ enabled: true, gridPx: 16, source: 'photo', resamplePx: 60 });
+    prefsBridge.load.mockResolvedValue({ enabled: true, gridPx: 16, source: 'photo', resamplePx: 60, photoRevealOpacity: 60 });
     await hydrateAquarelleAutoColorOnce();
     expect(prefsBridge.load).toHaveBeenCalledTimes(1);
     expect(aquarelleAutoColorEnabled.peek()).toBe(true);
     expect(aquarelleAutoColorGridPx.peek()).toBe(16);
     expect(aquarelleAutoColorSource.peek()).toBe('photo');
     expect(aquarelleAutoColorResamplePx.peek()).toBe(60);
+    expect(aquarellePhotoRevealOpacity.peek()).toBe(60);
 
     setAquarelleAutoColorEnabled(false);
     setAquarelleAutoColorSource('canvas');
@@ -72,7 +76,7 @@ describe('aquarelleAutoColor hydration + persistence (WR-01)', () => {
     vi.resetModules();
     prefsBridge.load.mockReset();
     prefsBridge.load.mockRejectedValueOnce(new Error('store offline'));
-    prefsBridge.load.mockResolvedValueOnce({ enabled: true, gridPx: 16, source: 'photo', resamplePx: 60 });
+    prefsBridge.load.mockResolvedValueOnce({ enabled: true, gridPx: 16, source: 'photo', resamplePx: 60, photoRevealOpacity: 60 });
     const fresh = await import('./aquarelleAutoColor');
 
     await expect(fresh.hydrateAquarelleAutoColorOnce()).rejects.toThrow('store offline');
@@ -84,6 +88,7 @@ describe('aquarelleAutoColor hydration + persistence (WR-01)', () => {
     expect(fresh.aquarelleAutoColorGridPx.peek()).toBe(16);
     expect(fresh.aquarelleAutoColorSource.peek()).toBe('photo');
     expect(fresh.aquarelleAutoColorResamplePx.peek()).toBe(60);
+    expect(fresh.aquarellePhotoRevealOpacity.peek()).toBe(60);
   });
 
   it('serializes saves — the second write starts only after the first resolves', async () => {
@@ -131,7 +136,7 @@ describe('deactivateAquarelleAutoColorForManualPick (quick 261218-qrc)', () => {
     (deactivate as () => void)();
     expect(fresh.aquarelleAutoColorEnabled.peek()).toBe(false);
     await vi.waitFor(() => expect(prefsBridge.save).toHaveBeenCalledTimes(1));
-    expect(prefsBridge.save).toHaveBeenCalledWith({ enabled: false, gridPx: 16, source: 'photo', resamplePx: 0 });
+    expect(prefsBridge.save).toHaveBeenCalledWith({ enabled: false, gridPx: 16, source: 'photo', resamplePx: 0, photoRevealOpacity: null });
   });
 
   it('is a no-op while Auto-color is already OFF', async () => {
@@ -184,7 +189,7 @@ describe('deactivateAquarelleAutoColorForManualPick (quick 261218-qrc)', () => {
     expect(fresh.aquarellePhotoRevealEnabled.peek()).toBe(false);
     expect(fresh.aquarelleAutoColorEnabled.peek()).toBe(false);
     await vi.waitFor(() => expect(prefsBridge.save).toHaveBeenCalledTimes(1));
-    expect(prefsBridge.save).toHaveBeenCalledWith({ enabled: false, gridPx: 16, source: 'photo', resamplePx: 0 });
+    expect(prefsBridge.save).toHaveBeenCalledWith({ enabled: false, gridPx: 16, source: 'photo', resamplePx: 0, photoRevealOpacity: null });
   });
 });
 
@@ -257,7 +262,7 @@ describe('aquarelleAutoColorResamplePx + autoColorResampleDue (quick 261227-ikj)
     setAquarelleAutoColorResamplePx(60);
     persistAquarelleAutoColor();
     await vi.waitFor(() => expect(prefsBridge.save).toHaveBeenCalledTimes(1));
-    expect(prefsBridge.save).toHaveBeenCalledWith({ enabled: false, gridPx: 4, source: 'canvas', resamplePx: 60 });
+    expect(prefsBridge.save).toHaveBeenCalledWith({ enabled: false, gridPx: 4, source: 'canvas', resamplePx: 60, photoRevealOpacity: null });
   });
 
   it('autoColorResampleDue is the pure distance trigger', () => {
@@ -339,14 +344,14 @@ describe('aquarellePhotoRevealEnabled (quick 261227-qi8)', () => {
     expect(aquarelleAutoColorEnabled.peek()).toBe(true);
     expect(aquarelleColorMode()).toBe('auto');
     await vi.waitFor(() => expect(prefsBridge.save).toHaveBeenCalledTimes(1));
-    expect(prefsBridge.save).toHaveBeenLastCalledWith({ enabled: true, gridPx: 4, source: 'canvas', resamplePx: 0 });
+    expect(prefsBridge.save).toHaveBeenLastCalledWith({ enabled: true, gridPx: 4, source: 'canvas', resamplePx: 0, photoRevealOpacity: null });
     // auto -> normal: clears + persists Auto-color.
     cycleAquarelleColorMode();
     expect(aquarelleAutoColorEnabled.peek()).toBe(false);
     expect(aquarellePhotoRevealEnabled.peek()).toBe(false);
     expect(aquarelleColorMode()).toBe('normal');
     await vi.waitFor(() => expect(prefsBridge.save).toHaveBeenCalledTimes(2));
-    expect(prefsBridge.save).toHaveBeenLastCalledWith({ enabled: false, gridPx: 4, source: 'canvas', resamplePx: 0 });
+    expect(prefsBridge.save).toHaveBeenLastCalledWith({ enabled: false, gridPx: 4, source: 'canvas', resamplePx: 0, photoRevealOpacity: null });
     // normal -> photo again: the cycle closes.
     cycleAquarelleColorMode();
     expect(aquarellePhotoRevealEnabled.peek()).toBe(true);
@@ -409,6 +414,62 @@ describe('aquarellePhotoRevealEnabled (quick 261227-qi8)', () => {
     setAquarellePhotoRevealEnabled(true);
     persistAquarelleAutoColor();
     await vi.waitFor(() => expect(prefsBridge.save).toHaveBeenCalledTimes(1));
-    expect(prefsBridge.save).toHaveBeenCalledWith({ enabled: false, gridPx: 4, source: 'canvas', resamplePx: 0 });
+    expect(prefsBridge.save).toHaveBeenCalledWith({ enabled: false, gridPx: 4, source: 'canvas', resamplePx: 0, photoRevealOpacity: null });
+  });
+});
+
+// Quick 261228-qv5 — the paint-only photo-reveal opacity override: persisted
+// pref signal, compare-then-write setter, hydrated and persisted with the
+// other Auto-color prefs.
+describe('aquarellePhotoRevealOpacity (quick 261228-qv5)', () => {
+  it('defaults null and setAquarellePhotoRevealOpacity normalizes then compare-then-writes', async () => {
+    vi.resetModules();
+    const fresh = await import('./aquarelleAutoColor');
+    expect(fresh.aquarellePhotoRevealOpacity.peek()).toBeNull();
+    let writes = 0;
+    const unsubscribe = fresh.aquarellePhotoRevealOpacity.subscribe(() => {
+      writes += 1;
+    });
+    // subscribe() runs its effect once on registration — the baseline is the
+    // count AFTER subscribing; only a real value change may move it.
+    const baseline = writes;
+    try {
+      fresh.setAquarellePhotoRevealOpacity(33.6);
+      expect(fresh.aquarellePhotoRevealOpacity.peek()).toBe(34);
+      expect(writes - baseline, 'a real change notifies once').toBe(1);
+      fresh.setAquarellePhotoRevealOpacity(34);
+      expect(writes - baseline, 'a same-value write never notifies').toBe(1);
+      fresh.setAquarellePhotoRevealOpacity(999);
+      expect(fresh.aquarellePhotoRevealOpacity.peek()).toBe(100);
+      expect(writes - baseline, 'clamping to the max is a real change').toBe(2);
+      fresh.setAquarellePhotoRevealOpacity(999);
+      expect(writes - baseline, 'a same clamped value never notifies').toBe(2);
+      fresh.setAquarellePhotoRevealOpacity(-5);
+      expect(fresh.aquarellePhotoRevealOpacity.peek()).toBe(0);
+      fresh.setAquarellePhotoRevealOpacity(null);
+      expect(fresh.aquarellePhotoRevealOpacity.peek()).toBeNull();
+      expect(writes - baseline, 'returning to follow notifies once').toBe(4);
+      fresh.setAquarellePhotoRevealOpacity(null);
+      expect(writes - baseline, 'null -> null never notifies').toBe(4);
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  it('hydrateAquarelleAutoColorOnce applies prefs.photoRevealOpacity', async () => {
+    vi.resetModules();
+    prefsBridge.load.mockReset();
+    prefsBridge.load.mockResolvedValue({ enabled: false, gridPx: 4, source: 'canvas', resamplePx: 0, photoRevealOpacity: 60 });
+    const fresh = await import('./aquarelleAutoColor');
+    await fresh.hydrateAquarelleAutoColorOnce();
+    expect(fresh.aquarellePhotoRevealOpacity.peek()).toBe(60);
+  });
+
+  it('persistAquarelleAutoColor sends the 5-field object including photoRevealOpacity', async () => {
+    prefsBridge.save.mockResolvedValue(undefined);
+    setAquarellePhotoRevealOpacity(70);
+    persistAquarelleAutoColor();
+    await vi.waitFor(() => expect(prefsBridge.save).toHaveBeenCalledTimes(1));
+    expect(prefsBridge.save).toHaveBeenCalledWith({ enabled: false, gridPx: 4, source: 'canvas', resamplePx: 0, photoRevealOpacity: 70 });
   });
 });

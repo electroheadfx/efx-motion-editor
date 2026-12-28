@@ -85,12 +85,14 @@ export interface AutoColorPreferences {
   gridPx: AutoColorGridPx;
   source: AutoColorSource;
   resamplePx: number;
+  photoRevealOpacity: number | null;
 }
 
 const AUTO_COLOR_ENABLED_KEY = 'autoColorEnabled';
 const AUTO_COLOR_GRID_PX_KEY = 'autoColorGridPx';
 const AUTO_COLOR_SOURCE_KEY = 'autoColorSource';
 const AUTO_COLOR_RESAMPLE_PX_KEY = 'autoColorResamplePx';
+const AUTO_COLOR_PHOTO_REVEAL_OPACITY_KEY = 'photoRevealOpacity';
 
 export function normalizeAutoColorGridPx(value: unknown): AutoColorGridPx {
   return value === 2 || value === 4 || value === 16 ? value : AUTO_COLOR_GRID_PX_DEFAULT;
@@ -108,12 +110,26 @@ export function normalizeAutoColorResamplePx(value: unknown): number {
   return Math.min(AUTO_COLOR_RESAMPLE_PX_MAX, Math.max(0, Math.round(value)));
 }
 
+/**
+ * quick 261228-qv5: 0..100 integer percent, null = follow the compositing
+ * setup (the default). A non-number or non-finite value degrades to null.
+ */
+export function normalizeAutoColorPhotoRevealOpacity(value: unknown): number | null {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return null;
+  }
+  return Math.min(100, Math.max(0, Math.round(value)));
+}
+
 export async function loadAutoColorPreferences(): Promise<AutoColorPreferences> {
   const enabled = (await store.get<boolean>(AUTO_COLOR_ENABLED_KEY)) === true;
   const gridPx = normalizeAutoColorGridPx(await store.get<number>(AUTO_COLOR_GRID_PX_KEY));
   const source = normalizeAutoColorSource(await store.get<string>(AUTO_COLOR_SOURCE_KEY));
   const resamplePx = normalizeAutoColorResamplePx(await store.get<number>(AUTO_COLOR_RESAMPLE_PX_KEY));
-  return { enabled, gridPx, source, resamplePx };
+  const photoRevealOpacity = normalizeAutoColorPhotoRevealOpacity(
+    await store.get<number | null>(AUTO_COLOR_PHOTO_REVEAL_OPACITY_KEY),
+  );
+  return { enabled, gridPx, source, resamplePx, photoRevealOpacity };
 }
 
 export async function saveAutoColorPreferences(prefs: AutoColorPreferences): Promise<void> {
@@ -121,4 +137,8 @@ export async function saveAutoColorPreferences(prefs: AutoColorPreferences): Pro
   await store.set(AUTO_COLOR_GRID_PX_KEY, normalizeAutoColorGridPx(prefs.gridPx));
   await store.set(AUTO_COLOR_SOURCE_KEY, normalizeAutoColorSource(prefs.source));
   await store.set(AUTO_COLOR_RESAMPLE_PX_KEY, normalizeAutoColorResamplePx(prefs.resamplePx));
+  await store.set(
+    AUTO_COLOR_PHOTO_REVEAL_OPACITY_KEY,
+    normalizeAutoColorPhotoRevealOpacity(prefs.photoRevealOpacity),
+  );
 }

@@ -18,6 +18,14 @@
 //  document, a null `photoReference` track, an unresolved frame verdict
 //  or a non-finite / non-positive projectWidth yields null and the
 //  shipped recorded-placement law stands.
+//
+//  quick 261228-qv5 — the paint-only photo-reveal opacity override:
+//  `applyPhotoRevealOpacity` maps the reveal photo-base placements'
+//  opacity (reference AND recorded) to the override percent; the
+//  compositing keeps its own opacity (ghost, placement compositor/bake,
+//  H peek, Photo Reference dialog Opacity stay untouched).
+//  `photoRevealFollowOpacityPercent` resolves the compositing value the
+//  Photo opacity row shows while following.
 // ============================================================
 
 import type { AquarellePhotoSourcePlacement } from '@efxlab/efx-watercolor/payload';
@@ -74,4 +82,35 @@ export function resolvePhotoReferencePlacementAt(
   const verdict = physicPaintStore.getReferenceSourceFrameVerdict(layerId, frame);
   if (verdict === null) return null;
   return photoReferencePlacement(track, verdict.ref, projectWidth);
+}
+
+/**
+ * quick 261228-qv5 — the ONE shared pure override rule for the reveal
+ * photo base. `null` returns the placements unchanged (the same array, so
+ * the shipped law stays byte-identical); a set value copies every
+ * placement (reference or recorded) with opacity = clamp(override / 100,
+ * 0, 1), all other fields preserved, originals never mutated.
+ */
+export function applyPhotoRevealOpacity(
+  placements: readonly AquarellePhotoSourcePlacement[],
+  overridePercent: number | null,
+): readonly AquarellePhotoSourcePlacement[] {
+  if (overridePercent === null) return placements;
+  const opacity = Math.min(1, Math.max(0, overridePercent / 100));
+  return placements.map((placement) => ({ ...placement, opacity }));
+}
+
+/**
+ * quick 261228-qv5 — the compositing opacity percent the Photo opacity row
+ * shows while following: the reference placement's opacity percent rounded
+ * when one resolves, else the last recorded placement's, else null.
+ */
+export function photoRevealFollowOpacityPercent(
+  reference: AquarellePhotoSourcePlacement | null,
+  recorded: readonly AquarellePhotoSourcePlacement[],
+): number | null {
+  if (reference !== null) return Math.round(reference.opacity * 100);
+  const last = recorded[recorded.length - 1];
+  if (last === undefined) return null;
+  return Math.round(last.opacity * 100);
 }

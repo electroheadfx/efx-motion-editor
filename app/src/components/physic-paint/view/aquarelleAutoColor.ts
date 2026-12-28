@@ -10,6 +10,9 @@
 //  Quick 261218-qrc: a manual colour pick deactivates Auto-color
 //  (`deactivateAquarelleAutoColorForManualPick`); the dropdown open state is
 //  a transient signal (never persisted).
+//  Quick 261228-qv5: `aquarellePhotoRevealOpacity` — the paint-only
+//  photo-reveal opacity override (0..100 or null = follow), hydrated and
+//  persisted with the other Auto-color prefs.
 // ============================================================
 
 import { signal } from '@preact/signals';
@@ -22,6 +25,7 @@ import {
   AUTO_COLOR_SOURCE_VALUES,
   loadAutoColorPreferences,
   normalizeAutoColorGridPx,
+  normalizeAutoColorPhotoRevealOpacity,
   normalizeAutoColorResamplePx,
   normalizeAutoColorSource,
   saveAutoColorPreferences,
@@ -37,6 +41,7 @@ export {
   AUTO_COLOR_SOURCE_DEFAULT,
   AUTO_COLOR_SOURCE_VALUES,
   normalizeAutoColorGridPx,
+  normalizeAutoColorPhotoRevealOpacity,
   normalizeAutoColorResamplePx,
   normalizeAutoColorSource,
 };
@@ -50,6 +55,12 @@ export const aquarelleAutoColorSource = signal<AutoColorSource>(AUTO_COLOR_SOURC
 
 /** quick 261227-ikj: continuous re-sample distance in CSS px (0 = off, the default). */
 export const aquarelleAutoColorResamplePx = signal<number>(AUTO_COLOR_RESAMPLE_PX_DEFAULT);
+
+/**
+ * quick 261228-qv5: the paint-only photo-reveal opacity override in 0..100
+ * percent; null = follow the compositing setup (the default).
+ */
+export const aquarellePhotoRevealOpacity = signal<number | null>(null);
 
 export function setAquarelleAutoColorEnabled(next: boolean): void {
   // quick 261227-qi8: Auto-color ON returns to paint mode — clear the reveal
@@ -131,6 +142,12 @@ export function setAquarelleAutoColorResamplePx(next: number): void {
   aquarelleAutoColorResamplePx.value = normalized;
 }
 
+export function setAquarellePhotoRevealOpacity(next: number | null): void {
+  const normalized = normalizeAutoColorPhotoRevealOpacity(next);
+  if (aquarellePhotoRevealOpacity.peek() === normalized) return;
+  aquarellePhotoRevealOpacity.value = normalized;
+}
+
 /**
  * quick 261227-ikj: the pure distance trigger — true when a stroke is in
  * flight (non-null anchor), the distance is set (resamplePx > 0) and the
@@ -202,6 +219,7 @@ export function hydrateAquarelleAutoColorOnce(): Promise<void> {
       setAquarelleAutoColorGridPx(prefs.gridPx);
       setAquarelleAutoColorSource(prefs.source);
       setAquarelleAutoColorResamplePx(prefs.resamplePx);
+      setAquarellePhotoRevealOpacity(prefs.photoRevealOpacity);
     })
     .catch((loadError) => {
       hydration = null;
@@ -219,6 +237,7 @@ export function persistAquarelleAutoColor(): void {
     gridPx: aquarelleAutoColorGridPx.peek(),
     source: aquarelleAutoColorSource.peek(),
     resamplePx: aquarelleAutoColorResamplePx.peek(),
+    photoRevealOpacity: aquarellePhotoRevealOpacity.peek(),
   };
   saveQueue = saveQueue
     .then(() => saveAutoColorPreferences(prefs))

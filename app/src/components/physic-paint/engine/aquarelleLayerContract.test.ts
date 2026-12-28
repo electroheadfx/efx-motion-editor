@@ -802,7 +802,17 @@ describe('quick 261228-fmr live photo base (syncPhotoBase)', () => {
     expectSync('createAquarellePhotoBaseRaster(');
     expectSync('const bytes = physicPaintStore.getReferenceSourceBytes(sourceRef);');
     expectSync('return bytes ? physicPaintStore.getDecodedImage(bytes) : null;');
-    expectSync('engine.setPhotoBase(builder(placements));');
+    // quick 261228-qv5: the override is read in the tick, embedded in the key
+    // after height (a row change rebinds on the next tick) and applied to the
+    // placements fed to the builder.
+    expectSync('const photoOpacity = aquarellePhotoRevealOpacity.value;');
+    expectSync("(photoOpacity ?? 'follow')");
+    expectSync('engine.setPhotoBase(builder(applyPhotoRevealOpacity(placements, photoOpacity)));');
+    const heightAt = sync.indexOf('height');
+    const overrideAt = sync.indexOf('(photoOpacity');
+    expect(heightAt).toBeGreaterThan(-1);
+    expect(overrideAt).toBeGreaterThan(heightAt);
+    expect(overrideAt).toBeLessThan(sync.indexOf('if (key === appliedPhotoBaseKey) return;'));
     // The gate is never the session-only reveal toggle alone.
     expectSync("printStrokes.length > 0 ? 'script'");
     // Cumulative selectors only — never the frame-anchored peek/Apply selector.

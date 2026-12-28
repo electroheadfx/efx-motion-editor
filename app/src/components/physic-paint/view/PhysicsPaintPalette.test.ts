@@ -12,8 +12,8 @@ const mocks = vi.hoisted(() => ({
   saveFavoriteColors: vi.fn<(colors: string[]) => Promise<void>>(),
   saveRecentColors: vi.fn<(colors: string[]) => Promise<void>>(),
   saveHiddenPaletteColors: vi.fn<(colors: string[]) => Promise<void>>(),
-  loadAutoColorPreferences: vi.fn<() => Promise<{ enabled: boolean; gridPx: 2 | 4 | 16; source: 'canvas' | 'photo'; resamplePx: number }>>(),
-  saveAutoColorPreferences: vi.fn<(prefs: { enabled: boolean; gridPx: 2 | 4 | 16; source: 'canvas' | 'photo'; resamplePx: number }) => Promise<void>>(),
+  loadAutoColorPreferences: vi.fn<() => Promise<{ enabled: boolean; gridPx: 2 | 4 | 16; source: 'canvas' | 'photo'; resamplePx: number; photoRevealOpacity: number | null }>>(),
+  saveAutoColorPreferences: vi.fn<(prefs: { enabled: boolean; gridPx: 2 | 4 | 16; source: 'canvas' | 'photo'; resamplePx: number; photoRevealOpacity: number | null }) => Promise<void>>(),
   AUTO_COLOR_GRID_PX_VALUES: [2, 4, 16] as const,
   AUTO_COLOR_GRID_PX_DEFAULT: 4 as const,
   normalizeAutoColorGridPx: (value: unknown) => (value === 2 || value === 4 || value === 16 ? value : 4),
@@ -286,7 +286,7 @@ beforeEach(() => {
   mocks.saveFavoriteColors.mockResolvedValue();
   mocks.saveRecentColors.mockResolvedValue();
   mocks.saveHiddenPaletteColors.mockResolvedValue();
-  mocks.loadAutoColorPreferences.mockResolvedValue({ enabled: false, gridPx: 4, source: 'canvas', resamplePx: 0 });
+  mocks.loadAutoColorPreferences.mockResolvedValue({ enabled: false, gridPx: 4, source: 'canvas', resamplePx: 0, photoRevealOpacity: null });
   mocks.saveAutoColorPreferences.mockResolvedValue();
 });
 
