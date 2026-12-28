@@ -911,10 +911,12 @@ describe('drawDisplay picks the blended surface per texel (261206-gjh)', () => {
     expect((ENGINE.match(/this\.surfaceGain\(\)/g) ?? []).length).toBe(4)
     expectNotContains(ENGINE, 'uSolidGain')
     expectContains(ENGINE, '  SOLID_EMBOSS_REFERENCE,')
-    // Units 14 and 15 are bound in drawDisplay only (quick 261228-fmr adds the
-    // photo-print uPrintA/uPrintB binds on the same two units in bindGather).
-    expect((ENGINE.match(/bindTex\(14,/g) ?? []).length).toBe(2)
-    expect((ENGINE.match(/bindTex\(15,/g) ?? []).length).toBe(2)
+    // Units 14 and 15 have exactly four call sites: drawDisplay's uMarker /
+    // uLayerLaw; bindGather's photo-print uPrintA/uPrintB pair (quick
+    // 261228-fmr); drawStamp's and coverageDeposit's watercolor reveal print
+    // pair (quick 261228-moi).
+    expect((ENGINE.match(/bindTex\(14,/g) ?? []).length).toBe(4)
+    expect((ENGINE.match(/bindTex\(15,/g) ?? []).length).toBe(4)
   })
 
   it('binds uSolidLive and uLayerLaw on the layer surface arm only', () => {

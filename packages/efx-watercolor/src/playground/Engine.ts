@@ -1329,6 +1329,10 @@ export class WatercolorEngine {
     // Phase 64: outside the literal on purpose — scattering.test.ts pins that
     // literal's program count, and `programs` is a Record.
     this.programs.bodyCover = this.g.program(S.bodyCoverFS);
+    // quick 261228-moi: the Watercolor reveal's photo deposit twins of stamp /
+    // coverDeposit — same rule, outside the pinned literal (twenty-three stays).
+    this.programs.stampPhoto = this.g.program(S.stampPhotoFS);
+    this.programs.coverDepositPhoto = this.g.program(S.coverDepositPhotoFS);
     // 64-14: the coverage advect pass, same rule — outside the pinned literal.
     this.programs.advectCover = this.g.program(S.advectCoverFS);
     // 64-20 decision A: the capture-time clearance, same rule — outside the
@@ -5296,9 +5300,11 @@ export class WatercolorEngine {
       case 'blender':
       case 'brush': {
         const blend = s.tool === 'blender';
-        // quick 261228-fmr: a photo-print dab only runs for a surface-bristle
-        // response with a bound photo base — no photo, nothing deposited.
-        if (this.dabPhotoPrint && (!isSurfaceBristleResponse(this.brush) || !this.photoPrintBound())) break;
+        // quick 261228-moi: the reveal admits the Watercolor group beside the
+        // 8 Medium surface responses (Pen 1B stays excluded — neither a
+        // surface bristle response nor a watercolor response); no photo base
+        // → nothing for every response.
+        if (this.dabPhotoPrint && ((!isSurfaceBristleResponse(this.brush) && brushGroupOf(this.brush) !== 'watercolor') || !this.photoPrintBound())) break;
         // 261226-qeu: a Blend dab only runs for a surface-bristle response with
         // blendStrength > 0 on a woken sheet (hasPaint || wetPeak > 0).
         // 261227-e2b: a bound photo base (the only base present) also wakes
@@ -5750,11 +5756,17 @@ export class WatercolorEngine {
   private drawStamp(t: Target, x: number, y: number, r: number, angle: number, c0: number[], c1: number[], round: number, grain: number, grainThr: number) {
     const { gl, g } = this;
     const b = this.brush;
-    const p = this.programs.stamp;
+    // quick 261228-moi: a watercolor photoPrint dab (Body 0 additive stamp)
+    // deposits the photo colour through the dab's own footprint alpha.
+    const p = this.dabPhotoPrint && this.photoBaseTarget !== null ? this.programs.stampPhoto : this.programs.stamp;
     p.bind();
     this.bindFootprint(p, x, y, r, angle, round, grain, grainThr);
     gl.uniform4fv(p.u.uColor0, c0);
     gl.uniform4fv(p.u.uColor1, c1);
+    if (this.dabPhotoPrint && this.photoBaseTarget !== null) {
+      gl.uniform1i(p.u.uPrintA!, g.bindTex(14, this.photoBaseTarget.tex[0]!));
+      gl.uniform1i(p.u.uPrintB!, g.bindTex(15, this.photoBaseTarget.tex[1]!));
+    }
     g.draw(t, this.stampRect(x, y, r, t.w, t.h, Math.sqrt(1 + b.aspect * b.aspect) * 1.02));
   }
 
@@ -5976,9 +5988,15 @@ export class WatercolorEngine {
     g.draw(this.ink.read, rect);
     gl.disable(gl.BLEND);
     // 2) + C * a, with the dab's scattering added to the channel's S.
-    const d = this.programs.coverDeposit;
+    // quick 261228-moi: a watercolor photoPrint dab deposits the photo colour
+    // in place of the pigment through the dab's own coverage alpha.
+    const d = this.dabPhotoPrint && this.photoBaseTarget !== null ? this.programs.coverDepositPhoto : this.programs.coverDeposit;
     d.bind();
     this.bindFootprint(d, x, y, r, angle, 0, grain, grainThr);
+    if (this.dabPhotoPrint && this.photoBaseTarget !== null) {
+      gl.uniform1i(d.u.uPrintA!, g.bindTex(14, this.photoBaseTarget.tex[0]!));
+      gl.uniform1i(d.u.uPrintB!, g.bindTex(15, this.photoBaseTarget.tex[1]!));
+    }
     gl.uniform4f(d.u.uColor0, coeffs[0]!, coeffs[1]!, coeffs[2]!, coeffs[3]!);
     gl.uniform4f(d.u.uColor1, coeffs[4]!, coeffs[5]!, coeffs[6]!, scatter);
     gl.uniform1f(d.u.uAmount, amount);

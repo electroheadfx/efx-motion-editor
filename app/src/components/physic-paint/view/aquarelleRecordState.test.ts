@@ -10,6 +10,9 @@
 //  path edit and export — never by dropping the document.
 // ============================================================
 
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { toEngineParams } from '@efxlab/efx-watercolor';
 import type {
@@ -490,5 +493,43 @@ describe('quick 261228-fmr photo-base selectors', () => {
     expect(getAquarellePhotoPrintStrokesForFrame(5).includes(dry)).toBe(false);
     const s6 = timeline[timeline.length - 1]!;
     expect(getAquarellePhotoPrintStrokesForFrame(6)).toEqual([s6]);
+  });
+
+  it('reveal ON: a watercolor-response stroke records tool photoPrint and enters the frame list; the same stroke as brush does not', () => {
+    setAquarelleTool('watercolor');
+    setAquarellePhotoRevealEnabled(true);
+    try {
+      expect(aquarelleStrokeTool(), 'the recorded tool under reveal').toBe('photoPrint');
+      // quick 261228-moi: the stroke keeps the watercolor response id — the
+      // record gate reads the recorded TOOL, never the response id.
+      recordAquarelleStroke(10300, { ...strokeInput('photoPrint', 5), brushId: 'round' });
+      const printStrokes = getAquarellePhotoPrintStrokesForFrame(5);
+      expect(printStrokes).toHaveLength(1);
+      expect((printStrokes[0] as StudioStroke<AquarelleStrokePayload>).engine.tool).toBe('photoPrint');
+      expect((printStrokes[0] as StudioStroke<AquarelleStrokePayload>).engine.brushId).toBe('round');
+    } finally {
+      setAquarellePhotoRevealEnabled(false);
+    }
+    // The same watercolor stroke recorded with tool 'brush' never enters.
+    recordAquarelleStroke(10301, { ...strokeInput('brush', 5), brushId: 'round' });
+    const after = getAquarellePhotoPrintStrokesForFrame(5);
+    expect(after).toHaveLength(1);
+    expect(after.some((e) => (e as StudioStroke<AquarelleStrokePayload>).engine.tool === 'brush')).toBe(false);
+  });
+
+  it('the frame photoPrint selector is tool-based — filters .tool === photoPrint, no response-id read', () => {
+    const sourcePath = resolve(dirname(fileURLToPath(import.meta.url)), 'aquarelleRecordState.ts');
+    const source = readFileSync(sourcePath, 'utf8');
+    const start = source.indexOf('export function getAquarellePhotoPrintStrokesForFrame');
+    expect(start).toBeGreaterThanOrEqual(0);
+    const end = source.indexOf('export function removeAquarellePhotoPlacement', start);
+    expect(end).toBeGreaterThan(start);
+    const slice = source.slice(start, end);
+    expect(slice).toContain(".tool === 'photoPrint'");
+    expect(slice).not.toContain('brushId');
+    expect(slice).not.toContain('isSurfaceBristleResponse');
+    expect(slice).not.toContain('isBristleResponse');
+    expect(slice).not.toContain('brushGroupOf');
+    expect(slice).not.toContain('aquarellePhotoRevealEnabled');
   });
 });

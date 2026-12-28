@@ -819,6 +819,21 @@ describe('quick 261228-fmr live photo base (syncPhotoBase)', () => {
     expect(referenceAt).toBeLessThan(sync.indexOf('getRecordedAquarellePhotoEvents()'));
   });
 
+  it('quick 261228-moi: the record gate is tool-driven — the sync slice reads no response id', () => {
+    const start = layer.indexOf('let appliedPhotoBaseKey');
+    expect(start).toBeGreaterThan(layer.indexOf(keyCacheMarker));
+    const end = layer.indexOf('syncPhotoBase();', start);
+    expect(end).toBeGreaterThan(start);
+    const sync = layer.slice(start, end);
+    // The gate is the frame's recorded photoPrint tool list; the response id
+    // never enters the decision (the watercolor reveal binds by tool too).
+    expect(sync).toContain('const printStrokes = getAquarellePhotoPrintStrokesForFrame(frame);');
+    expect(sync.includes('brushId')).toBe(false);
+    expect(sync.includes('isSurfaceBristleResponse')).toBe(false);
+    expect(sync.includes('isBristleResponse')).toBe(false);
+    expect(sync.includes('brushGroupOf')).toBe(false);
+  });
+
   it('declares the layerId/projectWidth props and syncs their refs beside widthRef/heightRef', () => {
     const propsStart = layer.indexOf('export function AquarelleCanvasLayer(props: {');
     const propsEnd = layer.indexOf('}) {', propsStart);

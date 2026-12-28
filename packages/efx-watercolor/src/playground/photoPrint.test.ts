@@ -55,7 +55,12 @@ import {
   bristleMarkerPrintFS,
   bristleMarkerPrintOffsetCornerFS,
   bristleMarkerPrintOffsetFS,
+  coverDepositFS,
+  coverDepositPhotoFS,
+  stampFS,
+  stampPhotoFS,
 } from './shaders'
+import { BRUSH_PRESETS, brushGroupOf, isBristleResponse, isSurfaceBristleResponse } from './brushes'
 import {
   AQUARELLE_TOOLS,
   isAquarellePaintTool,
@@ -316,11 +321,78 @@ describe('photo-print marker variants (quick 261228-moi)', () => {
 })
 
 // ---------------------------------------------------------------------------
+// 2c. The watercolor print variants (quick 261228-moi) — stampPhotoFS and
+//     coverDepositPhotoFS, the Watercolor reveal's photo deposit twins
+// ---------------------------------------------------------------------------
+
+describe('photo-print watercolor deposit variants (quick 261228-moi)', () => {
+  const STAMP_PHOTO_UNIFORMS = 'uniform vec4 uColor0, uColor1;\nvoid main(){'
+  const STAMP_PHOTO_UNIFORMS_PHOTO =
+    'uniform vec4 uColor0, uColor1;\nuniform sampler2D uPrintA;\nuniform sampler2D uPrintB;\nvoid main(){'
+  const STAMP_PHOTO_OUTPUT = '  o0 = uColor0 * f;\n  o1 = uColor1 * f;'
+  const STAMP_PHOTO_OUTPUT_PHOTO =
+    '  float photoPresence = step(1.0 / 255.0, texture(uPrintB, vUv).a);\n' +
+    '  o0 = texture(uPrintA, vUv) * (f * photoPresence);\n' +
+    '  o1 = vec4(texture(uPrintB, vUv).rgb * (f * photoPresence), 0.0);'
+  const COVER_PHOTO_UNIFORMS = 'uniform float uAmount, uDensity;\nvoid main(){'
+  const COVER_PHOTO_UNIFORMS_PHOTO =
+    'uniform float uAmount, uDensity;\nuniform sampler2D uPrintA;\nuniform sampler2D uPrintB;\nvoid main(){'
+  const COVER_PHOTO_OUTPUT = '  o0 = uColor0 * a;\n  o1 = vec4(uColor1.rgb * a, uColor1.a * m);'
+  const COVER_PHOTO_OUTPUT_PHOTO =
+    '  float photoPresence = step(1.0 / 255.0, texture(uPrintB, vUv).a);\n' +
+    '  o0 = texture(uPrintA, vUv) * (a * photoPresence);\n' +
+    '  o1 = vec4(texture(uPrintB, vUv).rgb * (a * photoPresence), 0.0);'
+
+  it('stampPhotoFS is stampFS with ONLY the print sampler pair and photo output substituted', () => {
+    const derived = stampFS
+      .replace(STAMP_PHOTO_UNIFORMS, () => STAMP_PHOTO_UNIFORMS_PHOTO)
+      .replace(STAMP_PHOTO_OUTPUT, () => STAMP_PHOTO_OUTPUT_PHOTO)
+    expect(stampPhotoFS).toBe(derived)
+    expect(stampPhotoFS).toContain('uniform sampler2D uPrintA;')
+    expect(stampPhotoFS).toContain('uniform sampler2D uPrintB;')
+    expect(stampPhotoFS).toContain('float photoPresence = step(1.0 / 255.0, texture(uPrintB, vUv).a);')
+    expect(stampPhotoFS).toContain('o0 = texture(uPrintA, vUv) * (f * photoPresence);')
+    expect(stampPhotoFS).toContain('o1 = vec4(texture(uPrintB, vUv).rgb * (f * photoPresence), 0.0);')
+    // No printPress factor, no pressure uniform: the dab's own alpha is the
+    // image's alpha.
+    expect(stampPhotoFS).not.toContain('printPress')
+    expect(stampPhotoFS).not.toContain('uEdgePress')
+    expect(stampPhotoFS).not.toContain('uPressure')
+    // The shipped stampFS stays the pigment path.
+    expect(stampFS).toContain('o0 = uColor0 * f;')
+    expect(stampFS).toContain('o1 = uColor1 * f;')
+    expect(stampFS).not.toContain('uPrintA')
+  })
+
+  it('coverDepositPhotoFS is coverDepositFS with ONLY the print sampler pair and photo output substituted', () => {
+    const derived = coverDepositFS
+      .replace(COVER_PHOTO_UNIFORMS, () => COVER_PHOTO_UNIFORMS_PHOTO)
+      .replace(COVER_PHOTO_OUTPUT, () => COVER_PHOTO_OUTPUT_PHOTO)
+    expect(coverDepositPhotoFS).toBe(derived)
+    expect(coverDepositPhotoFS).toContain('uniform sampler2D uPrintA;')
+    expect(coverDepositPhotoFS).toContain('uniform sampler2D uPrintB;')
+    expect(coverDepositPhotoFS).toContain('float photoPresence = step(1.0 / 255.0, texture(uPrintB, vUv).a);')
+    expect(coverDepositPhotoFS).toContain('float a = uAmount * (1.0 - exp(-uDensity * m));')
+    expect(coverDepositPhotoFS).toContain('o0 = texture(uPrintA, vUv) * (a * photoPresence);')
+    expect(coverDepositPhotoFS).toContain('o1 = vec4(texture(uPrintB, vUv).rgb * (a * photoPresence), 0.0);')
+    // The 4th lane of o1 is zero (the photo carries no scattering).
+    expect(coverDepositPhotoFS).not.toMatch(/o1 = vec4\(texture\(uPrintB, vUv\)\.rgb \* \(a \* photoPresence\), [^0]/)
+    expect(coverDepositPhotoFS).not.toContain('printPress')
+    expect(coverDepositPhotoFS).not.toContain('uEdgePress')
+    expect(coverDepositPhotoFS).not.toContain('uPressure')
+    // The shipped coverDepositFS stays the pigment path.
+    expect(coverDepositFS).toContain('o0 = uColor0 * a;')
+    expect(coverDepositFS).toContain('o1 = vec4(uColor1.rgb * a, uColor1.a * m);')
+    expect(coverDepositFS).not.toContain('uPrintA')
+  })
+})
+
+// ---------------------------------------------------------------------------
 // 3. Engine wiring — the photoPrint tool, guard, gates, channel, binds
 // ---------------------------------------------------------------------------
 
 const PRINT_GUARD =
-  'if (this.dabPhotoPrint && (!isSurfaceBristleResponse(this.brush) || !this.photoPrintBound())) break;'
+  "if (this.dabPhotoPrint && ((!isSurfaceBristleResponse(this.brush) && brushGroupOf(this.brush) !== 'watercolor') || !this.photoPrintBound())) break;"
 const BLEND_GUARD =
   'if (blend && (!isSurfaceBristleResponse(this.brush) || P.blendStrength <= 0 || !(this.hasPaint || this.wetPeak > 0 || this.photoBaseBound()))) break;'
 const PRINT_BRANCH =
@@ -535,6 +607,107 @@ describe('photo-print Engine wiring', () => {
     const bindAt = relief.indexOf('this.bindGather(p,')
     expect(bindAt).toBeGreaterThanOrEqual(0)
     expect(relief.indexOf('gl.uniform1f(p.u.uEdgePress!, edgePress);')).toBeGreaterThan(bindAt)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 3c. Watercolor reveal wiring (quick 261228-moi) — the photo deposit twins
+// ---------------------------------------------------------------------------
+
+describe('photo-print watercolor reveal Engine wiring (quick 261228-moi)', () => {
+  it('registers stampPhoto and coverDepositPhoto after bodyCover, outside the pinned programs literal', () => {
+    expect(ENGINE_SOURCE).toContain('this.programs.stampPhoto = this.g.program(S.stampPhotoFS);')
+    expect(ENGINE_SOURCE).toContain('this.programs.coverDepositPhoto = this.g.program(S.coverDepositPhotoFS);')
+    const literal = sliceBetween(ENGINE_SOURCE, 'this.programs = {', '};')
+    expect(literal).toContain('stamp: this.g.program(S.stampFS),')
+    expect(literal).toContain('coverDeposit: this.g.program(S.coverDepositFS),')
+    expect(literal).not.toContain('stampPhoto')
+    expect(literal).not.toContain('coverDepositPhoto')
+    const bodyCoverAt = ENGINE_SOURCE.indexOf('this.programs.bodyCover = this.g.program(S.bodyCoverFS);')
+    const stampPhotoAt = ENGINE_SOURCE.indexOf('this.programs.stampPhoto = this.g.program(S.stampPhotoFS);')
+    const coverDepositPhotoAt = ENGINE_SOURCE.indexOf(
+      'this.programs.coverDepositPhoto = this.g.program(S.coverDepositPhotoFS);',
+    )
+    expect(bodyCoverAt).toBeGreaterThanOrEqual(0)
+    expect(stampPhotoAt).toBeGreaterThan(bodyCoverAt)
+    expect(coverDepositPhotoAt).toBeGreaterThan(stampPhotoAt)
+  })
+
+  it('drawStamp selects stampPhoto under dabPhotoPrint + photoBaseTarget and binds the print pair on units 14/15', () => {
+    const drawStamp = sliceBetween(ENGINE_SOURCE, 'private drawStamp(', 'private drawRelief(')
+    expect(drawStamp).toContain(
+      'const p = this.dabPhotoPrint && this.photoBaseTarget !== null ? this.programs.stampPhoto : this.programs.stamp;',
+    )
+    expect(drawStamp).toContain('if (this.dabPhotoPrint && this.photoBaseTarget !== null) {')
+    expect(drawStamp).toContain('gl.uniform1i(p.u.uPrintA!, g.bindTex(14, this.photoBaseTarget.tex[0]!));')
+    expect(drawStamp).toContain('gl.uniform1i(p.u.uPrintB!, g.bindTex(15, this.photoBaseTarget.tex[1]!));')
+    // The pigment path stays: colours bound either way, the draw lands last.
+    expect(drawStamp).toContain('gl.uniform4fv(p.u.uColor0, c0);')
+    expect(drawStamp).toContain('gl.uniform4fv(p.u.uColor1, c1);')
+    const bindAt = drawStamp.indexOf('if (this.dabPhotoPrint && this.photoBaseTarget !== null) {')
+    const drawAt = drawStamp.indexOf('g.draw(t, this.stampRect(')
+    expect(drawAt).toBeGreaterThan(bindAt)
+  })
+
+  it('coverageDeposit selects coverDepositPhoto under dabPhotoPrint + photoBaseTarget and binds the print pair on units 14/15', () => {
+    const deposit = sliceBetween(ENGINE_SOURCE, 'private coverageDeposit(', 'private brushWet(')
+    expect(deposit).toContain(
+      'const d = this.dabPhotoPrint && this.photoBaseTarget !== null ? this.programs.coverDepositPhoto : this.programs.coverDeposit;',
+    )
+    expect(deposit).toContain('if (this.dabPhotoPrint && this.photoBaseTarget !== null) {')
+    expect(deposit).toContain('gl.uniform1i(d.u.uPrintA!, g.bindTex(14, this.photoBaseTarget.tex[0]!));')
+    expect(deposit).toContain('gl.uniform1i(d.u.uPrintB!, g.bindTex(15, this.photoBaseTarget.tex[1]!));')
+    // The coefficient and amount/density binds stay on the selected program.
+    expect(deposit).toContain('gl.uniform4f(d.u.uColor0, coeffs[0]!, coeffs[1]!, coeffs[2]!, coeffs[3]!);')
+    expect(deposit).toContain('gl.uniform4f(d.u.uColor1, coeffs[4]!, coeffs[5]!, coeffs[6]!, scatter);')
+    expect(deposit).toContain('gl.uniform1f(d.u.uAmount, amount);')
+    expect(deposit).toContain('gl.uniform1f(d.u.uDensity, density);')
+  })
+
+  it('the print guard admits the watercolor group beside the eight surface responses; Pen 1B stays out', () => {
+    expect(ENGINE_SOURCE).toContain(PRINT_GUARD)
+    expect(PRINT_GUARD).toContain("brushGroupOf(this.brush) !== 'watercolor'")
+    const watercolorIds = [
+      'round',
+      'detail',
+      'rigger',
+      'flat',
+      'hake',
+      'filbert',
+      'mop',
+      'sponge',
+      'spatter',
+      'sumi',
+      'dagger',
+    ] as const
+    const byId = new Map(BRUSH_PRESETS.map((p) => [p.id, p]))
+    for (const id of watercolorIds) {
+      const preset = byId.get(id)
+      expect(preset, id).toBeDefined()
+      expect(preset!.group, id).toBe('watercolor')
+      expect(isSurfaceBristleResponse(preset!), id).toBe(false)
+      expect(isBristleResponse(preset!), id).toBe(false)
+      expect(!isSurfaceBristleResponse(preset!) && brushGroupOf(preset!) === 'watercolor', id).toBe(true)
+    }
+    expect(
+      BRUSH_PRESETS.filter((p) => brushGroupOf(p) === 'watercolor')
+        .map((p) => p.id)
+        .sort(),
+    ).toEqual([...watercolorIds].sort())
+    // Pen 1B is admitted by neither arm.
+    const pen = byId.get('pen')
+    expect(pen, 'pen').toBeDefined()
+    expect(isBristleResponse(pen!), 'pen').toBe(true)
+    expect(isSurfaceBristleResponse(pen!), 'pen').toBe(false)
+    expect(brushGroupOf(pen!), 'pen').not.toBe('watercolor')
+    expect(!isSurfaceBristleResponse(pen!) && brushGroupOf(pen!) === 'watercolor', 'pen').toBe(false)
+    // The eight surface responses keep their surface arm.
+    const surface = BRUSH_PRESETS.filter(isSurfaceBristleResponse)
+    expect(surface.length).toBe(8)
+    for (const p of surface) {
+      expect(brushGroupOf(p), p.id).toBe('acrylic')
+      expect(!isSurfaceBristleResponse(p) && brushGroupOf(p) === 'watercolor', p.id).toBe(false)
+    }
   })
 })
 

@@ -885,6 +885,62 @@ describe('aquarelleBake photoBaseReference seam (quick 261228-jgk)', () => {
     expect(composited).toHaveLength(0)
   })
 
+  it('quick 261228-moi: a watercolor-response photoPrint stroke binds the reference by tool (response-id-agnostic)', async () => {
+    const { adapter, timeline, underlayCalls } = makeFakeAdapter()
+    const photoBaseCalls: unknown[] = []
+    withUnderlaySeam(adapter, timeline, underlayCalls, photoBaseCalls)
+    const reference = makeSource()
+    const frames: number[] = []
+    // The stroke carries a watercolor response id — the record gate reads the
+    // recorded tool 'photoPrint' only.
+    const stroke = makeStroke({ tool: 'photoPrint', brushId: 'round', mutationId: 1, timestamp: 1000 })
+    const spy = makeRasterSpy()
+    const bake = createAquarelleBake(adapter, {
+      encodeWebp: async () => new Uint8Array([1]),
+      width: 8,
+      height: 8,
+      frameCount: 3,
+      photoBaseRaster: spy.fn,
+      photoBaseReference: (frame) => {
+        frames.push(frame)
+        return reference
+      },
+    })
+    const result = await bake.bake([stroke])
+    expect(result.ok).toBe(true)
+    expect(frames).toEqual([0])
+    expect(spy.calls).toHaveLength(1)
+    expect(spy.calls[0]).toEqual([reference])
+    expect(photoBaseCalls).toEqual([null, SENTINEL])
+  })
+
+  it('quick 261228-moi: a watercolor-response brush stroke never calls the resolver and binds no photo base', async () => {
+    const { adapter, timeline, underlayCalls } = makeFakeAdapter()
+    const photoBaseCalls: unknown[] = []
+    withUnderlaySeam(adapter, timeline, underlayCalls, photoBaseCalls)
+    const reference = makeSource()
+    let resolverCalls = 0
+    // Same watercolor response id, tool 'brush' — the tool-based gate excludes it.
+    const stroke = makeStroke({ tool: 'brush', brushId: 'round', mutationId: 1, timestamp: 1000 })
+    const spy = makeRasterSpy()
+    const bake = createAquarelleBake(adapter, {
+      encodeWebp: async () => new Uint8Array([1]),
+      width: 8,
+      height: 8,
+      frameCount: 3,
+      photoBaseRaster: spy.fn,
+      photoBaseReference: () => {
+        resolverCalls++
+        return reference
+      },
+    })
+    const result = await bake.bake([stroke])
+    expect(result.ok).toBe(true)
+    expect(resolverCalls).toBe(0)
+    expect(spy.calls).toHaveLength(0)
+    expect(photoBaseCalls.filter((call) => call === SENTINEL)).toHaveLength(0)
+  })
+
   it('the frame-less legacy bake rejects photoBaseReference fail-closed', async () => {
     const { adapter, timeline, underlayCalls } = makeFakeAdapter()
     withUnderlaySeam(adapter, timeline, underlayCalls)

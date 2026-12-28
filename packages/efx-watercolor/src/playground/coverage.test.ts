@@ -127,7 +127,12 @@ describe('the coverage composite', () => {
   it('runs three scissored draws in order — attenuate, deposit, union the coverage', () => {
     const body = COVERAGE_METHOD()
     expectContains(body, 'const c = this.programs.bodyCover;')
-    expectContains(body, 'const d = this.programs.coverDeposit;')
+    // quick 261228-moi: the watercolor reveal swaps in coverDepositPhoto under
+    // dabPhotoPrint + photoBaseTarget; the pigment program stays the fallback.
+    expectContains(
+      body,
+      'const d = this.dabPhotoPrint && this.photoBaseTarget !== null ? this.programs.coverDepositPhoto : this.programs.coverDeposit;',
+    )
     expectContains(body, 'const m = this.programs.coverMask;')
     expect(body.indexOf('this.programs.bodyCover')).toBeLessThan(body.indexOf('this.programs.coverDeposit'))
     expect(body.indexOf('this.programs.coverDeposit')).toBeLessThan(body.indexOf('this.programs.coverMask'))
@@ -146,6 +151,10 @@ describe('the coverage composite', () => {
     expectContains(body, 'gl.uniform4f(d.u.uColor0, coeffs[0]!, coeffs[1]!, coeffs[2]!, coeffs[3]!);')
     expectContains(body, 'gl.uniform4f(d.u.uColor1, coeffs[4]!, coeffs[5]!, coeffs[6]!, scatter);')
     expectContains(body, 'gl.blendFunc(gl.ONE, gl.ONE);')
+    // quick 261228-moi: the print pair binds on units 14/15 under the photo swap.
+    expectContains(body, 'if (this.dabPhotoPrint && this.photoBaseTarget !== null) {')
+    expectContains(body, 'gl.uniform1i(d.u.uPrintA!, g.bindTex(14, this.photoBaseTarget.tex[0]!));')
+    expectContains(body, 'gl.uniform1i(d.u.uPrintB!, g.bindTex(15, this.photoBaseTarget.tex[1]!));')
     // 3) cover <- a + cover * (1 - a): the union across the stroke's dabs.
     expectContains(body, 'gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);')
     // The two ink draws feed ink.read; the coverage union feeds cover.read.
