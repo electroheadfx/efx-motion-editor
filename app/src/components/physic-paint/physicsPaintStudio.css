@@ -1698,35 +1698,6 @@ button.destructive {
   gap: 6px;
 }
 
-/* quick 261228-qv5: the Auto-color dropdown is a two-tab strip (Auto color |
-   Photo reveal) using the sidebar tab idiom scoped to the 184 px menu — 28 px
-   rows, the compound selector's specificity (0,2,0) beats the later sidebar
-   tab base (0,1,0 at the sidebar tab rules). */
-.physics-paint-auto-color-menu .physics-paint-auto-color-tabs {
-  height: 28px;
-  padding: 0;
-}
-
-.physics-paint-auto-color-tabs .physics-paint-options-tab {
-  flex: 1 1 0;
-  height: 28px;
-  padding: 0 4px;
-  font-size: 11px;
-  line-height: 28px;
-  white-space: nowrap;
-}
-
-.physics-paint-auto-color-tabs .physics-paint-options-tab.active {
-  border-bottom-color: #181a1e !important;
-}
-
-.physics-paint-auto-color-tab-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-}
-
 .physics-paint-canvas-toast {
   position: absolute;
   top: 18px;
@@ -2261,6 +2232,36 @@ button.destructive {
 
 .physics-paint-stroke-settings-tabs .physics-paint-options-tab.active {
   border-bottom-color: #1c1e22 !important;
+}
+
+/* quick 261228-qv5: the Auto-color dropdown is a two-tab strip (Auto color |
+   Photo reveal) reusing the sidebar tab idiom scoped to the 184 px menu —
+   28 px rows. Like the Stroke settings tabs above, the scoped selectors sit
+   after the base sidebar tab rules; compound specificity (0,2,0 vs 0,1,0)
+   plus source order win the cascade. */
+.physics-paint-auto-color-menu .physics-paint-auto-color-tabs {
+  height: 28px;
+  padding: 0;
+}
+
+.physics-paint-auto-color-tabs .physics-paint-options-tab {
+  flex: 1 1 0;
+  height: 28px;
+  padding: 0 4px;
+  font-size: 11px;
+  line-height: 28px;
+  white-space: nowrap;
+}
+
+.physics-paint-auto-color-tabs .physics-paint-options-tab.active {
+  border-bottom-color: #181a1e !important;
+}
+
+.physics-paint-auto-color-tab-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
 }
 
 /* quick 261031-euf: the empty-selection stroke list — finer-filter selects,
