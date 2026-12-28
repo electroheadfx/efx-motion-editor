@@ -1,6 +1,6 @@
 ---
 name: efx-paint-photo-placement
-description: EFX paint photo placement as a script event — the AquarellePhotoEvent payload event (kind 'photo', AQTL tag 3 / binary v12; fields blendMode, reliefDepth, colour grade), the Reference Paint handler (record placement → bake re-render, no purge), the look pipeline (stamp → colour grade → relief-shade fold shadeStampBytes with AO + presence mask → combine by coverage with blendMode), the bake photo compositor (engine dab law t_sheet x t_stamp^(1 - cover), captureCoverageFrame / combinePhotoByCoveragePixels), the commit law (plain coverage-composite — never the retired photo-under-sheet blend), per-key designation (DOCUMENT_PHOTO_DESIGNATION sentinel 0), the wireframe placeholder, delete → re-render. Keywords: photo placement, AquarellePhotoEvent, Reference Paint, photo under sheet, combinePhotoByCoveragePixels, captureCoverageFrame, reliefShade, shadeStampBytes, blendMode, reliefDepth, colour grade, applyReferenceColorGrade, AQTL v12, photoId, designation, zero-base floor, black photo holes, pow(0,0), photo reveal, photo reveal mode, aquarellePhotoRevealEnabled, hold to show photo, aquarellePhotoPeekHeld, PhysicsPaintPhotoPeekLayer, photo peek overlay, photoPrint, setPhotoBase, syncPhotoBase, resolvePhotoReferencePlacementAt, photoReferencePlacement, photoBaseReference, AquarellePhotoSourcePlacement, photoSourcePlacementSignature, printPress, uEdgePress, PRINT_PRESS_POW, PRINT_PRESS_FULL, mode switch, layerStrokeActive, aEff, stampPhotoFS, coverDepositPhotoFS, brushGroupOf, watercolor reveal, ForegroundBackgroundSwatch, ImagePlus. Detail: references/photo-placement.md (seams, files, tests, UAT). Load before touching photo placements in the script, the bake photo compositor, the colour-grade / relief look, the capture of a photo frame, or the photo-object UI. Auto-color: efx-paint-auto-color; cache → editor display: efx-paint-editor-composite.
+description: EFX paint photo placement as a script event — the AquarellePhotoEvent payload event (kind 'photo', AQTL tag 3 / binary v12; fields blendMode, reliefDepth, colour grade), the Reference Paint handler (record placement → bake re-render, no purge), the look pipeline (stamp → colour grade → relief-shade fold shadeStampBytes with AO + presence mask → combine by coverage with blendMode), the bake photo compositor (engine dab law t_sheet x t_stamp^(1 - cover), captureCoverageFrame / combinePhotoByCoveragePixels), the commit law (plain coverage-composite — never the retired photo-under-sheet blend), per-key designation (DOCUMENT_PHOTO_DESIGNATION sentinel 0), the wireframe placeholder, delete → re-render. Keywords: photo placement, AquarellePhotoEvent, Reference Paint, photo under sheet, combinePhotoByCoveragePixels, captureCoverageFrame, reliefShade, shadeStampBytes, blendMode, reliefDepth, colour grade, applyReferenceColorGrade, AQTL v12, photoId, designation, zero-base floor, black photo holes, pow(0,0), photo reveal, photo reveal mode, aquarellePhotoRevealEnabled, hold to show photo, aquarellePhotoPeekHeld, PhysicsPaintPhotoPeekLayer, photo peek overlay, photoPrint, setPhotoBase, syncPhotoBase, resolvePhotoReferencePlacementAt, photoReferencePlacement, photoBaseReference, AquarellePhotoSourcePlacement, photoSourcePlacementSignature, printPress, uEdgePress, PRINT_PRESS_POW, PRINT_PRESS_FULL, mode switch, layerStrokeActive, aEff, photoInk, coverDepositPhotoFS, brushGroupOf, watercolor reveal, ForegroundBackgroundSwatch, ImagePlus. Detail: references/photo-placement.md (seams, files, tests, UAT). Load before touching photo placements in the script, the bake photo compositor, the colour-grade / relief look, the capture of a photo frame, or the photo-object UI. Auto-color: efx-paint-auto-color; cache → editor display: efx-paint-editor-composite.
 ---
 
 # EFX Paint — photo placement as a script event
@@ -161,21 +161,29 @@ preview). Decal relief depth / normal / AO / the shade fold:
   `printGatherProgram` / `gatherProgram`'s print branch. Opacity 100 +
   Edge blur 0 + motion off opens no layer → the shipped direct path stays
   byte-identical.
-- **Watercolor reveal (quick 261228-moi)** — the `photoPrint` dab guard
-  admits `brushGroupOf(this.brush) === 'watercolor'` (the 11 watercolor
-  presets: Round, Detail, Rigger, Flat, Hake, Filbert, Mop, Sponge, Spatter,
-  Sumi, Dagger) beside the 8 Medium surface responses; Pen 1B stays excluded
-  (neither a surface response nor a watercolor response); `photoPrintBound()`
-  applies to every response. For a watercolor response a photoPrint dab
-  deposits the photo colour in place of the pigment: `stampPhotoFS` (Body 0
-  additive stamp — `brushInk` → `drawStamp`, from `stampFS`) and
-  `coverDepositPhotoFS` (Body > 0 — `coverageDeposit`, from `coverDepositFS`)
-  sample the photo pair (`uPrintA` / `uPrintB`, units 14/15, at `vUv`) with
-  the presence gate `step(1.0 / 255.0, texture(uPrintB, vUv).a)`. The dab's
-  own alpha is the image's alpha (`f` in the Body-0 stamp,
-  `a = uAmount·(1 − e^(−uDensity·m))` in the coverage deposit); **no
-  printPress factor** on the watercolor path; scatter lane 0; `bodyCoverFS` /
-  `coverMaskFS` unchanged; the wet gate keeps excluding `dabPhotoPrint`. The
+- **Watercolor reveal (quick 261228-moi + 261228-obg)** — the `photoPrint`
+  dab guard admits `brushGroupOf(this.brush) === 'watercolor'` (the 11
+  watercolor presets: Round, Detail, Rigger, Flat, Hake, Filbert, Mop,
+  Sponge, Spatter, Sumi, Dagger) beside the 8 Medium surface responses; Pen 1B
+  stays excluded (neither a surface response nor a watercolor response);
+  `photoPrintBound()` applies to every response. A watercolor photoPrint dab
+  at Body 0 deposits the photo coefficient pair **source-over** in
+  absorbance-coefficient space through `photoInk` (dispatched in `eachDab`
+  ahead of `brushInk`, after the `coverAmount > 0` arm): per-dab alpha
+  `a = 1 − exp(−amount·m)` (amount = the dab's own ink amount, m = the
+  footprint mask) — attenuate the ink by `(1 − a)` via `bodyCoverFS` (`uShape
+  1`, `uAmount 1`, `uDensity amount`, blend `ZERO / ONE_MINUS_SRC_COLOR` on
+  `this.ink.read`) then add the photo pair × `a` via `coverDepositPhotoFS`
+  (`uAmount 1`, `uDensity amount`, blend `ONE / ONE` on `this.ink.read`,
+  `uPrintA` / `uPrintB` on units 14/15 sampled at `vUv` behind the presence
+  gate `step(1.0 / 255.0, texture(uPrintB, vUv).a)`, scatter lane 0). The
+  accumulated alpha `1 − exp(−Σ amount·m)` is bounded at 1 — repeated passes
+  converge to the photo colour, never black; **no printPress factor** on the
+  watercolor path. The additive Body-0 stamp is removed (clean break —
+  `drawStamp` is the shipped pigment stamp again, no photo selection, no
+  uPrint binds); Body > 0 keeps `coverageDeposit` → `coverDepositPhotoFS`
+  unchanged (`a = uAmount·(1 − e^(−uDensity·m))`); `bodyCoverFS` /
+  `coverMaskFS` unchanged; the wet gate keeps excluding `dabPhotoPrint`; the
   watercolor context keeps no Opacity / Edge blur rows.
 - **One mode switch** — the Auto-color dropdown shows ONE two-position mode
   switch (Auto-color ⇄ Photo reveal) using the Photo Reference dialog's

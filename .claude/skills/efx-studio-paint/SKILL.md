@@ -351,17 +351,24 @@ Consequences, and they are not negotiable:
   `bristleMarkerPrint*` variants (derived from `bristleMarkerFS` with the
   print gather; `printGatherProgram`'s union/records/literals and
   `gatherProgram`'s print branch include `'bristleMarker'`). **Watercolor
-  reveal (quick 261228-moi):** the guard admits
+  reveal (quick 261228-moi + 261228-obg):** the guard admits
   `brushGroupOf(this.brush) === 'watercolor'` (the 11 watercolor presets;
-  Pen 1B still excluded) beside the 8 surface responses; the photo colour
-  replaces the pigment in `stampPhotoFS` (Body 0) and `coverDepositPhotoFS`
-  (Body > 0), sampled at `vUv` with the presence gate
-  `step(1.0 / 255.0, texture(uPrintB, vUv).a)`; the watercolor dab's own
-  alpha is the image's alpha (no printPress factor, scatter lane 0, the wet
-  gate keeps excluding dabPhotoPrint, no Opacity / Edge blur rows in the
-  watercolor context); `drawStamp` / `coverageDeposit` select the photo
-  program under `dabPhotoPrint && photoBaseTarget !== null` and bind
-  `uPrintA`/`uPrintB` on units 14/15; the shipped `stampFS` /
+  Pen 1B still excluded) beside the 8 surface responses. Body 0 is the
+  **source-over** photo deposit `photoInk` (dispatched in `eachDab` ahead of
+  `brushInk`, after the `coverAmount > 0` arm): per-dab alpha
+  `a = 1 − exp(−amount·m)` (the wash's own alpha is the image's alpha) —
+  attenuate the ink by `(1 − a)` via `bodyCoverFS` (`uShape 1`, `uAmount 1`,
+  `uDensity amount`, `ZERO / ONE_MINUS_SRC_COLOR`) then add the photo pair ×
+  `a` via `coverDepositPhotoFS` (`uAmount 1`, `uDensity amount`, `ONE / ONE`
+  on `this.ink.read`, `uPrintA` / `uPrintB` on units 14/15 sampled at `vUv`
+  behind the presence gate `step(1.0 / 255.0, texture(uPrintB, vUv).a)`,
+  scatter lane 0); the accumulated alpha `1 − exp(−Σ amount·m)` is bounded at
+  1 — repeated passes converge to the photo colour, never black; no
+  printPress factor; the additive Body-0 stamp is removed. Body > 0 keeps
+  `coverageDeposit` → `coverDepositPhotoFS` unchanged. `drawStamp` no longer
+  selects a photo program (the shipped `stampFS` pigment path is
+  byte-identical); the wet gate keeps excluding dabPhotoPrint; the watercolor
+  context keeps no Opacity / Edge blur rows. The shipped `stampFS` /
   `coverDepositFS` / `bodyCoverFS` / `coverMaskFS` stay byte-identical; the
   record gate is tool-based (`tool === 'photoPrint'`, never a response id).
   Auto-color exclusivity stays (`setAquarelleAutoColorEnabled(true)` clears
