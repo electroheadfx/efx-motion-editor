@@ -1,6 +1,6 @@
 ---
 name: efx-paint-photo-placement
-description: EFX paint photo placement as a script event — the AquarellePhotoEvent payload event (kind 'photo', AQTL tag 3 / binary v12; fields blendMode, reliefDepth, colour grade), the Reference Paint handler (record placement → bake re-render, no purge), the look pipeline (stamp → colour grade → relief-shade fold shadeStampBytes with AO + presence mask → combine by coverage with blendMode), the bake photo compositor (engine dab law t_sheet x t_stamp^(1 - cover), captureCoverageFrame / combinePhotoByCoveragePixels), the commit law (plain coverage-composite — never the retired photo-under-sheet blend), per-key designation (DOCUMENT_PHOTO_DESIGNATION sentinel 0), the wireframe placeholder, delete → re-render. Keywords: photo placement, AquarellePhotoEvent, Reference Paint, photo under sheet, combinePhotoByCoveragePixels, captureCoverageFrame, reliefShade, shadeStampBytes, blendMode, reliefDepth, colour grade, applyReferenceColorGrade, AQTL v12, photoId, designation, zero-base floor, black photo holes, pow(0,0), photo reveal, photo reveal mode, aquarellePhotoRevealEnabled, hold to show photo, aquarellePhotoPeekHeld, PhysicsPaintPhotoPeekLayer, photo peek overlay, photoPrint, setPhotoBase, syncPhotoBase, ForegroundBackgroundSwatch, ImagePlus. Detail: references/photo-placement.md (seams, files, tests, UAT). Load before touching photo placements in the script, the bake photo compositor, the colour-grade / relief look, the capture of a photo frame, or the photo-object UI. Auto-color: efx-paint-auto-color; cache → editor display: efx-paint-editor-composite.
+description: EFX paint photo placement as a script event — the AquarellePhotoEvent payload event (kind 'photo', AQTL tag 3 / binary v12; fields blendMode, reliefDepth, colour grade), the Reference Paint handler (record placement → bake re-render, no purge), the look pipeline (stamp → colour grade → relief-shade fold shadeStampBytes with AO + presence mask → combine by coverage with blendMode), the bake photo compositor (engine dab law t_sheet x t_stamp^(1 - cover), captureCoverageFrame / combinePhotoByCoveragePixels), the commit law (plain coverage-composite — never the retired photo-under-sheet blend), per-key designation (DOCUMENT_PHOTO_DESIGNATION sentinel 0), the wireframe placeholder, delete → re-render. Keywords: photo placement, AquarellePhotoEvent, Reference Paint, photo under sheet, combinePhotoByCoveragePixels, captureCoverageFrame, reliefShade, shadeStampBytes, blendMode, reliefDepth, colour grade, applyReferenceColorGrade, AQTL v12, photoId, designation, zero-base floor, black photo holes, pow(0,0), photo reveal, photo reveal mode, aquarellePhotoRevealEnabled, hold to show photo, aquarellePhotoPeekHeld, PhysicsPaintPhotoPeekLayer, photo peek overlay, photoPrint, setPhotoBase, syncPhotoBase, resolvePhotoReferencePlacementAt, photoReferencePlacement, photoBaseReference, AquarellePhotoSourcePlacement, photoSourcePlacementSignature, printPress, uEdgePress, PRINT_PRESS_POW, ForegroundBackgroundSwatch, ImagePlus. Detail: references/photo-placement.md (seams, files, tests, UAT). Load before touching photo placements in the script, the bake photo compositor, the colour-grade / relief look, the capture of a photo frame, or the photo-object UI. Auto-color: efx-paint-auto-color; cache → editor display: efx-paint-editor-composite.
 ---
 
 # EFX Paint — photo placement as a script event
@@ -123,16 +123,42 @@ preview). Decal relief depth / normal / AO / the shade fold:
   returns the live `aquarelleParams.value` bag unchanged
   (`PHOTO_REVEAL_BLEND_PARAMS` deleted); the engine tool `'photoPrint'`
   deposits the frame's photo-base pixel through the shipped Medium tip shape,
-  pressure dynamics and relief with the pressure alpha
-  (`g.shape × uPressure × presence gate`), and no pixel / no placement →
-  nothing (artist ruling — no Blend fallback). Recorded identity AQTL v15
-  tool code 5 (payload codec + Roto schema fail-closed; `handleVectorCommit`
-  records `tool: snap.tool`); the bake binds `setPhotoBase` beside
-  `setUnderlay(raster, false)` at each stroke's cumulative
-  `photoBaseBeforeStroke` snapshot; live `AquarelleCanvasLayer.syncPhotoBase()`
-  is record-gated (reveal ON or the frame's recorded photoPrint strokes) and
-  cumulative in payload order (`getAquarellePhotoEventsBefore` /
-  `getRecordedAquarellePhotoEvents`, not the committed underlay).
+  pressure dynamics and relief with the authored pen-pressure print alpha —
+  `printPress(p) = clamp01(p)^PRINT_PRESS_POW` (`PRINT_PRESS_POW = 2`, the
+  `ridgePress` precedent in `toothGate.ts`) read from the AUTHORED stroke
+  pressure through `uEdgePress` (GLSL twin in `BRISTLE_PRINT_UNIFORMS`; the
+  gather's contact `uPressure` is pinned at 1 by `pressureLink 0`, NOT the
+  print weight) — light press translucent, repeated passes accumulate toward
+  opaque, full press 100 %, zero pressure nothing (non-finite → 0); replay is
+  carried by the recorded `AquarellePoint.p` (AQTL stays v15, no payload
+  change); no pixel / no placement → nothing (artist ruling — no Blend
+  fallback). Recorded identity AQTL v15 tool code 5 (payload codec + Roto
+  schema fail-closed; `handleVectorCommit` records `tool: snap.tool`); the
+  bake binds `setPhotoBase` beside `setUnderlay(raster, false)` at each
+  stroke's cumulative `photoBaseBeforeStroke` snapshot; live
+  `AquarelleCanvasLayer.syncPhotoBase()` is record-gated.
+- **Reveal photo source — the photo reference first (quick 261228-jgk)** —
+  a `photoPrint` stroke's photo base is the document `photoReference` track
+  first: `resolvePhotoReferencePlacementAt(layerId, frame, projectWidth)`
+  (new `view/aquarellePhotoSource.ts`) yields ONE
+  `AquarellePhotoSourcePlacement` (`payload/photoEvent.ts`) via the pure
+  `photoReferencePlacement(track, verdict.ref, projectWidth)` — track
+  transform / opacity / blendMode / reliefDepth / grade (absent grade fields
+  default 0), `projectWidth` = project canvas width, `verdict.ref` from
+  `physicPaintStore.getReferenceSourceFrameVerdict`; fail-closed null on a
+  missing document / track / verdict or a non-positive projectWidth; the
+  Visibility switch (`visibleInStudio`) NEVER gates the source. Recorded
+  placements are the fallback when the reference is gone (reveal gate:
+  `getRecordedAquarellePhotoEvents`; script gate:
+  `getAquarellePhotoEventsBefore(last photoPrint stroke)` — never the
+  committed underlay); the live `syncPhotoBase` key carries `efxPaintVersion`
+  so a reference edit rebinds; every bake path binds the same base through
+  the `photoBaseReference` bake option (`(frame) => placement | null`) —
+  wired in `bakeAquarelleScript` / `bakeAquarelleEventsToFrame` /
+  `applyAquarelleEventsToKey` from the Studio closures, re-binding on a
+  changed placement signature via `photoSourcePlacementSignature` (never a
+  synthetic photo event); absent a reference the shipped path is
+  byte-identical.
 - **Colour-source thumb** — `ForegroundBackgroundSwatch` (the rail FG/BG
   swatch): manual shows the FG colour; Auto-color canvas shows `Pipette`
   #f59e0b; Auto-color photo shows `Image` #f59e0b; Photo reveal shows
@@ -140,27 +166,37 @@ preview). Decal relief depth / normal / AO / the shade fold:
   the mode (reveal: `Photo reveal — press R to return to paint`); a manual pick
   clears reveal via `deactivateAquarelleAutoColorForManualPick` without
   touching the persisted pref.
-- **Menu Photo reveal toggle row** — the Auto-color dropdown row under the
-  Auto-color checkbox: checked while reveal is ON, toggles
+- **Menu switch toggles** — the Auto-color dropdown's two rows (Auto-color,
+  Photo reveal) are `role="switch"` switch toggles (`aria-checked`, track +
+  knob + label spans reusing the photo-reference switch CSS
+  `.physics-paint-photo-reference-switch` / `-switch-track` / `-switch-knob`
+  / `-switch-label`, self-contained). The Auto-color switch flips enabled,
+  persists and closes the menu; the Photo reveal switch calls
   `toggleAquarellePhotoReveal` (never persists, never closes the menu); while
-  reveal is ON the Auto-color row/options render disabled and the stored state
-  returns after reveal OFF.
+  reveal is ON the Auto-color switch, grid px row, source row and Re-sample
+  stepper render `disabled || reveal` and the stored state returns after
+  reveal OFF; the reveal switch is disabled only by the button's own
+  `disabled` prop.
 - **Hold-to-peek overlay** — `aquarellePhotoPeekHeld` (`view/aquarellePhotoPeek.ts`)
   held by bare H through `hooks/useAquarellePhotoPeek.ts` (the Alt-hold picker
   idiom: window capture keydown/keyup, release on keyup, window blur, document
   visibilitychange hidden and unmount; modifiers, repeat and field targets
-  refused); `PhysicsPaintPhotoPeekLayer` draws the frame's placements
-  (`getAquarellePhotoEventsForFrame`) above the composite in the
-  `.physics-paint-photo-peek` seat beside the reference ghost, pointer-events
-  none, display-only — never the sheet, capture, export or flattened raster
-  (D-06); per placement `resolvePhotoPeekPlacement` (zoom = width /
-  projectWidth — the bake's `resolvePlacements` formula) then
+  refused); `PhysicsPaintPhotoPeekLayer` shows the document photo reference
+  FIRST — `resolvePhotoReferencePlacementAt(layerId, currentFrame,
+  projectWidth)` regardless of the Visibility switch — else
+  `getRecordedAquarellePhotoEvents()` cumulatively (never the old
+  frame-anchored selector); it draws the placement(s) above the composite in
+  the `.physics-paint-photo-peek` seat beside the reference ghost,
+  pointer-events none, display-only — never the sheet, capture, export or
+  flattened raster (D-06); per placement `resolvePhotoPeekPlacement` (zoom =
+  width / projectWidth — the bake's `resolvePlacements` formula) then
   `drawReferencePlacementGraded` with the placement's opacity and own grade
   (hue/saturation/contrast/exposure); decode via
   `physicPaintStore.getReferenceSourceBytes` → `getDecodedImage` (shared
   decode-once cache — a pending decode draws nothing and re-fires on the
-  physicPaintVersion bump); inert without placements and during playback
-  (`shouldDrawPhotoPeek`).
+  physicPaintVersion / efxPaintVersion bump); inert without placements and
+  during playback (`shouldDrawPhotoPeek`), `efxPaintVersion` in the effect
+  deps.
 
 ## UI and lifecycle
 

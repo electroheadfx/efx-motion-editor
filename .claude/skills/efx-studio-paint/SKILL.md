@@ -307,27 +307,48 @@ Consequences, and they are not negotiable:
   `aquarelleParams.value` bag unchanged; the engine `case 'photoPrint'`
   deposits the frame's photo-base pixel (the `setPhotoBase` raster,
   `uPrintA`/`uPrintB`) through the shipped Medium tip shape, pressure dynamics
-  and relief with the continuous pressure alpha
-  `g.shape × uPressure × presence gate` (strictly monotone, opaque at full
-  pressure); no photo pixel, no placement or a non-surface response deposits
-  nothing (artist ruling — no Blend fallback). The recorded tool
-  `'photoPrint'` (AQTL v15 tool code 5, payload codec + Roto schema
-  fail-closed) replays identically: the bake binds `photoBaseRaster` through
-  `setPhotoBase` beside `setUnderlay(raster, false)` at each stroke's
+  and relief with the authored pen-pressure print alpha —
+  `printPress(p) = clamp01(p)^PRINT_PRESS_POW` (`PRINT_PRESS_POW = 2`, the
+  `ridgePress` precedent in `toothGate.ts`) read from the AUTHORED stroke
+  pressure through the `uEdgePress` uniform (GLSL twin in
+  `BRISTLE_PRINT_UNIFORMS`; the print gather/consumer bases carry
+  `uEdgePress`; the gather's contact `uPressure` is pinned at 1 by
+  `pressureLink 0` and is NOT the print weight), continuous and monotone:
+  light press faint/translucent, repeated passes accumulate toward opaque,
+  full press 100 %, zero pressure nothing (non-finite → 0); replay is
+  carried by the recorded `AquarellePoint.p` (AQTL stays v15) — no photo
+  pixel, no placement or a non-surface response deposits nothing (artist
+  ruling — no Blend fallback). The photo base is the document
+  `photoReference` track first: `resolvePhotoReferencePlacementAt(layerId,
+  frame, projectWidth)` yields one `AquarellePhotoSourcePlacement` via
+  `photoReferencePlacement(track, verdict.ref, projectWidth)` in
+  `view/aquarellePhotoSource.ts` (`getReferenceSourceFrameVerdict`; the
+  Visibility switch never gates the source); recorded placements are the
+  fallback when the reference is gone; the live `syncPhotoBase` key carries
+  `efxPaintVersion` so reference edits rebind, and every bake path binds the
+  same base through the `photoBaseReference` bake option (`(frame) =>
+  placement | null`; signature-compared re-bind via
+  `photoSourcePlacementSignature`, never a synthetic photo event). The
+  recorded tool `'photoPrint'` (AQTL v15 tool code 5, payload codec + Roto
+  schema fail-closed) replays identically: the bake binds `photoBaseRaster`
+  through `setPhotoBase` beside `setUnderlay(raster, false)` at each stroke's
   cumulative `photoBaseBeforeStroke` snapshot; live
   `AquarelleCanvasLayer.syncPhotoBase` is record-gated — reveal ON or the
-  frame's recorded photoPrint strokes — and binds the cumulative payload-order
-  placements `getRecordedAquarellePhotoEvents` /
+  frame's recorded photoPrint strokes — resolves the reference first for both
+  gates and falls back to the cumulative payload-order placements
+  `getRecordedAquarellePhotoEvents` /
   `getAquarellePhotoEventsBefore`, never the committed underlay. Auto-color
   exclusivity stays (`setAquarelleAutoColorEnabled(true)` clears reveal before
-  its early return; the persisted pref is untouched); the Auto-color menu
-  gains the Photo reveal toggle row with the Auto-color row/options disabled
-  while reveal is ON; the rail `ForegroundBackgroundSwatch` colour-source thumb
-  shows `ImagePlus` sky in reveal and `Pipette`/`Image` orange for the
-  Auto-color canvas/photo sources; the trigger `is-photo-reveal` cue stays.
-  The hold-to-peek overlay is documented in `Skill("efx-paint-photo-placement")`.
-  Mode OFF is byte-identical; the photo-blend / blender probe baselines are
-  unchanged.
+  its early return; the persisted pref is untouched); the Auto-color menu's
+  two rows (Auto-color, Photo reveal) are `role="switch"` switch toggles
+  (track + knob reusing the photo-reference switch CSS) with the Auto-color
+  row/options disabled while reveal is ON; the rail
+  `ForegroundBackgroundSwatch` colour-source thumb shows `ImagePlus` sky in
+  reveal and `Pipette`/`Image` orange for the Auto-color canvas/photo
+  sources; the trigger `is-photo-reveal` cue stays. The hold-to-peek overlay
+  shows the document photo reference first then the recorded placements
+  cumulatively (documented in `Skill("efx-paint-photo-placement")`). Mode OFF
+  is byte-identical; the photo-blend / blender probe baselines are unchanged.
 
 ## Paint skill family — load the focused skill(s) for the surface you touch
 

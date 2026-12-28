@@ -53,7 +53,7 @@ describe('no-brush contract: module import allowlists (66-03 D-16, PROJ-12)', ()
 describe('no-brush contract: compositor module import allowlist (261217-s2u)', () => {
   const source = readSource('./physicsPaintPhotoPlacementBake.ts');
 
-  it('imports only the placement geometry, the stamp law and the payload event type', () => {
+  it('imports only the placement geometry, the stamp law and the payload placement types', () => {
     const specifiers = [...source.matchAll(/from\s+['"]([^'"]+)['"]/g)].map((match) => match[1]);
     expect([...new Set(specifiers)].sort()).toEqual(
       [
@@ -64,7 +64,11 @@ describe('no-brush contract: compositor module import allowlist (261217-s2u)', (
         './physicsPaintReferenceColorGrade',
       ].sort(),
     );
-    expect(source).toContain("import type { AquarellePhotoEvent } from '@efxlab/efx-watercolor/payload'");
+    // quick 261228-jgk: the compositor accepts the source placement shape
+    // (AquarellePhotoSourcePlacement) beside the full event type.
+    expect(source).toContain(
+      "import type { AquarellePhotoEvent, AquarellePhotoSourcePlacement } from '@efxlab/efx-watercolor/payload'",
+    );
   });
 
   it('contains no engine/brush identifier and no watercolor path outside the payload type import', () => {
