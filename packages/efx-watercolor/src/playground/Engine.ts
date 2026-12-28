@@ -1329,9 +1329,8 @@ export class WatercolorEngine {
     // Phase 64: outside the literal on purpose — scattering.test.ts pins that
     // literal's program count, and `programs` is a Record.
     this.programs.bodyCover = this.g.program(S.bodyCoverFS);
-    // quick 261228-moi: the Watercolor reveal's photo deposit twins of stamp /
+    // quick 261228-moi: the Watercolor reveal's photo deposit twin of
     // coverDeposit — same rule, outside the pinned literal (twenty-three stays).
-    this.programs.stampPhoto = this.g.program(S.stampPhotoFS);
     this.programs.coverDepositPhoto = this.g.program(S.coverDepositPhotoFS);
     // 64-14: the coverage advect pass, same rule — outside the pinned literal.
     this.programs.advectCover = this.g.program(S.advectCoverFS);
@@ -5539,6 +5538,7 @@ export class WatercolorEngine {
           // disagree. Every other response keeps the shipped chain, untouched.
           if (bristle) this.bristleInk(dx, dy, dr, angle, bristleBodyAlpha, contactPr, this.dabPhotoPrint ? 0 : c1[3]!, alongPx, this.bristleEndCap, replace);
           else if (coverAmount > 0) this.coverageDeposit(dx, dy, dr, angle, coverAmount, coverDensity, c, c1[3]!, dryness, grainThr);
+          else if (this.dabPhotoPrint) this.photoInk(dx, dy, dr, angle, amount, dryness, grainThr);
           else this.brushInk(dx, dy, dr, angle, c0, c1, dryness, grainThr);
           // 64-24 (D-24): the dab records its own touch AFTER depositing and
           // after its one coverage write — the next dab's carrier reads an
@@ -5756,17 +5756,11 @@ export class WatercolorEngine {
   private drawStamp(t: Target, x: number, y: number, r: number, angle: number, c0: number[], c1: number[], round: number, grain: number, grainThr: number) {
     const { gl, g } = this;
     const b = this.brush;
-    // quick 261228-moi: a watercolor photoPrint dab (Body 0 additive stamp)
-    // deposits the photo colour through the dab's own footprint alpha.
-    const p = this.dabPhotoPrint && this.photoBaseTarget !== null ? this.programs.stampPhoto : this.programs.stamp;
+    const p = this.programs.stamp;
     p.bind();
     this.bindFootprint(p, x, y, r, angle, round, grain, grainThr);
     gl.uniform4fv(p.u.uColor0, c0);
     gl.uniform4fv(p.u.uColor1, c1);
-    if (this.dabPhotoPrint && this.photoBaseTarget !== null) {
-      gl.uniform1i(p.u.uPrintA!, g.bindTex(14, this.photoBaseTarget.tex[0]!));
-      gl.uniform1i(p.u.uPrintB!, g.bindTex(15, this.photoBaseTarget.tex[1]!));
-    }
     g.draw(t, this.stampRect(x, y, r, t.w, t.h, Math.sqrt(1 + b.aspect * b.aspect) * 1.02));
   }
 
@@ -5904,6 +5898,54 @@ export class WatercolorEngine {
     gl.blendEquation(gl.FUNC_ADD);
     gl.blendFunc(gl.ONE, gl.ONE);
     this.drawStamp(this.ink.read, x, y, r, angle, c0, c1, 0, grain, grainThr);
+    gl.disable(gl.BLEND);
+  }
+
+  /**
+   * quick 261228-obg: the Watercolor reveal's photo deposit at Body 0 — a
+   * source-over composite in absorbance-coefficient space, never the removed
+   * additive stamp. The per-dab alpha is the wash's own a = 1 − exp(−amount·m)
+   * (amount = this dab's ink amount, m = the footprint mask), drawn in the
+   * same two-draw shape coverageDeposit uses:
+   *   1) attenuate ink by (1 − a) via bodyCoverFS (uShape 1, uAmount 1,
+   *      uDensity amount, blend ZERO / ONE_MINUS_SRC_COLOR), then
+   *   2) add the photo pair × a via coverDepositPhotoFS (uAmount 1,
+   *      uDensity amount, blend ONE / ONE, uPrintA / uPrintB on units 14/15,
+   *      sampled at vUv behind the presence gate).
+   * Across overlapping dabs the accumulated alpha 1 − exp(−Σ amount·m) is
+   * bounded at 1 — repeated passes converge to the photo colour and never
+   * overshoot to black. No print factor on the watercolor path.
+   */
+  private photoInk(x: number, y: number, r: number, angle: number, amount: number, grain: number, grainThr: number) {
+    const { gl, g } = this;
+    this.touch(this.stampRect(x, y, r, this.dw, this.dh, 1.5));
+    const rect = this.stampRect(x, y, r, this.dw, this.dh, 2);
+    // 1) attenuate the ink by (1 - a): bodyCoverFS at uShape 1 gives
+    // f = 1 * (1 - exp(-amount * m)) = the per-dab alpha a.
+    const c = this.programs.bodyCover;
+    c.bind();
+    this.bindFootprint(c, x, y, r, angle, 0, grain, grainThr);
+    gl.uniform1f(c.u.uAmount, 1);
+    gl.uniform1f(c.u.uDensity, amount);
+    gl.uniform1f(c.u.uShape, 1);
+    gl.enable(gl.BLEND);
+    gl.blendEquation(gl.FUNC_ADD);
+    gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_COLOR);
+    g.draw(this.ink.read, rect);
+    gl.disable(gl.BLEND);
+    // 2) add the photo pair x a on the same rect: the photo textures bind only
+    // from the stamp-guarded photoBaseTarget, on units 14/15.
+    const d = this.programs.coverDepositPhoto;
+    d.bind();
+    this.bindFootprint(d, x, y, r, angle, 0, grain, grainThr);
+    gl.uniform1i(d.u.uPrintA!, g.bindTex(14, this.photoBaseTarget!.tex[0]!));
+    gl.uniform1i(d.u.uPrintB!, g.bindTex(15, this.photoBaseTarget!.tex[1]!));
+    gl.uniform1f(d.u.uAmount, 1);
+    gl.uniform1f(d.u.uDensity, amount);
+    gl.enable(gl.BLEND);
+    gl.blendEquation(gl.FUNC_ADD);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    g.draw(this.ink.read, rect);
     gl.disable(gl.BLEND);
   }
 

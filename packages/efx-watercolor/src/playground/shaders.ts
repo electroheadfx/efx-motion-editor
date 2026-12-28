@@ -99,25 +99,6 @@ void main(){
   o1 = uColor1 * f;
 }`;
 
-// quick 261228-moi: the Watercolor reveal (SPEC section 4) — the photoPrint
-// dab deposits the photo-base colour in place of the pigment, with the
-// watercolor dab's OWN alpha as the image's alpha (the shipped footprint f),
-// behind the photo-presence gate. NO printPress factor on the watercolor
-// path; the scatter lane (o1.a) writes 0.0. Derived from stampFS — only the
-// sampler declarations and the two pigment output lines change; the shipped
-// stampFS stays byte-identical.
-const STAMP_PHOTO_UNIFORMS = 'uniform vec4 uColor0, uColor1;\nvoid main(){';
-const STAMP_PHOTO_UNIFORMS_PHOTO =
-  'uniform vec4 uColor0, uColor1;\nuniform sampler2D uPrintA;\nuniform sampler2D uPrintB;\nvoid main(){';
-const STAMP_PHOTO_OUTPUT = '  o0 = uColor0 * f;\n  o1 = uColor1 * f;';
-const STAMP_PHOTO_OUTPUT_PHOTO =
-  '  float photoPresence = step(1.0 / 255.0, texture(uPrintB, vUv).a);\n' +
-  '  o0 = texture(uPrintA, vUv) * (f * photoPresence);\n' +
-  '  o1 = vec4(texture(uPrintB, vUv).rgb * (f * photoPresence), 0.0);';
-export const stampPhotoFS = stampFS
-  .replace(STAMP_PHOTO_UNIFORMS, () => STAMP_PHOTO_UNIFORMS_PHOTO)
-  .replace(STAMP_PHOTO_OUTPUT, () => STAMP_PHOTO_OUTPUT_PHOTO);
-
 // Phase 64 (MED-14): the paint-thickness deposit. Mirrors the footprint HALF of
 // stampFS exactly — the same uniforms, tip-space mapping, rotation, dry
 // re-threshold and paper-tooth gate — and writes ONE output: the footprint mask

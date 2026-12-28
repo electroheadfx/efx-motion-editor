@@ -913,8 +913,8 @@ describe('drawDisplay picks the blended surface per texel (261206-gjh)', () => {
     expectContains(ENGINE, '  SOLID_EMBOSS_REFERENCE,')
     // Units 14 and 15 have exactly four call sites: drawDisplay's uMarker /
     // uLayerLaw; bindGather's photo-print uPrintA/uPrintB pair (quick
-    // 261228-fmr); drawStamp's and coverageDeposit's watercolor reveal print
-    // pair (quick 261228-moi).
+    // 261228-fmr); photoInk's and coverageDeposit's watercolor reveal print
+    // pair (quick 261228-moi + 261228-obg).
     expect((ENGINE.match(/bindTex\(14,/g) ?? []).length).toBe(4)
     expect((ENGINE.match(/bindTex\(15,/g) ?? []).length).toBe(4)
   })
