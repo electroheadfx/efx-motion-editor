@@ -101,7 +101,7 @@ coverage:
         ref: "probe compare.mjs photo-blend / blender / neutral-identity / watercolor-50 — all 12 fields equal; baselines byte-identical"
         status: pass
     human_judgment: true
-    rationale: "That light pen pressure prints faint / translucent, repeated light passes build up toward opaque and full pressure prints 100 % in the live app (SPEC rows 5-6) is the artist's live UAT — PENDING."
+    rationale: "That light pen pressure prints faint / translucent, repeated light passes build up toward opaque and full pressure prints 100 % in the live app (SPEC rows 5-6) is the artist's live UAT — APPROVED (artist) 2026-12-28."
   - id: D2
     description: "Reference-first reveal photo source — AquarellePhotoSourcePlacement + photoSourcePlacementSignature (payload/photoEvent.ts), photoReferencePlacement + resolvePhotoReferencePlacementAt (view/aquarellePhotoSource.ts; fail-closed, visibleInStudio never gates), live syncPhotoBase reference-first with efxPaintVersion key term, recorded selectors fallback, layerId / projectWidth threaded from the Studio"
     requirement: jgk-01
@@ -110,7 +110,7 @@ coverage:
         ref: "app/src/components/physic-paint/view/aquarellePhotoSource.test.ts (null document / null track / null verdict / invalid projectWidth -> null; full track + verdict -> placement with sourceRef = verdict.ref, transform copied, opacity, blendMode, reliefDepth, grade, projectWidth; visibleInStudio false still resolves; absent grade fields default to 0; transform copied by value); packages/efx-watercolor/src/payload/photoEvent.test.ts (signature deterministic, changes on every source field, event satisfies AquarellePhotoSourcePlacement); app/src/components/physic-paint/engine/aquarelleLayerContract.test.ts (reference-first sync slices + ordering pin + efxPaintVersion key term)"
         status: pass
     human_judgment: true
-    rationale: "That a loaded, shown photo reference prints in photo reveal with no Paint placement (and that the reference as it currently is wins over a recorded Paint placement — SPEC rows 1-4, 12) is the artist's live UAT — PENDING."
+    rationale: "That a loaded, shown photo reference prints in photo reveal with no Paint placement (and that the reference as it currently is wins over a recorded Paint placement — SPEC rows 1-4, 12) is the artist's live UAT — APPROVED (artist) 2026-12-28."
   - id: D3
     description: "Live = committed bake seam — photoBaseReference?: (frame) => AquarellePhotoSourcePlacement | null on aquarelleBake.ts; photoPrint stroke binds [reference] at startFrameOf else recorded snapshot; signature-compared re-bind (never a bare count); signature recorded before the raster await; legacy frame-less bake rejects the option fail-closed; wired in bakeAquarelleScript / bakeAquarelleEventsToFrame / applyAquarelleEventsToKey + the three Studio closures; physicsPaintPhotoPlacementBake / aquarellePhotoPeek helpers widened to the source shape"
     requirement: jgk-02
@@ -122,7 +122,7 @@ coverage:
         ref: "probe compare.mjs photo-blend / blender / neutral-identity / watercolor-50 — all 12 fields equal; baselines byte-identical (absent a reference the bake stays byte-identical)"
         status: pass
     human_judgment: true
-    rationale: "That undo / redo, leave-reopen, Apply and the Play Script bake replay the reveal stroke (reference print + pressure opacity) identically — live = committed (SPEC row 9) — is the artist's live UAT — PENDING."
+    rationale: "That undo / redo, leave-reopen, Apply and the Play Script bake replay the reveal stroke (reference print + pressure opacity) identically — live = committed (SPEC row 9) — is the artist's live UAT — APPROVED (artist) 2026-12-28."
   - id: D4
     description: "H hold-to-peek shows the photo reference first — PhysicsPaintPhotoPeekLayer resolves the document photo reference via resolvePhotoReferencePlacementAt(layerId, currentFrame, projectWidth) regardless of Visibility, else getRecordedAquarellePhotoEvents() cumulatively (never the frame-anchored selector), efxPaintVersion in the effect deps; aquarellePhotoPeek helpers widened to the source shape; display-only (D-06) unchanged"
     requirement: jgk-05
@@ -131,7 +131,7 @@ coverage:
         ref: "app/src/components/physic-paint/view/PhysicsPaintPhotoPeekLayer.test.ts (reference-first resolver pins, reference ? [reference] : getRecordedAquarellePhotoEvents(), negative pin no getAquarellePhotoEventsForFrame, layerId / projectWidth props, efxPaintVersion effect dep, decode-cache / drawReferencePlacementGraded / shouldDrawPhotoPeek / planPhotoPeekDraws pins kept); app/src/components/physic-paint/view/aquarellePhotoPeek.test.ts (planPhotoPeekDraws accepts the source placement)"
         status: pass
     human_judgment: true
-    rationale: "That holding H shows the photo reference even with Visibility off and without any Paint placement, and shows the recorded placement(s) when the reference is gone (SPEC rows 7-8), is the artist's live UAT — PENDING."
+    rationale: "That holding H shows the photo reference even with Visibility off and without any Paint placement, and shows the recorded placement(s) when the reference is gone (SPEC rows 7-8), is the artist's live UAT — APPROVED (artist) 2026-12-28."
   - id: D5
     description: "Auto-color dropdown switch toggles — two role=\"switch\" switches (Auto-color then Photo reveal, before the grid px row), aria-checked, track + knob + label spans reusing the photo-reference switch CSS, no checkbox input left; Auto-color switch flips + persists + closes; Photo reveal switch toggles toggleAquarellePhotoReveal (never persists, never closes); disabled law unchanged (disabled || reveal)"
     requirement: jgk-04
@@ -140,7 +140,7 @@ coverage:
         ref: "app/src/components/physic-paint/view/PhysicsPaintAutoColorButton.test.ts (23 tests: switch order before 2 px, track/knob/label markup, reveal toggle without persisting / closing, reveal-ON disabled law with stored marks, reveal-OFF re-enable, renders-only-while-open, source pins incl. not.toContain('type=\"checkbox\"'))"
         status: pass
     human_judgment: true
-    rationale: "That the Auto-color dropdown renders the two rows as switch toggles with the same behaviour and the Auto-color switch and options disabled while reveal is on (SPEC row 10) is the artist's live UAT — PENDING."
+    rationale: "That the Auto-color dropdown renders the two rows as switch toggles with the same behaviour and the Auto-color switch and options disabled while reveal is on (SPEC row 10) is the artist's live UAT — APPROVED (artist) 2026-12-28."
   - id: D6
     description: "Docs + full gate set + SUMMARY — three skill docs carry the authored-pressure print alpha, the reference-first reveal source and the switch toggles; package build/check/full vitest, app tsc, app vitest allow-list, four probe compares, baselines byte-identical; SUMMARY with the 12 SPEC UAT rows verbatim PENDING"
     requirement: jgk-06
@@ -152,11 +152,13 @@ coverage:
         ref: "Task 3 automated chain (package build/check/vitest, app tsc + vitest JSON allow-list, photo-blend / blender / neutral-identity / watercolor-50 probe compares, baselines check, skill greps, SUMMARY greps)"
         status: pass
     human_judgment: true
-    rationale: "The 12 SPEC acceptance rows are the artist's live UAT — all PENDING. Automated gates are green; the SUMMARY records every row PENDING and no done is claimed before the live UAT passes."
+    rationale: "The 12 SPEC acceptance rows are the artist's live UAT; automated gates are green and all 12 live rows are APPROVED (artist) 2026-12-28 (see the Live UAT table)."
 
 duration: 18min
 completed: 2026-12-28
 status: complete
+uat: approved
+uat_approved: 2026-12-28
 plan_head_before: aebe9e4d4bb3ed911d46f419adb2d33200203095
 commits: 3
 plan_head_after: 94b8a2d750f9d7f91f2e01c1acc802421ff4f037
@@ -299,27 +301,33 @@ Each task was committed atomically:
 
 None — no stub, placeholder or TODO introduced.
 
-## Live UAT — SPEC acceptance rows (all PENDING, artist sign-off)
+## Live UAT — SPEC acceptance rows (all APPROVED, artist live UAT 2026-12-28)
 
-Automated verification is not live UAT. Every SPEC acceptance row below is **PENDING** — to be confirmed by the artist in the live app. No done is claimed before the live UAT passes.
+Automated verification is not live UAT. Every SPEC acceptance row below is **APPROVED** — confirmed by the artist in the live app on 2026-12-28.
 
 | # | Scenario | Expected | Status |
 |---|---|---|---|
-| 1 | Photo reference loaded and visible (Show reference on), nothing applied via Paint; toggle reveal (R) and brush with the Medium response | the reference photo prints where the brush passes — its pixels, the tip shape and the paint's relief — no Paint needed | PENDING |
-| 2 | Same with the reference hidden (Visibility off) | reveal still prints the reference photo | PENDING |
-| 3 | Photo reference removed (Remove photo reference) after a Paint placement was recorded | reveal prints from the recorded placement (the shipped fmr law) | PENDING |
-| 4 | Reference present + a recorded Paint placement present; move the reference / change its opacity | the reference as it is now is what prints (reveal follows the reference) | PENDING |
-| 5 | Light pen pressure vs full pen pressure in photo reveal | light = faint / translucent photo; full = opaque photo (100 % over the paint) | PENDING |
-| 6 | Repeated light-pressure passes over the same spot | the photo's opacity builds up locally, pass after pass, toward opaque | PENDING |
-| 7 | Hold H | shows the photo reference (the Show reference picture) even with Visibility off and without any Paint placement; release hides it | PENDING |
-| 8 | Hold H on a frame with a recorded placement (no reference) | shows the recorded placement(s) — the same photo source the reveal would print | PENDING |
-| 9 | Undo / redo, leave-reopen, Apply, Play Script bake | the reveal stroke (reference print + pressure opacity) replays identically — live = committed | PENDING |
-| 10 | Auto-color dropdown | the two rows are switch toggles (Auto-color + Photo reveal) — same behaviour: the reveal toggle never persists / never closes the menu; the Auto-color switch and options are disabled while reveal is on | PENDING |
-| 11 | Mode OFF afterwards, another stroke / tool | unchanged — every existing record and baseline byte-identical (no reference, no photoPrint → shipped bytes) | PENDING |
-| 12 | No reference and no placement | nothing is deposited (no crash, no Blend) | PENDING |
+| 1 | Photo reference loaded and visible (Show reference on), nothing applied via Paint; toggle reveal (R) and brush with the Medium response | the reference photo prints where the brush passes — its pixels, the tip shape and the paint's relief — no Paint needed | APPROVED |
+| 2 | Same with the reference hidden (Visibility off) | reveal still prints the reference photo | APPROVED |
+| 3 | Photo reference removed (Remove photo reference) after a Paint placement was recorded | reveal prints from the recorded placement (the shipped fmr law) | APPROVED |
+| 4 | Reference present + a recorded Paint placement present; move the reference / change its opacity | the reference as it is now is what prints (reveal follows the reference) | APPROVED |
+| 5 | Light pen pressure vs full pen pressure in photo reveal | light = faint / translucent photo; full = opaque photo (100 % over the paint) | APPROVED |
+| 6 | Repeated light-pressure passes over the same spot | the photo's opacity builds up locally, pass after pass, toward opaque | APPROVED |
+| 7 | Hold H | shows the photo reference (the Show reference picture) even with Visibility off and without any Paint placement; release hides it | APPROVED |
+| 8 | Hold H on a frame with a recorded placement (no reference) | shows the recorded placement(s) — the same photo source the reveal would print | APPROVED |
+| 9 | Undo / redo, leave-reopen, Apply, Play Script bake | the reveal stroke (reference print + pressure opacity) replays identically — live = committed | APPROVED |
+| 10 | Auto-color dropdown | the two rows are switch toggles (Auto-color + Photo reveal) — same behaviour: the reveal toggle never persists / never closes the menu; the Auto-color switch and options are disabled while reveal is on | APPROVED |
+| 11 | Mode OFF afterwards, another stroke / tool | unchanged — every existing record and baseline byte-identical (no reference, no photoPrint → shipped bytes) | APPROVED |
+| 12 | No reference and no placement | nothing is deposited (no crash, no Blend) | APPROVED |
 
-- Live UAT status: **PENDING** (12/12 rows) — artist sign-off required.
+- Live UAT status: **APPROVED** (12/12 rows) — artist live UAT 2026-12-28.
 - Pre-UAT automated state: automated-ready (all deterministic gates green, probe compares unchanged, baselines byte-identical).
+
+## Live UAT — artist APPROVED (2026-12-28)
+
+_All 12 rows above: artist APPROVED live in the Studio on 2026-12-28._
+
+- Superseded in part by 261228-moi (PRINT_PRESS_FULL 0.8, the one mode switch, Opacity ceiling, Watercolor reveal) and 261228-obg (source-over Watercolor reveal) — the reference-first source, printPress, H peek and switch law stand.
 
 ## Next Phase Readiness
 
@@ -327,11 +335,11 @@ Automated verification is not live UAT. Every SPEC acceptance row below is **PEN
 - The print alpha reads the authored pen pressure (`printPress(uEdgePress)`, `PRINT_PRESS_POW = 2`), light press faint / passes accumulate / full press 100 % / zero pressure nothing; AQTL stays v15 and the recorded `AquarellePoint.p` carries the replay.
 - The Auto-color dropdown rows are `role="switch"` toggles with the shipped order, labels, persist/close behaviour and disabled law; three skill docs updated.
 - Automated proof: package build / check / suite (78 files, 1970 passed), app tsc + suite (pre-existing failures only), probe photo-blend / blender / neutral-identity / watercolor-50 compares unchanged, baselines byte-identical, skill greps, SUMMARY greps.
-- Open: the two pre-existing app test files; the 12 SPEC live-UAT rows PENDING (artist sign-off).
+- Open: the two pre-existing app test files.
 
 ---
 *Phase: 261228-jgk-read-specs-v2-2-1-gsd-quick-prompt-16-ph*
-*Completed: 2026-12-28*
+*Completed: 2026-12-28 — artist UAT APPROVED 2026-12-28 (12/12 rows)*
 
 ## Self-Check: PASSED
 

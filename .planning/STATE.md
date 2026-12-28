@@ -5,9 +5,9 @@ current_phase: 67
 current_phase_name: Relief, Grain & Light Response
 status: verifying
 stopped_at: Completed quick task 261220-egc — Studio stroke settings filter; UAT APPROVED (artist) 2026-12-20
-last_updated: "2026-12-28T16:48:56.164Z"
+last_updated: "2026-12-28T17:53:40.872Z"
 last_activity: 2026-12-28
-last_activity_desc: "Quick 261228-fmr (Photo reveal photo-print law — the Medium stroke deposits the photo placement's own pixel via the engine setPhotoBase channel, pressure → transparency, recorded tool 'photoPrint' AQTL v15; colour-source thumb Pipette/Image/ImagePlus on the rail FG/BG swatch; Auto-color menu Photo reveal toggle) — verification Needs Review; 10 SPEC live UAT rows PENDING. Previous: quick 261227-qi8 (Photo reveal brush mode + hold-to-peek overlay) Needs Review — 10 rows PENDING"
+last_activity_desc: "Photo reveal UAT APPROVED (artist) 2026-12-28 — quick 261227-qi8 (10/10), 261228-fmr (10/10), 261228-jgk (12/12), 261228-moi (11/11), 261228-obg (9/9) live UAT rows approved; follow-ups after obg: bare R colour-mode cycle (3e804bbb5), Cmd-held watercolor fluid reveal photoFluid (c7506255e)"
 state_head: fd0731b89055e4d7857bfcbc88e9823571a333e6
 progress:
   total_phases: 3
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-12-17 after Phase 66 completed)
 Phase: 67 (Relief, Grain & Light Response) — EXECUTING
 Plan: 11 of 11
 Status: Phase complete — ready for verification
-Last activity: 2026-12-28 - Completed quick task 261228-obg: Watercolor reveal round 3 — source-over photoInk deposit through the wash's own alpha (additive stamp removed) + photoPrint script save (Rust script-library guard); Needs Review — 9 SPEC UAT rows PENDING
+Last activity: 2026-12-28 - Photo reveal UAT APPROVED (artist) — quick 261227-qi8 (10/10), 261228-fmr (10/10), 261228-jgk (12/12), 261228-moi (11/11), 261228-obg (9/9) live UAT rows approved
 
 
 ## Performance Metrics
@@ -899,11 +899,11 @@ Items acknowledged and carried forward from previous milestone close:
 | 261227-ctf | Blend ignore paint mask option (blendIgnoreMask, default ON) — skip the blank-paper gate so the stroke border brushes out on the paper; switch row, probe + baselines + skill docs; UAT APPROVED (artist) 2026-12-27 (9/9 rows) | 2026-12-27 | a99423646 | [261227-ctf-read-specs-v2-2-1-gsd-quick-prompt-13-bl](./quick/261227-ctf-read-specs-v2-2-1-gsd-quick-prompt-13-bl/) |
 | 261227-e2b | Blend over a projected photo — pigment-free Blend picks up a photo placement (stroke-scoped base pickup, uPhotoBase gate, bake photo base binding, photo-blend probe); UAT APPROVED (artist) 2026-12-27 (5/5 rows) | 2026-12-27 | 1466a53f6 | [261227-e2b-read-specs-v2-2-1-gsd-quick-prompt-09-ph](./quick/261227-e2b-read-specs-v2-2-1-gsd-quick-prompt-09-ph/) |
 | 261227-ikj | Auto-color continuous — re-sample canvas colour every N CSS px of stroke travel (autoColorResamplePx 0=off default, Re-sample row, press-frozen pick base, colorStops + per-sample pigment replay, color-stops probe; UAT round 1 bristle carrier step law; UAT round 2 coalesced seam, colour merge, per-sample live pigment ramp, painted-placement pick); UAT APPROVED (artist) 2026-12-27 (8/8 rows) | 2026-12-27 | 497a4b23b | [261227-ikj-read-specs-v2-2-1-gsd-quick-prompt-10-au](./quick/261227-ikj-read-specs-v2-2-1-gsd-quick-prompt-10-au/) |
-| 261227-qi8 | Photo reveal brush mode (bare R; Medium strokes route to the e2b Blend-over-photo record) + hold-to-peek photo overlay (bare H, display-only) + Auto-color exclusivity; skill docs; verification Needs Review — 10 SPEC UAT rows PENDING | 2026-12-27 | 395cb9cfd | [261227-qi8-read-specs-v2-2-1-gsd-quick-prompt-14-ph](./quick/261227-qi8-read-specs-v2-2-1-gsd-quick-prompt-14-ph/) |
-| 261228-fmr | Photo reveal photo-print law (Medium stroke deposits the photo base pixel; pressure → transparency) + colour-source thumb (Pipette/Image/ImagePlus) + Auto-color menu Photo reveal toggle; Needs Review — 10 SPEC UAT rows PENDING | 2026-12-28 | dfaeefcf7 | [261228-fmr-read-specs-v2-2-1-gsd-quick-prompt-15-ph](./quick/261228-fmr-read-specs-v2-2-1-gsd-quick-prompt-15-ph/) |
-| 261228-jgk | Photo reveal reference-first source (reference prints, no Paint placement) + pen-pressure print opacity (printPress) + H peek shows reference + Auto-color switch toggles; Needs Review — 12 SPEC UAT rows PENDING | 2026-12-28 | 94b8a2d75 | [261228-jgk-read-specs-v2-2-1-gsd-quick-prompt-16-ph](./quick/261228-jgk-read-specs-v2-2-1-gsd-quick-prompt-16-ph/) |
-| 261228-moi | Photo reveal round 2 — one Auto-color/Photo reveal mode switch, full-reach print pressure (PRINT_PRESS_FULL), Opacity ceiling via the stroke layer, Watercolor reveal through the dab alpha; Needs Review — 11 SPEC UAT rows PENDING | 2026-12-28 | db59cddc5 | [261228-moi-read-specs-v2-2-1-gsd-quick-prompt-17-ph](./quick/261228-moi-read-specs-v2-2-1-gsd-quick-prompt-17-ph/) |
-| 261228-obg | Watercolor reveal round 3 — source-over photoInk deposit through the wash's own alpha (additive stamp removed) + photoPrint script save (Rust script-library guard); Needs Review — 9 SPEC UAT rows PENDING | 2026-12-28 | fd0731b89 | [261228-obg-read-specs-v2-2-1-gsd-quick-prompt-18-ph](./quick/261228-obg-read-specs-v2-2-1-gsd-quick-prompt-18-ph/) |
+| 261227-qi8 | Photo reveal brush mode (bare R; Medium strokes route to the e2b Blend-over-photo record) + hold-to-peek photo overlay (bare H, display-only) + Auto-color exclusivity; skill docs; UAT APPROVED (artist) 2026-12-28 (10/10 rows) | 2026-12-27 | 395cb9cfd | [261227-qi8-read-specs-v2-2-1-gsd-quick-prompt-14-ph](./quick/261227-qi8-read-specs-v2-2-1-gsd-quick-prompt-14-ph/) |
+| 261228-fmr | Photo reveal photo-print law (Medium stroke deposits the photo base pixel; pressure → transparency) + colour-source thumb (Pipette/Image/ImagePlus) + Auto-color menu Photo reveal toggle; UAT APPROVED (artist) 2026-12-28 (10/10 rows) | 2026-12-28 | dfaeefcf7 | [261228-fmr-read-specs-v2-2-1-gsd-quick-prompt-15-ph](./quick/261228-fmr-read-specs-v2-2-1-gsd-quick-prompt-15-ph/) |
+| 261228-jgk | Photo reveal reference-first source (reference prints, no Paint placement) + pen-pressure print opacity (printPress) + H peek shows reference + Auto-color switch toggles; UAT APPROVED (artist) 2026-12-28 (12/12 rows) | 2026-12-28 | 94b8a2d75 | [261228-jgk-read-specs-v2-2-1-gsd-quick-prompt-16-ph](./quick/261228-jgk-read-specs-v2-2-1-gsd-quick-prompt-16-ph/) |
+| 261228-moi | Photo reveal round 2 — one Auto-color/Photo reveal mode switch, full-reach print pressure (PRINT_PRESS_FULL), Opacity ceiling via the stroke layer, Watercolor reveal through the dab alpha; UAT APPROVED (artist) 2026-12-28 (11/11 rows) | 2026-12-28 | db59cddc5 | [261228-moi-read-specs-v2-2-1-gsd-quick-prompt-17-ph](./quick/261228-moi-read-specs-v2-2-1-gsd-quick-prompt-17-ph/) |
+| 261228-obg | Watercolor reveal round 3 — source-over photoInk deposit through the wash's own alpha (additive stamp removed) + photoPrint script save (Rust script-library guard); UAT APPROVED (artist) 2026-12-28 (9/9 rows) | 2026-12-28 | fd0731b89 | [261228-obg-read-specs-v2-2-1-gsd-quick-prompt-18-ph](./quick/261228-obg-read-specs-v2-2-1-gsd-quick-prompt-18-ph/) |
 
 ## Roadmap Evolution
 

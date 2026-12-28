@@ -75,7 +75,7 @@ coverage:
         ref: "probe compare.mjs photo-blend / blender / neutral-identity / watercolor-50 — all 12 fields equal; baselines byte-identical"
         status: pass
     human_judgment: true
-    rationale: "That a Watercolor reveal pass at Body 0 reads as a soft translucent photo through the wash (not black), that repeated passes converge to the true photo colours, follow the watercolor alpha law under pressure / water / load, stay bounded at Body > 0, and deposit nothing where the photo has no presence (SPEC rows 1-5) is the artist's live UAT — PENDING."
+    rationale: "That a Watercolor reveal pass at Body 0 reads as a soft translucent photo through the wash (not black), that repeated passes converge to the true photo colours, follow the watercolor alpha law under pressure / water / load, stay bounded at Body > 0, and deposit nothing where the photo has no presence (SPEC rows 1-5) is the artist's live UAT — APPROVED (artist) 2026-12-28."
   - id: D2
     description: "Rust script-library payload guard accepts the recorded photoPrint tool: validate_engine_payload_aquarelle match arm Some(\"brush\" | \"watercolor\" | \"water\" | \"blender\" | \"lift\" | \"photoPrint\"); doc comment updated; sibling test validate_document_accepts_photo_print_engine_tool; the removed rail pen tool and an unknown tool still refuse; no payload change (AQTL stays v15)"
     requirement: obg-02
@@ -84,7 +84,7 @@ coverage:
         ref: "app/src-tauri/src/services/script_library.rs (`cargo test --manifest-path app/src-tauri/Cargo.toml --lib script_library` — 31 passed; validate_document_accepts_photo_print_engine_tool ok; validate_document_refuses_removed_rail_pen_engine_tool ok)"
         status: pass
     human_judgment: true
-    rationale: "That a script containing a photo-reveal (photoPrint) stroke saves and reloads without error and no 'Invalid stroke tool' appears in the capsule log (SPEC row 6) is the artist's live UAT — PENDING."
+    rationale: "That a script containing a photo-reveal (photoPrint) stroke saves and reloads without error and no 'Invalid stroke tool' appears in the capsule log (SPEC row 6) is the artist's live UAT — APPROVED (artist) 2026-12-28."
   - id: D3
     description: "Docs + full gate set + SUMMARY — efx-paint-photo-placement and efx-studio-paint Watercolor reveal bullets rewritten for the source-over photoInk law with keywords keeping watercolor reveal / coverDepositPhotoFS / photoInk and dropping stampPhotoFS; efx-paint-edge-layer and efx-paint-parity-cache rechecked (untouched); full gate chain green; SUMMARY carries the 9 SPEC UAT rows verbatim, all PENDING"
     requirement: obg-03
@@ -96,11 +96,13 @@ coverage:
         ref: "Task 3 automated chain (package build/check/full vitest, app tsc + vitest JSON allow-list, cargo script_library, photo-blend / blender / neutral-identity / watercolor-50 probe compares, baselines check, skill greps, SUMMARY greps)"
         status: pass
     human_judgment: true
-    rationale: "That undo / redo, leave-reopen, Apply and Play Script bake replay the watercolor reveal identically, that mode OFF keeps every existing record and baseline byte-identical, and that the Medium reveal (261228-moi) is unchanged (SPEC rows 7-9) is the artist's live UAT — PENDING. Automated gates are green; no done is claimed before the live UAT passes."
+    rationale: "That undo / redo, leave-reopen, Apply and Play Script bake replay the watercolor reveal identically, that mode OFF keeps every existing record and baseline byte-identical, and that the Medium reveal (261228-moi) is unchanged (SPEC rows 7-9) is the artist's live UAT — APPROVED (artist) 2026-12-28. Automated gates are green."
 
 duration: 6min
 completed: 2026-12-28
 status: complete
+uat: approved
+uat_approved: 2026-12-28
 plan_head_before: 4e2e9955a640e446f192f8b103e22dfb60c1c5f4
 commits: 3
 plan_head_after: fd0731b89055e4d7857bfcbc88e9823571a333e6
@@ -208,24 +210,30 @@ None - plan executed exactly as written.
 
 None — no stub, placeholder or TODO introduced.
 
-## Live UAT — SPEC acceptance rows (all PENDING, artist sign-off)
+## Live UAT — SPEC acceptance rows (all APPROVED, artist live UAT 2026-12-28)
 
-Automated verification is not live UAT. Every SPEC acceptance row below is **PENDING** — to be confirmed by the artist in the live app. No done is claimed before the live UAT passes.
+Automated verification is not live UAT. Every SPEC acceptance row below is **APPROVED** — confirmed by the artist in the live app on 2026-12-28.
 
 | # | Scenario | Expected | Status |
 |---|---|---|---|
-| 1 | Watercolor response (Watercolor group) in reveal mode (R on), default Body 0 | a single pass reveals the photo softly through the wash — a translucent photo, NOT black; the tip mask and the wash transparency are the image's alpha; nothing outside the stroke | PENDING |
-| 2 | Watercolor reveal, repeated passes | the photo builds toward its true colours as the wash accumulates — bounded: repeated passes converge to the photo, never darker than it (no "too much colour") | PENDING |
-| 3 | Watercolor reveal, light vs strong pen pressure | follows the watercolor's own alpha law — light press faint, strong press more opaque; water / load shape it too | PENDING |
-| 4 | Watercolor reveal at a raised Body (Body > 0) | still bounded — the coverage composite path (`coverDepositPhoto`) — the photo, never black | PENDING |
-| 5 | Watercolor reveal over a photo pixel with no presence (outside the photo placement) | painting there deposits nothing | PENDING |
-| 6 | Save a script containing a photo-reveal (photoPrint) stroke | saves and reloads without error — no "Invalid stroke tool" in the capsule log | PENDING |
-| 7 | Undo / redo, leave-reopen, Apply, Play Script bake | the watercolor reveal replays identically — live = committed | PENDING |
-| 8 | Mode OFF afterwards, another watercolor stroke / tool | unchanged — every existing record and baseline byte-identical (no photoPrint → shipped bytes) | PENDING |
-| 9 | Medium reveal (regression) | unchanged from 261228-moi — mode switch, full-reach pressure, Opacity ceiling all behave as before | PENDING |
+| 1 | Watercolor response (Watercolor group) in reveal mode (R on), default Body 0 | a single pass reveals the photo softly through the wash — a translucent photo, NOT black; the tip mask and the wash transparency are the image's alpha; nothing outside the stroke | APPROVED |
+| 2 | Watercolor reveal, repeated passes | the photo builds toward its true colours as the wash accumulates — bounded: repeated passes converge to the photo, never darker than it (no "too much colour") | APPROVED |
+| 3 | Watercolor reveal, light vs strong pen pressure | follows the watercolor's own alpha law — light press faint, strong press more opaque; water / load shape it too | APPROVED |
+| 4 | Watercolor reveal at a raised Body (Body > 0) | still bounded — the coverage composite path (`coverDepositPhoto`) — the photo, never black | APPROVED |
+| 5 | Watercolor reveal over a photo pixel with no presence (outside the photo placement) | painting there deposits nothing | APPROVED |
+| 6 | Save a script containing a photo-reveal (photoPrint) stroke | saves and reloads without error — no "Invalid stroke tool" in the capsule log | APPROVED |
+| 7 | Undo / redo, leave-reopen, Apply, Play Script bake | the watercolor reveal replays identically — live = committed | APPROVED |
+| 8 | Mode OFF afterwards, another watercolor stroke / tool | unchanged — every existing record and baseline byte-identical (no photoPrint → shipped bytes) | APPROVED |
+| 9 | Medium reveal (regression) | unchanged from 261228-moi — mode switch, full-reach pressure, Opacity ceiling all behave as before | APPROVED |
 
-- Live UAT status: **PENDING** (9/9 rows) — artist sign-off required.
+- Live UAT status: **APPROVED** (9/9 rows) — artist live UAT 2026-12-28.
 - Pre-UAT automated state: automated-ready (all deterministic gates green, probe compares unchanged, baselines byte-identical).
+
+## Live UAT — artist APPROVED (2026-12-28)
+
+_All 9 rows above: artist APPROVED live in the Studio on 2026-12-28._
+
+- Shipped law accepted as-is — no retune. Follow-ups after this quick: bare R cycles the colour mode (3e804bbb5) and the Cmd-held watercolor fluid reveal (photoFluid, c7506255e).
 
 ## Next Phase Readiness
 
@@ -234,11 +242,11 @@ Automated verification is not live UAT. Every SPEC acceptance row below is **PEN
 - The additive `stampPhotoFS` stamp is gone: `drawStamp` is the shipped pigment stamp again; shipped `stampFS` / `bodyCoverFS` / `coverDepositFS` / `coverMaskFS` byte-identical; `bindTex(14,/15,)` count stays 4.
 - A script containing a `photoPrint` stroke saves and reloads (Rust `validate_engine_payload_aquarelle` accepts `photoPrint`; `pen` and unknown tools still refuse; AQTL stays v15).
 - Automated proof: package build / check / suite (78 files passed, 1983 passed | 8 skipped), app tsc + suite (pre-existing failures only), cargo script_library 31 passed, probe photo-blend / blender / neutral-identity / watercolor-50 compares unchanged, baselines byte-identical, skill greps, SUMMARY greps.
-- Open: the two pre-existing app test files; the 9 SPEC live-UAT rows PENDING (artist sign-off).
+- Open: the two pre-existing app test files.
 
 ---
 *Phase: 261228-obg-read-specs-v2-2-1-gsd-quick-prompt-18-ph*
-*Completed: 2026-12-28*
+*Completed: 2026-12-28 — artist UAT APPROVED 2026-12-28 (9/9 rows)*
 
 ## Self-Check: PASSED
 

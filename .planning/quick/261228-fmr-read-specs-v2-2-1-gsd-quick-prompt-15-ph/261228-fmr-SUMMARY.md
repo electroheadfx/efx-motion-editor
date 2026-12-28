@@ -105,7 +105,7 @@ coverage:
         ref: "probe compare.mjs photo-blend / blender / neutral-identity / watercolor-50 — all 12 fields equal; baselines byte-identical"
         status: pass
     human_judgment: true
-    rationale: "That the reveal brush prints the photo's pixels back through the Medium tip shape and relief at the right pressure opacity, and deposits nothing off the photo (SPEC rows 1-4), is the artist's live UAT — PENDING."
+    rationale: "That the reveal brush prints the photo's pixels back through the Medium tip shape and relief at the right pressure opacity, and deposits nothing off the photo (SPEC rows 1-4), is the artist's live UAT — APPROVED (artist) 2026-12-28."
   - id: D2
     description: "Photo base source + live = committed — engine setPhotoBase channel (baseCanvasFS convert pair), bake binding per stroke, cumulative selectors getAquarellePhotoEventsBefore / getAquarellePhotoPrintStrokesForFrame, record-gated live syncPhotoBase in AquarelleCanvasLayer"
     requirement: fmr-02
@@ -114,7 +114,7 @@ coverage:
         ref: "app/src/components/physic-paint/view/aquarelleRecordState.test.ts (getAquarellePhotoEventsBefore cumulative payload order, cross-frame included, post-stroke excluded; getAquarellePhotoPrintStrokesForFrame); app/src/components/physic-paint/engine/aquarelleLayerContract.test.ts (syncPhotoBase record-gated, key embeds gate, never getAquarellePhotoEventsForFrame / underlayUrlRef / setUnderlay, mount + tick calls)"
         status: pass
     human_judgment: true
-    rationale: "That undo / redo, leave-reopen and the Play Script bake replay the reveal stroke identically (SPEC row 7) is the artist's live UAT — PENDING."
+    rationale: "That undo / redo, leave-reopen and the Play Script bake replay the reveal stroke identically (SPEC row 7) is the artist's live UAT — APPROVED (artist) 2026-12-28."
   - id: D3
     description: "Recorded identity 'photoPrint' — AQTL v15 tool code 5 (TOOL_NAMES[5], TOOL_CODE_BY_NAME.photoPrint = 5, v14 readable), Roto schema membership validation, reveal routing aquarelleStrokeTool / aquarelleStrokeParams (live bag), selection metadata 'brush' + clone keeps 'photoPrint', vector-commit comment + tool: snap.tool"
     requirement: fmr-03
@@ -123,7 +123,7 @@ coverage:
         ref: "app/src/components/physic-paint/performance/scriptTimelineCodec.test.ts (+ colorStops / photo / studioScriptSnapshotCodec: version pins 14 -> 15, ['photoPrint', 5], round-trip, v14 still decodes, v16 refused, unknown tool code fails closed); app/src/components/physic-paint/roto/physicsPaintRotoScriptSchema.test.ts (photoPrint accepted, 'nope' refused 'stroke 0: engine.tool'); app/src/components/physic-paint/view/aquarelleRecordState.test.ts (reveal routing); app/src/components/physic-paint/view/aquarelleStrokeSelection.test.ts (row tool 'brush', kind paint, filter, clone); app/src/components/physic-paint/engine/aquarelleLayerContract.test.ts (handleVectorCommit slice)"
         status: pass
     human_judgment: true
-    rationale: "That the recorded reveal stroke survives undo / redo, leave-reopen and the Play Script bake in the live app (SPEC row 7) is the artist's live UAT — PENDING."
+    rationale: "That the recorded reveal stroke survives undo / redo, leave-reopen and the Play Script bake in the live app (SPEC row 7) is the artist's live UAT — APPROVED (artist) 2026-12-28."
   - id: D4
     description: "Byte-identical existing records and baselines — shipped gather/consumer strings untouched, the NEUTRAL gather byte-identical, moved pins only (widened literals), probe baselines byte-identical"
     requirement: fmr-04
@@ -140,7 +140,7 @@ coverage:
         ref: "app/src/components/sidebar/ForegroundBackgroundSwatch.test.ts (8 tests: four colour-source states, precedence reveal over Auto-color, BG invariant, picker open / close, popover onColorChange); app/src/components/physic-paint/view/aquarelleAutoColor.test.ts (deactivateAquarelleAutoColorForManualPick clears reveal first with no save when Auto-color is off; clears both and persists once when both on)"
         status: pass
     human_judgment: true
-    rationale: "That the rail thumb shows the active colour source look and returns to the FG colour square after a colour pick (SPEC row 8) is the artist's live UAT — PENDING."
+    rationale: "That the rail thumb shows the active colour source look and returns to the FG colour square after a colour pick (SPEC row 8) is the artist's live UAT — APPROVED (artist) 2026-12-28."
   - id: D6
     description: "Auto-color menu Photo reveal toggle row — checked while reveal ON, toggles toggleAquarellePhotoReveal without persisting or closing the menu; reveal ON disables the Auto-color checkbox, grid px row, source row and Re-sample stepper (disabled || reveal) with the stored marks still rendered"
     requirement: fmr-06
@@ -149,7 +149,7 @@ coverage:
         ref: "app/src/components/physic-paint/view/PhysicsPaintAutoColorButton.test.ts (quick 261228-fmr describe, 6 tests: row order, toggle without persisting / closing, reveal-ON disabled law with stored marks, reveal-OFF re-enable, open-menu-only, source pins)"
         status: pass
     human_judgment: true
-    rationale: "That the Auto-color menu renders the Photo reveal toggle checked and greys out the Auto-color options while reveal is ON (SPEC row 9) is the artist's live UAT — PENDING."
+    rationale: "That the Auto-color menu renders the Photo reveal toggle checked and greys out the Auto-color options while reveal is ON (SPEC row 9) is the artist's live UAT — APPROVED (artist) 2026-12-28."
   - id: D7
     description: "Three skill docs updated — photo-print law, colour-source thumb, Auto-color menu toggle, AQTL v15"
     requirement: fmr-07
@@ -166,11 +166,13 @@ coverage:
         ref: "Task 3 automated chain (package build/check/vitest, app tsc + vitest JSON allow-list, photo-blend / blender / neutral-identity / watercolor-50 probe compares, baselines check, skill greps, SUMMARY greps)"
         status: pass
     human_judgment: true
-    rationale: "The 10 SPEC acceptance rows are the artist's live UAT — all PENDING. Automated gates are green; the SUMMARY records every row PENDING and no done is claimed before the live UAT passes."
+    rationale: "The 10 SPEC acceptance rows are the artist's live UAT; automated gates are green and all 10 live rows are APPROVED (artist) 2026-12-28 (see the Live UAT table)."
 
 duration: 40min
 completed: 2026-12-28
 status: complete
+uat: approved
+uat_approved: 2026-12-28
 plan_head_before: 6a60ce0e7a5b6942251ee4ae380cd896d992fa21
 commits: 3
 plan_head_after: dfaeefcf71dab84e7c11aad9ea8d60af8650557f
@@ -333,36 +335,42 @@ Each task was committed atomically:
 
 None — no stub, placeholder or TODO introduced.
 
-## Live UAT — SPEC acceptance rows (all PENDING, artist sign-off)
+## Live UAT — SPEC acceptance rows (all APPROVED, artist live UAT 2026-12-28)
 
-Automated verification is not live UAT. Every SPEC acceptance row below is **PENDING** — to be confirmed by the artist in the live app. No done is claimed before the live UAT passes.
+Automated verification is not live UAT. Every SPEC acceptance row below is **APPROVED** — confirmed by the artist in the live app on 2026-12-28.
 
 | # | Scenario | Expected | Status |
 |---|---|---|---|
-| 1 | Photo placement on the frame; paint over it; toggle photo reveal (R) and brush with the Medium response | the photo's pixels come back where the brush passes — the photo, not colour pixels; the tip shape and the paint's relief are there | PENDING |
-| 2 | Light pen pressure vs full pen pressure in photo reveal | the printed photo is faint / translucent at light pressure and opaque at full pressure | PENDING |
-| 3 | Photo reveal over blank paper / far from the photo | nothing is deposited — blank stays blank | PENDING |
-| 4 | Photo reveal on a frame without a photo placement | nothing is deposited (no crash, no Blend) | PENDING |
-| 5 | Toggle photo reveal off (R again) | back to paint mode as before — the brush lays pigment again (Auto-color as it was) | PENDING |
-| 6 | While in photo reveal, switch Auto-color ON (the Auto-color button / menu) | back to paint mode — photo reveal is off | PENDING |
-| 7 | Undo / redo, leave-reopen, Play Script bake | the reveal stroke replays identically — live = committed | PENDING |
-| 8 | Rail FG/BG thumb in each colour source | manual = the FG colour square; Auto-color canvas = `Pipette` orange; Auto-color photo = `Image` orange; Photo reveal = `ImagePlus` sky; pick a colour → back to the FG colour square | PENDING |
-| 9 | Auto-color menu in photo reveal | the "Photo reveal" toggle is checked; the Auto-color row and its options are disabled; toggle it off → the menu state returns as before | PENDING |
-| 10 | Mode OFF afterwards, another stroke / tool | unchanged — every existing record and baseline byte-identical | PENDING |
+| 1 | Photo placement on the frame; paint over it; toggle photo reveal (R) and brush with the Medium response | the photo's pixels come back where the brush passes — the photo, not colour pixels; the tip shape and the paint's relief are there | APPROVED |
+| 2 | Light pen pressure vs full pen pressure in photo reveal | the printed photo is faint / translucent at light pressure and opaque at full pressure | APPROVED |
+| 3 | Photo reveal over blank paper / far from the photo | nothing is deposited — blank stays blank | APPROVED |
+| 4 | Photo reveal on a frame without a photo placement | nothing is deposited (no crash, no Blend) | APPROVED |
+| 5 | Toggle photo reveal off (R again) | back to paint mode as before — the brush lays pigment again (Auto-color as it was) | APPROVED |
+| 6 | While in photo reveal, switch Auto-color ON (the Auto-color button / menu) | back to paint mode — photo reveal is off | APPROVED |
+| 7 | Undo / redo, leave-reopen, Play Script bake | the reveal stroke replays identically — live = committed | APPROVED |
+| 8 | Rail FG/BG thumb in each colour source | manual = the FG colour square; Auto-color canvas = `Pipette` orange; Auto-color photo = `Image` orange; Photo reveal = `ImagePlus` sky; pick a colour → back to the FG colour square | APPROVED |
+| 9 | Auto-color menu in photo reveal | the "Photo reveal" toggle is checked; the Auto-color row and its options are disabled; toggle it off → the menu state returns as before | APPROVED |
+| 10 | Mode OFF afterwards, another stroke / tool | unchanged — every existing record and baseline byte-identical | APPROVED |
 
-- Live UAT status: **PENDING** (10/10 rows) — artist sign-off required.
+- Live UAT status: **APPROVED** (10/10 rows) — artist live UAT 2026-12-28.
 - Pre-UAT automated state: automated-ready (all deterministic gates green, probe compares unchanged, baselines byte-identical).
+
+## Live UAT — artist APPROVED (2026-12-28)
+
+_All 10 rows above: artist APPROVED live in the Studio on 2026-12-28._
+
+- Superseded in part by 261228-jgk (reference-first source + printPress), 261228-moi (full-reach pressure, Opacity ceiling, mode switch, Watercolor reveal) and 261228-obg (source-over Watercolor reveal) — the photo-print law stands.
 
 ## Next Phase Readiness
 
 - Photo reveal is the photo-print law: Tool `'photoPrint'` (AQTL v15 tool code 5), the print gather/consumers with the pressure alpha and presence gate, the `setPhotoBase` channel fed by the placement-only `createAquarellePhotoBaseRaster`, record-gated cumulative live `syncPhotoBase`, cumulative selectors shared with the bake's `photoBaseBeforeStroke` snapshot.
 - The rail colour-source thumb shows the active colour source; the Auto-color menu holds the Photo reveal toggle with the reveal-gated disabled law; a manual colour pick leaves reveal without touching the persisted pref; the three skill docs are updated.
 - Automated proof: package build / check / suite (78 files, 1957 passed), app tsc + suite (pre-existing failures only), probe photo-blend / blender / neutral-identity / watercolor-50 compares unchanged, baselines byte-identical, skill greps, SUMMARY greps.
-- Open: the two pre-existing app test files; the 10 SPEC live-UAT rows PENDING (artist sign-off).
+- Open: the two pre-existing app test files.
 
 ---
 *Phase: 261228-fmr-read-specs-v2-2-1-gsd-quick-prompt-15-ph*
-*Completed: 2026-12-28*
+*Completed: 2026-12-28 — artist UAT APPROVED 2026-12-28 (10/10 rows)*
 
 ## Self-Check: PASSED
 

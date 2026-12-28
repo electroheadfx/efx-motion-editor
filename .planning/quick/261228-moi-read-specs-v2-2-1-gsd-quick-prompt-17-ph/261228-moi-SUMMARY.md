@@ -92,7 +92,7 @@ coverage:
         ref: "app/src/components/physic-paint/view/PhysicsPaintAutoColorButton.test.ts (25 tests: one mode switch first before the 2 px row, markup + active-mode label + knob, flip Auto-color -> Photo reveal session-only / no save / menu open / stored enabled false, flip Photo reveal -> Auto-color enables + persists once + menu open, reveal-ON disabled law, component disabled prop, closed menu renders no switch/label, COMPONENT_SOURCE pins incl. one role=\"switch\", no checkbox, no physics-paint-photo-reference-switch* and no toggleAquarellePhotoReveal)"
         status: pass
     human_judgment: true
-    rationale: "That the Auto-color dropdown renders the single mode switch (label = active mode, option rows disabled in Photo reveal, menu stays open, trigger and bare R keep their laws) in the live app is the artist's live UAT — SPEC row 1 PENDING."
+    rationale: "That the Auto-color dropdown renders the single mode switch (label = active mode, option rows disabled in Photo reveal, menu stays open, trigger and bare R keep their laws) in the live app is the artist's live UAT — SPEC row 1 APPROVED (artist) 2026-12-28."
   - id: D2
     description: "Full-reach print pressure — PRINT_PRESS_FULL = 0.8 exported from toothGate.ts; printPress(p) = clamp01(p / PRINT_PRESS_FULL) ** PRINT_PRESS_POW (PRINT_PRESS_POW = 2); the GLSL const PRINT_PRESS_FULL in BRISTLE_PRINT_UNIFORMS via glslFloat + the printPress GLSL twin reading it; mouse/touch simPressure 0.9..1 ≥ FULL prints at exactly 1; light 0.4 → 0.25, 0.2 → 0.0625; zero / non-finite → 0"
     requirement: moi-02
@@ -104,7 +104,7 @@ coverage:
         ref: "probe compare.mjs photo-blend / blender / neutral-identity / watercolor-50 — all 12 fields equal; baselines byte-identical"
         status: pass
     human_judgment: true
-    rationale: "That a firm pen press reaches full 100 % print, a light press reads translucent and repeated light passes build up toward opaque in the live app (SPEC rows 2-3) is the artist's live UAT — PENDING."
+    rationale: "That a firm pen press reaches full 100 % print, a light press reads translucent and repeated light passes build up toward opaque in the live app (SPEC rows 2-3) is the artist's live UAT — APPROVED (artist) 2026-12-28."
   - id: D3
     description: "Opacity ceiling on the stroke layer + honest print markers — layerStrokeActive admits 'photoPrint' beside 'brush' | 'blender' under the shipped gate; the print dab lands on the layer and the merge caps at aEff = A·cover_L (A = 1 − edgeFade); Opacity 100 + edgeBlur 0 + motion off opens no layer (direct path byte-identical); bristleMarkerPrint* derived from bristleMarkerFS with only the gather swapped; printGatherProgram union/records/literals and gatherProgram's print branch include 'bristleMarker'"
     requirement: moi-03
@@ -116,7 +116,7 @@ coverage:
         ref: "probe compare.mjs photo-blend / blender / neutral-identity / watercolor-50 — all 12 fields equal; baselines byte-identical (Opacity 100 + edgeBlur 0 + motion off stays the direct path)"
         status: pass
     human_judgment: true
-    rationale: "That Opacity 60 caps a strong-pressure reveal pass at 60 % and Opacity 100 stays the shipped law (SPEC rows 4-5) is the artist's live UAT — PENDING."
+    rationale: "That Opacity 60 caps a strong-pressure reveal pass at 60 % and Opacity 100 stays the shipped law (SPEC rows 4-5) is the artist's live UAT — APPROVED (artist) 2026-12-28."
   - id: D4
     description: "Watercolor reveal — stampPhotoFS (Body 0) and coverDepositPhotoFS (Body > 0) derived from stampFS / coverDepositFS: photo pair at vUv, presence gate step(1.0 / 255.0, texture(uPrintB, vUv).a), dab's own alpha as the image's alpha, no printPress factor, scatter lane 0; the stamp guard admits brushGroupOf(this.brush) === 'watercolor' (11 presets) beside the 8 surface responses (Pen 1B excluded); programs registered outside the 23-count literal; drawStamp / coverageDeposit select the photo program under dabPhotoPrint && photoBaseTarget !== null and bind uPrintA / uPrintB on units 14/15; shipped bases byte-identical"
     requirement: moi-04
@@ -128,7 +128,7 @@ coverage:
         ref: "probe compare.mjs photo-blend / blender / neutral-identity / watercolor-50 — all 12 fields equal; baselines byte-identical"
         status: pass
     human_judgment: true
-    rationale: "That a Watercolor response in reveal mode paints the photo through the watercolor's own transparency, soft wash-like, and follows the watercolor alpha law under light vs strong pressure (SPEC rows 6-7) is the artist's live UAT — PENDING."
+    rationale: "That a Watercolor response in reveal mode paints the photo through the watercolor's own transparency, soft wash-like, and follows the watercolor alpha law under light vs strong pressure (SPEC rows 6-7) is the artist's live UAT — APPROVED (artist) 2026-12-28."
   - id: D5
     description: "Live = committed tool-based record gate — getAquarellePhotoPrintStrokesForFrame filters .tool === 'photoPrint' (never a response/brush id); a watercolor photoPrint stroke binds the photo base live (syncPhotoBase) and in the bake (photoBaseReference / isPhotoPrintStroke); a tool 'brush' watercolor stroke never calls the resolver and binds no photo base; the sync slice has no brushId / isSurfaceBristleResponse / isBristleResponse / brushGroupOf read; no reference and no photoPrint stays byte-identical"
     requirement: moi-05
@@ -140,7 +140,7 @@ coverage:
         ref: "probe compare.mjs photo-blend / blender / neutral-identity / watercolor-50 — all 12 fields equal; baselines byte-identical"
         status: pass
     human_judgment: true
-    rationale: "That undo / redo, leave-reopen, Apply and Play Script bake replay the reveal strokes (Medium with Opacity, Watercolor) identically and Mode OFF is unchanged (SPEC rows 8-9) is the artist's live UAT — PENDING."
+    rationale: "That undo / redo, leave-reopen, Apply and Play Script bake replay the reveal strokes (Medium with Opacity, Watercolor) identically and Mode OFF is unchanged (SPEC rows 8-9) is the artist's live UAT — APPROVED (artist) 2026-12-28."
   - id: D6
     description: "Docs + full gate set + SUMMARY — efx-paint-photo-placement / efx-paint-auto-color / efx-studio-paint / efx-paint-edge-layer carry the one mode switch, the full-reach pressure curve (PRINT_PRESS_FULL), the Opacity ceiling through the stroke layer and the Watercolor reveal; efx-paint-parity-cache rechecked (untouched); full gate chain green; SUMMARY with the 11 SPEC UAT rows verbatim PENDING"
     requirement: moi-06
@@ -152,11 +152,13 @@ coverage:
         ref: "Task 3 automated chain (package build/check/full vitest, app tsc + vitest JSON allow-list, photo-blend / blender / neutral-identity / watercolor-50 probe compares, baselines check, skill greps, SUMMARY greps)"
         status: pass
     human_judgment: true
-    rationale: "The 11 SPEC acceptance rows are the artist's live UAT — all PENDING. Automated gates are green; the SUMMARY records every row PENDING and no done is claimed before the live UAT passes."
+    rationale: "The 11 SPEC acceptance rows are the artist's live UAT; automated gates are green and all 11 live rows are APPROVED (artist) 2026-12-28 (see the Live UAT table)."
 
 duration: 11min
 completed: 2026-12-28
 status: complete
+uat: approved
+uat_approved: 2026-12-28
 plan_head_before: fef8f0308efa07e6731153d52670d59346e4a0ac
 commits: 3
 plan_head_after: db59cddc5fb44c7dd0ae79f5314803dc3ded0ce7
@@ -286,26 +288,32 @@ None - plan executed exactly as written.
 
 None — no stub, placeholder or TODO introduced.
 
-## Live UAT — SPEC acceptance rows (all PENDING, artist sign-off)
+## Live UAT — SPEC acceptance rows (all APPROVED, artist live UAT 2026-12-28)
 
-Automated verification is not live UAT. Every SPEC acceptance row below is **PENDING** — to be confirmed by the artist in the live app. No done is claimed before the live UAT passes.
+Automated verification is not live UAT. Every SPEC acceptance row below is **APPROVED** — confirmed by the artist in the live app on 2026-12-28.
 
 | # | Scenario | Expected | Status |
 |---|---|---|---|
-| 1 | Auto-color dropdown | ONE two-position mode switch: the label inside reads the active mode (`Auto-color` / `Photo reveal`); clicking flips; Photo reveal position → reveal on, the option rows disabled; flipping back → Auto-color; the menu stays open on a flip; the trigger and bare R keep their laws | PENDING |
-| 2 | Photo reveal, Medium response, strong pen pressure (Opacity 100) | a firm / strong pen press prints the photo at full 100 % — the artist no longer needs the pen's absolute maximum | PENDING |
-| 3 | Photo reveal, light pen pressure vs repeated light passes | light = faint / translucent photo; repeated light passes build the photo's opacity locally toward opaque | PENDING |
-| 4 | Photo reveal with the Opacity parameter (e.g. 60) | a strong-pressure reveal pass tops out at the Opacity value (60 % photo over the paint); Opacity 100 → 100 %; light press stays fainter; repeated passes build up | PENDING |
-| 5 | Photo reveal with Opacity 100 (default) | unchanged from the shipped jgk law — reference-first source, tip shape, relief, H peek, no reference → nothing | PENDING |
-| 6 | Watercolor response (Watercolor group) in reveal mode (R on) | painting reveals the photo through the watercolor stroke: the watercolor's own transparency is the image's alpha — a soft wash-like photo reveal, nothing outside the stroke | PENDING |
-| 7 | Watercolor reveal, light vs strong pen pressure | follows the watercolor's own alpha law (pressure / water / load shape the transparency) | PENDING |
-| 8 | Undo / redo, leave-reopen, Apply, Play Script bake | the reveal strokes (Medium with Opacity, Watercolor) replay identically — live = committed | PENDING |
-| 9 | Mode OFF afterwards, another stroke / tool | unchanged — every existing record and baseline byte-identical (no reference, no photoPrint → shipped bytes) | PENDING |
-| 10 | No reference and no placement | nothing is deposited (no crash, no Blend) for every response | PENDING |
-| 11 | Pen 1B in reveal mode | unchanged — nothing deposited (not surface-bristle, not watercolor) | PENDING |
+| 1 | Auto-color dropdown | ONE two-position mode switch: the label inside reads the active mode (`Auto-color` / `Photo reveal`); clicking flips; Photo reveal position → reveal on, the option rows disabled; flipping back → Auto-color; the menu stays open on a flip; the trigger and bare R keep their laws | APPROVED |
+| 2 | Photo reveal, Medium response, strong pen pressure (Opacity 100) | a firm / strong pen press prints the photo at full 100 % — the artist no longer needs the pen's absolute maximum | APPROVED |
+| 3 | Photo reveal, light pen pressure vs repeated light passes | light = faint / translucent photo; repeated light passes build the photo's opacity locally toward opaque | APPROVED |
+| 4 | Photo reveal with the Opacity parameter (e.g. 60) | a strong-pressure reveal pass tops out at the Opacity value (60 % photo over the paint); Opacity 100 → 100 %; light press stays fainter; repeated passes build up | APPROVED |
+| 5 | Photo reveal with Opacity 100 (default) | unchanged from the shipped jgk law — reference-first source, tip shape, relief, H peek, no reference → nothing | APPROVED |
+| 6 | Watercolor response (Watercolor group) in reveal mode (R on) | painting reveals the photo through the watercolor stroke: the watercolor's own transparency is the image's alpha — a soft wash-like photo reveal, nothing outside the stroke | APPROVED |
+| 7 | Watercolor reveal, light vs strong pen pressure | follows the watercolor's own alpha law (pressure / water / load shape the transparency) | APPROVED |
+| 8 | Undo / redo, leave-reopen, Apply, Play Script bake | the reveal strokes (Medium with Opacity, Watercolor) replay identically — live = committed | APPROVED |
+| 9 | Mode OFF afterwards, another stroke / tool | unchanged — every existing record and baseline byte-identical (no reference, no photoPrint → shipped bytes) | APPROVED |
+| 10 | No reference and no placement | nothing is deposited (no crash, no Blend) for every response | APPROVED |
+| 11 | Pen 1B in reveal mode | unchanged — nothing deposited (not surface-bristle, not watercolor) | APPROVED |
 
-- Live UAT status: **PENDING** (11/11 rows) — artist sign-off required.
+- Live UAT status: **APPROVED** (11/11 rows) — artist live UAT 2026-12-28.
 - Pre-UAT automated state: automated-ready (all deterministic gates green, probe compares unchanged, baselines byte-identical).
+
+## Live UAT — artist APPROVED (2026-12-28)
+
+_All 11 rows above: artist APPROVED live in the Studio on 2026-12-28._
+
+- Superseded in part by 261228-obg (Watercolor reveal source-over photoInk; additive stampPhotoFS removed, photoPrint script save) — the mode switch, full-reach pressure, Opacity ceiling and Medium reveal stand.
 
 ## Next Phase Readiness
 
@@ -314,11 +322,11 @@ Automated verification is not live UAT. Every SPEC acceptance row below is **PEN
 - The Opacity parameter governs the reveal (`layerStrokeActive` admits `'photoPrint'`, `aEff = A·cover_L` ceiling, honest `bristleMarkerPrint*` fallback); Opacity 100 stays the direct path byte-identical.
 - The Watercolor group reveals the photo through the watercolor dab's own alpha (`stampPhotoFS` / `coverDepositPhotoFS`, presence gate, no printPress factor, scatter lane 0); Pen 1B still deposits nothing; the record gate is tool-based so live = committed.
 - Automated proof: package build / check / suite (78 files, 1981 passed | 8 skipped), app tsc + suite (pre-existing failures only), probe photo-blend / blender / neutral-identity / watercolor-50 compares unchanged, baselines byte-identical, skill greps, SUMMARY greps.
-- Open: the two pre-existing app test files; the 11 SPEC live-UAT rows PENDING (artist sign-off).
+- Open: the two pre-existing app test files.
 
 ---
 *Phase: 261228-moi-read-specs-v2-2-1-gsd-quick-prompt-17-ph*
-*Completed: 2026-12-28*
+*Completed: 2026-12-28 — artist UAT APPROVED 2026-12-28 (11/11 rows)*
 
 ## Self-Check: PASSED
 

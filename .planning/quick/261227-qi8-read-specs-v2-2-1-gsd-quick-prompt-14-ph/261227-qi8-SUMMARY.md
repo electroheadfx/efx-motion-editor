@@ -90,7 +90,7 @@ coverage:
         ref: "app/src/components/physic-paint/view/aquarelleAutoColor.test.ts (reveal signal default / compare-then-write / toggle; persist prefs untouched); app/src/components/physic-paint/view/physicsPaintStudioKeyboard.test.ts (bare R toggle, Shift+R stays rebake, modifiers / repeat / field targets refused); app/src/components/physic-paint/view/physicsPaintShortcutsHelp.test.ts (R and H entries)"
         status: pass
     human_judgment: true
-    rationale: "That bare R switches the brush into photo reveal and back (SPEC rows 1-2) and the mode cue shows is the artist's live UAT — PENDING (artist sign-off)."
+    rationale: "That bare R switches the brush into photo reveal and back (SPEC rows 1-2) and the mode cue shows is the artist's live UAT — APPROVED (artist) 2026-12-28."
   - id: D2
     description: "Auto-color exclusivity: setAquarelleAutoColorEnabled(true) clears reveal before its early return; both Auto-color seams return early while reveal is ON; persisted autoColorEnabled pref untouched"
     requirement: qi8-02
@@ -99,7 +99,7 @@ coverage:
         ref: "app/src/components/physic-paint/view/aquarelleAutoColor.test.ts (exclusivity directions, untouched pref); app/src/components/physic-paint/PhysicsPaintStudio.test.ts (two seam guards, handleTogglePhotoReveal wiring)"
         status: pass
     human_judgment: true
-    rationale: "That switching Auto-color ON during photo reveal returns to paint mode (SPEC row 3) is live UAT — PENDING (artist sign-off)."
+    rationale: "That switching Auto-color ON during photo reveal returns to paint mode (SPEC row 3) is live UAT — APPROVED (artist) 2026-12-28."
   - id: D3
     description: "Reveal stroke routing — the 261227-e2b Blend-over-photo law via aquarelleStrokeTool() / aquarelleStrokeParams() feeding applyLiveConfig, snapshotAquarelleRecord and handleVectorCommit (tool: snap.tool); zero payload / codec / AQTL / engine change; lift and mode OFF byte-identical"
     requirement: qi8-03
@@ -111,7 +111,7 @@ coverage:
         ref: "probe compare.mjs photo-blend / blender / neutral-identity / watercolor-50 — PASS, baselines byte-identical"
         status: pass
     human_judgment: true
-    rationale: "That the photo's colour comes back locally with the brush's relief / tip trace (row 1), that blank stays blank (row 4), that a frame without a placement behaves as the shipped Blend (row 5) and that undo / redo / leave-reopen / Play Script bake replay identically (row 6) is live UAT — PENDING (artist sign-off)."
+    rationale: "That the photo's colour comes back locally with the brush's relief / tip trace (row 1), that blank stays blank (row 4), that a frame without a placement behaves as the shipped Blend (row 5) and that undo / redo / leave-reopen / Play Script bake replay identically (row 6) is live UAT — APPROVED (artist) 2026-12-28."
   - id: D4
     description: "Hold-to-peek photo overlay — aquarellePhotoPeekHeld + bare H hold hook (keyup / blur / visibilitychange hidden / unmount release) + PhysicsPaintPhotoPeekLayer graded placement layer + .physics-paint-photo-peek seat beside the reference ghost (display-only D-06)"
     requirement: qi8-04
@@ -120,7 +120,7 @@ coverage:
         ref: "app/src/components/physic-paint/view/aquarellePhotoPeek.test.ts (signal, shouldDrawPhotoPeek, photoPeekColorGrade, resolvePhotoPeekPlacement zoom = width / projectWidth, planPhotoPeekDraws); app/src/components/physic-paint/hooks/useAquarellePhotoPeek.test.ts (bare H arm, keyup / blur / hidden / unmount release, modifiers / repeat / field refused); app/src/components/physic-paint/view/PhysicsPaintPhotoPeekLayer.test.ts (source pins: frame events, decode-once cache, graded draw, deps); app/src/components/physic-paint/PhysicsPaintStudio.test.ts (seat after the reference ghost, D-06 pins)"
         status: pass
     human_judgment: true
-    rationale: "That holding H shows the photo placement above the paint and release hides it (row 7), that peek on a frame without a placement / during playback shows nothing (row 8) and that focus loss / hidden document releases the overlay (row 9) is live UAT — PENDING (artist sign-off)."
+    rationale: "That holding H shows the photo placement above the paint and release hides it (row 7), that peek on a frame without a placement / during playback shows nothing (row 8) and that focus loss / hidden document releases the overlay (row 9) is live UAT — APPROVED (artist) 2026-12-28."
   - id: D5
     description: "Visible mode cue — the is-photo-reveal class / sky colour and reveal title on the Auto-color trigger + CSS rules"
     requirement: qi8-05
@@ -129,7 +129,7 @@ coverage:
         ref: "app/src/components/physic-paint/view/PhysicsPaintAutoColorButton.test.ts (is-photo-reveal class, reveal title, precedence over is-on); app/src/components/physic-paint/view/physicsPaintShortcutsHelp.test.ts (R and H entries)"
         status: pass
     human_judgment: true
-    rationale: "The visible cue and the shortcuts help rendering are artist-facing live UAT surfaces — PENDING (artist sign-off)."
+    rationale: "The visible cue and the shortcuts help rendering are artist-facing live UAT surfaces — APPROVED (artist) 2026-12-28."
   - id: D6
     description: "Three skill docs updated (efx-studio-paint Blend entry, efx-paint-photo-placement peek overlay + reveal section, efx-paint-auto-color exclusivity + peek shortcut)"
     requirement: qi8-06
@@ -146,11 +146,13 @@ coverage:
         ref: "Task 3 automated chain (package build/check/vitest, app tsc + vitest JSON allow-list, 4 probe compares, baselines check, skill greps, SUMMARY greps)"
         status: pass
     human_judgment: true
-    rationale: "The 10 SPEC acceptance rows are the artist's live UAT — all PENDING. Automated gates are green; the SUMMARY records every row PENDING and no done is claimed before the live UAT passes."
+    rationale: "The 10 SPEC acceptance rows are the artist's live UAT; automated gates are green and all 10 live rows are APPROVED (artist) 2026-12-28 (see the Live UAT table)."
 
 duration: 14min
 completed: 2026-12-27
 status: complete
+uat: approved
+uat_approved: 2026-12-28
 plan_head_before: cbc7938d5a75d7357f31defb57d10542d7a272eb
 commits: 3
 ---
@@ -279,32 +281,38 @@ None - plan executed exactly as written.
 
 None — no stub, placeholder or TODO introduced.
 
-## Live UAT — SPEC acceptance rows (all PENDING, artist sign-off)
+## Live UAT — SPEC acceptance rows (all APPROVED, artist live UAT 2026-12-28)
 
-Automated verification is not live UAT. Every SPEC acceptance row below is **PENDING** — to be confirmed by the artist in the live app. No done is claimed before the live UAT passes.
+Automated verification is not live UAT. Every SPEC acceptance row below is **APPROVED** — confirmed by the artist in the live app on 2026-12-28.
 
 | # | Scenario | Expected | Status |
 |---|---|---|---|
-| 1 | Photo placement on the frame; paint over it, then toggle photo reveal (R) and brush with the Medium response | the photo's colour comes back locally where the brush passes — the palette pigment is not deposited; the brush's relief / tip trace stays | PENDING |
-| 2 | Toggle photo reveal off (R again) | back to paint mode as before — the brush lays pigment again (Auto-color as it was) | PENDING |
-| 3 | While in photo reveal, switch Auto-color ON (the Auto-color button / menu) | back to paint mode — photo reveal is off | PENDING |
-| 4 | Photo reveal over blank paper (no photo pixel) / far from the photo | nothing is deposited — blank stays blank | PENDING |
-| 5 | Photo reveal on a frame without a photo placement | the shipped Blend behaviour (no crash, no special case) | PENDING |
-| 6 | Undo / redo, leave-reopen, Play Script bake | the reveal stroke replays identically — live = committed | PENDING |
-| 7 | Hold the peek shortcut (H) | the frame's photo placement appears above the canvas (over the paint); release → it disappears | PENDING |
-| 8 | Peek on a frame without a photo placement / during playback | nothing shows | PENDING |
-| 9 | Hold the peek key, then window loses focus / the document is hidden | the overlay is released — never stuck | PENDING |
-| 10 | Mode OFF afterwards, another stroke / tool | unchanged — every existing record and baseline byte-identical | PENDING |
+| 1 | Photo placement on the frame; paint over it, then toggle photo reveal (R) and brush with the Medium response | the photo's colour comes back locally where the brush passes — the palette pigment is not deposited; the brush's relief / tip trace stays | APPROVED |
+| 2 | Toggle photo reveal off (R again) | back to paint mode as before — the brush lays pigment again (Auto-color as it was) | APPROVED |
+| 3 | While in photo reveal, switch Auto-color ON (the Auto-color button / menu) | back to paint mode — photo reveal is off | APPROVED |
+| 4 | Photo reveal over blank paper (no photo pixel) / far from the photo | nothing is deposited — blank stays blank | APPROVED |
+| 5 | Photo reveal on a frame without a photo placement | the shipped Blend behaviour (no crash, no special case) | APPROVED |
+| 6 | Undo / redo, leave-reopen, Play Script bake | the reveal stroke replays identically — live = committed | APPROVED |
+| 7 | Hold the peek shortcut (H) | the frame's photo placement appears above the canvas (over the paint); release → it disappears | APPROVED |
+| 8 | Peek on a frame without a photo placement / during playback | nothing shows | APPROVED |
+| 9 | Hold the peek key, then window loses focus / the document is hidden | the overlay is released — never stuck | APPROVED |
+| 10 | Mode OFF afterwards, another stroke / tool | unchanged — every existing record and baseline byte-identical | APPROVED |
 
-- Live UAT status: **PENDING** (10/10 rows) — artist sign-off required.
+- Live UAT status: **APPROVED** (10/10 rows) — artist live UAT 2026-12-28.
 - Pre-UAT automated state: automated-ready (all deterministic gates green, probe compares unchanged, baselines byte-identical).
+
+## Live UAT — artist APPROVED (2026-12-28)
+
+_All 10 rows above: artist APPROVED live in the Studio on 2026-12-28._
+
+- Superseded in part by the later photo-reveal rounds (261228-fmr photo-print law; 261228-jgk reference-first source + printPress; 261228-moi mode switch / full-reach pressure / Opacity ceiling / Watercolor reveal; 261228-obg source-over Watercolor reveal) and the bare-R colour-mode cycle (3e804bbb5) — the reveal mode, the hold-to-peek overlay, Auto-color exclusivity and the final law live in the skill docs and the later SUMMARYs.
 
 ## Next Phase Readiness
 
 - Photo reveal mode + hold-to-peek overlay ship: session-only `aquarellePhotoRevealEnabled` toggled by bare R and exclusive with Auto-color; zero-payload Blend-over-photo routing on every record path (`handleVectorCommit` records `tool: snap.tool`); bare H hold overlay in the display-only `.physics-paint-photo-peek` seat; `is-photo-reveal` cue; skill docs updated.
 - Automated proof: package build / check / suite, app tsc + suite (pre-existing failures only), probe photo-blend / blender / neutral-identity / watercolor-50 compares unchanged, baselines byte-identical, skill greps, SUMMARY greps.
-- Open: the two pre-existing app test files; the 10 SPEC live-UAT rows PENDING (artist sign-off).
+- Open: the two pre-existing app test files.
 
 ---
 *Phase: 261227-qi8-read-specs-v2-2-1-gsd-quick-prompt-14-ph*
-*Completed: 2026-12-27*
+*Completed: 2026-12-27 — artist UAT APPROVED 2026-12-28 (10/10 rows)*
