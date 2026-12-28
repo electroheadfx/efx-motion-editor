@@ -5,10 +5,10 @@ current_phase: 67
 current_phase_name: Relief, Grain & Light Response
 status: verifying
 stopped_at: Completed quick task 261220-egc — Studio stroke settings filter; UAT APPROVED (artist) 2026-12-20
-last_updated: "2026-12-28T12:25:46.931Z"
+last_updated: "2026-12-28T14:27:39.650Z"
 last_activity: 2026-12-28
 last_activity_desc: "Quick 261228-fmr (Photo reveal photo-print law — the Medium stroke deposits the photo placement's own pixel via the engine setPhotoBase channel, pressure → transparency, recorded tool 'photoPrint' AQTL v15; colour-source thumb Pipette/Image/ImagePlus on the rail FG/BG swatch; Auto-color menu Photo reveal toggle) — verification Needs Review; 10 SPEC live UAT rows PENDING. Previous: quick 261227-qi8 (Photo reveal brush mode + hold-to-peek overlay) Needs Review — 10 rows PENDING"
-state_head: dfaeefcf71dab84e7c11aad9ea8d60af8650557f
+state_head: 94b8a2d750f9d7f91f2e01c1acc802421ff4f037
 progress:
   total_phases: 3
   completed_phases: 2
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-12-17 after Phase 66 completed)
 Phase: 67 (Relief, Grain & Light Response) — EXECUTING
 Plan: 11 of 11
 Status: Phase complete — ready for verification
-Last activity: 2026-12-28 - Completed quick task 261228-fmr: Photo reveal photo-print law (Medium stroke deposits the photo base pixel; pressure → transparency) + colour-source thumb (Pipette/Image/ImagePlus) + Auto-color menu Photo reveal toggle; verification Needs Review — 10 SPEC UAT rows PENDING
+Last activity: 2026-12-28 - Completed quick task 261228-jgk: Photo reveal reference-first source (reference prints, no Paint placement) + pen-pressure print opacity (printPress) + H peek shows reference + Auto-color switch toggles; verification Needs Review — 12 SPEC UAT rows PENDING
 
 
 ## Performance Metrics
@@ -901,6 +901,7 @@ Items acknowledged and carried forward from previous milestone close:
 | 261227-ikj | Auto-color continuous — re-sample canvas colour every N CSS px of stroke travel (autoColorResamplePx 0=off default, Re-sample row, press-frozen pick base, colorStops + per-sample pigment replay, color-stops probe; UAT round 1 bristle carrier step law; UAT round 2 coalesced seam, colour merge, per-sample live pigment ramp, painted-placement pick); UAT APPROVED (artist) 2026-12-27 (8/8 rows) | 2026-12-27 | 497a4b23b | [261227-ikj-read-specs-v2-2-1-gsd-quick-prompt-10-au](./quick/261227-ikj-read-specs-v2-2-1-gsd-quick-prompt-10-au/) |
 | 261227-qi8 | Photo reveal brush mode (bare R; Medium strokes route to the e2b Blend-over-photo record) + hold-to-peek photo overlay (bare H, display-only) + Auto-color exclusivity; skill docs; verification Needs Review — 10 SPEC UAT rows PENDING | 2026-12-27 | 395cb9cfd | [261227-qi8-read-specs-v2-2-1-gsd-quick-prompt-14-ph](./quick/261227-qi8-read-specs-v2-2-1-gsd-quick-prompt-14-ph/) |
 | 261228-fmr | Photo reveal photo-print law (Medium stroke deposits the photo base pixel; pressure → transparency) + colour-source thumb (Pipette/Image/ImagePlus) + Auto-color menu Photo reveal toggle; Needs Review — 10 SPEC UAT rows PENDING | 2026-12-28 | dfaeefcf7 | [261228-fmr-read-specs-v2-2-1-gsd-quick-prompt-15-ph](./quick/261228-fmr-read-specs-v2-2-1-gsd-quick-prompt-15-ph/) |
+| 261228-jgk | Photo reveal reference-first source (reference prints, no Paint placement) + pen-pressure print opacity (printPress) + H peek shows reference + Auto-color switch toggles; Needs Review — 12 SPEC UAT rows PENDING | 2026-12-28 | 94b8a2d75 | [261228-jgk-read-specs-v2-2-1-gsd-quick-prompt-16-ph](./quick/261228-jgk-read-specs-v2-2-1-gsd-quick-prompt-16-ph/) |
 
 ## Roadmap Evolution
 
