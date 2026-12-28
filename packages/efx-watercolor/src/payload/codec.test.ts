@@ -776,6 +776,29 @@ describe('wire validation of the vector fields (61-03 T-61-08)', () => {
     }
   })
 
+  it('round-trips the fluid-reveal marker and refuses a non-true value (2026-12-28 UAT round 4)', () => {
+    const fluid = makeStrokeEvent({ photoFluid: true })
+    const parsed = parse(serialize(fluid)) as StudioStroke<AquarelleStrokePayload>
+    expect(parsed).not.toBeNull()
+    expect(parsed.engine.photoFluid).toBe(true)
+    expect(parsed).toEqual(fluid)
+
+    const absent = makeStrokeEvent()
+    const absentParsed = parse(serialize(absent)) as StudioStroke<AquarelleStrokePayload>
+    expect('photoFluid' in absentParsed.engine).toBe(false)
+
+    // Present-must-be-true: every other present value refuses the event.
+    for (const bad of [false, 'true', 1, null]) {
+      const raw = {
+        ...absent,
+        engine: { ...absent.engine, photoFluid: bad },
+      } as unknown as StudioStroke<AquarelleStrokePayload>
+      expect(() => parse(wrapStroke(raw))).not.toThrow()
+      expect(parse(wrapStroke(raw))).toBeNull()
+      expect(classifyAquarellePayloadFailure(wrapStroke(raw))).toBe('malformed-engine-payload')
+    }
+  })
+
   it('round-trips the stroke-anchored tip marker and refuses a non-true value (261203-h8x)', () => {
     const anchored = makeStrokeEvent({ textureId: 'probe/tip-ab', tipStrokeAnchored: true })
     const parsed = parse(serialize(anchored)) as StudioStroke<AquarelleStrokePayload>

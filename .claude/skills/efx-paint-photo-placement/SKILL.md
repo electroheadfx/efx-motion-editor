@@ -1,6 +1,6 @@
 ---
 name: efx-paint-photo-placement
-description: EFX paint photo placement as a script event — the AquarellePhotoEvent payload event (kind 'photo', AQTL tag 3 / binary v12; fields blendMode, reliefDepth, colour grade), the Reference Paint handler (record placement → bake re-render, no purge), the look pipeline (stamp → colour grade → relief-shade fold shadeStampBytes with AO + presence mask → combine by coverage with blendMode), the bake photo compositor (engine dab law t_sheet x t_stamp^(1 - cover), captureCoverageFrame / combinePhotoByCoveragePixels), the commit law (plain coverage-composite — never the retired photo-under-sheet blend), per-key designation (DOCUMENT_PHOTO_DESIGNATION sentinel 0), the wireframe placeholder, delete → re-render. Keywords: photo placement, AquarellePhotoEvent, Reference Paint, photo under sheet, combinePhotoByCoveragePixels, captureCoverageFrame, reliefShade, shadeStampBytes, blendMode, reliefDepth, colour grade, applyReferenceColorGrade, AQTL v12, photoId, designation, zero-base floor, black photo holes, pow(0,0), photo reveal, photo reveal mode, aquarellePhotoRevealEnabled, hold to show photo, aquarellePhotoPeekHeld, PhysicsPaintPhotoPeekLayer, photo peek overlay, photoPrint, setPhotoBase, syncPhotoBase, resolvePhotoReferencePlacementAt, photoReferencePlacement, photoBaseReference, AquarellePhotoSourcePlacement, photoSourcePlacementSignature, printPress, uEdgePress, PRINT_PRESS_POW, PRINT_PRESS_FULL, mode switch, layerStrokeActive, aEff, photoInk, coverDepositPhotoFS, brushGroupOf, watercolor reveal, ForegroundBackgroundSwatch, ImagePlus. Detail: references/photo-placement.md (seams, files, tests, UAT). Load before touching photo placements in the script, the bake photo compositor, the colour-grade / relief look, the capture of a photo frame, or the photo-object UI. Auto-color: efx-paint-auto-color; cache → editor display: efx-paint-editor-composite.
+description: EFX paint photo placement as a script event — the AquarellePhotoEvent payload event (kind 'photo', AQTL tag 3 / binary v12; fields blendMode, reliefDepth, colour grade), the Reference Paint handler (record placement → bake re-render, no purge), the look pipeline (stamp → colour grade → relief-shade fold shadeStampBytes with AO + presence mask → combine by coverage with blendMode), the bake photo compositor (engine dab law t_sheet x t_stamp^(1 - cover), captureCoverageFrame / combinePhotoByCoveragePixels), the commit law (plain coverage-composite — never the retired photo-under-sheet blend), per-key designation (DOCUMENT_PHOTO_DESIGNATION sentinel 0), the wireframe placeholder, delete → re-render. Keywords: photo placement, AquarellePhotoEvent, Reference Paint, photo under sheet, combinePhotoByCoveragePixels, captureCoverageFrame, reliefShade, shadeStampBytes, blendMode, reliefDepth, colour grade, applyReferenceColorGrade, AQTL v12, photoId, designation, zero-base floor, black photo holes, pow(0,0), photo reveal, photo reveal mode, aquarellePhotoRevealEnabled, hold to show photo, aquarellePhotoPeekHeld, PhysicsPaintPhotoPeekLayer, photo peek overlay, photoPrint, setPhotoBase, syncPhotoBase, resolvePhotoReferencePlacementAt, photoReferencePlacement, photoBaseReference, AquarellePhotoSourcePlacement, photoSourcePlacementSignature, printPress, uEdgePress, PRINT_PRESS_POW, PRINT_PRESS_FULL, mode switch, layerStrokeActive, aEff, photoInk, photoFluid, Cmd fluid reveal, AQTL v16, coverDepositPhotoFS, brushGroupOf, watercolor reveal, ForegroundBackgroundSwatch, ImagePlus. Detail: references/photo-placement.md (seams, files, tests, UAT). Load before touching photo placements in the script, the bake photo compositor, the colour-grade / relief look, the capture of a photo frame, or the photo-object UI. Auto-color: efx-paint-auto-color; cache → editor display: efx-paint-editor-composite.
 ---
 
 # EFX Paint — photo placement as a script event
@@ -137,7 +137,7 @@ preview). Decal relief depth / normal / AO / the shade fold:
   pressure through `uEdgePress` (the gather's contact `uPressure` is pinned
   at 1 by `pressureLink 0`, NOT the print weight); repeated light passes
   accumulate toward opaque; replay is carried by the recorded
-  `AquarellePoint.p` (AQTL stays v15, no payload change); no pixel / no
+  `AquarellePoint.p` (no payload change; AQTL v15 then, v16 now); no pixel / no
   placement → nothing (artist ruling — no Blend fallback). Recorded identity
   AQTL v15 tool code 5 (payload codec + Roto schema fail-closed;
   `handleVectorCommit` records `tool: snap.tool`); the bake binds `setPhotoBase`
@@ -184,8 +184,27 @@ preview). Decal relief depth / normal / AO / the shade fold:
   `drawStamp` is the shipped pigment stamp again, no photo selection, no
   uPrint binds); Body > 0 keeps `coverageDeposit` → `coverDepositPhotoFS`
   unchanged (`a = uAmount·(1 − e^(−uDensity·m))`); `bodyCoverFS` /
-  `coverMaskFS` unchanged; the wet gate keeps excluding `dabPhotoPrint`; the
-  watercolor context keeps no Opacity / Edge blur rows.
+  `coverMaskFS` unchanged; the wet gate keeps excluding `dabPhotoPrint`
+  unless the Cmd-held fluid reveal is armed (next bullet); the watercolor
+  context keeps no Opacity / Edge blur rows.
+- **Cmd-held watercolor fluid reveal (2026-12-28 UAT round 4)** — Cmd held at
+  the press on a WATERCOLOR photo-print stroke latches `photoFluid` (Engine
+  pointerdown: `e.metaKey && tool === 'photoPrint' && brushGroupOf(this.brush)
+  === 'watercolor'` — Medium's Cmd stays the `smoothRelief` dig and the
+  Medium print stays fluid-free). In `stamp` the `photoFluid` local
+  (`s.photoFluid && this.dabPhotoPrint && brushGroupOf(b) === 'watercolor'`)
+  opens the wet / dilution / splat gates: the dab pushes `brushWet` +
+  `splatVelocity` (and the watercolor `reliefDilute` erosion) exactly like
+  its brush, so the fluid sim advects and mixes the `photoInk` coefficients
+  (the same ink field the sim carries) — the photo wash flows, bleeds and
+  mixes with pigment instead of a flat deposit. The plain reveal (Cmd up)
+  stays fluid-free. `photoFluid` is recorded on the stroke (payload engine
+  slot, present-must-be-true), threaded `scriptBegin` 12th arg →
+  `onStrokeEnd` 3rd arg → the stroke record → the adapter replay, restore,
+  duplicate/copy and the Roto script guard — live = bake. AQTL **v16** adds
+  the per-stroke `photoFluid` presence byte after `colorStops` (the vector
+  flags byte is full — bits 0..7 — so by the version law the marker bumps
+  the format; v15 and below decode without it).
 - **One mode switch** — the Auto-color dropdown shows ONE two-position mode
   switch (Auto-color ⇄ Photo reveal) using the Photo Reference dialog's
   mode-switch idiom (quick 261228-moi): one `role="switch"` button,

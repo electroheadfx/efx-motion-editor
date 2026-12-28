@@ -267,6 +267,7 @@ function aquarelleEvent(
     tipOffset?: number;
     solidPressureSize?: number;
     smoothRelief?: true;
+    photoFluid?: true;
   } = {},
 ): StudioStroke<AquarelleStrokePayload> {
   const playFrame = overrides.playFrame ?? 3;
@@ -301,6 +302,8 @@ function aquarelleEvent(
       ...(overrides.textureId !== undefined ? { textureId: overrides.textureId } : {}),
       // quick 261128-pfd: relief-smoothing marker, conditional like the rest.
       ...(overrides.smoothRelief === undefined ? {} : { smoothRelief: overrides.smoothRelief }),
+      // 2026-12-28 UAT round 4: fluid-reveal marker, conditional like the rest.
+      ...(overrides.photoFluid === undefined ? {} : { photoFluid: overrides.photoFluid }),
       // quick 261213-tpo: the tip offset, conditional like the rest.
       ...(overrides.tipOffset === undefined ? {} : { tipOffset: overrides.tipOffset }),
       // pressure-size-rerender: the per-stroke Solid pressure size, conditional like the rest.
@@ -565,6 +568,42 @@ describe('quick 261128-pfd — the script projection carries the smoothRelief ma
     });
 
     expect(recorded[0]!.stroke.smoothRelief).toBe(true);
+    expect(JSON.stringify(source)).toBe(before);
+  });
+});
+
+// 2026-12-28 UAT round 4: a copied Cmd-held watercolor fluid-reveal stroke
+// must stay a fluid reveal — a Roto script copy that dropped the marker would
+// replay it as the flat reveal.
+describe('2026-12-28 UAT round 4 — the script projection carries the photoFluid marker', () => {
+  it('preserves engine.photoFluid on a copied stroke', () => {
+    const projected = aquarelleStrokeFromScriptEvent(
+      aquarelleEvent(41, { photoFluid: true }),
+      9,
+    );
+
+    expect(projected.photoFluid).toBe(true);
+  });
+
+  it('gains no marker when the source had none', () => {
+    const projected = aquarelleStrokeFromScriptEvent(aquarelleEvent(41), 9);
+
+    expect('photoFluid' in projected).toBe(false);
+  });
+
+  it('records the copy with its marker intact without mutating the source', () => {
+    const source = aquarelleEvent(41, { photoFluid: true });
+    const before = JSON.stringify(source);
+    const recorded: Array<{ id: number; stroke: AquarelleStroke }> = [];
+
+    copyAquarelleScriptToFrame({
+      events: [source],
+      destinationFrame: 9,
+      allocateMutationId: () => 777,
+      record: (id, stroke) => { recorded.push({ id, stroke }); },
+    });
+
+    expect(recorded[0]!.stroke.photoFluid).toBe(true);
     expect(JSON.stringify(source)).toBe(before);
   });
 });

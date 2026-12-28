@@ -3382,6 +3382,10 @@ export function restoreAquarelleRecordTimeline(
     // quick 261128-pfd: the relief-smoothing marker rides the same law — a
     // reopened Cmd-held stroke must still replay as smoothing, not as paint.
     const smoothRelief = engine.smoothRelief === true ? true : undefined;
+    // 2026-12-28 UAT round 4: the Cmd-held watercolor fluid-reveal marker
+    // rides the same law — a reopened fluid stroke must replay with its wet
+    // push, not as the flat reveal.
+    const photoFluid = engine.photoFluid === true ? true : undefined;
     // quick-261115-oh9: the texture axis. Absent stays absent; a present id
     // rides the stroke so a reopen replays the footprint the user painted.
     const textureId = engine.textureId;
@@ -3434,6 +3438,7 @@ export function restoreAquarelleRecordTimeline(
       ...(curveMode !== undefined ? { curveMode } : {}),
       ...(vectorDrawn !== undefined ? { vectorDrawn } : {}),
       ...(smoothRelief !== undefined ? { smoothRelief } : {}),
+      ...(photoFluid !== undefined ? { photoFluid } : {}),
       ...(textureId !== undefined ? { textureId } : {}),
       ...(textureRotation !== undefined ? { textureRotation } : {}),
       ...(hidden !== undefined ? { hidden } : {}),

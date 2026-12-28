@@ -60,9 +60,10 @@ const replayEngine = vi.hoisted(() => {
   /**
    * quick 261128-pfd: every scriptBegin in this module's replays records the
    * relief-smoothing flag it was handed, so the pin can prove the adapter
-   * forwards the marker at the ONE call seam.
+   * forwards the marker at the ONE call seam. 2026-12-28 UAT round 4: the
+   * fluid-reveal flag is logged the same way.
    */
-  const beginLog: Array<{ smoothRelief: boolean | undefined }> = []
+  const beginLog: Array<{ smoothRelief: boolean | undefined; photoFluid: boolean | undefined }> = []
 
   class FakeWatercolorEngine {
     paperTexture = 1
@@ -102,8 +103,9 @@ const replayEngine = vi.hoisted(() => {
       _widthScale?: number,
       _pigment?: unknown,
       smoothRelief?: boolean,
+      photoFluid?: boolean,
     ): boolean {
-      beginLog.push({ smoothRelief })
+      beginLog.push({ smoothRelief, photoFluid })
       this.dabs.push({ x, y, p })
       return true
     }
@@ -236,12 +238,15 @@ function makeMockCanvas(width: number, height: number): {
  * zero, so a pre-milestone bag replays the pre-milestone script.
  * 67-02 (PROJ-16): `smoothRelief` is the Cmd-held relief-erosion (dig)
  * marker — a rendering-INPUT flag, absent on every paint stroke.
+ * 2026-12-28 UAT round 4: `photoFluid` is the Cmd-held watercolor
+ * fluid-reveal marker — the same rendering-INPUT kind.
  */
 function makeStroke(
   viscosity?: number,
   emboss?: number,
   body?: number,
   smoothRelief?: true,
+  photoFluid?: true,
 ): StudioStroke<AquarelleStrokePayload> {
   return toStudioStroke({
     tool: 'brush',
@@ -254,6 +259,7 @@ function makeStroke(
     },
     brushId: 'wc/round-medium',
     ...(smoothRelief === true ? { smoothRelief: true as const } : {}),
+    ...(photoFluid === true ? { photoFluid: true as const } : {}),
     points: [
       { x: 20, y: 32, p: 0.5, tx: 0, ty: 0, tw: 0 },
       { x: 28, y: 32, p: 0.6, tx: 0, ty: 0, tw: 0 },
@@ -497,6 +503,34 @@ describe('determinism contract', () => {
     expect(plain.recorded.engine.smoothRelief).toBeUndefined()
     expect('smoothRelief' in plain.recorded.engine).toBe(false)
     expect(replayEngine.beginLog.map((call) => call.smoothRelief)).toEqual([false])
+  })
+
+  // 2026-12-28 UAT round 4: the Cmd-held watercolor fluid-reveal marker is
+  // replay INPUT — the engine pushes wet + velocity from this one flag. Two
+  // fresh adapters fed the same fluid stroke must export identical bytes;
+  // both must hand scriptBegin the flag as `true`; the recorded bag must keep
+  // it for the next replay.
+  it('replays a fluid-reveal stroke identically and passes the flag to the engine', () => {
+    replayEngine.beginLog.length = 0
+    const first = replayRun(makeStroke(undefined, undefined, undefined, undefined, true))
+    const second = replayRun(makeStroke(undefined, undefined, undefined, undefined, true))
+
+    expect(first.bytes.length).toBe(second.bytes.length)
+    expect(Buffer.from(first.bytes).equals(Buffer.from(second.bytes))).toBe(true)
+
+    expect(replayEngine.beginLog).toHaveLength(2)
+    expect(replayEngine.beginLog.map((call) => call.photoFluid)).toEqual([true, true])
+
+    expect(first.recorded.engine.photoFluid).toBe(true)
+    expect(second.recorded.engine.photoFluid).toBe(true)
+  })
+
+  it('hands scriptBegin `false` for the fluid flag on an ordinary paint stroke', () => {
+    replayEngine.beginLog.length = 0
+    const plain = replayRun(makeStroke())
+    expect(plain.recorded.engine.photoFluid).toBeUndefined()
+    expect('photoFluid' in plain.recorded.engine).toBe(false)
+    expect(replayEngine.beginLog.map((call) => call.photoFluid)).toEqual([false])
   })
 })
 

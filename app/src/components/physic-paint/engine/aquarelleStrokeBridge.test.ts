@@ -266,9 +266,19 @@ describe('record-time stroke literal (61-07)', () => {
   // smoothing stroke replays as smoothing, never as paint, and an ordinary
   // stroke keeps its exact key set.
   it('stamps the relief-smoothing marker only when the engine passes it (261128-pfd)', () => {
-    expect(layer).toContain('onStrokeEnd(tool, smoothRelief) {');
+    expect(layer).toContain('onStrokeEnd(tool, smoothRelief, photoFluid) {');
     expect(recordedStrokeLiteral()).toContain(
       '...(smoothRelief === true ? { smoothRelief: true as const } : {}),',
+    );
+  });
+
+  // 2026-12-28 UAT round 4: the engine hands the Cmd-held watercolor
+  // fluid-reveal flag to onStrokeEnd; the literal must stamp it conditionally
+  // so a fluid stroke replays as the fluid reveal and an ordinary stroke
+  // keeps its exact key set.
+  it('stamps the fluid-reveal marker only when the engine passes it (2026-12-28 UAT round 4)', () => {
+    expect(recordedStrokeLiteral()).toContain(
+      '...(photoFluid === true ? { photoFluid: true as const } : {}),',
     );
   });
 });

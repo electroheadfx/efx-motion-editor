@@ -603,6 +603,58 @@ describe('smoothRelief on the script engine slot (quick 261128-pfd)', () => {
 });
 
 // ---------------------------------------------------------------------------
+// 2026-12-28 UAT round 4: the fluid-reveal marker on the script engine slot.
+// Present must be `true` — the package codec's rule duplicated deliberately,
+// because a saved Roto script can reach this guard without ever calling it.
+// ---------------------------------------------------------------------------
+
+describe('photoFluid on the script engine slot (2026-12-28 UAT round 4)', () => {
+  function fluidEvent(photoFluid: unknown): any {
+    const event = aquarelleStrokeEvent();
+    event.engine = { ...event.engine, photoFluid };
+    return event;
+  }
+
+  it('accepts a true marker and round-trips it', async () => {
+    const schema = await loadSchema();
+    const value = schema.serializeAquarelleRotoScript!(aquarelleInput({
+      events: [fluidEvent(true)],
+    }));
+    const parsed = schema.parseRotoScript!(value);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    const runtime = schema.persistedRotoScriptToRuntime!(parsed.document);
+    expect(runtime.aquarelleEvents![0].engine.photoFluid).toBe(true);
+  });
+
+  it('absence still parses and stays absent', async () => {
+    const schema = await loadSchema();
+    const value = schema.serializeAquarelleRotoScript!(aquarelleInput({
+      events: [aquarelleStrokeEvent()],
+    }));
+    const parsed = schema.parseRotoScript!(value);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    const runtime = schema.persistedRotoScriptToRuntime!(parsed.document);
+    expect('photoFluid' in runtime.aquarelleEvents![0].engine).toBe(false);
+  });
+
+  it('a present non-true value refuses as malformed-engine-payload', async () => {
+    const schema = await loadSchema();
+    const value = schema.serializeAquarelleRotoScript!(aquarelleInput({
+      events: [fluidEvent(true)],
+    }));
+    for (const bad of [false, 'true', 1, null]) {
+      const tampered = structuredClone(value);
+      tampered.strokes[0].engine.photoFluid = bad;
+      const parsed = schema.parseRotoScript!(tampered);
+      expect(parsed.ok, `value ${String(bad)}`).toBe(false);
+      if (!parsed.ok) expect(parsed.refusal.code).toBe('malformed-engine-payload');
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
 // quick 261130-rvr: the per-stroke visibility marker on the script engine
 // slot. Present must be `true` — the package codec's rule duplicated
 // deliberately, because a saved Roto script can reach this guard without ever

@@ -234,8 +234,10 @@ const TOTAL_POINTS = 3 + 17 + 64 + 100 + 1;
 // (5 in FIXTURE): 3772 + 5 = 3777.
 // quick 261228-fmr: AQTL v15 appends tool code 5 only — no wire-layout
 // change, so the binary length stays 3777; the JSON baseline is unchanged.
+// 2026-12-28 UAT round 4: AQTL v16 adds one photoFluid presence byte per
+// stroke (5 in FIXTURE): 3777 + 5 = 3782.
 const JSON_BYTE_LENGTH = 18072;
-const BINARY_BYTE_LENGTH = 3777;
+const BINARY_BYTE_LENGTH = 3782;
 const MEASURED_RATIO = 4.78;
 
 const asStroke = (event: AquarellePayloadEvent): StudioStroke<AquarelleStrokePayload> =>
@@ -256,7 +258,7 @@ function expectedCode(run: () => unknown): ScriptTimelineCodecErrorCode | 'no-th
 
 // ---------------------------------------------------------------------------
 // Minimal one-stroke buffer: a documented fixed layout so corrupt-byte tests
-// can address exact fields. Header 24 bytes, then (AQTL v15):
+// can address exact fields. Header 24 bytes, then (AQTL v16):
 //   24 kind | 25 mutation presence | 26 play presence | 27 ticks | 31 cuisson
 //   35 traceSeed | 39 recordedOrder(f64) | 47 brushId len | 49 brushId
 //   50 color presence | 51 overrides mask | 52 engine tool
@@ -266,7 +268,7 @@ function expectedCode(run: () => unknown): ScriptTimelineCodecErrorCode | 'no-th
 //   73 vectorFlags | 74 texture presence | 75 rotation presence
 //   76 hidden presence | 77 tip-anchored presence | 78 tipOffset presence
 //   | 79 solidPressureSize presence | 80 colorStops presence
-//   | 81 pointCount | 85 point record
+//   | 81 photoFluid presence | 82 pointCount | 86 point record
 // ---------------------------------------------------------------------------
 
 const MINIMAL_RECORDED_ORDER_OFFSET = 39;
@@ -277,9 +279,10 @@ const MINIMAL_TOOL_OFFSET = 52;
 // quick 261130-rvr adds the hidden presence byte, quick 261203-h8x the
 // tip-anchored presence byte, quick 261213-tpo the tipOffset presence
 // (+ value) marker, pressure-size-rerender the solidPressureSize presence
-// (+ value) marker and quick 261227-ikj the colorStops presence byte, so
-// pointCount now starts at 81.
-const MINIMAL_POINT_COUNT_OFFSET = 81;
+// (+ value) marker, quick 261227-ikj the colorStops presence byte and
+// 2026-12-28 UAT round 4 the photoFluid presence byte, so pointCount now
+// starts at 82.
+const MINIMAL_POINT_COUNT_OFFSET = 82;
 // 61-30: when a curve mode is present it is written AFTER the render-mode byte
 // (which is itself absent here), so the code byte sits directly after the
 // vectorFlags byte at 73; the texture, rotation, hidden and tip-anchored
@@ -293,7 +296,8 @@ const MINIMAL_CURVE_MODE_OFFSET = 74;
 //               [in.xy(f32 pair)] [out.xy(f32 pair)] widthPresent(u8) [width(f32)]
 //   118 texture presence | 119 rotation presence | 120 hidden presence
 //   | 121 tip-anchored presence | 122 tipOffset presence | 123
-//   solidPressureSize presence | 124 colorStops presence | 125 pointCount | 129 point
+//   solidPressureSize presence | 124 colorStops presence | 125 photoFluid presence
+//   | 126 pointCount | 130 point
 // The presence bytes are written after the WHOLE vector block, so every
 // offset inside the anchor block above is unchanged.
 // Anchor scalars are f32 on the wire, so every value below is exactly
@@ -467,14 +471,14 @@ describe('JSON baseline codec', () => {
 describe('AQTL packed binary codec', () => {
   it('pins the magic/version constants', () => {
     expect(SCRIPT_TIMELINE_BINARY_MAGIC).toBe('AQTL');
-    // quick 261228-fmr: AQTL v15 is the one encoded version (appends tool
-    // code 5 for photoPrint only — v14 is the colour-stops predecessor still
-    // read); v14 (tool-code-5-less), v13 (color-stops-less), v12
+    // 2026-12-28 UAT round 4: AQTL v16 is the one encoded version (appends
+    // the per-stroke photoFluid presence byte); v15 (photo-fluid-less, with
+    // tool code 5), v14 (tool-code-5-less), v13 (color-stops-less), v12
     // (pressure-size-less), v11 (saturation-less), v10 (grade-less),
     // v9 (relief-depth-less), v8 (blend-mode-less), v7 (photo-less),
     // v6 (offset-less), v5 (tip-marker-less), v4 (hidden-less) and v3
     // (rotation-less) are read, and v1/v2 are refused below.
-    expect(SCRIPT_TIMELINE_BINARY_VERSION).toBe(15);
+    expect(SCRIPT_TIMELINE_BINARY_VERSION).toBe(16);
     expect(POINT_UV_STEP).toBeCloseTo(1 / 65535, 12);
     expect(POINT_DEGREE_STEP).toBeCloseTo(0.02, 12);
   });
@@ -661,13 +665,14 @@ describe('AQTL v2 vector payload (61-05)', () => {
     // (quick 261116-inu), v5 the hidden presence byte (quick 261130-rvr),
     // v6 the tip-anchored presence byte (quick 261203-h8x), v7 the
     // tipOffset presence byte (quick 261213-tpo), v13 the solidPressureSize
-    // presence byte (pressure-size-rerender) and v14 the colorStops presence
-    // byte (quick 261227-ikj) on EVERY stroke.
+    // presence byte (pressure-size-rerender), v14 the colorStops presence
+    // byte (quick 261227-ikj) and v16 the photoFluid presence byte
+    // (2026-12-28 UAT round 4) on EVERY stroke.
     const V1_MINIMAL_BYTE_LENGTH = 93;
     const V2_MINIMAL_BYTE_LENGTH = V1_MINIMAL_BYTE_LENGTH + 1;
     const handPainted = minimalStroke();
     expect(encodeScriptTimelineBinary([handPainted]).byteLength).toBe(
-      V2_MINIMAL_BYTE_LENGTH + 5 + 2,
+      V2_MINIMAL_BYTE_LENGTH + 5 + 2 + 1,
     );
   });
 
@@ -772,7 +777,7 @@ describe('AQTL v2 per-vertex colour (261111-wd6)', () => {
 
   it('leaves an anchor-colourless path byte-identical (bit 3 clear)', () => {
     const plain = encodeScriptTimelineBinary([minimalStroke()]);
-    expect(plain.byteLength).toBe(101);
+    expect(plain.byteLength).toBe(102);
     expect(plain[VECTOR_FLAG_OFFSET]).toBe(0);
 
     const colourless = encodeScriptTimelineBinary([coloredVectorStroke()]);
@@ -780,9 +785,9 @@ describe('AQTL v2 per-vertex colour (261111-wd6)', () => {
     // No colour block at all: the colourless path pays only the v3 texture
     // presence byte, the v4 rotation presence byte, the v5 hidden presence
     // byte, the v6 tip-anchored presence byte, the v7 tipOffset presence byte,
-    // the v13 solidPressureSize presence byte and the v14 colorStops presence
-    // byte over the v2 118 bytes.
-    expect(colourless.byteLength).toBe(125);
+    // the v13 solidPressureSize presence byte, the v14 colorStops presence
+    // byte and the v16 photoFluid presence byte over the v2 118 bytes.
+    expect(colourless.byteLength).toBe(126);
   });
 
   it('costs one presence byte per anchor plus 1 + 2 + UTF-8 bytes for a colour', () => {
@@ -1188,26 +1193,28 @@ describe('AQTL fail-closed validation', () => {
     // (quick 261203-h8x); v7 adds the tipOffset presence byte
     // (quick 261213-tpo): 98 + 1 = 99; v13 adds the solidPressureSize
     // presence byte (pressure-size-rerender): 99 + 1 = 100; v14 adds the
-    // colorStops presence byte (quick 261227-ikj): 100 + 1 = 101.
-    expect(MINIMAL_BYTES.byteLength).toBe(101);
+    // colorStops presence byte (quick 261227-ikj): 100 + 1 = 101; v16 adds
+    // the photoFluid presence byte (2026-12-28 UAT round 4): 101 + 1 = 102.
+    expect(MINIMAL_BYTES.byteLength).toBe(102);
     expect(decodeScriptTimelineBinary(MINIMAL_BYTES)).toEqual(MINIMAL_EVENTS);
   });
 
   it('reads a v3 body (no rotation, hidden or tip markers) and upgrades it on re-encode', () => {
     // quick 261116-inu / quick 261130-rvr / quick 261203-h8x / quick
-    // 261213-tpo / pressure-size-rerender / quick 261227-ikj: v3 is the
-    // rotation-less, hidden-less AND tip-marker-less predecessor. The minimal
-    // fixture's rotation presence byte sits at offset 75, the hidden presence
-    // byte at 76, the tip-anchored presence byte at 77, the tipOffset presence
-    // byte at 78, the solidPressureSize presence byte at 79 and the colorStops
-    // presence byte at 80 (no texture, no anchors), so dropping all six yields
-    // a genuine v3 body.
-    const v3 = new Uint8Array(MINIMAL_BYTES.byteLength - 6);
+    // 261213-tpo / pressure-size-rerender / quick 261227-ikj / 2026-12-28
+    // UAT round 4: v3 is the rotation-less, hidden-less AND tip-marker-less
+    // predecessor. The minimal fixture's rotation presence byte sits at
+    // offset 75, the hidden presence byte at 76, the tip-anchored presence
+    // byte at 77, the tipOffset presence byte at 78, the solidPressureSize
+    // presence byte at 79, the colorStops presence byte at 80 and the
+    // photoFluid presence byte at 81 (no texture, no anchors), so dropping
+    // all seven yields a genuine v3 body.
+    const v3 = new Uint8Array(MINIMAL_BYTES.byteLength - 7);
     v3.set(MINIMAL_BYTES.subarray(0, 75));
-    v3.set(MINIMAL_BYTES.subarray(81), 75);
+    v3.set(MINIMAL_BYTES.subarray(82), 75);
     const view = new DataView(v3.buffer, v3.byteOffset, v3.byteLength);
     view.setUint16(4, 3, true);
-    view.setUint32(16, view.getUint32(16, true) - 6, true);
+    view.setUint32(16, view.getUint32(16, true) - 7, true);
 
     const decoded = decodeScriptTimelineBinary(v3);
     expect(decoded).toEqual(MINIMAL_EVENTS);
@@ -1217,17 +1224,18 @@ describe('AQTL fail-closed validation', () => {
     expect('tipOffset' in asStroke(decoded[0]!).engine).toBe(false);
     expect('solidPressureSize' in asStroke(decoded[0]!).engine).toBe(false);
     expect('colorStops' in asStroke(decoded[0]!).engine).toBe(false);
+    expect('photoFluid' in asStroke(decoded[0]!).engine).toBe(false);
 
-    // The encoder writes v15: the next save upgrades the body, and a
+    // The encoder writes v16: the next save upgrades the body, and a
     // rotation-less, visible stroke lands byte-identical to its v3 content
-    // plus the six presence bytes.
+    // plus the seven presence bytes.
     const upgraded = encodeScriptTimelineBinary(decoded);
     const upgradedView = new DataView(
       upgraded.buffer,
       upgraded.byteOffset,
       upgraded.byteLength,
     );
-    expect(upgradedView.getUint16(4, true)).toBe(15);
+    expect(upgradedView.getUint16(4, true)).toBe(16);
     expect(upgraded).toEqual(MINIMAL_BYTES);
   });
 
@@ -1381,18 +1389,19 @@ describe('AQTL v5 hidden-stroke marker (quick 261130-rvr)', () => {
 
   it('reads a v4 body (no hidden or tip markers) and upgrades it on re-encode', () => {
     // quick 261130-rvr / quick 261203-h8x / quick 261213-tpo /
-    // pressure-size-rerender / quick 261227-ikj: v4 is the hidden-less AND
-    // tip-marker-less predecessor. The minimal fixture's hidden presence byte
-    // sits at offset 76, the tip-anchored presence byte at 77, the tipOffset
-    // presence byte at 78, the solidPressureSize presence byte at 79 and the
-    // colorStops presence byte at 80 (no texture, no anchors), so dropping all
-    // five yields a genuine v4 body.
-    const v4 = new Uint8Array(MINIMAL_BYTES.byteLength - 5);
+    // pressure-size-rerender / quick 261227-ikj / 2026-12-28 UAT round 4: v4
+    // is the hidden-less AND tip-marker-less predecessor. The minimal
+    // fixture's hidden presence byte sits at offset 76, the tip-anchored
+    // presence byte at 77, the tipOffset presence byte at 78, the
+    // solidPressureSize presence byte at 79, the colorStops presence byte at
+    // 80 and the photoFluid presence byte at 81 (no texture, no anchors), so
+    // dropping all six yields a genuine v4 body.
+    const v4 = new Uint8Array(MINIMAL_BYTES.byteLength - 6);
     v4.set(MINIMAL_BYTES.subarray(0, 76));
-    v4.set(MINIMAL_BYTES.subarray(81), 76);
+    v4.set(MINIMAL_BYTES.subarray(82), 76);
     const view = new DataView(v4.buffer, v4.byteOffset, v4.byteLength);
     view.setUint16(4, 4, true);
-    view.setUint32(16, view.getUint32(16, true) - 5, true);
+    view.setUint32(16, view.getUint32(16, true) - 6, true);
 
     const decoded = decodeScriptTimelineBinary(v4);
     expect(decoded).toEqual(MINIMAL_EVENTS);
@@ -1401,9 +1410,10 @@ describe('AQTL v5 hidden-stroke marker (quick 261130-rvr)', () => {
     expect('tipOffset' in asStroke(decoded[0]!).engine).toBe(false);
     expect('solidPressureSize' in asStroke(decoded[0]!).engine).toBe(false);
     expect('colorStops' in asStroke(decoded[0]!).engine).toBe(false);
+    expect('photoFluid' in asStroke(decoded[0]!).engine).toBe(false);
 
-    // The encoder writes v15: the next save upgrades the body, and an
-    // unmarked stroke lands byte-identical to its v4 content plus the five
+    // The encoder writes v16: the next save upgrades the body, and an
+    // unmarked stroke lands byte-identical to its v4 content plus the six
     // presence bytes.
     const upgraded = encodeScriptTimelineBinary(decoded);
     const upgradedView = new DataView(
@@ -1411,7 +1421,7 @@ describe('AQTL v5 hidden-stroke marker (quick 261130-rvr)', () => {
       upgraded.byteOffset,
       upgraded.byteLength,
     );
-    expect(upgradedView.getUint16(4, true)).toBe(15);
+    expect(upgradedView.getUint16(4, true)).toBe(16);
     expect(upgraded).toEqual(MINIMAL_BYTES);
   });
 
@@ -1498,17 +1508,18 @@ describe('AQTL v6 tipStrokeAnchored marker (quick 261203-h8x)', () => {
 
   it('reads a v5 body (no tip markers) and upgrades it on re-encode', () => {
     // quick 261203-h8x / quick 261213-tpo / pressure-size-rerender / quick
-    // 261227-ikj: v5 is the tip-marker-less predecessor. The minimal fixture's
-    // tip-anchored presence byte sits at offset 77, the tipOffset presence
-    // byte at 78, the solidPressureSize presence byte at 79 and the colorStops
-    // presence byte at 80 (no texture, no anchors), so dropping all four
-    // yields a genuine v5 body.
-    const v5 = new Uint8Array(MINIMAL_BYTES.byteLength - 4);
+    // 261227-ikj / 2026-12-28 UAT round 4: v5 is the tip-marker-less
+    // predecessor. The minimal fixture's tip-anchored presence byte sits at
+    // offset 77, the tipOffset presence byte at 78, the solidPressureSize
+    // presence byte at 79, the colorStops presence byte at 80 and the
+    // photoFluid presence byte at 81 (no texture, no anchors), so dropping
+    // all five yields a genuine v5 body.
+    const v5 = new Uint8Array(MINIMAL_BYTES.byteLength - 5);
     v5.set(MINIMAL_BYTES.subarray(0, 77));
-    v5.set(MINIMAL_BYTES.subarray(81), 77);
+    v5.set(MINIMAL_BYTES.subarray(82), 77);
     const view = new DataView(v5.buffer, v5.byteOffset, v5.byteLength);
     view.setUint16(4, 5, true);
-    view.setUint32(16, view.getUint32(16, true) - 4, true);
+    view.setUint32(16, view.getUint32(16, true) - 5, true);
 
     const decoded = decodeScriptTimelineBinary(v5);
     expect(decoded).toEqual(MINIMAL_EVENTS);
@@ -1516,9 +1527,10 @@ describe('AQTL v6 tipStrokeAnchored marker (quick 261203-h8x)', () => {
     expect('tipOffset' in asStroke(decoded[0]!).engine).toBe(false);
     expect('solidPressureSize' in asStroke(decoded[0]!).engine).toBe(false);
     expect('colorStops' in asStroke(decoded[0]!).engine).toBe(false);
+    expect('photoFluid' in asStroke(decoded[0]!).engine).toBe(false);
 
-    // The encoder writes v15: the next save upgrades the body, and an
-    // unmarked stroke lands byte-identical to its v5 content plus the four
+    // The encoder writes v16: the next save upgrades the body, and an
+    // unmarked stroke lands byte-identical to its v5 content plus the five
     // presence bytes.
     const upgraded = encodeScriptTimelineBinary(decoded);
     const upgradedView = new DataView(
@@ -1526,7 +1538,7 @@ describe('AQTL v6 tipStrokeAnchored marker (quick 261203-h8x)', () => {
       upgraded.byteOffset,
       upgraded.byteLength,
     );
-    expect(upgradedView.getUint16(4, true)).toBe(15);
+    expect(upgradedView.getUint16(4, true)).toBe(16);
     expect(upgraded).toEqual(MINIMAL_BYTES);
   });
 
@@ -1538,34 +1550,36 @@ describe('AQTL v6 tipStrokeAnchored marker (quick 261203-h8x)', () => {
   });
 
   it('reads a v6 body (no tipOffset marker) and upgrades it on re-encode', () => {
-    // quick 261213-tpo / pressure-size-rerender / quick 261227-ikj: v6 is the
-    // offset-less predecessor. The minimal fixture's tipOffset presence byte
-    // sits at offset 78, the solidPressureSize presence byte at 79 and the
-    // colorStops presence byte at 80 (no texture, no anchors), so dropping all
-    // three yields a genuine v6 body.
-    const v6 = new Uint8Array(MINIMAL_BYTES.byteLength - 3);
+    // quick 261213-tpo / pressure-size-rerender / quick 261227-ikj /
+    // 2026-12-28 UAT round 4: v6 is the offset-less predecessor. The minimal
+    // fixture's tipOffset presence byte sits at offset 78, the
+    // solidPressureSize presence byte at 79, the colorStops presence byte at
+    // 80 and the photoFluid presence byte at 81 (no texture, no anchors), so
+    // dropping all four yields a genuine v6 body.
+    const v6 = new Uint8Array(MINIMAL_BYTES.byteLength - 4);
     v6.set(MINIMAL_BYTES.subarray(0, 78));
-    v6.set(MINIMAL_BYTES.subarray(81), 78);
+    v6.set(MINIMAL_BYTES.subarray(82), 78);
     const view = new DataView(v6.buffer, v6.byteOffset, v6.byteLength);
     view.setUint16(4, 6, true);
-    view.setUint32(16, view.getUint32(16, true) - 3, true);
+    view.setUint32(16, view.getUint32(16, true) - 4, true);
 
     const decoded = decodeScriptTimelineBinary(v6);
     expect(decoded).toEqual(MINIMAL_EVENTS);
     expect('tipOffset' in asStroke(decoded[0]!).engine).toBe(false);
     expect('solidPressureSize' in asStroke(decoded[0]!).engine).toBe(false);
     expect('colorStops' in asStroke(decoded[0]!).engine).toBe(false);
+    expect('photoFluid' in asStroke(decoded[0]!).engine).toBe(false);
 
-    // The encoder writes v15: the next save upgrades the body, and an
+    // The encoder writes v16: the next save upgrades the body, and an
     // absent-offset stroke lands byte-identical to its v6 content plus the
-    // three 0 presence bytes.
+    // four 0 presence bytes.
     const upgraded = encodeScriptTimelineBinary(decoded);
     const upgradedView = new DataView(
       upgraded.buffer,
       upgraded.byteOffset,
       upgraded.byteLength,
     );
-    expect(upgradedView.getUint16(4, true)).toBe(15);
+    expect(upgradedView.getUint16(4, true)).toBe(16);
     expect(upgraded).toEqual(MINIMAL_BYTES);
   });
 });
@@ -1581,24 +1595,25 @@ describe('AQTL v6 tipStrokeAnchored marker (quick 261203-h8x)', () => {
 
 describe('AQTL v13 solidPressureSize marker (pressure-size-rerender)', () => {
   it('reads a v7 body (no solidPressureSize marker) and upgrades it on re-encode', () => {
-    // The minimal fixture's solidPressureSize presence byte sits at offset 79
-    // and the colorStops presence byte at 80 (no texture, no anchors; the
-    // tipOffset presence byte at 78 is 0), so dropping both yields a genuine
-    // v7 body.
-    const v7 = new Uint8Array(MINIMAL_BYTES.byteLength - 2);
+    // The minimal fixture's solidPressureSize presence byte sits at offset 79,
+    // the colorStops presence byte at 80 and the photoFluid presence byte at
+    // 81 (no texture, no anchors; the tipOffset presence byte at 78 is 0), so
+    // dropping all three yields a genuine v7 body.
+    const v7 = new Uint8Array(MINIMAL_BYTES.byteLength - 3);
     v7.set(MINIMAL_BYTES.subarray(0, 79));
-    v7.set(MINIMAL_BYTES.subarray(81), 79);
+    v7.set(MINIMAL_BYTES.subarray(82), 79);
     const view = new DataView(v7.buffer, v7.byteOffset, v7.byteLength);
     view.setUint16(4, 7, true);
-    view.setUint32(16, view.getUint32(16, true) - 2, true);
+    view.setUint32(16, view.getUint32(16, true) - 3, true);
 
     const decoded = decodeScriptTimelineBinary(v7);
     expect(decoded).toEqual(MINIMAL_EVENTS);
     expect('solidPressureSize' in asStroke(decoded[0]!).engine).toBe(false);
     expect('colorStops' in asStroke(decoded[0]!).engine).toBe(false);
+    expect('photoFluid' in asStroke(decoded[0]!).engine).toBe(false);
 
-    // The encoder writes v15: the next save upgrades the body, and an
-    // unmarked stroke lands byte-identical to its v7 content plus the two
+    // The encoder writes v16: the next save upgrades the body, and an
+    // unmarked stroke lands byte-identical to its v7 content plus the three
     // presence bytes.
     const upgraded = encodeScriptTimelineBinary(decoded);
     const upgradedView = new DataView(
@@ -1606,7 +1621,7 @@ describe('AQTL v13 solidPressureSize marker (pressure-size-rerender)', () => {
       upgraded.byteOffset,
       upgraded.byteLength,
     );
-    expect(upgradedView.getUint16(4, true)).toBe(15);
+    expect(upgradedView.getUint16(4, true)).toBe(16);
     expect(upgraded).toEqual(MINIMAL_BYTES);
   });
 });
@@ -1860,5 +1875,87 @@ describe('quick 261128-pfd relief-smoothing marker (bit 7)', () => {
     const both = encodeScriptTimelineBinary([double]);
     expect(both[VECTOR_FLAG_OFFSET]).toBe(0x90);
     expect(decodeScriptTimelineBinary(both)).toEqual([double]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 2026-12-28 UAT round 4 — AQTL v16: the per-stroke photoFluid presence byte.
+//
+//  The fluid-reveal marker (a Cmd-held watercolor photo-print stroke) is a
+//  u8 presence byte written AFTER colorStops and BEFORE pointCount — the
+//  fourteenth engine marker. The flags byte is full (bits 0..7), so by the
+//  version law the marker bumps the format (v15 → v16) instead of claiming a
+//  value. Absent writes 0 and invents no key; present must be `true`.
+// ---------------------------------------------------------------------------
+
+describe('2026-12-28 UAT round 4 photoFluid marker (v16)', () => {
+  const PHOTO_FLUID_PRESENCE_OFFSET = 81;
+  const VECTOR_FLAG_OFFSET = 73;
+
+  function fluidMinimalStroke(): StudioStroke<AquarelleStrokePayload> {
+    const base = minimalStroke();
+    return { ...base, engine: { ...base.engine, photoFluid: true } };
+  }
+
+  it('round-trips photoFluid as the presence byte, invents no key when absent, and keeps the size', () => {
+    const plainBytes = encodeScriptTimelineBinary([minimalStroke()]);
+    const fluidBytes = encodeScriptTimelineBinary([fluidMinimalStroke()]);
+
+    // Presence 0 vs 1: one byte, same size as the flagless stroke.
+    expect(plainBytes[PHOTO_FLUID_PRESENCE_OFFSET]).toBe(0);
+    expect(fluidBytes[PHOTO_FLUID_PRESENCE_OFFSET]).toBe(1);
+    expect(fluidBytes.byteLength).toBe(plainBytes.byteLength);
+
+    const decodedFluid = decodeScriptTimelineBinary(fluidBytes);
+    expect(decodedFluid).toHaveLength(1);
+    expect((decodedFluid[0] as StudioStroke<AquarelleStrokePayload>).engine.photoFluid).toBe(true);
+
+    // Absence stays absent — a plain stroke gains no key.
+    const decodedPlain = decodeScriptTimelineBinary(plainBytes);
+    expect('photoFluid' in (decodedPlain[0] as StudioStroke<AquarelleStrokePayload>).engine)
+      .toBe(false);
+
+    // A save after a load is faithful byte-for-byte.
+    expect(encodeScriptTimelineBinary(decodedFluid)).toEqual(fluidBytes);
+    // The vector flags byte is untouched by the marker (bit-free).
+    expect(fluidBytes[VECTOR_FLAG_OFFSET]).toBe(0);
+  });
+
+  it('refuses a photoFluid presence byte that is not 0 or 1 on decode', () => {
+    const bytes = MINIMAL_BYTES.slice();
+    bytes[PHOTO_FLUID_PRESENCE_OFFSET] = 2;
+    expect(expectedCode(() => decodeScriptTimelineBinary(bytes))).toBe('invalid-value');
+  });
+
+  it('refuses a non-true photoFluid value at the encode boundary', () => {
+    const stroke: StudioStroke<AquarelleStrokePayload> = {
+      ...minimalStroke(),
+      engine: { ...minimalStroke().engine, photoFluid: 'true' as unknown as true },
+    };
+    expect(expectedCode(() => encodeScriptTimelineBinary([stroke]))).toBe('invalid-value');
+  });
+
+  it('reads a v15 body (no photoFluid presence byte) and upgrades it on re-encode', () => {
+    // Drop the photoFluid presence byte at 81 (no texture, no anchors): the
+    // remaining bytes are a genuine v15 body.
+    const v15 = new Uint8Array(MINIMAL_BYTES.byteLength - 1);
+    v15.set(MINIMAL_BYTES.subarray(0, PHOTO_FLUID_PRESENCE_OFFSET));
+    v15.set(MINIMAL_BYTES.subarray(PHOTO_FLUID_PRESENCE_OFFSET + 1), PHOTO_FLUID_PRESENCE_OFFSET);
+    const view = new DataView(v15.buffer, v15.byteOffset, v15.byteLength);
+    view.setUint16(4, 15, true);
+    view.setUint32(16, view.getUint32(16, true) - 1, true);
+
+    const decoded = decodeScriptTimelineBinary(v15);
+    expect(decoded).toEqual(MINIMAL_EVENTS);
+    expect('photoFluid' in asStroke(decoded[0]!).engine).toBe(false);
+
+    const upgraded = encodeScriptTimelineBinary(decoded);
+    const upgradedView = new DataView(
+      upgraded.buffer,
+      upgraded.byteOffset,
+      upgraded.byteLength,
+    );
+    expect(upgradedView.getUint16(4, true)).toBe(16);
+    expect(upgraded).toEqual(MINIMAL_BYTES);
   });
 });

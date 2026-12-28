@@ -466,12 +466,12 @@ describe('photo-print Engine wiring', () => {
     const brushCase = sliceBetween(ENGINE_SOURCE, "case 'brush': {", "case 'water': {")
     const wetAt = brushCase.indexOf(WET_LINE)
     expect(wetAt).toBeGreaterThanOrEqual(0)
-    expect(brushCase.slice(Math.max(0, wetAt - 80), wetAt)).toContain('if (!this.dabPhotoPrint) {')
+    expect(brushCase.slice(Math.max(0, wetAt - 80), wetAt)).toContain('if (!this.dabPhotoPrint || photoFluid) {')
     const splatAt = brushCase.indexOf(SPLAT_LINE)
     expect(splatAt).toBeGreaterThanOrEqual(0)
-    expect(brushCase.slice(Math.max(0, splatAt - 80), splatAt)).toContain('if (!this.dabPhotoPrint) {')
+    expect(brushCase.slice(Math.max(0, splatAt - 80), splatAt)).toContain('if (!this.dabPhotoPrint || photoFluid) {')
     expect(brushCase).toContain(
-      "if (wet > 0 && !this.dabPhotoPrint && brushGroupOf(b) === 'watercolor') {",
+      "if (wet > 0 && (!this.dabPhotoPrint || photoFluid) && brushGroupOf(b) === 'watercolor') {",
     )
     const ink = sliceBetween(ENGINE_SOURCE, 'private bristleInk(', 'private bristleSnapshot(')
     const snapAt = ink.indexOf(SNAPSHOT_LINE)
@@ -846,5 +846,55 @@ describe('photoPrint payload, adapter and CPU oracle', () => {
     expect(wetPixelCount(sheet)).toBe(0)
     expect(totalPigment(sheet)).toBe(0)
     expect(countPigmented(sheet)).toBe(0)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 4. 2026-12-28 UAT round 4 — the Cmd-held watercolor fluid reveal
+//
+//  A Cmd-held press on a WATERCOLOR photo-print stroke latches `photoFluid`:
+//  its dab pushes wet, velocity and the watercolor relief dilution like the
+//  brush does, so the fluid sim advects and mixes the photoInk coefficients
+//  (the ink field the sim already carries). Medium's Cmd stays the
+//  smoothRelief dig and every Medium print stays fluid-free.
+// ---------------------------------------------------------------------------
+
+describe('photo-print Cmd fluid reveal (2026-12-28 UAT round 4)', () => {
+  it('latches photoFluid at pointerdown on a watercolor photo-print Cmd press only', () => {
+    const pointerdown = sliceBetween(ENGINE_SOURCE, "on(c, 'pointerdown', e => {", "on(c, 'pointermove', e => {")
+    expect(pointerdown).toContain(
+      "const photoFluid = e.metaKey && tool === 'photoPrint' && brushGroupOf(this.brush) === 'watercolor';",
+    )
+    // Stamped into the stroke literal, like smoothRelief.
+    expect(pointerdown).toContain('photoFluid,')
+    // Medium's Cmd stays the smoothRelief dig — the latch never touches it.
+    expect(pointerdown).toContain("const smoothRelief = e.metaKey && tool === 'brush';")
+  })
+
+  it('threads photoFluid through the Stroke field, scriptBegin 12th argument and onStrokeEnd third argument', () => {
+    expect(ENGINE_SOURCE).toContain('photoFluid: boolean;')
+    expect(ENGINE_SOURCE).toContain(
+      "scriptBegin(tool: Tool, x: number, y: number, pressure: number, step: string | false = 'Stroke', maxRadius?: number, tiltX = 0, tiltY = 0, widthScale = 1, pigment?: Pigment, smoothRelief = false, photoFluid = false): boolean {",
+    )
+    const script = sliceBetween(ENGINE_SOURCE, 'scriptBegin(tool: Tool,', 'this.openLayer(this.stroke);')
+    expect(script).toContain('photoFluid,')
+    expect(ENGINE_SOURCE).toContain('onStrokeEnd?(tool: Tool, smoothRelief?: boolean, photoFluid?: boolean): void;')
+    expect(ENGINE_SOURCE).toContain('this.callbacks.onStrokeEnd?.(s.tool, s.smoothRelief, s.photoFluid);')
+  })
+
+  it('widens the wet / dilution / splat gates to the fluid photo-print dab only', () => {
+    const brushCase = sliceBetween(ENGINE_SOURCE, "case 'brush': {", "case 'water': {")
+    expect(brushCase).toContain(
+      "const photoFluid = s.photoFluid && this.dabPhotoPrint && brushGroupOf(b) === 'watercolor';",
+    )
+    const wetAt = brushCase.indexOf(WET_LINE)
+    expect(wetAt).toBeGreaterThanOrEqual(0)
+    expect(brushCase.slice(Math.max(0, wetAt - 80), wetAt)).toContain('if (!this.dabPhotoPrint || photoFluid) {')
+    const splatAt = brushCase.indexOf(SPLAT_LINE)
+    expect(splatAt).toBeGreaterThanOrEqual(0)
+    expect(brushCase.slice(Math.max(0, splatAt - 80), splatAt)).toContain('if (!this.dabPhotoPrint || photoFluid) {')
+    expect(brushCase).toContain(
+      "if (wet > 0 && (!this.dabPhotoPrint || photoFluid) && brushGroupOf(b) === 'watercolor') {",
+    )
   })
 })

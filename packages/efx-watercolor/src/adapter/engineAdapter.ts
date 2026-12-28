@@ -708,6 +708,10 @@ export function createAquarelleEngineAdapter(
           // ONE scriptBegin seam, so live, bake and replay take the same
           // relief-only branch.
           active.stroke.engine.smoothRelief === true,
+          // 2026-12-28 UAT round 4: the Cmd-held watercolor fluid-reveal flag
+          // rides the same seam, so live, bake and replay take the same
+          // fluid-push branch.
+          active.stroke.engine.photoFluid === true,
         )
       } else {
         engine.scriptMove(p.x, p.y, p.p, clockNow(), p.tx, p.ty, widthFactor, samplePigment)

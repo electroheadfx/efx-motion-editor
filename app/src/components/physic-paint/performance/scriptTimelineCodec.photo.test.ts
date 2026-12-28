@@ -134,8 +134,8 @@ describe('AQTL v13 photo event kind', () => {
     const dry: AquarelleDryEvent = { kind: 'dry', tick: 2, recordedOrder: 3 };
     const bytes = encodeScriptTimelineBinary([stroke, photo, dry]);
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    expect(view.getUint16(4, true)).toBe(15);
-    expect(SCRIPT_TIMELINE_BINARY_VERSION).toBe(15);
+    expect(view.getUint16(4, true)).toBe(16);
+    expect(SCRIPT_TIMELINE_BINARY_VERSION).toBe(16);
 
     const decoded = decodeScriptTimelineBinary(bytes);
     expect(decoded).toEqual([stroke, photo, dry]);
@@ -209,18 +209,18 @@ describe('AQTL v13 photo event kind', () => {
     const dry: AquarelleDryEvent = { kind: 'dry', tick: 2, recordedOrder: 3 };
     const encoded = encodeScriptTimelineBinary([stroke, dry]);
     const currentView = new DataView(encoded.buffer, encoded.byteOffset, encoded.byteLength);
-    expect(currentView.getUint16(4, true)).toBe(15);
-    expect(SCRIPT_TIMELINE_BINARY_VERSION).toBe(15);
+    expect(currentView.getUint16(4, true)).toBe(16);
+    expect(SCRIPT_TIMELINE_BINARY_VERSION).toBe(16);
     expect(decodeScriptTimelineBinary(encoded)).toEqual([stroke, dry]);
 
-    // v7..v12 stroke bodies predate the v13 solidPressureSize presence byte
-    // and the v14 colorStops presence byte (offsets 79 and 80 in the minimal
-    // fixture): drop both so the body really is the older shape the version
-    // claims.
+    // v7..v12 stroke bodies predate the v13 solidPressureSize presence byte,
+    // the v14 colorStops presence byte and the v16 photoFluid presence byte
+    // (offsets 79, 80 and 81 in the minimal fixture): drop all three so the
+    // body really is the older shape the version claims.
     for (const version of [7, 8, 9, 10, 11, 12]) {
-      const older = new Uint8Array(encoded.byteLength - 2);
+      const older = new Uint8Array(encoded.byteLength - 3);
       older.set(encoded.subarray(0, 79));
-      older.set(encoded.subarray(81), 79);
+      older.set(encoded.subarray(82), 79);
       const view = new DataView(older.buffer, older.byteOffset, older.byteLength);
       view.setUint32(16, older.byteLength - 24, true);
       view.setUint16(4, version, true);

@@ -169,9 +169,10 @@ function concatBytes(parts: readonly Uint8Array[]): Uint8Array {
 
 /**
  * A SNAP v5 container whose watercolor body is a GENUINE AQTL v3 body:
- * the six presence bytes added after v3 — textureRotation (v4),
+ * the seven presence bytes added after v3 — textureRotation (v4),
  * hidden (v5), tipStrokeAnchored (v6), tipOffset (v7), solidPressureSize
- * (v13, pressure-size-rerender) and colorStops (v14, quick 261227-ikj) — are
+ * (v13, pressure-size-rerender), colorStops (v14, quick 261227-ikj) and
+ * photoFluid (v16, 2026-12-28 UAT round 4) — are
  * removed from a one-stroke, one-point buffer and the header version/body
  * length are corrected. This is the shape of every snapshot written before
  * quick 261116-inu, so the controller must restore it instead of latching the
@@ -181,16 +182,17 @@ function v3AqtlContainer(stroke: StudioStroke<AquarelleStrokePayload>): Uint8Arr
   const current = encodeScriptTimelineBinary([stroke]);
   const body = current.subarray(24);
   // One point and no trailing event: the point record ends the body (16
-  // bytes), the point count sits just before it (4 bytes) and the six
-  // post-v3 presence bytes sit just before that (26th byte from the end is
+  // bytes), the point count sits just before it (4 bytes) and the seven
+  // post-v3 presence bytes sit just before that (27th byte from the end is
   // the v4 rotation presence byte, quick 261116-inu; the v13
-  // solidPressureSize presence byte sits after tipOffset, and the v14
-  // colorStops presence byte sits last, quick 261227-ikj). A genuine v3 body
-  // carries none of the six.
-  const rotationAt = body.length - 26;
-  const v3Body = new Uint8Array(body.length - 6);
+  // solidPressureSize presence byte sits after tipOffset, the v14 colorStops
+  // presence byte sits after it and the v16 photoFluid presence byte sits
+  // last, 2026-12-28 UAT round 4). A genuine v3 body carries none of the
+  // seven.
+  const rotationAt = body.length - 27;
+  const v3Body = new Uint8Array(body.length - 7);
   v3Body.set(body.subarray(0, rotationAt));
-  v3Body.set(body.subarray(rotationAt + 6), rotationAt);
+  v3Body.set(body.subarray(rotationAt + 7), rotationAt);
   const header = current.slice(0, 24);
   const headerView = new DataView(header.buffer, header.byteOffset, header.byteLength);
   headerView.setUint16(4, 3, true);

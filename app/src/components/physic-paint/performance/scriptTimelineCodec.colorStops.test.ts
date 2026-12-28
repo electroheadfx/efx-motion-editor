@@ -74,18 +74,19 @@ function stoppedStroke(stops: readonly AquarelleColorStop[]): StudioStroke<Aquar
 const MINIMAL_EVENTS: AquarellePayloadEvent[] = [minimalStroke()];
 const MINIMAL_BYTES = encodeScriptTimelineBinary(MINIMAL_EVENTS);
 
-// Minimal one-stroke v14 layout: 24 header + 56 prefix bytes, vector flags 73,
+// Minimal one-stroke v16 layout: 24 header + 56 prefix bytes, vector flags 73,
 // texture presence 74, rotation presence 75, hidden presence 76, tip-anchored
 // presence 77, tipOffset presence 78, solidPressureSize presence 79,
-// colorStops presence 80, pointCount 81..85, one 16-byte point record.
+// colorStops presence 80, photoFluid presence 81, pointCount 82..86, one
+// 16-byte point record.
 const COLOR_STOPS_PRESENCE = 80;
 const COLOR_STOPS_COUNT = 81;
 const COLOR_STOPS_FIRST_STOP = 83;
 const TWO_STOP_SECOND_I = COLOR_STOPS_FIRST_STOP + 7;
 
 describe('AQTL v14 colorStops (quick 261227-ikj)', () => {
-  it('pins the version constant at 15', () => {
-    expect(SCRIPT_TIMELINE_BINARY_VERSION).toBe(15);
+  it('pins the version constant at 16', () => {
+    expect(SCRIPT_TIMELINE_BINARY_VERSION).toBe(16);
   });
 
   it('round-trips stops (i 0 and 8) preserving i and lowercase hex; absent stays absent', () => {
@@ -188,18 +189,20 @@ describe('AQTL v14 colorStops (quick 261227-ikj)', () => {
   });
 
   it('reads a v13 body (no colorStops presence byte) and upgrades it on re-encode', () => {
-    // Drop the colorStops presence byte at 80 (no texture, no anchors): the
-    // remaining bytes are a genuine v13 body.
-    const v13 = new Uint8Array(MINIMAL_BYTES.byteLength - 1);
+    // Drop the colorStops presence byte at 80 AND the photoFluid presence
+    // byte at 81 (v13 predates both; no texture, no anchors): the remaining
+    // bytes are a genuine v13 body.
+    const v13 = new Uint8Array(MINIMAL_BYTES.byteLength - 2);
     v13.set(MINIMAL_BYTES.subarray(0, COLOR_STOPS_PRESENCE));
-    v13.set(MINIMAL_BYTES.subarray(COLOR_STOPS_PRESENCE + 1), COLOR_STOPS_PRESENCE);
+    v13.set(MINIMAL_BYTES.subarray(COLOR_STOPS_PRESENCE + 2), COLOR_STOPS_PRESENCE);
     const view = new DataView(v13.buffer, v13.byteOffset, v13.byteLength);
     view.setUint16(4, 13, true);
-    view.setUint32(16, view.getUint32(16, true) - 1, true);
+    view.setUint32(16, view.getUint32(16, true) - 2, true);
 
     const decoded = decodeScriptTimelineBinary(v13);
     expect(decoded).toEqual(MINIMAL_EVENTS);
     expect('colorStops' in asStroke(decoded[0]!).engine).toBe(false);
+    expect('photoFluid' in asStroke(decoded[0]!).engine).toBe(false);
 
     const upgraded = encodeScriptTimelineBinary(decoded);
     const upgradedView = new DataView(
@@ -207,7 +210,7 @@ describe('AQTL v14 colorStops (quick 261227-ikj)', () => {
       upgraded.byteOffset,
       upgraded.byteLength,
     );
-    expect(upgradedView.getUint16(4, true)).toBe(15);
+    expect(upgradedView.getUint16(4, true)).toBe(16);
     expect(upgraded).toEqual(MINIMAL_BYTES);
   });
 

@@ -1020,14 +1020,14 @@ describe('Cmd-held relief erosion (PROJ-16)', () => {
     expect(pointerdown).toContain('smoothRelief,')
     // The scripted path carries it as the 11th argument, after the pigment.
     expect(ENGINE_SOURCE).toContain(
-      "scriptBegin(tool: Tool, x: number, y: number, pressure: number, step: string | false = 'Stroke', maxRadius?: number, tiltX = 0, tiltY = 0, widthScale = 1, pigment?: Pigment, smoothRelief = false): boolean {",
+      "scriptBegin(tool: Tool, x: number, y: number, pressure: number, step: string | false = 'Stroke', maxRadius?: number, tiltX = 0, tiltY = 0, widthScale = 1, pigment?: Pigment, smoothRelief = false, photoFluid = false): boolean {",
     )
     const script = sliceBetween(ENGINE_SOURCE, 'scriptBegin(tool: Tool,', 'this.openLayer(this.stroke);')
     expect(script).toContain('smoothRelief,')
     // The record seam: the stroke is already nulled when the callback fires, so
-    // the flag rides the second argument.
-    expect(ENGINE_SOURCE).toContain('onStrokeEnd?(tool: Tool, smoothRelief?: boolean): void;')
-    expect(ENGINE_SOURCE).toContain('this.callbacks.onStrokeEnd?.(s.tool, s.smoothRelief);')
+    // the flag rides the second argument (photoFluid rides the third).
+    expect(ENGINE_SOURCE).toContain('onStrokeEnd?(tool: Tool, smoothRelief?: boolean, photoFluid?: boolean): void;')
+    expect(ENGINE_SOURCE).toContain('this.callbacks.onStrokeEnd?.(s.tool, s.smoothRelief, s.photoFluid);')
   })
 
   it('never opens the edge layer for an erosion stroke', () => {

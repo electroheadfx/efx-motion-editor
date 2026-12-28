@@ -1,6 +1,6 @@
 ---
 name: efx-studio-paint
-description: EFX Motion Studio paint engine — entry point and skill router for every paint/compositing change (Physic Paint, Studio watercolor washes, acrylic bristle media). Owns the one dab law (pigment replacement with coverage, the Body cliff) and routes to the focused paint skills (router table in SKILL.md): efx-paint-edge-layer, efx-paint-fibers, efx-paint-emboss-light, efx-paint-solid-bristle, efx-paint-parity-cache, efx-paint-photo-placement, efx-paint-decal-relief, efx-paint-auto-color, efx-paint-editor-composite. Keywords: paint, Studio, Physic Paint, watercolor, acrylic, bristle, compositing, live vs committed, capture merge, auto-color, photo placement, Blend tool, Blender tool, blendStrength, dilution, blendLaw, blendSpread, uBlend, pigment-free Medium stroke, dabBlend, blendIgnoreMask, uBlendIgnoreMask, Ignore paint mask, photo placement pickup canvas, photoBaseBound, uPhotoBase, photoBaseRaster, basePickupActive, relief, emboss, edge layer, parity, photo reveal, photo reveal mode, aquarellePhotoRevealEnabled, cycleAquarelleColorMode, aquarelleColorMode, photo reveal brush mode, hold to show photo, bare R colour mode cycle, photoPrint, setPhotoBase, photo base, ForegroundBackgroundSwatch, ImagePlus. Load FIRST before touching the aquarelle engine (@efxlab/efx-watercolor), its Studio layers, the key/sheet path, the capture merge, brush/mutation recording, medium records, or anything that changes what the paint looks like.
+description: EFX Motion Studio paint engine — entry point and skill router for every paint/compositing change (Physic Paint, Studio watercolor washes, acrylic bristle media). Owns the one dab law (pigment replacement with coverage, the Body cliff) and routes to the focused paint skills (router table in SKILL.md): efx-paint-edge-layer, efx-paint-fibers, efx-paint-emboss-light, efx-paint-solid-bristle, efx-paint-parity-cache, efx-paint-photo-placement, efx-paint-decal-relief, efx-paint-auto-color, efx-paint-editor-composite. Keywords: paint, Studio, Physic Paint, watercolor, acrylic, bristle, compositing, live vs committed, capture merge, auto-color, photo placement, Blend tool, Blender tool, blendStrength, dilution, blendLaw, blendSpread, uBlend, pigment-free Medium stroke, dabBlend, blendIgnoreMask, uBlendIgnoreMask, Ignore paint mask, photo placement pickup canvas, photoBaseBound, uPhotoBase, photoBaseRaster, basePickupActive, relief, emboss, edge layer, parity, photo reveal, photo reveal mode, aquarellePhotoRevealEnabled, cycleAquarelleColorMode, aquarelleColorMode, photo reveal brush mode, hold to show photo, bare R colour mode cycle, photoPrint, photoFluid, Cmd fluid reveal, AQTL v16, setPhotoBase, photo base, ForegroundBackgroundSwatch, ImagePlus. Load FIRST before touching the aquarelle engine (@efxlab/efx-watercolor), its Studio layers, the key/sheet path, the capture merge, brush/mutation recording, medium records, or anything that changes what the paint looks like.
 ---
 
 # EFX Studio Paint — core law and skill router
@@ -320,7 +320,7 @@ Consequences, and they are not negotiable:
   0.2 → 0.0625), repeated passes accumulate toward opaque, a firm press
   ≥ 0.8 — and mouse/touch simPressure 0.9..1 — reaches full 100 %, zero
   pressure nothing (non-finite → 0); replay is
-  carried by the recorded `AquarellePoint.p` (AQTL stays v15) — no photo
+  carried by the recorded `AquarellePoint.p` (AQTL v15 then, v16 now) — no photo
   pixel, no placement or a non-surface / non-watercolor response deposits
   nothing (artist ruling — no Blend fallback). The photo base is the document
   `photoReference` track first: `resolvePhotoReferencePlacementAt(layerId,
@@ -368,7 +368,14 @@ Consequences, and they are not negotiable:
   printPress factor; the additive Body-0 stamp is removed. Body > 0 keeps
   `coverageDeposit` → `coverDepositPhotoFS` unchanged. `drawStamp` no longer
   selects a photo program (the shipped `stampFS` pigment path is
-  byte-identical); the wet gate keeps excluding dabPhotoPrint; the watercolor
+  byte-identical); the wet gate keeps excluding dabPhotoPrint UNLESS the
+  Cmd-held fluid reveal is armed (2026-12-28 UAT round 4: a Cmd press on a
+  watercolor photo-print stroke latches `photoFluid` — watercolor group only;
+  Medium's Cmd stays the smoothRelief dig — and the dab pushes `brushWet` +
+  `splatVelocity` + the watercolor `reliefDilute` so the sim advects and
+  mixes the `photoInk` coefficients; recorded per stroke, AQTL v16 presence
+  byte after colorStops, scriptBegin 12th arg, onStrokeEnd 3rd arg, replay
+  live = bake); the watercolor
   context keeps no Opacity / Edge blur rows. The shipped `stampFS` /
   `coverDepositFS` / `bodyCoverFS` / `coverMaskFS` stay byte-identical; the
   record gate is tool-based (`tool === 'photoPrint'`, never a response id).

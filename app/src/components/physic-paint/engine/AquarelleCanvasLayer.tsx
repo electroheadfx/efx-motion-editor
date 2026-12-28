@@ -896,7 +896,7 @@ export function AquarelleCanvasLayer(props: {
           onLiftDab(x, y, r, amount, angle) {
             onLiftDabRef.current?.(x, y, r, amount, angle);
           },
-          onStrokeEnd(tool, smoothRelief) {
+          onStrokeEnd(tool, smoothRelief, photoFluid) {
             painting = false;
             const carrier = engine as unknown as { __samples?: RawSample[] };
             const raw = carrier.__samples ?? [];
@@ -989,6 +989,10 @@ export function AquarelleCanvasLayer(props: {
               // smoothing, never as paint. Conditional, so an ordinary stroke
               // keeps its exact key set.
               ...(smoothRelief === true ? { smoothRelief: true as const } : {}),
+              // 2026-12-28 UAT round 4: a Cmd-held watercolor photo-print
+              // stroke must replay as the FLUID reveal. Conditional, so every
+              // ordinary stroke keeps its exact key set.
+              ...(photoFluid === true ? { photoFluid: true as const } : {}),
             };
             onStrokeEndRef.current?.(stroke);
             // PLAY FIDELITY: remember the stroke until the sheet sleeps; the

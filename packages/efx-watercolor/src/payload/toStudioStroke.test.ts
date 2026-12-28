@@ -463,3 +463,34 @@ describe('AquarelleTool payload union (quick 261121-mtu)', () => {
     }
   })
 })
+
+// ---------------------------------------------------------------------------
+// 4f. Fluid-reveal engine flag (2026-12-28 UAT round 4)
+//
+//  The Cmd-held watercolor photo-print fluid-reveal marker rides the opaque
+//  engine slot like `smoothRelief`/`hidden`: present ONLY as `true`, written
+//  LAST (after `hidden`), so a plain stroke keeps its exact key set.
+// ---------------------------------------------------------------------------
+
+describe('fluid-reveal engine flag (2026-12-28 UAT round 4)', () => {
+  it('projects photoFluid: true into the engine block, last', () => {
+    const stroke = toStudioStroke(makeRuntimeStroke({ photoFluid: true }))
+    expect(stroke.engine.photoFluid).toBe(true)
+    expect(Object.keys(stroke.engine)).toEqual([...PRE_VECTOR_ENGINE_KEYS, 'photoFluid'])
+  })
+
+  it('keeps the pre-change key set when the marker is absent (no undefined residue)', () => {
+    const stroke = toStudioStroke(makeRuntimeStroke())
+    expect('photoFluid' in stroke.engine).toBe(false)
+    expect(Object.keys(stroke.engine)).toEqual([...PRE_VECTOR_ENGINE_KEYS])
+  })
+
+  it('lands after hidden when both markers are present', () => {
+    const stroke = toStudioStroke(makeRuntimeStroke({ hidden: true, photoFluid: true }))
+    expect(Object.keys(stroke.engine)).toEqual([
+      ...PRE_VECTOR_ENGINE_KEYS,
+      'hidden',
+      'photoFluid',
+    ])
+  })
+})

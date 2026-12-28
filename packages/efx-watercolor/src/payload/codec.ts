@@ -170,6 +170,10 @@ function isStrokeShape(value: unknown): value is StudioStroke<AquarelleStrokePay
   // be `true` (absent means visible). Anything else refuses the event.
   const hidden = engine['hidden']
   if (hidden !== undefined && hidden !== true) return false
+  // 2026-12-28 UAT round 4: the fluid-reveal marker follows the same
+  // present-must-be-true rule (fail closed).
+  const photoFluid = engine['photoFluid']
+  if (photoFluid !== undefined && photoFluid !== true) return false
   // quick 261203-h8x: the stroke-anchored tip marker is a render input;
   // present must be `true` (absent means the shipped dab-space tip).
   const tipStrokeAnchored = engine['tipStrokeAnchored']

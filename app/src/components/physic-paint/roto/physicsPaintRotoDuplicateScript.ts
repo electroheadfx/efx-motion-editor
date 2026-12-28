@@ -216,6 +216,10 @@ export function aquarelleStrokeFromScriptEvent(
     // quick 261128-pfd: a copied Cmd-held smoothing stroke must stay a
     // smoothing stroke — dropping the marker would replay it as pigment.
     ...(engine.smoothRelief === true ? { smoothRelief: true as const } : {}),
+    // 2026-12-28 UAT round 4: a copied Cmd-held watercolor fluid-reveal
+    // stroke must stay a fluid reveal — dropping the marker would replay it
+    // as the flat reveal.
+    ...(engine.photoFluid === true ? { photoFluid: true as const } : {}),
     // quick-261115-oh9: the texture axis rides the same conditional-spread
     // law — a copied stroke must stamp the texture it was painted with.
     ...(engine.textureId !== undefined ? { textureId: engine.textureId } : {}),

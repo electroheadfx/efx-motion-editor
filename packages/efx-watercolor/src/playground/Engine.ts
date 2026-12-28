@@ -274,11 +274,13 @@ export interface EngineCallbacks {
   /**
    * Studio record seam: the pointer stroke ended. `smoothRelief` (repurposed
    * by 67-02, PROJ-16, D-12..D-15) is true for a Cmd-held relief-only erosion
-   * stroke — the recorded stroke must replay as the dig, never as paint. The
-   * stroke object is already nulled when this fires, so the flag rides the
-   * argument.
+   * stroke — the recorded stroke must replay as the dig, never as paint.
+   * 2026-12-28 UAT round 4: `photoFluid` is true for a Cmd-held watercolor
+   * photo-print stroke — the fluid reveal (the dab pushes wet + velocity so
+   * the sim advects the photo wash). The stroke object is already nulled when
+   * this fires, so the flags ride the arguments.
    */
-  onStrokeEnd?(tool: Tool, smoothRelief?: boolean): void;
+  onStrokeEnd?(tool: Tool, smoothRelief?: boolean, photoFluid?: boolean): void;
   /**
    * 261028-k03b: one applied Lift dab (doc uv y up, radius in document
    * heights, amount = the effective per-dab erase). The Studio previews it on
@@ -528,6 +530,12 @@ interface Stroke {
   // painting stroke into an erosion one (or back). Replayed strokes carry it
   // from the recorded script.
   smoothRelief: boolean;
+  // 2026-12-28 UAT round 4: Cmd held at the press on a WATERCOLOR photo-print
+  // stroke = the FLUID reveal — the dab pushes wet + velocity (and the
+  // watercolor relief dilution) so the sim advects and mixes the photo wash.
+  // Fixed at stroke start like smoothRelief; replayed strokes carry it from
+  // the recorded script (photoFluid).
+  photoFluid: boolean;
   // 261222-fhh Law 2: the per-stroke equalization radius in doc px, frozen at
   // stroke start from the start radius (clamped 4..20 px); 0 until beginLevel.
   levelRadiusPx: number;
@@ -2925,8 +2933,12 @@ export class WatercolorEngine {
    * `smoothRelief` (repurposed by 67-02, PROJ-16) is the recorded Cmd-held
    * relief-only erosion flag — the 11th argument, so every existing caller
    * keeps its behaviour.
+   *
+   * `photoFluid` (2026-12-28 UAT round 4) is the recorded Cmd-held watercolor
+   * photo-print fluid-reveal flag — the 12th argument, so every existing
+   * caller keeps its behaviour.
    */
-  scriptBegin(tool: Tool, x: number, y: number, pressure: number, step: string | false = 'Stroke', maxRadius?: number, tiltX = 0, tiltY = 0, widthScale = 1, pigment?: Pigment, smoothRelief = false): boolean {
+  scriptBegin(tool: Tool, x: number, y: number, pressure: number, step: string | false = 'Stroke', maxRadius?: number, tiltX = 0, tiltY = 0, widthScale = 1, pigment?: Pigment, smoothRelief = false, photoFluid = false): boolean {
     if (this.stroke) return false;
     this.strokeStepId = -1;
     if (step !== false) this.beginStep('script', step);
@@ -2941,6 +2953,7 @@ export class WatercolorEngine {
       widthFrom: 1, widthTo: 1,
       pigFrom: null, pigTo: null,
       smoothRelief,
+      photoFluid,
       levelRadiusPx: 0, directLevel: false,
       tipHeading: { angle: Number.NaN, accX: 0, accY: 0 },
       tipStableCurvature: 0,
@@ -4251,6 +4264,12 @@ export class WatercolorEngine {
       // the paint canvas: the ScriptStrokeOverlay is unmounted unless
       // select/move is armed, and the colour picker takes Alt.
       const smoothRelief = e.metaKey && tool === 'brush';
+      // 2026-12-28 UAT round 4: Cmd held at the press on a WATERCOLOR
+      // photo-print stroke = the FLUID reveal — the dab pushes wet + velocity
+      // so the sim advects and mixes the photo wash. Watercolor group only:
+      // Medium's Cmd stays the smoothRelief dig and the Medium print stays
+      // fluid-free.
+      const photoFluid = e.metaKey && tool === 'photoPrint' && brushGroupOf(this.brush) === 'watercolor';
       this.stroke = {
         pointerId: e.pointerId, pointerType: e.pointerType, tool, started: false, ending: false,
         x: 0, y: 0, cx: 0, cy: 0, pr: 0, t: e.timeStamp, speed: 0, simPressure: 0.45, sizePr: 0, replaceSpeed: 0, replaceDrive: 0, carry: 0, travelled: 0, moved: false,
@@ -4258,6 +4277,7 @@ export class WatercolorEngine {
         widthFrom: 1, widthTo: 1,
         pigFrom: null, pigTo: null,
         smoothRelief,
+        photoFluid,
         levelRadiusPx: 0, directLevel: false,
         tipHeading: { angle: Number.NaN, accX: 0, accY: 0 },
         tipStableCurvature: 0,
@@ -4662,7 +4682,7 @@ export class WatercolorEngine {
       this.restoreStrokePigment();
       if (s.pointerId !== SCRIPT_POINTER) {
         this.callbacks.onStrokeTool?.(null);
-        this.callbacks.onStrokeEnd?.(s.tool, s.smoothRelief);
+        this.callbacks.onStrokeEnd?.(s.tool, s.smoothRelief, s.photoFluid);
       }
     }
   }
@@ -5336,6 +5356,11 @@ export class WatercolorEngine {
           break;
         }
         const b = this.brush;
+        // 2026-12-28 UAT round 4: the Cmd-held watercolor photo-print stroke is
+        // the FLUID reveal — its dab pushes wet + velocity (and the watercolor
+        // relief dilution) so the sim advects and mixes the photo wash. The
+        // plain reveal and every Medium print stay fluid-free.
+        const photoFluid = s.photoFluid && this.dabPhotoPrint && brushGroupOf(b) === 'watercolor';
         // 64-21 (D-27): compute the bristle predicate ONCE from the active
         // brush. A new stroke object always re-seeds the set; the same stroke
         // never re-seeds (dwells and later dabs reuse it). Non-bristle
@@ -5626,7 +5651,9 @@ export class WatercolorEngine {
           // soft brushes wet a little beyond the tip; textured ones keep their
           // edges. A waterless brush never wakes the fluid sim at all.
           // quick 261228-fmr: a photo-print dab pushes no fluid.
-          if (!this.dabPhotoPrint) {
+          // 2026-12-28 UAT round 4: the Cmd-held watercolor print (photoFluid)
+          // pushes wet like its brush so the sim advects the photo wash.
+          if (!this.dabPhotoPrint || photoFluid) {
             if (wet > 0) this.brushWet(dx, dy, dr * (1 + 0.12 * b.wetRound), angle, wet, b.wetRound, dryness, grainThr);
           }
           // 261223-nih (water dilution law): a watercolor-group brush dilutes
@@ -5636,7 +5663,7 @@ export class WatercolorEngine {
           // one Cmd+Z restores paint and relief together and no new touch is
           // added. Medium surface responses and Pen 1B (group 'acrylic') fail
           // the gate -> no draw, byte-identical.
-          if (wet > 0 && !this.dabPhotoPrint && brushGroupOf(b) === 'watercolor') {
+          if (wet > 0 && (!this.dabPhotoPrint || photoFluid) && brushGroupOf(b) === 'watercolor') {
             const dilute = reliefDilute(wet);
             if (dilute > 0) this.reliefErode(dx, dy, dr * (1 + 0.12 * b.wetRound), angle, dilute, dryness, grainThr, b.wetRound);
           }
@@ -5646,7 +5673,9 @@ export class WatercolorEngine {
         // separate strokes blend like a wet medium.
         // 261226-qeu: a Blend stroke pushes no fluid.
         // quick 261228-fmr: a photo-print stroke pushes no fluid either.
-        if (!this.dabPhotoPrint) {
+        // 2026-12-28 UAT round 4: the Cmd-held watercolor print (photoFluid)
+        // pushes velocity like its brush so the sim advects the photo wash.
+        if (!this.dabPhotoPrint || photoFluid) {
           if (moving && b.water > 0 && !blend) this.splatVelocity(x, y, r * 1.2, vx, vy, (15 + P.flow * 95) * 0.25 * b.flow);
         }
         break;

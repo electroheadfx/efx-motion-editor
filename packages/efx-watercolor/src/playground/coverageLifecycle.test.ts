@@ -610,7 +610,7 @@ describe('the stroke end commits the layer exactly once (261125-kvl task 5)', ()
     const endTool = firstIndexAfter(ENGINE, 'this.callbacks.onStrokeTool?.(null);', dropped)
     // quick 261128-pfd: the stroke is nulled before the call, so the
     // relief-smoothing marker rides the second argument.
-    const endStroke = firstIndexAfter(ENGINE, 'this.callbacks.onStrokeEnd?.(s.tool, s.smoothRelief);', endTool)
+    const endStroke = firstIndexAfter(ENGINE, 'this.callbacks.onStrokeEnd?.(s.tool, s.smoothRelief, s.photoFluid);', endTool)
     // The end callbacks only fire for a live pointer — a scripted drive settles
     // through the tick, never through the pointer's callback pair.
     expectContains(ENGINE.slice(commit, endStroke), 'if (s.pointerId !== SCRIPT_POINTER) {')

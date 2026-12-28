@@ -190,6 +190,13 @@ export interface AquarelleStrokePayload {
    * still exists — hide is a render filter, never a deletion.
    */
   hidden?: true
+  /**
+   * 2026-12-28 UAT round 4: true only for a Cmd-held watercolor photo-print
+   * stroke — the fluid reveal (the dab pushes wet + velocity so the sim
+   * advects and mixes the photo wash). A rendering-INPUT marker like
+   * smoothRelief: absent on every ordinary stroke, written only as `true`.
+   */
+  photoFluid?: true
 }
 
 /** Host cap policy (55 D-20 / D-19) — engine-owned, script-visible. */
@@ -294,6 +301,11 @@ export interface AquarelleStroke {
   smoothRelief?: true
   /** quick 261130-rvr: the Studio eye hid this stroke (absent = visible). */
   hidden?: true
+  /**
+   * 2026-12-28 UAT round 4: the Cmd-held watercolor fluid-reveal marker
+   * (absent = the plain reveal / an ordinary paint stroke).
+   */
+  photoFluid?: true
 }
 
 /**
@@ -401,6 +413,10 @@ export function toStudioStroke(
       // ONLY as `true`, so a visible stroke keeps the exact pre-change key
       // set and every earlier key position stays put.
       ...(s.hidden === true ? { hidden: true as const } : {}),
+      // 2026-12-28 UAT round 4: the Cmd-held watercolor fluid-reveal marker
+      // follows the same conditional law — LAST, ONLY as `true`, so every
+      // existing stroke keeps its exact pre-change key set.
+      ...(s.photoFluid === true ? { photoFluid: true as const } : {}),
     },
   }
 }

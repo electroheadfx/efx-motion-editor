@@ -9,14 +9,15 @@
 //  1. JSON baseline — JSON.stringify / JSON.parse, UTF-8.
 //     Exact and simple; repeats keys and writes decimal numbers.
 //
-//  2. AQTL v15 packed binary (61-05; textureId in 63-15; textureRotation in
+//  2. AQTL v16 packed binary (61-05; textureId in 63-15; textureRotation in
 //     quick 261116-inu; the hidden-stroke marker in quick 261130-rvr; the
 //     stroke-anchored tip marker in quick 261203-h8x; the photo placement
 //     event kind in quick 261217-s2u; the photo blend byte in quick
 //     261218-vgz; the photo reliefDepth f64 in phase 67; the photo colour
 //     grade (hue, contrast, exposure f64s) in 67-UAT-2; the photo saturation
 //     f64 in 67-UAT-2; the per-stroke solid Pressure size in
-//     pressure-size-rerender; the per-stroke colorStops in quick 261227-ikj) —
+//     pressure-size-rerender; the per-stroke colorStops in quick 261227-ikj;
+//     the per-stroke photoFluid marker in 2026-12-28 UAT round 4) —
 //     little-endian, 24-byte fixed header, packed stroke metadata, quantized
 //     point records, the vector path block, the texture axis, the
 //     visibility marker and the tip-law marker.
@@ -69,7 +70,8 @@
 //      whose engine falls back to the live tuning mirror), then u8
 //      colorStops presence + u16 count + per stop u32 i + u8 r, u8 g, u8 b
 //      when present (quick 261227-ikj; non-empty, strictly ascending i,
-//      lowercase-hex round-trip).
+//      lowercase-hex round-trip), then u8 photoFluid presence (2026-12-28
+//      UAT round 4; present must be `true`, absent means the flat reveal).
 //      The AQTL body
 //      is the ONE hundredths boundary in the feature: `Math.round(degrees*100)`
 //      here, `value/100` on read; every JSON carrier stays in integer DEGREES.
@@ -120,7 +122,9 @@
 //      byte + its u16 value, pressure-size-rerender) bumped the format to
 //      v13 and sits right after tipOffset — same law. The thirteenth marker
 //      (the colorStops presence byte + its stop table, quick 261227-ikj)
-//      bumped the format to v14 and sits right after solidPressureSize.
+//      bumped the format to v14 and sits right after solidPressureSize. The
+//      fourteenth marker (the photoFluid presence byte, 2026-12-28 UAT
+//      round 4) bumped the format to v16 and sits right after colorStops.
 //    Point record (16 bytes): u16 x, u16 y, u16 p, i16 tx, i16 ty,
 //      i16 tw, u32 tick.
 //
@@ -141,11 +145,15 @@
 //  BEFORE allocating or reading. Every failure is a typed
 //  ScriptTimelineCodecError — never a raw RangeError.
 //
-//  VERSION LAW: v15 is the ONE encoded version (quick 261228-fmr: appends
-//  tool code 5 for photoPrint; no wire-layout change — the body is v14's;
-//  v14 was quick 261227-ikj: the engine block appends the per-stroke
-//  `colorStops` marker after solidPressureSize). The decoder reads v3..v15:
-//  v14 is the tool-code-5-less predecessor whose only difference is the
+//  VERSION LAW: v16 is the ONE encoded version (2026-12-28 UAT round 4: the
+//  engine block appends the per-stroke `engine.photoFluid` presence byte
+//  after `colorStops`; vice versa v15 was quick 261228-fmr: tool code 5 for
+//  photoPrint, no wire-layout change — the body is v14's; v14 was quick
+//  261227-ikj: the engine block appends the per-stroke `colorStops` marker
+//  after solidPressureSize). The decoder reads v3..v16:
+//  v15 is the photo-fluid-less predecessor whose only wire difference is the
+//  absent `engine.photoFluid` presence byte; v14 is the tool-code-5-less
+//  predecessor whose only difference is the
 //  tool-code table (photoPrint code 5 never present — same wire layout);
 //  v13 is the
 //  color-stops-less predecessor whose only wire difference is the absent
@@ -171,7 +179,7 @@
 //  `engine.hidden` presence byte (quick 261130-rvr); v3 lacks both that byte
 //  and the `engine.textureRotation` presence byte (quick 261116-inu).
 //  Snapshots saved before those quicks still carry the older bodies. Reading
-//  v3..v14 is not a migration — the next save re-encodes as v15.
+//  v3..v15 is not a migration — the next save re-encodes as v16.
 //  Versions 1 and 2 remain refused with `unsupported-version`: they predate
 //  the texture format and have no reader (project law: no backward
 //  compatibility for retired payloads).
@@ -199,11 +207,13 @@ import { SOLID_PRESSURE_SIZE_MAX, TIP_OFFSET_MAX } from '@efxlab/efx-watercolor'
 /** ASCII magic carried by every AQTL buffer. */
 export const SCRIPT_TIMELINE_BINARY_MAGIC = 'AQTL';
 
-/** The binary version this module always encodes (quick 261228-fmr: v15). */
-export const SCRIPT_TIMELINE_BINARY_VERSION = 15;
+/** The binary version this module always encodes (2026-12-28 UAT round 4: v16). */
+export const SCRIPT_TIMELINE_BINARY_VERSION = 16;
 
 /**
- * Versions this decoder reads. v14 differs from v15 by the tool-code table
+ * Versions this decoder reads. v15 differs from v16 by the absent per-stroke
+ * `engine.photoFluid` presence byte (a v15 stroke has no `photoFluid` and
+ * stays absent), v14 differs from v15 by the tool-code table
  * only (same wire layout — a v14 stroke never carries the photoPrint code 5),
  * v13 differs from v14 by the absent per-stroke
  * colorStops marker (a v13 stroke has no `colorStops` and stays absent), v12
@@ -220,9 +230,9 @@ export const SCRIPT_TIMELINE_BINARY_VERSION = 15;
  * 3), v6 by the absent tip-offset marker, v5 by the absent tip-anchored
  * presence byte too, v4 by the absent hidden presence byte and v3 by the
  * absent rotation byte as well, so version-aware branches read them; the
- * encoder still writes v15, upgrading the body on the next save.
+ * encoder still writes v16, upgrading the body on the next save.
  */
-const SCRIPT_TIMELINE_BINARY_READ_VERSIONS = new Set([3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
+const SCRIPT_TIMELINE_BINARY_READ_VERSIONS = new Set([3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
 
 /** Photo blend mode wire codes (v9+ trailing u8, before the v10 reliefDepth f64): 0 normal .. 4 add. */
 const PHOTO_BLEND_CODES: Record<AquarellePhotoBlendMode, number> = {
@@ -1074,6 +1084,18 @@ function encodeStroke(writer: BinaryWriter, stroke: StudioStroke<AquarelleStroke
     }
   }
 
+  // 2026-12-28 UAT round 4: the fourteenth marker — the fluid-reveal presence
+  // byte. Present must be `true` (the hidden/smoothRelief present-must-be-true
+  // law, refused before any byte is written); absent writes the 0 marker.
+  const photoFluid = engine.photoFluid;
+  if (photoFluid === undefined) {
+    writer.u8(0);
+  } else if (photoFluid !== true) {
+    fail('invalid-value', 'engine.photoFluid must be true when present');
+  } else {
+    writer.u8(1);
+  }
+
   const pts = stroke.pts;
   if (!Array.isArray(pts)) fail('invalid-value', 'stroke.pts must be an array');
   writer.u32(assertUint(pts.length, 'stroke.pts length'));
@@ -1549,6 +1571,14 @@ function decodeStroke(reader: BinaryReader, version: number): {
     }
   }
 
+  // 2026-12-28 UAT round 4: the fluid-reveal marker (v16+). v15 bodies predate
+  // the field — no presence byte; absence stays absent so a plain stroke never
+  // gains a `photoFluid: undefined` residue.
+  let photoFluid = false;
+  if (version >= 16) {
+    photoFluid = reader.presence('engine.photoFluid');
+  }
+
   const pointCount = reader.u32();
   if (pointCount * POINT_RECORD_BYTE_LENGTH > reader.remaining) {
     fail('invalid-count', 'point count exceeds the remaining body bytes', reader.offset);
@@ -1582,6 +1612,7 @@ function decodeStroke(reader: BinaryReader, version: number): {
     ...(tipOffset !== undefined ? { tipOffset } : {}),
     ...(solidPressureSize !== undefined ? { solidPressureSize } : {}),
     ...(colorStops !== undefined ? { colorStops } : {}),
+    ...(photoFluid ? { photoFluid: true as const } : {}),
   };
 
   return {

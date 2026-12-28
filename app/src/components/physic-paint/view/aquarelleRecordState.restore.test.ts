@@ -203,6 +203,39 @@ describe('quick 261128-pfd restored smoothRelief carrier', () => {
 });
 
 // ============================================================
+//  2026-12-28 UAT round 4 — the fluid-reveal carrier survives restore.
+//
+//  `photoFluid` rides the same conditional spread: a reopened fluid stroke
+//  must replay with its wet push, and an ordinary stroke stays free of the
+//  key.
+// ============================================================
+describe('2026-12-28 UAT round 4 restored photoFluid carrier', () => {
+  function fluidFixture(
+    playFrame: number,
+    mutationId: number,
+  ): StudioStroke<AquarelleStrokePayload> {
+    const base = fixtureStroke(playFrame, mutationId);
+    return { ...base, engine: { ...base.engine, photoFluid: true } };
+  }
+
+  it('preserves engine.photoFluid through restore and getRecordedAquarelleStroke', () => {
+    restoreAquarelleRecordTimeline([fluidFixture(7, 42)]);
+    const entry = getRecordedAquarellePayloadTimeline()[0] as StudioStroke<AquarelleStrokePayload>;
+    expect(entry.engine.photoFluid).toBe(true);
+    expect(getRecordedAquarelleStroke(42)!.photoFluid).toBe(true);
+    // The params-only PlayScript view stays params-only (the smoothRelief
+    // precedent): it never gains the marker.
+    expect('photoFluid' in getRecordedAquarellePayload(42)!).toBe(false);
+  });
+
+  it('keeps an ordinary restore free of the key', () => {
+    restoreAquarelleRecordTimeline([fixtureStroke(7, 44)]);
+    expect('photoFluid' in getRecordedAquarelleStroke(44)!).toBe(false);
+    expect('photoFluid' in getRecordedAquarellePayload(44)!).toBe(false);
+  });
+});
+
+// ============================================================
 //  quick 261116-inu / Task 9 — the rotation carrier survives restore.
 //
 //  The unit is integer DEGREES in memory and on every JSON carrier.
