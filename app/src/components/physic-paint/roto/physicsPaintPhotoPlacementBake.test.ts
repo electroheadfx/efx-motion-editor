@@ -22,7 +22,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import type { AquarellePhotoEvent } from '@efxlab/efx-watercolor/payload';
+import type { AquarellePhotoEvent, AquarellePhotoSourcePlacement } from '@efxlab/efx-watercolor/payload';
 import { createPhotoEvent } from '@efxlab/efx-watercolor/payload';
 import { composeStampPixels } from './physicsPaintReferenceStamp';
 import {
@@ -939,6 +939,37 @@ describe('createAquarellePhotoBaseRaster (quick 261227-e2b)', () => {
     );
     expect(createBoom([makePlacement()])).toBeNull();
   });
+
+  it('accepts a bare AquarellePhotoSourcePlacement (no event identity fields) and stamps like the equivalent event', () => {
+    stubDocument();
+    sourceImage = { width: 40, height: 30 };
+    const raster = createAquarellePhotoBaseRaster(
+      { resolveImage: () => sourceImage },
+      { width: 100, height: 50 },
+    );
+    const bare: AquarellePhotoSourcePlacement = {
+      sourceRef: 'ref-a',
+      transform: { x: 5, y: -3, scaleX: 1, scaleY: 1, rotation: 0 },
+      opacity: 1,
+      projectWidth: 200,
+      blendMode: 'normal',
+      reliefDepth: 1,
+      hue: 0,
+      saturation: 0,
+      contrast: 0,
+      exposure: 0,
+    }
+    const fromBare = raster([bare]);
+    expect(fromBare).toBe(created[0]);
+    const bareData = Array.from(created[0]!.__ctx.putImageDataCalls[0]!.data);
+
+    stubDocument();
+    const fromEvent = raster([makePlacement()]);
+    expect(fromEvent).toBe(created[0]);
+    const eventData = Array.from(created[0]!.__ctx.putImageDataCalls[0]!.data);
+    expect(bareData).toEqual(eventData);
+    expect('kind' in bare).toBe(false);
+  });
 });
 
 describe('combinePhotoByCoveragePixels (the engine dab law over the photo)', () => {
@@ -1314,7 +1345,9 @@ describe('physicsPaintPhotoPlacementBake module imports', () => {
         './physicsPaintReferenceColorGrade',
       ].sort(),
     );
-    expect(source).toContain("import type { AquarellePhotoEvent } from '@efxlab/efx-watercolor/payload'");
+    expect(source).toContain(
+      "import type { AquarellePhotoEvent, AquarellePhotoSourcePlacement } from '@efxlab/efx-watercolor/payload'",
+    );
   });
 
   it('contains no engine/brush identifier', () => {

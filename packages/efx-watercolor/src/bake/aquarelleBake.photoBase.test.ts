@@ -23,7 +23,7 @@ import type { EngineAdapter, StudioStroke } from '@efxlab/efx-paint-host'
 import type { AquarelleStrokePayload } from '../payload/toStudioStroke'
 import { toStudioStroke, type AquarelleStroke } from '../payload/toStudioStroke'
 import type { AquarellePayloadEvent } from '../payload/dryEvent'
-import { createPhotoEvent, type AquarellePhotoEvent } from '../payload/photoEvent'
+import { createPhotoEvent, type AquarellePhotoEvent, type AquarellePhotoSourcePlacement } from '../payload/photoEvent'
 import { createAquarelleBake } from './aquarelleBake'
 
 /** Sentinel source the raster spy returns; identity-checked by the seam log. */
@@ -144,14 +144,30 @@ function withUnderlaySeam(
 
 function makeRasterSpy(
   result: HTMLCanvasElement | HTMLImageElement | null = SENTINEL,
-): { fn: (placements: readonly AquarellePhotoEvent[]) => HTMLCanvasElement | null; calls: Array<readonly AquarellePhotoEvent[]> } {
-  const calls: Array<readonly AquarellePhotoEvent[]> = []
+): { fn: (placements: readonly AquarellePhotoSourcePlacement[]) => HTMLCanvasElement | null; calls: Array<readonly AquarellePhotoSourcePlacement[]> } {
+  const calls: Array<readonly AquarellePhotoSourcePlacement[]> = []
   return {
     calls,
     fn: (placements) => {
       calls.push(placements)
       return result as HTMLCanvasElement | null
     },
+  }
+}
+
+function makeSource(overrides: Partial<AquarellePhotoSourcePlacement> = {}): AquarellePhotoSourcePlacement {
+  return {
+    sourceRef: 'reference-source',
+    transform: { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0 },
+    opacity: 1,
+    projectWidth: 8,
+    blendMode: 'normal',
+    reliefDepth: 1,
+    hue: 0,
+    saturation: 0,
+    contrast: 0,
+    exposure: 0,
+    ...overrides,
   }
 }
 
@@ -708,5 +724,186 @@ describe('aquarelleBake photo base (quick 261227-e2b)', () => {
     expect(lateSpy.calls[0]).toEqual([photoEarly])
     expect(afterPhotoBaseCalls).toEqual([null, SENTINEL])
     expect(afterPhotoBaseCalls.filter((call) => call === SENTINEL)).toHaveLength(1)
+  })
+})
+
+describe('aquarelleBake photoBaseReference seam (quick 261228-jgk)', () => {
+  it('binds the reference placement for a photoPrint stroke at its start frame (timed path)', async () => {
+    const { adapter, timeline, underlayCalls } = makeFakeAdapter()
+    const photoBaseCalls: unknown[] = []
+    withUnderlaySeam(adapter, timeline, underlayCalls, photoBaseCalls)
+    const reference = makeSource()
+    const stroke = makeStroke({ tool: 'photoPrint', mutationId: 1, timestamp: 1000 })
+    const frames: number[] = []
+    const spy = makeRasterSpy()
+    const bake = createAquarelleBake(adapter, {
+      encodeWebp: async () => new Uint8Array([1]),
+      width: 8,
+      height: 8,
+      frameCount: 3,
+      photoBaseRaster: spy.fn,
+      photoBaseReference: (frame) => {
+        frames.push(frame)
+        return reference
+      },
+    })
+    const result = await bake.bake([stroke])
+    expect(result.ok).toBe(true)
+    expect(frames).toEqual([0])
+    expect(spy.calls).toHaveLength(1)
+    expect(spy.calls[0]).toEqual([reference])
+    expect(photoBaseCalls).toEqual([null, SENTINEL])
+    const bindIndex = timeline.indexOf('underlay:sentinel:false')
+    const feedIndex = timeline.findIndex((entry) => entry.startsWith('feed:'))
+    expect(bindIndex).toBeGreaterThanOrEqual(0)
+    expect(timeline[bindIndex + 1]).toBe('photoBase:sentinel')
+    expect(feedIndex).toBeGreaterThan(bindIndex)
+  })
+
+  it('the reference wins over a recorded snapshot for a photoPrint stroke', async () => {
+    const { adapter, timeline, underlayCalls } = makeFakeAdapter()
+    withUnderlaySeam(adapter, timeline, underlayCalls)
+    const photo = makePhoto({ recordedOrder: 100 })
+    const reference = makeSource({ sourceRef: 'reference-source' })
+    const stroke = makeStroke({ tool: 'photoPrint', mutationId: 1, timestamp: 0 })
+    const spy = makeRasterSpy()
+    const bake = createAquarelleBake(adapter, {
+      encodeWebp: async () => new Uint8Array([1]),
+      width: 8,
+      height: 8,
+      frameCount: 1,
+      photoBaseRaster: spy.fn,
+      photoBaseReference: () => reference,
+    })
+    const result = await bake.bake([photo, stroke])
+    expect(result.ok).toBe(true)
+    expect(spy.calls).toHaveLength(1)
+    expect(spy.calls[0]).toEqual([reference])
+    expect(spy.calls[0]).not.toEqual([photo])
+  })
+
+  it('a null resolver result falls back to the recorded snapshot as shipped', async () => {
+    const { adapter, timeline, underlayCalls } = makeFakeAdapter()
+    withUnderlaySeam(adapter, timeline, underlayCalls)
+    const photo = makePhoto({ recordedOrder: 100 })
+    const stroke = makeStroke({ tool: 'photoPrint', mutationId: 1, timestamp: 0 })
+    const spy = makeRasterSpy()
+    const bake = createAquarelleBake(adapter, {
+      encodeWebp: async () => new Uint8Array([1]),
+      width: 8,
+      height: 8,
+      frameCount: 1,
+      photoBaseRaster: spy.fn,
+      photoBaseReference: () => null,
+    })
+    const result = await bake.bake([photo, stroke])
+    expect(result.ok).toBe(true)
+    expect(spy.calls).toHaveLength(1)
+    expect(spy.calls[0]).toEqual([photo])
+  })
+
+  it('re-binds only when the reference placement signature changes', async () => {
+    // Changed signature: two photoPrint strokes, the second resolver call
+    // returns a changed transform → two binds.
+    const { adapter, timeline, underlayCalls } = makeFakeAdapter()
+    withUnderlaySeam(adapter, timeline, underlayCalls)
+    const first = makeSource()
+    const changed = makeSource({
+      transform: { x: 5, y: 0, scaleX: 1, scaleY: 1, rotation: 0 },
+    })
+    const answers: Array<AquarellePhotoSourcePlacement | null> = [first, changed]
+    const spy = makeRasterSpy()
+    const bake = createAquarelleBake(adapter, {
+      encodeWebp: async () => new Uint8Array([1]),
+      width: 8,
+      height: 8,
+      frameCount: 3,
+      photoBaseRaster: spy.fn,
+      photoBaseReference: () => answers.shift() ?? null,
+    })
+    const result = await bake.bake([
+      makeStroke({ tool: 'photoPrint', mutationId: 1, timestamp: 1000 }),
+      makeStroke({ tool: 'photoPrint', mutationId: 2, timestamp: 2000 }),
+    ])
+    expect(result.ok).toBe(true)
+    expect(spy.calls).toHaveLength(2)
+    expect(spy.calls[0]).toEqual([first])
+    expect(spy.calls[1]).toEqual([changed])
+    expect(underlayCalls.filter((call) => call.source === SENTINEL)).toHaveLength(2)
+
+    // Identical signature: two photoPrint strokes resolving the same source
+    // bind once.
+    const same = makeFakeAdapter()
+    withUnderlaySeam(same.adapter, same.timeline, same.underlayCalls)
+    const constant = makeSource()
+    const sameSpy = makeRasterSpy()
+    const bakeSame = createAquarelleBake(same.adapter, {
+      encodeWebp: async () => new Uint8Array([1]),
+      width: 8,
+      height: 8,
+      frameCount: 3,
+      photoBaseRaster: sameSpy.fn,
+      photoBaseReference: () => constant,
+    })
+    const resultSame = await bakeSame.bake([
+      makeStroke({ tool: 'photoPrint', mutationId: 1, timestamp: 1000 }),
+      makeStroke({ tool: 'photoPrint', mutationId: 2, timestamp: 2000 }),
+    ])
+    expect(resultSame.ok).toBe(true)
+    expect(sameSpy.calls).toHaveLength(1)
+    expect(sameSpy.calls[0]).toEqual([constant])
+    expect(same.underlayCalls.filter((call) => call.source === SENTINEL)).toHaveLength(1)
+  })
+
+  it('never synthesizes a photo event: the compositor and relief deposit see nothing', async () => {
+    const { adapter, timeline, underlayCalls } = makeFakeAdapter()
+    withUnderlaySeam(adapter, timeline, underlayCalls)
+    const reference = makeSource()
+    const stroke = makeStroke({ tool: 'photoPrint', mutationId: 1, timestamp: 0 })
+    const deposited: Array<readonly AquarellePhotoEvent[]> = []
+    const composited: Array<readonly AquarellePhotoEvent[]> = []
+    const spy = makeRasterSpy()
+    const bake = createAquarelleBake(adapter, {
+      encodeWebp: async () => new Uint8Array([1]),
+      width: 8,
+      height: 8,
+      frameCount: 1,
+      photoBaseRaster: spy.fn,
+      photoBaseReference: () => reference,
+      depositPhotoRelief: (placements) => {
+        deposited.push(placements)
+      },
+      compositePhotoPlacements: (frame, placements) => {
+        composited.push(placements)
+        return frame
+      },
+    })
+    const result = await bake.bake([stroke])
+    expect(result.ok).toBe(true)
+    expect(spy.calls).toEqual([[reference]])
+    expect(deposited).toHaveLength(0)
+    expect(composited).toHaveLength(0)
+  })
+
+  it('the frame-less legacy bake rejects photoBaseReference fail-closed', async () => {
+    const { adapter, timeline, underlayCalls } = makeFakeAdapter()
+    withUnderlaySeam(adapter, timeline, underlayCalls)
+    const spy = makeRasterSpy()
+    const bake = createAquarelleBake(adapter, {
+      encodeWebp: async () => new Uint8Array([1]),
+      width: 8,
+      height: 8,
+      photoBaseRaster: spy.fn,
+      photoBaseReference: () => makeSource(),
+    })
+    const result = await bake.bake([
+      makeStroke({ tool: 'photoPrint', mutationId: 1, timestamp: 1000 }),
+    ])
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.reason).toBe('failed')
+    const message = String(result.cause instanceof Error ? result.cause.message : result.cause)
+    expect(message).toContain('photoBaseReference needs an explicit frameCount')
+    expect(spy.calls).toHaveLength(0)
   })
 })

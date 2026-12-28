@@ -780,6 +780,13 @@ describe('quick 261228-fmr live photo base (syncPhotoBase)', () => {
     expectSync('const reveal = aquarellePhotoRevealEnabled.value;');
     expectSync('const revision = aquarelleStrokesRevision.value;');
     expectSync('const version = physicPaintVersion.value;');
+    // quick 261228-jgk: reference-first live photo base — the document photo
+    // reference resolves first for both gates, the key carries efxPaintVersion.
+    expectSync('const referenceVersion = efxPaintVersion.value;');
+    expectSync('const layerId = layerIdRef.current;');
+    expectSync('const projectWidth = projectWidthRef.current;');
+    expectSync('const reference = layerId ? resolvePhotoReferencePlacementAt(layerId, frame, projectWidth) : null;');
+    expectSync('reference ? [reference]');
     expectSync('const width = widthRef.current;');
     expectSync('const height = heightRef.current;');
     expectSync('const printStrokes = getAquarellePhotoPrintStrokesForFrame(frame);');
@@ -806,6 +813,24 @@ describe('quick 261228-fmr live photo base (syncPhotoBase)', () => {
     // Never the committed underlay channel.
     expect(sync.includes('underlayUrlRef')).toBe(false);
     expect(sync.includes('setUnderlay')).toBe(false);
+    // quick 261228-jgk: the reference resolves before the recorded selectors.
+    const referenceAt = sync.indexOf('resolvePhotoReferencePlacementAt(');
+    expect(referenceAt).toBeGreaterThan(-1);
+    expect(referenceAt).toBeLessThan(sync.indexOf('getRecordedAquarellePhotoEvents()'));
+  });
+
+  it('declares the layerId/projectWidth props and syncs their refs beside widthRef/heightRef', () => {
+    const propsStart = layer.indexOf('export function AquarelleCanvasLayer(props: {');
+    const propsEnd = layer.indexOf('}) {', propsStart);
+    expect(propsStart).toBeGreaterThan(-1);
+    expect(propsEnd).toBeGreaterThan(propsStart);
+    const propsSlice = layer.slice(propsStart, propsEnd);
+    expect(propsSlice).toContain('layerId?: string | null;');
+    expect(propsSlice).toContain('projectWidth?: number;');
+    expect(layer).toContain('const layerIdRef = useRef(props.layerId ?? null);');
+    expect(layer).toContain('const projectWidthRef = useRef(props.projectWidth ?? 0);');
+    expect(layer).toContain('layerIdRef.current = props.layerId ?? null;');
+    expect(layer).toContain('projectWidthRef.current = props.projectWidth ?? 0;');
   });
 
   it('is called at mount after the first syncUnderlay() and in the tick after the second', () => {

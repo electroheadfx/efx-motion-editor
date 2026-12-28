@@ -241,6 +241,51 @@ export function createPhotoEvent(input: AquarellePhotoEventInput): AquarellePhot
   }
 }
 
+/**
+ * quick 261228-jgk — the source shape of a photo placement: everything the
+ * photo-base raster needs (source ref, transform, opacity, project width,
+ * blend mode, relief depth, colour grade) without the timeline event identity
+ * fields (`kind`, `tick`, `recordedOrder`, `photoId`, `playFrame`, `keyId`).
+ * An `AquarellePhotoEvent` is structurally assignable; the document photo
+ * reference resolves to this shape via `aquarellePhotoSource.ts`.
+ */
+export type AquarellePhotoSourcePlacement = Pick<
+  AquarellePhotoEvent,
+  | 'sourceRef'
+  | 'transform'
+  | 'opacity'
+  | 'projectWidth'
+  | 'blendMode'
+  | 'reliefDepth'
+  | 'hue'
+  | 'saturation'
+  | 'contrast'
+  | 'exposure'
+>
+
+/**
+ * Deterministic content signature over every source field (joined by '|').
+ * The bake compares signatures — content-driven re-bind, never a bare count.
+ */
+export function photoSourcePlacementSignature(placement: AquarellePhotoSourcePlacement): string {
+  return [
+    placement.sourceRef,
+    placement.transform.x,
+    placement.transform.y,
+    placement.transform.scaleX,
+    placement.transform.scaleY,
+    placement.transform.rotation,
+    placement.opacity,
+    placement.projectWidth,
+    placement.blendMode,
+    placement.reliefDepth,
+    placement.hue,
+    placement.saturation,
+    placement.contrast,
+    placement.exposure,
+  ].join('|')
+}
+
 /** Copy a Photo placement event, deep-copying the transform. */
 export function clonePhotoEvent(event: AquarellePhotoEvent): AquarellePhotoEvent {
   return {

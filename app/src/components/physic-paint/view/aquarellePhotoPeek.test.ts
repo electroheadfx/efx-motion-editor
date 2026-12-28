@@ -9,6 +9,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { AquarellePhotoEvent } from '@efxlab/efx-watercolor/payload';
+import type { PhotoReferenceTrack } from '../../../efx-paint/document/efxPaintDocument';
 import {
   aquarellePhotoPeekHeld,
   photoPeekColorGrade,
@@ -17,6 +18,7 @@ import {
   setAquarellePhotoPeekHeld,
   shouldDrawPhotoPeek,
 } from './aquarellePhotoPeek';
+import { photoReferencePlacement } from './aquarellePhotoSource';
 import { resolveReferenceDrawPlacement } from './PhysicsPaintReferenceTransform';
 
 const TRANSFORM = { x: 100, y: -50, scaleX: 1.5, scaleY: 0.5, rotation: 30 };
@@ -181,5 +183,33 @@ describe('planPhotoPeekDraws (quick 261227-qi8)', () => {
       drawHeight: 200,
       rotationDegrees: 0,
     });
+  });
+
+  it('accepts a photoReferencePlacement source placement and carries its opacity and grade (quick 261228-jgk)', () => {
+    const track: PhotoReferenceTrack = {
+      id: 'ref',
+      sourceFrameRefs: ['source-1'],
+      revision: 0,
+      visibleInStudio: false,
+      opacity: 0.55,
+      transform: { x: 20, y: -10, scaleX: 1.25, scaleY: 0.8, rotation: 45 },
+      transformLocked: true,
+      blendMode: 'normal',
+      reliefDepth: 1,
+      hue: 15,
+      saturation: -0.2,
+      contrast: 0.3,
+      exposure: 0.5,
+    };
+    const placement = photoReferencePlacement(track, 'reference-source', 1000);
+    const image = imageFor(400, 300);
+    const ops = planPhotoPeekDraws([placement], 2000, 1000, (ref) =>
+      ref === 'reference-source' ? image : null,
+    );
+    expect(ops).toHaveLength(1);
+    expect(ops[0].image).toBe(image);
+    expect(ops[0].opacity).toBe(0.55);
+    expect(ops[0].colorGrade).toEqual({ hue: 15, saturation: -0.2, contrast: 0.3, exposure: 0.5 });
+    expect(ops[0].placement).toEqual(resolvePhotoPeekPlacement(placement, 400, 300, 2000, 1000));
   });
 });

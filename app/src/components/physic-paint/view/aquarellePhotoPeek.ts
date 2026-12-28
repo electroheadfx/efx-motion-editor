@@ -1,19 +1,25 @@
 // ============================================================
-//  quick 261227-qi8 — the hold-to-peek photo overlay state and the
-//  pure draw-plan helpers.
+//  quick 261227-qi8 / 261228-jgk — the hold-to-peek photo overlay state
+//  and the pure draw-plan helpers.
 //
 //  Holding bare H (hooks/useAquarellePhotoPeek.ts) arms
 //  aquarellePhotoPeekHeld; while held (and not playing, and the frame
-//  has placements) PhysicsPaintPhotoPeekLayer draws the frame's photo
-//  placements above the composite in the .physics-paint-photo-peek
-//  seat beside the reference ghost.
+//  has a photo source) PhysicsPaintPhotoPeekLayer draws above the
+//  composite in the .physics-paint-photo-peek seat beside the reference
+//  ghost.
+//
+//  261228-jgk: the peek shows the SAME photo source the reveal print uses
+//  — the document photo reference first (resolvePhotoReferencePlacementAt,
+//  regardless of the Visibility switch), the recorded placements
+//  cumulatively otherwise. The helpers take the shared source shape
+//  (AquarellePhotoSourcePlacement), never event identity fields.
 //
 //  DISPLAY-ONLY (D-06): the peek is a painting aid — it never enters
 //  the sheet, capture, export or the flattened raster.
 // ============================================================
 
 import { signal } from '@preact/signals';
-import type { AquarellePhotoEvent } from '@efxlab/efx-watercolor/payload';
+import type { AquarellePhotoSourcePlacement } from '@efxlab/efx-watercolor/payload';
 import type { ReferenceColorGrade } from '../roto/physicsPaintReferenceColorGrade';
 import type { ReferenceStampSource } from '../roto/physicsPaintReferenceStamp';
 import {
@@ -36,7 +42,7 @@ export function shouldDrawPhotoPeek(held: boolean, isPlaying: boolean, eventCoun
 
 /** The bake's `resolvePlacements` default law — a missing grade field is neutral 0. */
 export function photoPeekColorGrade(
-  event: Pick<AquarellePhotoEvent, 'hue' | 'saturation' | 'contrast' | 'exposure'>,
+  event: Pick<AquarellePhotoSourcePlacement, 'hue' | 'saturation' | 'contrast' | 'exposure'>,
 ): ReferenceColorGrade {
   return {
     hue: event.hue ?? 0,
@@ -59,7 +65,7 @@ export interface PhotoPeekDrawOp {
  * null for any non-finite or non-positive dimension.
  */
 export function resolvePhotoPeekPlacement(
-  event: Pick<AquarellePhotoEvent, 'transform' | 'projectWidth'>,
+  event: Pick<AquarellePhotoSourcePlacement, 'transform' | 'projectWidth'>,
   imageWidth: number,
   imageHeight: number,
   width: number,
@@ -80,12 +86,12 @@ export function resolvePhotoPeekPlacement(
 }
 
 /**
- * Plan the peek draws for one frame's photo events in script order. A pending
- * decode (`resolveImage` returning null) draws nothing — the store's
+ * Plan the peek draws for one frame's photo placements in script order. A
+ * pending decode (`resolveImage` returning null) draws nothing — the store's
  * physicPaintVersion bump re-fires the layer effect when the decode settles.
  */
 export function planPhotoPeekDraws(
-  events: readonly AquarellePhotoEvent[],
+  events: readonly AquarellePhotoSourcePlacement[],
   width: number,
   height: number,
   resolveImage: (sourceRef: string) => ReferenceStampSource | null,

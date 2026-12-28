@@ -103,6 +103,11 @@ export function PhysicsPaintCanvasMount(props: {
    *  2026-11-22: by FRAME — the sheet cache also validates the frame being
    *  left, so the getter cannot rely on the Studio's current frame. */
   getAquarelleSeedEvents?: (frame: number) => readonly AquarellePayloadEvent[] | null;
+  /** quick 261228-jgk: the paint layer id + project canvas width for the
+   *  reference-first photo base (forwarded verbatim as value props — the
+   *  layer keeps its own refs). */
+  layerId?: string | null;
+  projectWidth?: number;
 }) {
   recordPhysicsPaintPerformanceCounter('render.canvasMount');
   const shellRef = useRef<HTMLDivElement>(null);
@@ -264,6 +269,8 @@ export function PhysicsPaintCanvasMount(props: {
         width={props.width}
         height={props.height}
         color={colorRef.current}
+        layerId={props.layerId ?? null}
+        projectWidth={props.projectWidth ?? 0}
         underlayUrl={props.aquarelleCachedBaseUrl ?? null}
         getPlayFrame={() => getAquarellePlayFrameRef.current?.() ?? 0}
         getPaperId={() => getAquarellePaperIdRef.current?.() ?? 'paper/cold-press'}

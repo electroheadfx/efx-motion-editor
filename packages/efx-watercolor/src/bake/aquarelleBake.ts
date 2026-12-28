@@ -39,7 +39,12 @@ import {
   type AquarelleStrokePayload,
 } from '../payload/toStudioStroke'
 import { isAquarelleDryEvent, type AquarelleDryEvent, type AquarellePayloadEvent } from '../payload/dryEvent'
-import { isAquarellePhotoEvent, type AquarellePhotoEvent } from '../payload/photoEvent'
+import {
+  isAquarellePhotoEvent,
+  photoSourcePlacementSignature,
+  type AquarellePhotoEvent,
+  type AquarellePhotoSourcePlacement,
+} from '../payload/photoEvent'
 import { aquarelleVisibleSettleTicks } from '../playground/settleCap'
 
 /** One committed WebP frame from a bake turn. */
@@ -260,12 +265,21 @@ export interface AquarelleBakeOptions {
    * absent → the bake fails closed with a precondition failure.
    */
   photoBaseRaster?: (
-    placements: readonly AquarellePhotoEvent[],
+    placements: readonly AquarellePhotoSourcePlacement[],
   ) =>
     | HTMLCanvasElement
     | HTMLImageElement
     | null
     | Promise<HTMLCanvasElement | HTMLImageElement | null>
+  /**
+   * quick 261228-jgk: the document photo reference as the photo-print source,
+   * resolved at the stroke's frame (`startFrameOf`). A `photoPrint` stroke
+   * binds `[reference]` when the resolver returns one; null falls back to the
+   * recorded placement snapshot. The reference never synthesizes a photo event
+   * (photosByFrame / activePhotosByFrame / the compositor are untouched).
+   * Absent → the bake behaves exactly as shipped.
+   */
+  photoBaseReference?: (frame: number) => AquarellePhotoSourcePlacement | null
   /**
    * 261022 Apply parity: fires only during progressive replay (a bake with
    * `frameCount` set), once per FULLY FED stroke event, cumulative from 1 to
@@ -984,6 +998,21 @@ export function createAquarelleBake(
         }
       }
     }
+    // quick 261228-jgk: the reference-first photo source for a photoPrint
+    // stroke — the document photo reference resolved at the stroke's start
+    // frame when the option is supplied and a source resolves, else the
+    // shipped recorded snapshot. Never a synthetic photo event.
+    const isPhotoPrintStroke = (stroke: StudioStroke<AquarelleStrokePayload>): boolean =>
+      (stroke.engine as { tool?: string } | undefined)?.tool === 'photoPrint'
+    const photoBaseForStroke = (
+      stroke: StudioStroke<AquarelleStrokePayload>,
+    ): readonly AquarellePhotoSourcePlacement[] | null => {
+      if (isPhotoPrintStroke(stroke) && options.photoBaseReference) {
+        const reference = options.photoBaseReference(startFrameOf.get(stroke) ?? 0)
+        if (reference != null) return [reference]
+      }
+      return photoBaseBeforeStroke.get(stroke) ?? null
+    }
 
     // Fallback schedule budget: diffusion spread across the span so the wash
     // develops in view (only used when the recorded timing is unavailable).
@@ -1076,29 +1105,35 @@ export function createAquarelleBake(
       cursor: number
       readonly fedCounts: Map<StudioStroke<AquarelleStrokePayload>, number>
       readonly report: boolean
-      // quick 261227-e2b: how many cumulative placements are currently bound
-      // to the engine (per replay); a longer snapshot re-binds the base.
-      readonly photoBase: { bound: number }
+      // quick 261228-jgk: the bound placement signature per replay — a
+      // changed pending set (recorded snapshot or reference placement)
+      // re-binds the base; an unchanged signature never re-binds.
+      readonly photoBase: { signature: string | null }
     }
     const fedCounts = new Map<StudioStroke<AquarelleStrokePayload>, number>()
-    const photoBase = { bound: 0 }
+    const photoBase = { signature: null as string | null }
 
     /**
-     * quick 261227-e2b: bind the app-supplied photo base raster at the
-     * placement's script position, before the following stroke's first feed.
-     * The snapshot is cumulative; a longer snapshot re-binds; the bound counter
-     * is set BEFORE checking the raster so a null result skips the bind without
-     * retrying on a later feed of the same stroke.
+     * quick 261227-e2b / 261228-jgk: bind the app-supplied photo base raster at
+     * the placement's script position, before the following stroke's first
+     * feed. A photoPrint stroke's pending set is its reference placement when
+     * the photoBaseReference resolver yields one, else its recorded snapshot.
+     * Re-binding is content-driven: the pending placements' signature is
+     * compared (never a bare count); the signature is recorded BEFORE checking
+     * the raster so a null result skips the bind without retrying on a later
+     * feed of the same stroke.
      */
     const bindPhotoBase = async (
       stroke: StudioStroke<AquarelleStrokePayload>,
       state: ReplayState,
     ): Promise<void> => {
       if (!options.photoBaseRaster) return
-      const pending = photoBaseBeforeStroke.get(stroke)
-      if (!pending || pending.length <= state.photoBase.bound) return
+      const pending = photoBaseForStroke(stroke)
+      if (!pending || pending.length === 0) return
+      const signature = pending.map(photoSourcePlacementSignature).join('\n')
+      if (signature === state.photoBase.signature) return
       const raster = await options.photoBaseRaster(pending)
-      state.photoBase.bound = pending.length
+      state.photoBase.signature = signature
       if (raster != null) {
         seams.setUnderlay!(raster, false)
         seams.setPhotoBase!(raster)
@@ -1188,7 +1223,9 @@ export function createAquarelleBake(
         }[]
         if (
           options.photoBaseRaster &&
-          frameStrokes.some((entry) => photoBaseBeforeStroke.has(entry.stroke))
+          frameStrokes.some(
+            (entry) => photoBaseBeforeStroke.has(entry.stroke) || isPhotoPrintStroke(entry.stroke),
+          )
         ) {
           for (const entry of frameStrokes) {
             await bindPhotoBase(entry.stroke, state)
@@ -1283,7 +1320,7 @@ export function createAquarelleBake(
           fedCounts: new Map(),
           // Progress reports only from the final replay (monotonic, <= total).
           report: isFinalFrame,
-          photoBase: { bound: 0 },
+          photoBase: { signature: null },
         }
         for (let w = 0; w <= lastWindow; w += 1) await walkWindow(w, windows[w]!, state)
         // HOLD-WET: a wet bake commits the live held look — no end settle.
@@ -1451,6 +1488,13 @@ export function createAquarelleBake(
       }
       if (options.photoBaseRaster && typeof photoBaseSeam.setPhotoBase !== 'function') {
         failure.record('precondition', -1, new Error('photoBaseRaster needs the setPhotoBase adapter seam'))
+        return { ok: false, reason: 'failed', cause: failure.cause() }
+      }
+      // quick 261228-jgk: the frame-parameterized reference option needs an
+      // explicit frameCount (the legacy path has no frame) — fail closed
+      // rather than silently dropping the option.
+      if (options.photoBaseReference) {
+        failure.record('precondition', -1, new Error('photoBaseReference needs an explicit frameCount'))
         return { ok: false, reason: 'failed', cause: failure.cause() }
       }
       const frames: AquarelleBakeFrame[] = []

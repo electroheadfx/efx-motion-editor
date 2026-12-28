@@ -2455,6 +2455,11 @@ describe('Physics Paint hold-to-peek photo overlay mount (quick 261227-qi8, D-06
     // ghost seat (same z-index 5 family, above the composite).
     expect(countOccurrences(studio, 'useAquarellePhotoPeek();')).toBe(1);
     expect(studio).toContain('photoPeek: programMonitorLayerId ? {');
+    // quick 261228-jgk: the peek resolves the reference first — it carries the
+    // layer id + project canvas width beside the frame/size.
+    expect(studio).toContain(
+      'photoPeek: programMonitorLayerId ? { currentFrame, isPlaying, width: canvasWidth, height: canvasHeight, layerId: programMonitorLayerId, projectWidth: projectCanvasWidth } : null,',
+    );
     expect(studioView).toContain('photoPeek?: ComponentProps<typeof PhysicsPaintPhotoPeekLayer> | null;');
     expect(studioView).toContain('{canvasBounds && props.photoPeek ? (');
     expect(studioView).toContain('<PhysicsPaintPhotoPeekLayer {...props.photoPeek} />');
@@ -2476,6 +2481,46 @@ describe('Physics Paint hold-to-peek photo overlay mount (quick 261227-qi8, D-06
     expect(flattenedCache).not.toContain('aquarellePhotoPeek');
     expect(previewRenderer).not.toContain('aquarellePhotoPeek');
     expect(exportRenderer).not.toContain('aquarellePhotoPeek');
+  });
+});
+
+describe('quick 261228-jgk reference-first photo source wiring (Studio)', () => {
+  it('threads the layer id + project canvas width into the canvas mount and the photo peek config', () => {
+    expect(studio).toContain('layerId: mountLayerId,');
+    expect(studio).toContain('projectWidth: projectCanvasWidth,');
+    // The canvas-mount and canvas-stack memos re-resolve on a project width change.
+    expect(countOccurrences(studio, 'efxPaintVersion.value, projectCanvasWidth, settings.color,')).toBe(1);
+    expect(countOccurrences(studio, 'canvasHeight, projectCanvasWidth, paperTextureScale')).toBe(1);
+  });
+
+  it('wires the photoBaseReference resolver into the three bake callers with the applied frame', () => {
+    expect(countOccurrences(studio, 'photoBaseReference:')).toBe(3);
+    expect(countOccurrences(studio, 'target.appFrame + frame')).toBe(1);
+    // 'appFrame + frame' total: once inside 'target.appFrame + frame', once bare.
+    expect(countOccurrences(studio, 'appFrame + frame')).toBe(2);
+    expect(countOccurrences(studio, 'plan.frame + frame')).toBe(1);
+    expect(studio).toContain(
+      'resolvePhotoReferencePlacementAt(layerId, target.appFrame + frame, projectCanvasWidth)',
+    );
+    expect(studio).toContain(
+      'resolvePhotoReferencePlacementAt(layerId, appFrame + frame, projectCanvasWidth)',
+    );
+    expect(studio).toContain(
+      'resolvePhotoReferencePlacementAt(launch.layerId, plan.frame + frame, launch.width ?? DEFAULT_PHYSICS_PAINT_CANVAS_WIDTH)',
+    );
+    expect(studio).toContain("import { resolvePhotoReferencePlacementAt } from './view/aquarellePhotoSource';");
+  });
+
+  it('the lift-erase callback reads the ref-derived launch, never the render-state launch context', () => {
+    const start = studio.indexOf('const runAquarelleLiftErase = useCallback');
+    expect(start).toBeGreaterThan(-1);
+    const end = studio.indexOf('}, []);', start);
+    expect(end).toBeGreaterThan(start);
+    const slice = studio.slice(start, end);
+    expect(slice).toContain(
+      'resolvePhotoReferencePlacementAt(launch.layerId, plan.frame + frame, launch.width ?? DEFAULT_PHYSICS_PAINT_CANVAS_WIDTH)',
+    );
+    expect(slice.includes('launchContext?.layerId')).toBe(false);
   });
 });
 

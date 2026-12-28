@@ -38,7 +38,7 @@
 //  orange read of the Quixel render; the white matte stays byte-exact.
 // ============================================================
 
-import type { AquarellePhotoEvent } from '@efxlab/efx-watercolor/payload';
+import type { AquarellePhotoEvent, AquarellePhotoSourcePlacement } from '@efxlab/efx-watercolor/payload';
 import { resolveReferenceDrawPlacement } from '../view/PhysicsPaintReferenceTransform';
 import {
   composeStampPixels,
@@ -410,7 +410,7 @@ export interface AquarellePhotoCompositorDeps {
 }
 
 interface ResolvedPlacement {
-  readonly placement: AquarellePhotoEvent;
+  readonly placement: AquarellePhotoSourcePlacement;
   readonly image: ReferenceStampSource;
   readonly zoom: number;
   readonly blendMode: AquarellePhotoEvent['blendMode'];
@@ -420,7 +420,7 @@ interface ResolvedPlacement {
 }
 
 function resolvePlacements(
-  placements: readonly AquarellePhotoEvent[],
+  placements: readonly AquarellePhotoSourcePlacement[],
   width: number,
   resolveImage: (sourceRef: string) => ReferenceStampSource | null,
 ): ResolvedPlacement[] {
@@ -763,7 +763,7 @@ export function createAquarellePhotoCompositor(
 export function createAquarellePhotoBaseRaster(
   deps: AquarellePhotoCompositorDeps,
   size: { width: number; height: number },
-): (placements: readonly AquarellePhotoEvent[]) => HTMLCanvasElement | null {
+): (placements: readonly AquarellePhotoSourcePlacement[]) => HTMLCanvasElement | null {
   const { width, height } = size;
   if (
     !Number.isFinite(width) ||

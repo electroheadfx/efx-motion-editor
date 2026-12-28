@@ -18,8 +18,10 @@ import {
   clonePhotoEvent,
   createPhotoEvent,
   isAquarellePhotoEvent,
+  photoSourcePlacementSignature,
   type AquarellePhotoEvent,
   type AquarellePhotoEventInput,
+  type AquarellePhotoSourcePlacement,
   type AquarellePhotoTransform,
 } from './photoEvent'
 import {
@@ -319,5 +321,57 @@ describe('payload codec photo arm', () => {
       'malformed-engine-payload',
     )
     expect(classifyAquarellePayloadFailure(null)).toBe('malformed-engine-payload')
+  })
+})
+
+describe('photoSourcePlacementSignature (quick 261228-jgk)', () => {
+  function makeSource(overrides: Partial<AquarellePhotoSourcePlacement> = {}): AquarellePhotoSourcePlacement {
+    return {
+      sourceRef: 'ref-a',
+      transform: makeTransform(),
+      opacity: 0.8,
+      projectWidth: 1920,
+      blendMode: 'normal',
+      reliefDepth: 0.8,
+      hue: 30,
+      saturation: -0.2,
+      contrast: 0.25,
+      exposure: -0.5,
+      ...overrides,
+    }
+  }
+
+  it('identical placements give the same signature; every source field changes it', () => {
+    const base = makeSource()
+    expect(photoSourcePlacementSignature(base)).toBe(photoSourcePlacementSignature(makeSource()))
+    const mutations: Array<[string, Partial<AquarellePhotoSourcePlacement>]> = [
+      ['sourceRef', { sourceRef: 'ref-b' }],
+      ['transform.x', { transform: makeTransform({ x: 13 }) }],
+      ['transform.y', { transform: makeTransform({ y: -7 }) }],
+      ['transform.scaleX', { transform: makeTransform({ scaleX: 1.6 }) }],
+      ['transform.scaleY', { transform: makeTransform({ scaleY: 0.8 }) }],
+      ['transform.rotation', { transform: makeTransform({ rotation: 31 }) }],
+      ['opacity', { opacity: 0.7 }],
+      ['projectWidth', { projectWidth: 1080 }],
+      ['blendMode', { blendMode: 'screen' }],
+      ['reliefDepth', { reliefDepth: 0.5 }],
+      ['hue', { hue: 31 }],
+      ['saturation', { saturation: -0.1 }],
+      ['contrast', { contrast: 0.5 }],
+      ['exposure', { exposure: 1 }],
+    ]
+    for (const [field, mutation] of mutations) {
+      expect(photoSourcePlacementSignature(makeSource(mutation)), field).not.toBe(
+        photoSourcePlacementSignature(base),
+      )
+    }
+  })
+
+  it('an AquarellePhotoEvent satisfies AquarellePhotoSourcePlacement', () => {
+    const event = makePhoto()
+    const source: AquarellePhotoSourcePlacement = event
+    expect(photoSourcePlacementSignature(source)).toBe(photoSourcePlacementSignature(event))
+    expect(photoSourcePlacementSignature(source)).toContain('ref-a')
+    expect(photoSourcePlacementSignature(source).split('|')).toHaveLength(14)
   })
 })

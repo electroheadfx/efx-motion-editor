@@ -38,8 +38,10 @@ import type { EngineAdapter, StudioStroke } from '@efxlab/efx-paint-host';
 // runtime module is still imported lazily inside createDefaultAquarelleAdapter.
 import type { LightSettings, SheetSnapshot, SolidTuning } from '@efxlab/efx-watercolor';
 import type { AquarelleStrokePayload } from '@efxlab/efx-watercolor/payload';
-import { isAquarelleDryEvent, toStudioStroke, type AquarelleDryEvent, type AquarellePayloadEvent, type AquarellePhotoEvent, type AquarelleStroke } from '@efxlab/efx-watercolor/payload';
+import { isAquarelleDryEvent, toStudioStroke, type AquarelleDryEvent, type AquarellePayloadEvent, type AquarellePhotoEvent, type AquarellePhotoSourcePlacement, type AquarelleStroke } from '@efxlab/efx-watercolor/payload';
 import { getRecordedAquarelleDryEvents, getRecordedAquarellePayload, getRecordedAquarellePhotoEvents, getRecordedAquarelleStroke, isAquarelleStrokeDeleted } from '../view/aquarelleRecordState';
+import { resolvePhotoReferencePlacementAt } from '../view/aquarellePhotoSource';
+import { DEFAULT_PHYSICS_PAINT_CANVAS_WIDTH } from '../engine/physicsPaintCanvasSizing';
 import {
   createAquarelleBake as defaultCreateAquarelleBake,
   type AquarelleBake,
@@ -2714,6 +2716,18 @@ export function createRotoPlayScriptController(ports: RotoPlayScriptControllerPo
       const bytes = physicPaintStore.getReferenceSourceBytes(sourceRef);
       return bytes ? physicPaintStore.getDecodedImage(bytes) : null;
     };
+    // quick 261228-jgk: the document photo reference as the photo-print source
+    // for a photoPrint stroke — resolved at the stroke's start frame alongside
+    // the script (start + frame). Absent launch → no resolver (shipped bake).
+    const launch = ports.getLaunchContext();
+    const photoBaseReference = launch
+      ? (frame: number) =>
+          resolvePhotoReferencePlacementAt(
+            launch.layerId,
+            start + frame,
+            launch.width ?? DEFAULT_PHYSICS_PAINT_CANVAS_WIDTH,
+          )
+      : undefined;
     // 261022-ljt / LJT-01: per-commit progress parity with engine-1's
     // onProgress. A monotonic counter matches engine-1's `frameIndex + 1`
     // semantics on the Play path (eventIndex is an event index on the
@@ -2736,6 +2750,7 @@ export function createRotoPlayScriptController(ports: RotoPlayScriptControllerPo
       // quick 261227-e2b: the photo base raster binds through the adapter's
       // setUnderlay seam at the placement's script position.
       photoBaseRaster: createAquarellePhotoBaseRaster({ resolveImage: resolvePhotoImage }, size),
+      ...(photoBaseReference ? { photoBaseReference } : {}),
       depositPhotoRelief: createDecalReliefDepositSeam(adapter, size, imageStore.decalSets.value),
       // 261018 progressive Play: emit `count` frames with stroke growth across
       // the span. Static bakes ONE settled wash and derives `count` posed
@@ -4318,6 +4333,12 @@ export async function bakeAquarelleEventsToFrame(input: {
    * captures.
    */
   paperFondAligned?: boolean;
+  /**
+   * quick 261228-jgk: the document photo reference as the photo-print source
+   * for the applied frame, resolved by the caller AT RENDER TIME (`(frame) =>
+   * placement | null`). Forwarded unchanged to the bake.
+   */
+  photoBaseReference?: (frame: number) => AquarellePhotoSourcePlacement | null;
   /** 261022 Apply parity: per-fully-fed-stroke progress (Dry excluded). */
   onStrokeFed?: (completed: number, total: number) => void;
   /**
@@ -4380,6 +4401,7 @@ export async function bakeAquarelleEventsToFrame(input: {
     // quick 261227-e2b: the photo base raster binds through the adapter's
     // setUnderlay seam at the placement's script position.
     photoBaseRaster: createAquarellePhotoBaseRaster({ resolveImage: resolvePhotoImage }, input.size),
+    ...(input.photoBaseReference ? { photoBaseReference: input.photoBaseReference } : {}),
     depositPhotoRelief: createDecalReliefDepositSeam(adapter, input.size, imageStore.decalSets.value),
     // 261019: Apply is Play's end frame. The single-frame timed bake replays
     // the recorded session clock (real gaps, true sample ticks) and cooks to
@@ -4477,6 +4499,12 @@ export async function applyAquarelleEventsToKey(input: {
   solidTuning?: SolidTuning;
   /** 261222-fhh UAT: the fond-alignment predicate, forwarded unchanged to the bake. */
   paperFondAligned?: boolean;
+  /**
+   * quick 261228-jgk: the document photo reference as the photo-print source
+   * for the applied frame, resolved by the caller AT RENDER TIME. Forwarded
+   * unchanged to `bakeAquarelleEventsToFrame`.
+   */
+  photoBaseReference?: (frame: number) => AquarellePhotoSourcePlacement | null;
   /** 261022 Apply parity: per-fully-fed-stroke progress (Dry excluded). */
   onStrokeFed?: (completed: number, total: number) => void;
   /** 261029-bks: forwarded unchanged to `bakeAquarelleEventsToFrame`. */
@@ -4508,6 +4536,7 @@ export async function applyAquarelleEventsToKey(input: {
     paperSeed: input.paperSeed,
     solidTuning: input.solidTuning,
     paperFondAligned: input.paperFondAligned,
+    ...(input.photoBaseReference ? { photoBaseReference: input.photoBaseReference } : {}),
     onStrokeFed: input.onStrokeFed,
     onDiagnostics: input.onDiagnostics,
     onSheet: input.onSheet,

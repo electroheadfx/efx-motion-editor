@@ -122,6 +122,7 @@ import { aquarelleAutoColorEnabled, aquarelleAutoColorGridPx, aquarelleAutoColor
 import { useAquarelleColorPicker } from './hooks/useAquarelleColorPicker';
 import { useAquarellePhotoPeek } from './hooks/useAquarellePhotoPeek';
 import { createPhotoPickSampler, createPlacementPickSampler } from './view/aquarellePhotoPick';
+import { resolvePhotoReferencePlacementAt } from './view/aquarellePhotoSource';
 import {
   DOCUMENT_PHOTO_DESIGNATION,
   aquarellePhotoDesignation,
@@ -2342,6 +2343,13 @@ export function PhysicsPaintStudio() {
           if (!events.some(isAquarellePhotoEvent)) aquarelleAdoptSheetRef.current?.(target.appFrame, sheet);
         },
         size: { width: canvasWidth, height: canvasHeight },
+        // quick 261228-jgk: the reveal photo source — the document photo
+        // reference at the applied frame feeds the photoPrint photo base (the
+        // per-render ports object re-reads the launch context each call).
+        photoBaseReference: (frame) => {
+          const layerId = launchContext?.layerId;
+          return layerId ? resolvePhotoReferencePlacementAt(layerId, target.appFrame + frame, projectCanvasWidth) : null;
+        },
         paper: {
           paperId: bgMeta.background,
           grainStrength: bgMeta.grainStrength,
@@ -8895,6 +8903,12 @@ export function PhysicsPaintStudio() {
         // quick 261213-tpo (L6): the recovery bake reproduces the live surface
         // under the document's tuning, beside the light and the sheet seed.
         solidTuning: documentSolidTuning(),
+        // quick 261228-jgk: the reveal photo source — the document photo
+        // reference at the recovered frame feeds the photoPrint photo base.
+        photoBaseReference: (frame) => {
+          const layerId = launchContext?.layerId;
+          return layerId ? resolvePhotoReferencePlacementAt(layerId, appFrame + frame, projectCanvasWidth) : null;
+        },
         onDiagnostics: (diagnostics) => {
           recoveryDiagnostics = diagnostics;
         },
@@ -9241,6 +9255,9 @@ export function PhysicsPaintStudio() {
               // compared (see the pre-edit recovery bake above).
               paperFondAligned: getAquarellePaperFondAligned(),
               solidTuning: documentSolidTuning(),
+              // quick 261228-jgk: the reveal photo source — resolved through the
+              // ref-derived launch (the callback deps are []).
+              photoBaseReference: (frame) => resolvePhotoReferencePlacementAt(launch.layerId, plan.frame + frame, launch.width ?? DEFAULT_PHYSICS_PAINT_CANVAS_WIDTH),
               onDiagnostics: (diagnostics) => {
                 recoveryDiagnostics = diagnostics;
               },
@@ -12131,7 +12148,7 @@ export function PhysicsPaintStudio() {
   // completion/performance/input telemetry, beforeEngineDestroy, stroke
   // metadata, the brush script overlay) are gone; `onEnginePortReady` is the
   // Wave 3 D8 narrow port the frame-editing controller consumes.
-  const canvasMount = canvasMountPropsMemo.resolve([canvasWidth, canvasHeight, paperTextureScale, setCanvasMounted, handleAquarelleEnginePortReady, launchContext?.layerId, efxPaintVersion.value, settings.color, handleAquarelleStrokeEnd, handleAquarelleStrokeWillStart, handleAquarelleStrokeSettled, handleAquarelleCaptureFrame, handleAquarelleSheetSessionEnd, handleAquarelleResetSheetReady, handleAquarelleAdoptSheetReady, handleAquarelleDryApplied, handleAquarelleSnapshotReady, handleAquarelleMoveStrokes, getAquarellePlayFrame, getAquarelleSeedEvents, getAquarellePaperId, getAquarellePaperGrainStrength, getAquarellePaperEmboss, getAquarellePaperFondAligned, getAquarelleLiftBlocked, handleAquarelleLiftBlocked, handleAquarelleLiftDab, handleAquarelleDeleteStrokes, handleAquarelleTransformStrokes, handleAquarelleVectorPathEdit, handleAquarelleDuplicateStrokes], () => {
+  const canvasMount = canvasMountPropsMemo.resolve([canvasWidth, canvasHeight, paperTextureScale, setCanvasMounted, handleAquarelleEnginePortReady, launchContext?.layerId, efxPaintVersion.value, projectCanvasWidth, settings.color, handleAquarelleStrokeEnd, handleAquarelleStrokeWillStart, handleAquarelleStrokeSettled, handleAquarelleCaptureFrame, handleAquarelleSheetSessionEnd, handleAquarelleResetSheetReady, handleAquarelleAdoptSheetReady, handleAquarelleDryApplied, handleAquarelleSnapshotReady, handleAquarelleMoveStrokes, getAquarellePlayFrame, getAquarelleSeedEvents, getAquarellePaperId, getAquarellePaperGrainStrength, getAquarellePaperEmboss, getAquarellePaperFondAligned, getAquarelleLiftBlocked, handleAquarelleLiftBlocked, handleAquarelleLiftDab, handleAquarelleDeleteStrokes, handleAquarelleTransformStrokes, handleAquarelleVectorPathEdit, handleAquarelleDuplicateStrokes], () => {
     // 48-06 (N2/N3): the active track's opacity/blend (D-01) ride the engine
     // shell as CSS group opacity/mix-blend — the D-05 exclusion keeps the
     // active track out of the monitor's composite, so without this the Studio
@@ -12148,6 +12165,10 @@ export function PhysicsPaintStudio() {
       trackOpacity: mountActiveTrack?.opacity ?? 1,
       trackBlendMode: mountActiveTrack?.blendMode ?? 'normal',
       color: settings.color,
+      // quick 261228-jgk: the paint layer id + project canvas width for the
+      // reference-first photo base (AquarelleCanvasLayer.syncPhotoBase).
+      layerId: mountLayerId,
+      projectWidth: projectCanvasWidth,
       // FRAME SCOPE: identity-stable getter — the sheet previews the live
       // edit frame without invalidating the mount memo on navigation.
       getAquarellePlayFrame,
@@ -12242,7 +12263,7 @@ export function PhysicsPaintStudio() {
   // through the memo closure below (it changes per scrub).
   const railMotionPathForCanvas = rotoTimelineActions.railMotionPath.value;
   const railMotionPathCursorForCanvas = rotoTimelineActions.railMotionPathCursor.value;
-  const canvasStack = canvasStackPropsMemo.resolve([cachedRotoReferenceUrl, rotoCachedPlayback.playbackTick, rotoCachedPlayback.isActive, cachedRotoPlaybackComposition, rotoInputDisabled, rotoInputDisabledMessage, beginRotoFrameEdit, blockGeneratedFramePaintPointerDown, handleAquarelleColorPick, handleAquarelleAutoColorSample, handleAquarelleAutoColorMoveSample, handleAquarelleAutoColorStrokeEnd, onionOverlay, canvasKey, canvasMount, launchContext?.layerId, currentFrame, settings.background, settings.grainScale, settings.paperEmboss, isPlaying, efxPaintVersion.value, physicPaintVersion.value, canvasWidth, canvasHeight, paperTextureScale, activeModule.value, railMotionGizmoForCanvas?.signature ?? null, railMotionPathForCanvas?.path.signature ?? null], () => {
+  const canvasStack = canvasStackPropsMemo.resolve([cachedRotoReferenceUrl, rotoCachedPlayback.playbackTick, rotoCachedPlayback.isActive, cachedRotoPlaybackComposition, rotoInputDisabled, rotoInputDisabledMessage, beginRotoFrameEdit, blockGeneratedFramePaintPointerDown, handleAquarelleColorPick, handleAquarelleAutoColorSample, handleAquarelleAutoColorMoveSample, handleAquarelleAutoColorStrokeEnd, onionOverlay, canvasKey, canvasMount, launchContext?.layerId, currentFrame, settings.background, settings.grainScale, settings.paperEmboss, isPlaying, efxPaintVersion.value, physicPaintVersion.value, canvasWidth, canvasHeight, projectCanvasWidth, paperTextureScale, activeModule.value, railMotionGizmoForCanvas?.signature ?? null, railMotionPathForCanvas?.path.signature ?? null], () => {
     // 48-05 (D-05): the program monitor config — concrete values only. The
     // monitor subscribes to the store version clocks in its OWN effect; this
     // memo re-resolves on document changes (efxPaintVersion.value) so a
@@ -12402,7 +12423,7 @@ export function PhysicsPaintStudio() {
       // quick 261227-qi8: the hold-to-peek photo overlay — concrete values
       // only; the layer subscribes to the store clocks and aquarellePhotoPeekHeld
       // in its OWN effect (the peek signal is never read in the Studio root).
-      photoPeek: programMonitorLayerId ? { currentFrame, isPlaying, width: canvasWidth, height: canvasHeight } : null,
+      photoPeek: programMonitorLayerId ? { currentFrame, isPlaying, width: canvasWidth, height: canvasHeight, layerId: programMonitorLayerId, projectWidth: projectCanvasWidth } : null,
       // 50-05 (Task 2, S4): the reference transform handles overlay — concrete
       // values only. The handles component subscribes to the store version
       // clocks in its OWN effect; this memo re-resolves on document changes

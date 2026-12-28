@@ -83,7 +83,9 @@ import {
 } from '../view/aquarelleRecordState';
 import { libraryRowFor } from '../../../stores/aquarelleBrushCatalog';
 import { physicPaintStore, physicPaintVersion } from '../../../stores/physicPaintStore';
+import { efxPaintVersion } from '../../../stores/efxPaintStore';
 import { aquarellePhotoRevealEnabled } from '../view/aquarelleAutoColor';
+import { resolvePhotoReferencePlacementAt } from '../view/aquarellePhotoSource';
 import { createAquarellePhotoBaseRaster } from '../roto/physicsPaintPhotoPlacementBake';
 import { aquarelleSelectMode } from '../view/aquarelleStrokeSelection';
 import { aquarellePickerActive } from '../view/aquarelleColorPicker';
@@ -501,6 +503,15 @@ export function AquarelleCanvasLayer(props: {
   height: number;
   color: string;
   /**
+   * quick 261228-jgk: the paint layer id + project canvas width for the
+   * reference-first photo base — the document `photoReference` track resolves
+   * to a photo-base placement at the play frame through
+   * `resolvePhotoReferencePlacementAt`. Optional; absent leaves the shipped
+   * recorded-placement law in force.
+   */
+  layerId?: string | null;
+  projectWidth?: number;
+  /**
    * FRAME SCOPE: live getter for the Studio edit frame this sheet previews.
    * A getter (not a value prop) keeps the canvas-mount memo stable across
    * frame navigation while the rAF poll still sees the live frame.
@@ -700,6 +711,8 @@ export function AquarelleCanvasLayer(props: {
   const colorRef = useRef(props.color ?? '#103c65');
   const widthRef = useRef(props.width);
   const heightRef = useRef(props.height);
+  const layerIdRef = useRef(props.layerId ?? null);
+  const projectWidthRef = useRef(props.projectWidth ?? 0);
   const getPlayFrameRef = useRef(props.getPlayFrame);
   const getPaperIdRef = useRef(props.getPaperId);
   const getPaperGrainStrengthRef = useRef(props.getPaperGrainStrength);
@@ -731,6 +744,8 @@ export function AquarelleCanvasLayer(props: {
   colorRef.current = props.color ?? '#103c65';
   widthRef.current = props.width;
   heightRef.current = props.height;
+  layerIdRef.current = props.layerId ?? null;
+  projectWidthRef.current = props.projectWidth ?? 0;
   getPlayFrameRef.current = props.getPlayFrame;
   getPaperIdRef.current = props.getPaperId;
   getPaperGrainStrengthRef.current = props.getPaperGrainStrength;
@@ -1215,18 +1230,26 @@ export function AquarelleCanvasLayer(props: {
     // KEY = CACHE: the session starts on the key's cached image (the
     // underlay) with a blank sheet — never on a replay.
     syncUnderlay();
-    // quick 261228-fmr: the LIVE photo base for the photo-print tool. Bound
-    // from the record, never the committed underlay: the gate is the reveal
-    // toggle while authoring OR the frame's recorded photoPrint strokes (a
-    // frame whose script holds one keeps the channel bound after leave-reopen
-    // or reveal OFF), and the placement set is cumulative in payload order —
-    // the same snapshot the bake's photoBaseBeforeStroke binds per stroke.
+    // quick 261228-fmr + 261228-jgk: the LIVE photo base for the photo-print
+    // tool. Bound from the record / the document photo reference, never the
+    // committed underlay: the gate is the reveal toggle while authoring OR the
+    // frame's recorded photoPrint strokes (a frame whose script holds one keeps
+    // the channel bound after leave-reopen or reveal OFF). Reference-first
+    // (261228-jgk): the document photo reference at the play frame wins for
+    // BOTH gates (resolvePhotoReferencePlacementAt); the recorded placements
+    // are the fallback — cumulative in payload order for reveal (the same
+    // snapshot the bake's photoBaseBeforeStroke binds per stroke), before the
+    // last photoPrint stroke for script. The key carries efxPaintVersion so a
+    // reference edit rebinds the base.
     let appliedPhotoBaseKey: string | null = null;
     const syncPhotoBase = () => {
       const frame = getPlayFrameRef.current();
       const reveal = aquarellePhotoRevealEnabled.value;
       const revision = aquarelleStrokesRevision.value;
       const version = physicPaintVersion.value;
+      const referenceVersion = efxPaintVersion.value;
+      const layerId = layerIdRef.current;
+      const projectWidth = projectWidthRef.current;
       const width = widthRef.current;
       const height = heightRef.current;
       const printStrokes = getAquarellePhotoPrintStrokesForFrame(frame);
@@ -1234,17 +1257,27 @@ export function AquarelleCanvasLayer(props: {
       const key =
         gate === 'off'
           ? 'off'
-          : frame + ':' + gate + ':' + revision + ':' + version + ':' + width + 'x' + height;
+          : frame +
+            ':' +
+            gate +
+            ':' +
+            revision +
+            ':' +
+            version +
+            ':' +
+            referenceVersion +
+            ':' +
+            width +
+            'x' +
+            height;
       if (key === appliedPhotoBaseKey) return;
       appliedPhotoBaseKey = key;
       if (gate === 'off') {
         engine.setPhotoBase(null);
         return;
       }
-      const placements =
-        gate === 'reveal'
-          ? getRecordedAquarellePhotoEvents()
-          : getAquarellePhotoEventsBefore(printStrokes[printStrokes.length - 1]!);
+      const reference = layerId ? resolvePhotoReferencePlacementAt(layerId, frame, projectWidth) : null;
+      const placements = reference ? [reference] : gate === 'reveal' ? getRecordedAquarellePhotoEvents() : getAquarellePhotoEventsBefore(printStrokes[printStrokes.length - 1]!);
       if (placements.length === 0) {
         engine.setPhotoBase(null);
         return;
