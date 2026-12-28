@@ -582,7 +582,7 @@ describe('the stroke layer opens at both stroke-creation sites (261125-kvl task 
     // directional blur lives in that layer's film, never in the sheet.
     expectContains(
       predicate,
-      'return !s.smoothRelief && (this.params.edgeFade > 0 || this.params.edgeBlur > 0 || this.motionLayerActive())\n      && (s.tool === \'brush\' || s.tool === \'blender\') && isBristleResponse(this.brush);',
+      'return !s.smoothRelief && (this.params.edgeFade > 0 || this.params.edgeBlur > 0 || this.motionLayerActive())\n      && (s.tool === \'brush\' || s.tool === \'blender\' || s.tool === \'photoPrint\') && isBristleResponse(this.brush);',
     )
     // Read live, never captured at open: a mid-stroke amount change moves the
     // display and the merge together.

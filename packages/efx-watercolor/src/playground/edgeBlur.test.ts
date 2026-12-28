@@ -457,11 +457,14 @@ describe('the engine: gate, uniforms, calibration, expanded commit rect', () => 
     const gate = sliceBetween(ENGINE, 'private layerStrokeActive(s: Stroke): boolean {', 'private ensureLayer()')
     expect(
       gate.includes(
-        "return !s.smoothRelief && (this.params.edgeFade > 0 || this.params.edgeBlur > 0 || this.motionLayerActive())\n      && (s.tool === 'brush' || s.tool === 'blender') && isBristleResponse(this.brush);",
+        "return !s.smoothRelief && (this.params.edgeFade > 0 || this.params.edgeBlur > 0 || this.motionLayerActive())\n      && (s.tool === 'brush' || s.tool === 'blender' || s.tool === 'photoPrint') && isBristleResponse(this.brush);",
       ),
     ).toBe(true)
     // 261226-qeu: the Blend tool joins the brush on this gate (tool clause only).
-    expect(gate.includes("&& (s.tool === 'brush' || s.tool === 'blender') && isBristleResponse(this.brush);")).toBe(true)
+    // quick 261228-moi: the photoPrint reveal joins too (Opacity ceiling).
+    expect(
+      gate.includes("&& (s.tool === 'brush' || s.tool === 'blender' || s.tool === 'photoPrint') && isBristleResponse(this.brush);"),
+    ).toBe(true)
     // The old single-amount form must not survive.
     expect(gate.includes('this.params.edgeFade > 0 && s.tool')).toBe(false)
   })

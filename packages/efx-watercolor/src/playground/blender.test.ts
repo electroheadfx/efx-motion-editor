@@ -260,8 +260,9 @@ describe('Blend Engine wiring', () => {
 
   it('widens only the tool clause of the five brush gates', () => {
     // layerStrokeActive (also pinned in edgeBlur / relief / coverageLifecycle / motionLayer)
+    // quick 261228-moi: the photoPrint reveal joins the layer gate too.
     expect(ENGINE_SOURCE).toContain(
-      "&& (s.tool === 'brush' || s.tool === 'blender') && isBristleResponse(this.brush);",
+      "&& (s.tool === 'brush' || s.tool === 'blender' || s.tool === 'photoPrint') && isBristleResponse(this.brush);",
     )
     // impressionMode
     expect(ENGINE_SOURCE).toContain(

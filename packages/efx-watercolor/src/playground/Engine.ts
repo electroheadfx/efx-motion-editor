@@ -921,12 +921,14 @@ export class WatercolorEngine {
    * selection's tip-offset / corner variants over the three print consumers
    * (bristleDeposit / bristleCover / bristleCoverLayer), compiled lazily at
    * their first photo-print dab. No base-pickup flavour (the print never reads
-   * the underlay channel).
+   * the underlay channel). quick 261228-moi adds the fourth consumer — the
+   * print marker (bristleMarkerPrint*) so the layer's fallback marker arm
+   * reads the print gather.
    */
-  private gatherPrint: Record<'bristleDeposit' | 'bristleCover' | 'bristleCoverLayer', Program> | null = null;
-  private gatherPrintCorner: Record<'bristleDeposit' | 'bristleCover' | 'bristleCoverLayer', Program> | null = null;
-  private gatherPrintOffset: Record<'bristleDeposit' | 'bristleCover' | 'bristleCoverLayer', Program> | null = null;
-  private gatherPrintOffsetCorner: Record<'bristleDeposit' | 'bristleCover' | 'bristleCoverLayer', Program> | null = null;
+  private gatherPrint: Record<'bristleDeposit' | 'bristleCover' | 'bristleCoverLayer' | 'bristleMarker', Program> | null = null;
+  private gatherPrintCorner: Record<'bristleDeposit' | 'bristleCover' | 'bristleCoverLayer' | 'bristleMarker', Program> | null = null;
+  private gatherPrintOffset: Record<'bristleDeposit' | 'bristleCover' | 'bristleCoverLayer' | 'bristleMarker', Program> | null = null;
+  private gatherPrintOffsetCorner: Record<'bristleDeposit' | 'bristleCover' | 'bristleCoverLayer' | 'bristleMarker', Program> | null = null;
   /**
    * 261217-h8y: the base-pickup gather permutations (the same five consumers
    * x the neutral/extended/surface/corner/offset flavors) and the base
@@ -1734,8 +1736,11 @@ export class WatercolorEngine {
     // the pair 0/0 still opens nothing.
     // quick 261208-ize: a live Solid Bristle motion stroke opens the layer too
     // — the directional blur lives in this layer's film, never in the sheet.
+    // quick 261228-moi: a photoPrint stroke joins the stroke-layer law so the
+    // Opacity parameter (edgeFade, the inverted Opacity row) and Edge blur
+    // govern the reveal; the layer merge's aEff = A·cover_L is the ceiling.
     return !s.smoothRelief && (this.params.edgeFade > 0 || this.params.edgeBlur > 0 || this.motionLayerActive())
-      && (s.tool === 'brush' || s.tool === 'blender') && isBristleResponse(this.brush);
+      && (s.tool === 'brush' || s.tool === 'blender' || s.tool === 'photoPrint') && isBristleResponse(this.brush);
   }
 
   /** Allocate the lazy layer targets (once per engine life, 42 B/px: the two
@@ -6409,15 +6414,18 @@ export class WatercolorEngine {
   /**
    * quick 261228-fmr: the photo-print gather selection — the surface
    * permutations' tip-offset / corner order over the three print consumers,
-   * compiled lazily at their first photo-print dab.
+   * compiled lazily at their first photo-print dab. quick 261228-moi: the
+   * print marker (bristleMarkerPrint*) rides the print gather too, so the
+   * Q2b surface-law channel is honest for a print stroke.
    */
-  private printGatherProgram(which: 'bristleDeposit' | 'bristleCover' | 'bristleCoverLayer'): Program {
+  private printGatherProgram(which: 'bristleDeposit' | 'bristleCover' | 'bristleCoverLayer' | 'bristleMarker'): Program {
     if ((this.brush.tipOffset ?? 1) !== 1) {
       if (this.tipCornerFade > 0) {
         this.gatherPrintOffsetCorner ??= {
           bristleDeposit: this.g.program(S.bristleDepositPrintOffsetCornerFS),
           bristleCover: this.g.program(S.bristleCoverPrintOffsetCornerFS),
           bristleCoverLayer: this.g.program(S.bristleCoverLayerPrintOffsetCornerFS),
+          bristleMarker: this.g.program(S.bristleMarkerPrintOffsetCornerFS),
         };
         return this.gatherPrintOffsetCorner[which];
       }
@@ -6425,6 +6433,7 @@ export class WatercolorEngine {
         bristleDeposit: this.g.program(S.bristleDepositPrintOffsetFS),
         bristleCover: this.g.program(S.bristleCoverPrintOffsetFS),
         bristleCoverLayer: this.g.program(S.bristleCoverLayerPrintOffsetFS),
+        bristleMarker: this.g.program(S.bristleMarkerPrintOffsetFS),
       };
       return this.gatherPrintOffset[which];
     }
@@ -6433,6 +6442,7 @@ export class WatercolorEngine {
         bristleDeposit: this.g.program(S.bristleDepositPrintCornerFS),
         bristleCover: this.g.program(S.bristleCoverPrintCornerFS),
         bristleCoverLayer: this.g.program(S.bristleCoverLayerPrintCornerFS),
+        bristleMarker: this.g.program(S.bristleMarkerPrintCornerFS),
       };
       return this.gatherPrintCorner[which];
     }
@@ -6440,6 +6450,7 @@ export class WatercolorEngine {
       bristleDeposit: this.g.program(S.bristleDepositPrintFS),
       bristleCover: this.g.program(S.bristleCoverPrintFS),
       bristleCoverLayer: this.g.program(S.bristleCoverLayerPrintFS),
+      bristleMarker: this.g.program(S.bristleMarkerPrintFS),
     };
     return this.gatherPrint[which];
   }
@@ -6459,7 +6470,7 @@ export class WatercolorEngine {
     // non-surface callers (Pen 1B included) and for the permutation source
     // pins; no surface bristle response reaches it.
     if (isSurfaceBristleResponse(this.brush)) {
-      if (this.dabPhotoPrint && (which === 'bristleDeposit' || which === 'bristleCover' || which === 'bristleCoverLayer')) return this.printGatherProgram(which);
+      if (this.dabPhotoPrint && (which === 'bristleDeposit' || which === 'bristleCover' || which === 'bristleCoverLayer' || which === 'bristleMarker')) return this.printGatherProgram(which);
       if (this.basePickupActive()) return this.baseGatherProgram(which, true);
       // quick 261213-tpo (UAT follow-up rev 2): a stroke whose recorded tip
       // offset is not the shipped 1 draws the OFFSET permutation — the

@@ -1035,7 +1035,7 @@ describe('Cmd-held relief erosion (PROJ-16)', () => {
     // (Edge blur alone opens the layer); smoothRelief still wins outright.
     // quick 261208-ize: a live motion stroke opens the layer as well.
     expect(ENGINE_SOURCE).toContain(
-      "return !s.smoothRelief && (this.params.edgeFade > 0 || this.params.edgeBlur > 0 || this.motionLayerActive())\n      && (s.tool === 'brush' || s.tool === 'blender') && isBristleResponse(this.brush);",
+      "return !s.smoothRelief && (this.params.edgeFade > 0 || this.params.edgeBlur > 0 || this.motionLayerActive())\n      && (s.tool === 'brush' || s.tool === 'blender' || s.tool === 'photoPrint') && isBristleResponse(this.brush);",
     )
   })
 })

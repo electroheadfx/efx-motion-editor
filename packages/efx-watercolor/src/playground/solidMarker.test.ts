@@ -787,10 +787,18 @@ describe('the direct path stamps the raw gather alpha (261206-gjh)', () => {
   it('selects the marker program through the brush-strict gather map', () => {
     expectContains(ENGINE, 'bristleMarker: this.g.program(S.bristleMarkerSurfaceFS),')
     expectContains(ENGINE, 'bristleMarker: this.g.program(S.bristleMarkerExtendedFS),')
-    // The union type carries the fifth consumer in all six declarations —
-    // v6.4 adds the corner permutation map beside the law and surface maps;
-    // quick 261213-tpo adds the offset and offset+corner permutation maps.
-    expect((ENGINE.match(/'bristleCoverLayer' \| 'bristleMarker'/g) ?? []).length).toBe(6)
+    // quick 261228-moi: the layer fallback marker arm is honest for a print
+    // stroke — the four print marker variants ride printGatherProgram's lazy
+    // literals beside the three print consumers.
+    expectContains(ENGINE, 'bristleMarker: this.g.program(S.bristleMarkerPrintFS),')
+    expectContains(ENGINE, 'bristleMarker: this.g.program(S.bristleMarkerPrintCornerFS),')
+    expectContains(ENGINE, 'bristleMarker: this.g.program(S.bristleMarkerPrintOffsetFS),')
+    expectContains(ENGINE, 'bristleMarker: this.g.program(S.bristleMarkerPrintOffsetCornerFS),')
+    // The union type carries the fifth consumer in all eleven declarations:
+    // five gather-map declarations + the gatherProgram `which` parameter +
+    // four gatherPrint record fields + the printGatherProgram signature
+    // (quick 261228-moi adds the last five — the print marker arm).
+    expect((ENGINE.match(/'bristleCoverLayer' \| 'bristleMarker'/g) ?? []).length).toBe(11)
   })
 })
 

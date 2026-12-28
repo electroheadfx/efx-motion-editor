@@ -211,7 +211,7 @@ describe('the engine: gate, reach, lifecycle and the shared mirror', () => {
     const gate = sliceBetween(ENGINE, 'private layerStrokeActive(s: Stroke): boolean {', 'private ensureLayer()')
     expect(
       gate.includes(
-        'return !s.smoothRelief && (this.params.edgeFade > 0 || this.params.edgeBlur > 0 || this.motionLayerActive())\n      && (s.tool === \'brush\' || s.tool === \'blender\') && isBristleResponse(this.brush);',
+        'return !s.smoothRelief && (this.params.edgeFade > 0 || this.params.edgeBlur > 0 || this.motionLayerActive())\n      && (s.tool === \'brush\' || s.tool === \'blender\' || s.tool === \'photoPrint\') && isBristleResponse(this.brush);',
       ),
     ).toBe(true)
     const active = sliceBetween(ENGINE, 'private motionLayerActive()', 'private mlbReachTexels()')

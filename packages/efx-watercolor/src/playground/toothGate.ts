@@ -301,21 +301,32 @@ export function ridgePress(p: number): number {
 //  quick 261228-jgk — the pen-pressure print opacity curve (artist UAT
 //  2026-12-28): the photo-print alpha reads the AUTHORED stroke pressure
 //  (uEdgePress), never the gather's contact uPressure (pinned at 1 by
-//  Medium's pressureLink 0). printPress(p) = clamp01(p) ** PRINT_PRESS_POW
-//  (the ridgePress precedent): continuous and monotone — light press
-//  prints faint / translucent, repeated passes accumulate toward opaque,
-//  full press prints 100 %, zero pressure deposits nothing; non-finite
-//  input fails closed to 0. The GLSL twin is declared in
-//  BRISTLE_PRINT_UNIFORMS (shaders.ts) and is what PRINT_ALPHA multiplies.
+//  Medium's pressureLink 0). printPress(p) = clamp01(p / PRINT_PRESS_FULL)
+//  ** PRINT_PRESS_POW (quick 261228-moi: the full-reach divisor — a firm
+//  pen press reaches full print before the hardware ceiling): continuous
+//  and monotone — light press prints faint / translucent, repeated passes
+//  accumulate toward opaque, a strong press prints 100 %, zero pressure
+//  deposits nothing; non-finite input fails closed to 0. The GLSL twin is
+//  declared in BRISTLE_PRINT_UNIFORMS (shaders.ts) and is what PRINT_ALPHA
+//  multiplies.
 // ============================================================
 
 /** quick 261228-jgk: the print-alpha pressure curve exponent. */
 export const PRINT_PRESS_POW = 2
 
-/** TS twin of GLSL printPress: clamp01(p) ** PRINT_PRESS_POW. */
+/**
+ * quick 261228-moi: the pressure at which the print reaches full alpha —
+ * the full-reach divisor of printPress. The simulated mouse/touch pressure
+ * (simPressure 0.9..1) is >= FULL, so mouse/touch prints at exactly 1; a
+ * firm pen press (80 % of the pen range) reaches 1; a light press stays
+ * faint (0.4 -> 0.25, 0.2 -> 0.0625).
+ */
+export const PRINT_PRESS_FULL = 0.8
+
+/** TS twin of GLSL printPress: clamp01(p / PRINT_PRESS_FULL) ** PRINT_PRESS_POW. */
 export function printPress(p: number): number {
   if (!Number.isFinite(p)) return 0
-  return Math.pow(clamp01(p), PRINT_PRESS_POW)
+  return Math.pow(clamp01(p / PRINT_PRESS_FULL), PRINT_PRESS_POW)
 }
 
 /**

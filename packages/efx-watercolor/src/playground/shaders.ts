@@ -13,7 +13,7 @@ import {
   SOLID_TOOTH_HI,
   SOLID_TOOTH_LO,
 } from './bristles';
-import { PRINT_PRESS_POW, RIDGE_GAIN, RIDGE_PRESS_POW, RIDGE_WIDTH, TILT_ASYMMETRY, TOOTH_BURIAL_THICKNESS } from './toothGate';
+import { PRINT_PRESS_FULL, PRINT_PRESS_POW, RIDGE_GAIN, RIDGE_PRESS_POW, RIDGE_WIDTH, TILT_ASYMMETRY, TOOTH_BURIAL_THICKNESS } from './toothGate';
 import {
   DECAL_NORMAL_GAIN,
   DECAL_RELIEF_PAPER_HEIGHT_MID,
@@ -2233,15 +2233,18 @@ export const BRISTLE_GATHER_SURFACE_OFFSET_CORNER = bristleGatherSource(true, tr
  * uEdgePress and the printPress curve (clamp01(p) ** PRINT_PRESS_POW — the
  * ridgePress precedent in toothGate.ts), never the gather's contact uPressure
  * (Medium's pressureLink 0 pins it at 1). The printed exponent is glslFloat of
- * the TS constant so the twin can never drift. The shipped surface gathers
- * stay byte-identical.
+ * the TS constant so the twin can never drift. quick 261228-moi: printPress
+ * gains the full-reach divisor PRINT_PRESS_FULL (also glslFloat-emitted from
+ * the TS constant) so a firm pen press reaches full print before the hardware
+ * ceiling; the shipped surface gathers stay byte-identical.
  */
 export const BRISTLE_PRINT_UNIFORMS = `uniform sampler2D uPrintA;
 uniform sampler2D uPrintB;
 uniform float uEdgePress;
 const float PRINT_PRESS_POW = ${glslFloat(PRINT_PRESS_POW)};
+const float PRINT_PRESS_FULL = ${glslFloat(PRINT_PRESS_FULL)};
 float printPress(float p){
-  return pow(clamp(p, 0.0, 1.0), PRINT_PRESS_POW);
+  return pow(clamp(p / PRINT_PRESS_FULL, 0.0, 1.0), PRINT_PRESS_POW);
 }
 `;
 export const BRISTLE_PRINT_GATHER = `${BRISTLE_GATHER_SURFACE}${BRISTLE_PRINT_UNIFORMS}`;
@@ -4555,7 +4558,10 @@ export const bristleMarkerSurfaceOffsetCornerFS = bristleMarkerFS.replace(
 // quick 261228-fmr: the photo-print consumers (the reveal stroke law). One
 // chained derivation per family — the print gather, the pressure-scaled
 // print alpha, and the photo-base colour/target — so the shipped consumers
-// stay byte-identical and only the print variants change.
+// stay byte-identical and only the print variants change. quick 261228-moi
+// adds the four marker variants (photoPrintMarker — gather swap only, the
+// marker body byte-identical) so the layer fallback arm's Q2b law channel is
+// honest for a print stroke.
 const PRINT_ALPHA =
   'float a = clamp(g.shape, 0.0, 1.0) * printPress(uEdgePress) * step(1.0 / 255.0, texture(uPrintB, vUv).a);';
 const SHIPPED_ALPHA = 'float a = clamp(g.coverage, 0.0, 1.0);';
@@ -4594,6 +4600,24 @@ export const bristleCoverLayerPrintCornerFS = photoPrintCover(bristleCoverLayerF
 export const bristleCoverLayerPrintOffsetFS = photoPrintCover(bristleCoverLayerFS, BRISTLE_PRINT_GATHER_OFFSET);
 export const bristleCoverLayerPrintOffsetCornerFS = photoPrintCover(
   bristleCoverLayerFS,
+  BRISTLE_PRINT_GATHER_OFFSET_CORNER,
+);
+
+// quick 261228-moi: the honest fallback marker arm (Q2b surface-law channel)
+// for a print stroke — the marker source with ONLY the gather swapped for the
+// print gather (NO alpha / colour / target substitution): the marker body
+// (the coverage/alpha discard and the four-lane marker output) stays
+// byte-identical to bristleMarkerFS, so the law channel reads the same print
+// gather (g.alpha) the print layer wrote.
+function photoPrintMarker(base: string, gather: string): string {
+  return base.replace(BRISTLE_GATHER, () => gather);
+}
+
+export const bristleMarkerPrintFS = photoPrintMarker(bristleMarkerFS, BRISTLE_PRINT_GATHER);
+export const bristleMarkerPrintCornerFS = photoPrintMarker(bristleMarkerFS, BRISTLE_PRINT_GATHER_CORNER);
+export const bristleMarkerPrintOffsetFS = photoPrintMarker(bristleMarkerFS, BRISTLE_PRINT_GATHER_OFFSET);
+export const bristleMarkerPrintOffsetCornerFS = photoPrintMarker(
+  bristleMarkerFS,
   BRISTLE_PRINT_GATHER_OFFSET_CORNER,
 );
 

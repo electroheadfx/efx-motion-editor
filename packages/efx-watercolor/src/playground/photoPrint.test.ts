@@ -1,15 +1,17 @@
 // ============================================================
-//  Photo print — the reveal stroke law (quick 261228-fmr + 261228-jgk).
+//  Photo print — the reveal stroke law (quick 261228-fmr + 261228-jgk +
+//  261228-moi).
 //
 //  While the Studio's photo-reveal mode is ON the recorded tool is
 //  'photoPrint' and the engine dab deposits the frame's photo-base pixel
 //  (uPrintA / uPrintB, the setPhotoBase pair) through the shipped Medium
 //  tip shape, pressure dynamics and relief, with a continuous alpha
-//  (g.shape * printPress(uEdgePress) * presence gate — quick 261228-jgk:
-//  the AUTHORED pressure curve printPress(p) = clamp01(p)^PRINT_PRESS_POW,
-//  never the gather's contact uPressure which Medium pins at 1). No photo
-//  pixel, no placement or a non-surface response deposits nothing — no
-//  Blend fallback, no crash.
+//  (g.shape * printPress(uEdgePress) * presence gate — quick 261228-moi:
+//  the full-reach AUTHORED pressure curve
+//  printPress(p) = clamp01(p / PRINT_PRESS_FULL)^PRINT_PRESS_POW, never
+//  the gather's contact uPressure which Medium pins at 1). No photo pixel,
+//  no placement or a non-surface response deposits nothing — no Blend
+//  fallback, no crash.
 //
 //  Family: source-scan on the existing setup (vitest has no WebGL2) — the
 //  shader derivation pins, the Engine wiring pins, the payload / adapter /
@@ -48,6 +50,11 @@ import {
   bristleDepositPrintFS,
   bristleDepositPrintOffsetCornerFS,
   bristleDepositPrintOffsetFS,
+  bristleMarkerFS,
+  bristleMarkerPrintCornerFS,
+  bristleMarkerPrintFS,
+  bristleMarkerPrintOffsetCornerFS,
+  bristleMarkerPrintOffsetFS,
 } from './shaders'
 import {
   AQUARELLE_TOOLS,
@@ -61,7 +68,7 @@ import { parse, serialize } from '../payload/codec'
 import { engineToolForAquarelleTool } from '../adapter/engineAdapter'
 import { ENGINE_TOOLS, stampTool } from '../engine/deposit'
 import { createSheet, totalPigment, wetPixelCount, type FluidSheet } from '../engine/fluid'
-import { PRINT_PRESS_POW, printPress } from './toothGate'
+import { PRINT_PRESS_FULL, PRINT_PRESS_POW, printPress } from './toothGate'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ENGINE_SOURCE = readFileSync(resolve(HERE, 'Engine.ts'), 'utf8')
@@ -75,6 +82,13 @@ function sliceBetween(source: string, startAnchor: string, endAnchor: string): s
   expect(end, `anchor not found after start: ${endAnchor}`).toBeGreaterThan(start)
   return source.slice(start, end)
 }
+
+/**
+ * Replicates shaders.ts's module-private glslFloat (quick 261228-moi) — not
+ * exported, so the test carries the one-line twin to format the shared
+ * PRINT_PRESS_FULL constant exactly as the GLSL twin emits it.
+ */
+const glslFloat = (value: number): string => (Number.isInteger(value) ? `${value}.0` : String(value))
 
 /** FNV-1a over UTF-16 code units — the byte-identity digest used here. */
 function fnv1a(str: string): string {
@@ -145,11 +159,16 @@ describe('photo-print gathers (quick 261228-fmr)', () => {
     expect(BRISTLE_PRINT_UNIFORMS).toBe(
       'uniform sampler2D uPrintA;\nuniform sampler2D uPrintB;\nuniform float uEdgePress;\n' +
         'const float PRINT_PRESS_POW = 2.0;\n' +
-        'float printPress(float p){\n  return pow(clamp(p, 0.0, 1.0), PRINT_PRESS_POW);\n}\n',
+        `const float PRINT_PRESS_FULL = ${glslFloat(PRINT_PRESS_FULL)};\n` +
+        'float printPress(float p){\n  return pow(clamp(p / PRINT_PRESS_FULL, 0.0, 1.0), PRINT_PRESS_POW);\n}\n',
     )
     expect(BRISTLE_PRINT_UNIFORMS).toContain('uniform float uEdgePress;')
     expect(BRISTLE_PRINT_UNIFORMS).toContain('float printPress(float p){')
     expect(BRISTLE_PRINT_UNIFORMS).toContain(`const float PRINT_PRESS_POW = ${PRINT_PRESS_POW}.0;`)
+    expect(PRINT_PRESS_FULL).toBe(0.8)
+    expect(glslFloat(PRINT_PRESS_FULL)).toBe('0.8')
+    expect(BRISTLE_PRINT_UNIFORMS).toContain(`const float PRINT_PRESS_FULL = ${glslFloat(PRINT_PRESS_FULL)};`)
+    expect(BRISTLE_PRINT_UNIFORMS).toContain('return pow(clamp(p / PRINT_PRESS_FULL, 0.0, 1.0), PRINT_PRESS_POW);')
     expect(BRISTLE_PRINT_GATHER).toBe(BRISTLE_GATHER_SURFACE + BRISTLE_PRINT_UNIFORMS)
     expect(BRISTLE_PRINT_GATHER_CORNER).toBe(BRISTLE_GATHER_SURFACE_CORNER + BRISTLE_PRINT_UNIFORMS)
     expect(BRISTLE_PRINT_GATHER_OFFSET).toBe(BRISTLE_GATHER_SURFACE_OFFSET + BRISTLE_PRINT_UNIFORMS)
@@ -257,6 +276,46 @@ describe('photo-print consumer shaders', () => {
 })
 
 // ---------------------------------------------------------------------------
+// 2b. The four print marker variants (quick 261228-moi) — the honest layer
+//     fallback arm
+// ---------------------------------------------------------------------------
+
+describe('photo-print marker variants (quick 261228-moi)', () => {
+  const markerCases = [
+    ['bristleMarkerPrintFS', bristleMarkerPrintFS, BRISTLE_PRINT_GATHER],
+    ['bristleMarkerPrintCornerFS', bristleMarkerPrintCornerFS, BRISTLE_PRINT_GATHER_CORNER],
+    ['bristleMarkerPrintOffsetFS', bristleMarkerPrintOffsetFS, BRISTLE_PRINT_GATHER_OFFSET],
+    ['bristleMarkerPrintOffsetCornerFS', bristleMarkerPrintOffsetCornerFS, BRISTLE_PRINT_GATHER_OFFSET_CORNER],
+  ] as const
+  const MARKER_BODY =
+    'Gathered g = gatherBristle(vUv);\n  float a = clamp(g.coverage, 0.0, 1.0);\n  if (a <= 1e-3) discard;\n  o0 = vec4(g.alpha, uMarkerGain * g.alpha, uMarkerBurial * g.alpha, g.alpha);'
+
+  it('each variant is bristleMarkerFS with ONLY the gather swapped for the matching print gather', () => {
+    for (const [name, src, gather] of markerCases) {
+      expect(src, name).toBe(bristleMarkerFS.replace(BRISTLE_GATHER, () => gather))
+      expect(src, name).toContain(gather)
+      expect(src, name).toContain('uniform sampler2D uPrintA;')
+      expect(src, name).toContain('uniform sampler2D uPrintB;')
+      expect(src, name).toContain('uniform float uEdgePress;')
+      expect(src, name).toContain('float printPress(float p){')
+    }
+  })
+
+  it('keeps the marker body byte-identical — coverage discard + four-lane output, never a printPress factor', () => {
+    const bodyOf = (src: string) => src.slice(src.indexOf('layout(location=0) out vec4 o0;'))
+    const shippedBody = bodyOf(bristleMarkerFS)
+    for (const [name, src] of markerCases) {
+      expect(bodyOf(src), name).toBe(shippedBody)
+      expect(src, name).toContain(MARKER_BODY)
+      expect(src, name).toContain('Gathered g = gatherBristle(vUv);')
+      expect(src, name).not.toContain('printPress(uEdgePress)')
+      expect(src, name).not.toContain(PRINT_ALPHA)
+      expect(src, name).not.toContain('texture(uPrintA, vUv)')
+    }
+  })
+})
+
+// ---------------------------------------------------------------------------
 // 3. Engine wiring — the photoPrint tool, guard, gates, channel, binds
 // ---------------------------------------------------------------------------
 
@@ -265,7 +324,7 @@ const PRINT_GUARD =
 const BLEND_GUARD =
   'if (blend && (!isSurfaceBristleResponse(this.brush) || P.blendStrength <= 0 || !(this.hasPaint || this.wetPeak > 0 || this.photoBaseBound()))) break;'
 const PRINT_BRANCH =
-  "if (this.dabPhotoPrint && (which === 'bristleDeposit' || which === 'bristleCover' || which === 'bristleCoverLayer')) return this.printGatherProgram(which);"
+  "if (this.dabPhotoPrint && (which === 'bristleDeposit' || which === 'bristleCover' || which === 'bristleCoverLayer' || which === 'bristleMarker')) return this.printGatherProgram(which);"
 const WET_LINE =
   'if (wet > 0) this.brushWet(dx, dy, dr * (1 + 0.12 * b.wetRound), angle, wet, b.wetRound, dryness, grainThr);'
 const SPLAT_LINE =
@@ -335,12 +394,14 @@ describe('photo-print Engine wiring', () => {
     )
   })
 
-  it('leaves layerStrokeActive, shaped and smoothRelief brush/blender-only', () => {
+  it('admits photoPrint into layerStrokeActive under the shipped gate; shaped and smoothRelief stay brush-only', () => {
     const layerGate = sliceBetween(ENGINE_SOURCE, 'private layerStrokeActive(', 'private ensureLayer(')
     expect(layerGate).toContain(
-      "&& (s.tool === 'brush' || s.tool === 'blender') && isBristleResponse(this.brush);",
+      "return !s.smoothRelief && (this.params.edgeFade > 0 || this.params.edgeBlur > 0 || this.motionLayerActive())\n      && (s.tool === 'brush' || s.tool === 'blender' || s.tool === 'photoPrint') && isBristleResponse(this.brush);",
     )
-    expect(layerGate).not.toContain('photoPrint')
+    expect(layerGate).toContain(
+      "&& (s.tool === 'brush' || s.tool === 'blender' || s.tool === 'photoPrint') && isBristleResponse(this.brush);",
+    )
     expect(ENGINE_SOURCE).toContain("const smoothRelief = e.metaKey && tool === 'brush';")
     expect(ENGINE_SOURCE).toContain("const shaped = tool === 'brush' || tool === 'water';")
     expect(ENGINE_SOURCE).not.toContain(
@@ -396,12 +457,30 @@ describe('photo-print Engine wiring', () => {
     expect(printGatherAt).toBeGreaterThanOrEqual(0)
     expect(gatherProgramAt).toBeGreaterThan(printGatherAt)
     expect(ENGINE_SOURCE).toContain(
-      "private printGatherProgram(which: 'bristleDeposit' | 'bristleCover' | 'bristleCoverLayer'): Program {",
+      "private printGatherProgram(which: 'bristleDeposit' | 'bristleCover' | 'bristleCoverLayer' | 'bristleMarker'): Program {",
     )
     expect(ENGINE_SOURCE).toContain('private gatherPrint:')
     expect(ENGINE_SOURCE).toContain('private gatherPrintCorner:')
     expect(ENGINE_SOURCE).toContain('private gatherPrintOffset:')
     expect(ENGINE_SOURCE).toContain('private gatherPrintOffsetCorner:')
+    // quick 261228-moi: the four gatherPrint record field types carry the
+    // print marker arm too.
+    for (const field of [
+      'gatherPrint',
+      'gatherPrintCorner',
+      'gatherPrintOffset',
+      'gatherPrintOffsetCorner',
+    ]) {
+      expect(ENGINE_SOURCE).toContain(
+        `private ${field}: Record<'bristleDeposit' | 'bristleCover' | 'bristleCoverLayer' | 'bristleMarker', Program> | null = null;`,
+      )
+    }
+    // ...and each of the four lazy literals registers the matching print
+    // marker variant beside the three print consumers.
+    expect(ENGINE_SOURCE).toContain('bristleMarker: this.g.program(S.bristleMarkerPrintFS),')
+    expect(ENGINE_SOURCE).toContain('bristleMarker: this.g.program(S.bristleMarkerPrintCornerFS),')
+    expect(ENGINE_SOURCE).toContain('bristleMarker: this.g.program(S.bristleMarkerPrintOffsetFS),')
+    expect(ENGINE_SOURCE).toContain('bristleMarker: this.g.program(S.bristleMarkerPrintOffsetCornerFS),')
     const gp = sliceBetween(ENGINE_SOURCE, 'private gatherProgram(', 'private featherLawActive(')
     const surfaceAt = gp.indexOf('if (isSurfaceBristleResponse(this.brush)) {')
     const printAt = gp.indexOf(PRINT_BRANCH)
@@ -460,21 +539,28 @@ describe('photo-print Engine wiring', () => {
 })
 
 // ---------------------------------------------------------------------------
-// 3b. The pressure curve — printPress (quick 261228-jgk)
+// 3b. The pressure curve — printPress (quick 261228-jgk + 261228-moi)
 // ---------------------------------------------------------------------------
 
-describe('pen-pressure print opacity curve (quick 261228-jgk)', () => {
-  it('printPress is clamp01(p) ** PRINT_PRESS_POW (2): 0 -> 0, 1 -> 1, 0.5 -> 0.25', () => {
+describe('pen-pressure print opacity curve (quick 261228-jgk + 261228-moi)', () => {
+  it('PRINT_PRESS_FULL is 0.8 and printPress is clamp01(p / FULL) ** PRINT_PRESS_POW (2): 0 -> 0, FULL -> 1, FULL/2 -> 0.25', () => {
+    expect(PRINT_PRESS_FULL).toBe(0.8)
     expect(PRINT_PRESS_POW).toBe(2)
     expect(printPress(0)).toBe(0)
+    expect(printPress(PRINT_PRESS_FULL)).toBe(1)
+    expect(printPress(PRINT_PRESS_FULL / 2)).toBe(0.25)
+    expect(printPress(0.2)).toBe(0.0625)
     expect(printPress(1)).toBe(1)
-    expect(printPress(0.5)).toBe(0.25)
-    expect(printPress(0.2)).toBeCloseTo(0.04, 12)
   })
 
-  it('clamps outside 0..1 and fails closed to 0 for non-finite input', () => {
-    expect(printPress(-1)).toBe(0)
+  it('a firm pen press reaches full print, a light press stays faint, above FULL clamps to 1', () => {
+    expect(printPress(0.4)).toBe(0.25)
+    expect(printPress(0.9)).toBe(1)
     expect(printPress(2)).toBe(1)
+    expect(printPress(-1)).toBe(0)
+  })
+
+  it('fails closed to 0 for non-finite input', () => {
     expect(printPress(Number.NaN)).toBe(0)
     expect(printPress(Number.POSITIVE_INFINITY)).toBe(0)
     expect(printPress(Number.NEGATIVE_INFINITY)).toBe(0)
