@@ -13,7 +13,7 @@ import {
   SOLID_TOOTH_HI,
   SOLID_TOOTH_LO,
 } from './bristles';
-import { RIDGE_GAIN, RIDGE_PRESS_POW, RIDGE_WIDTH, TILT_ASYMMETRY, TOOTH_BURIAL_THICKNESS } from './toothGate';
+import { PRINT_PRESS_POW, RIDGE_GAIN, RIDGE_PRESS_POW, RIDGE_WIDTH, TILT_ASYMMETRY, TOOTH_BURIAL_THICKNESS } from './toothGate';
 import {
   DECAL_NORMAL_GAIN,
   DECAL_RELIEF_PAPER_HEIGHT_MID,
@@ -2228,10 +2228,22 @@ export const BRISTLE_GATHER_SURFACE_OFFSET_CORNER = bristleGatherSource(true, tr
 /**
  * quick 261228-fmr: the photo-print gather permutation — the surface gathers
  * with the uPrintA / uPrintB samplers declared. The print consumers read
- * g.shape (the un-thresholded tip shape) and multiply it by uPressure, so
- * the shipped surface gathers stay byte-identical.
+ * g.shape (the un-thresholded tip shape) and weight it by the print alpha.
+ * quick 261228-jgk: the print alpha reads the AUTHORED stroke pressure through
+ * uEdgePress and the printPress curve (clamp01(p) ** PRINT_PRESS_POW — the
+ * ridgePress precedent in toothGate.ts), never the gather's contact uPressure
+ * (Medium's pressureLink 0 pins it at 1). The printed exponent is glslFloat of
+ * the TS constant so the twin can never drift. The shipped surface gathers
+ * stay byte-identical.
  */
-export const BRISTLE_PRINT_UNIFORMS = 'uniform sampler2D uPrintA;\nuniform sampler2D uPrintB;\n';
+export const BRISTLE_PRINT_UNIFORMS = `uniform sampler2D uPrintA;
+uniform sampler2D uPrintB;
+uniform float uEdgePress;
+const float PRINT_PRESS_POW = ${glslFloat(PRINT_PRESS_POW)};
+float printPress(float p){
+  return pow(clamp(p, 0.0, 1.0), PRINT_PRESS_POW);
+}
+`;
 export const BRISTLE_PRINT_GATHER = `${BRISTLE_GATHER_SURFACE}${BRISTLE_PRINT_UNIFORMS}`;
 export const BRISTLE_PRINT_GATHER_CORNER = `${BRISTLE_GATHER_SURFACE_CORNER}${BRISTLE_PRINT_UNIFORMS}`;
 export const BRISTLE_PRINT_GATHER_OFFSET = `${BRISTLE_GATHER_SURFACE_OFFSET}${BRISTLE_PRINT_UNIFORMS}`;
@@ -4545,7 +4557,7 @@ export const bristleMarkerSurfaceOffsetCornerFS = bristleMarkerFS.replace(
 // print alpha, and the photo-base colour/target — so the shipped consumers
 // stay byte-identical and only the print variants change.
 const PRINT_ALPHA =
-  'float a = clamp(g.shape, 0.0, 1.0) * clamp(uPressure, 0.0, 1.0) * step(1.0 / 255.0, texture(uPrintB, vUv).a);';
+  'float a = clamp(g.shape, 0.0, 1.0) * printPress(uEdgePress) * step(1.0 / 255.0, texture(uPrintB, vUv).a);';
 const SHIPPED_ALPHA = 'float a = clamp(g.coverage, 0.0, 1.0);';
 const SHIPPED_COLOR = 'vec4 cA = g.cA;\n  vec3 cB = g.cB;';
 const PRINT_COLOR = 'vec4 cA = texture(uPrintA, vUv);\n  vec3 cB = texture(uPrintB, vUv).rgb;';

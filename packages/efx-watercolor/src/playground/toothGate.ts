@@ -297,6 +297,27 @@ export function ridgePress(p: number): number {
   return Math.pow(clamp01(p), RIDGE_PRESS_POW)
 }
 
+// ============================================================
+//  quick 261228-jgk — the pen-pressure print opacity curve (artist UAT
+//  2026-12-28): the photo-print alpha reads the AUTHORED stroke pressure
+//  (uEdgePress), never the gather's contact uPressure (pinned at 1 by
+//  Medium's pressureLink 0). printPress(p) = clamp01(p) ** PRINT_PRESS_POW
+//  (the ridgePress precedent): continuous and monotone — light press
+//  prints faint / translucent, repeated passes accumulate toward opaque,
+//  full press prints 100 %, zero pressure deposits nothing; non-finite
+//  input fails closed to 0. The GLSL twin is declared in
+//  BRISTLE_PRINT_UNIFORMS (shaders.ts) and is what PRINT_ALPHA multiplies.
+// ============================================================
+
+/** quick 261228-jgk: the print-alpha pressure curve exponent. */
+export const PRINT_PRESS_POW = 2
+
+/** TS twin of GLSL printPress: clamp01(p) ** PRINT_PRESS_POW. */
+export function printPress(p: number): number {
+  if (!Number.isFinite(p)) return 0
+  return Math.pow(clamp01(p), PRINT_PRESS_POW)
+}
+
 /**
  * 261222-vo7 revision: the base deposit pressure taper with the ridge split.
  * reliefEdge 0 returns reliefTaper(p) exactly (the legacy taper, byte-

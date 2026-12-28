@@ -1,13 +1,15 @@
 // ============================================================
-//  Photo print — the reveal stroke law (quick 261228-fmr).
+//  Photo print — the reveal stroke law (quick 261228-fmr + 261228-jgk).
 //
 //  While the Studio's photo-reveal mode is ON the recorded tool is
 //  'photoPrint' and the engine dab deposits the frame's photo-base pixel
 //  (uPrintA / uPrintB, the setPhotoBase pair) through the shipped Medium
-//  tip shape, pressure dynamics and relief, with a continuous pressure
-//  alpha (g.shape * uPressure * presence gate). No photo pixel, no
-//  placement or a non-surface response deposits nothing — no Blend
-//  fallback, no crash.
+//  tip shape, pressure dynamics and relief, with a continuous alpha
+//  (g.shape * printPress(uEdgePress) * presence gate — quick 261228-jgk:
+//  the AUTHORED pressure curve printPress(p) = clamp01(p)^PRINT_PRESS_POW,
+//  never the gather's contact uPressure which Medium pins at 1). No photo
+//  pixel, no placement or a non-surface response deposits nothing — no
+//  Blend fallback, no crash.
 //
 //  Family: source-scan on the existing setup (vitest has no WebGL2) — the
 //  shader derivation pins, the Engine wiring pins, the payload / adapter /
@@ -59,6 +61,7 @@ import { parse, serialize } from '../payload/codec'
 import { engineToolForAquarelleTool } from '../adapter/engineAdapter'
 import { ENGINE_TOOLS, stampTool } from '../engine/deposit'
 import { createSheet, totalPigment, wetPixelCount, type FluidSheet } from '../engine/fluid'
+import { PRINT_PRESS_POW, printPress } from './toothGate'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const ENGINE_SOURCE = readFileSync(resolve(HERE, 'Engine.ts'), 'utf8')
@@ -94,7 +97,7 @@ function countPigmented(sheet: FluidSheet): number {
 
 // The print derivation literals (the shipped consumer -> print consumer).
 const PRINT_ALPHA =
-  'float a = clamp(g.shape, 0.0, 1.0) * clamp(uPressure, 0.0, 1.0) * step(1.0 / 255.0, texture(uPrintB, vUv).a);'
+  'float a = clamp(g.shape, 0.0, 1.0) * printPress(uEdgePress) * step(1.0 / 255.0, texture(uPrintB, vUv).a);'
 const SHIPPED_ALPHA = 'float a = clamp(g.coverage, 0.0, 1.0);'
 const SHIPPED_COLOR = 'vec4 cA = g.cA;\n  vec3 cB = g.cB;'
 const PRINT_COLOR = 'vec4 cA = texture(uPrintA, vUv);\n  vec3 cB = texture(uPrintB, vUv).rgb;'
@@ -138,8 +141,15 @@ describe('photo-print gathers (quick 261228-fmr)', () => {
     expect(fnv1a(BRISTLE_GATHER_NEUTRAL)).toBe('4d88411b')
   })
 
-  it('declares uPrintA/uPrintB and composes each print gather as its surface gather + the print uniforms', () => {
-    expect(BRISTLE_PRINT_UNIFORMS).toBe('uniform sampler2D uPrintA;\nuniform sampler2D uPrintB;\n')
+  it('declares uPrintA/uPrintB + uEdgePress and the printPress twin, composing each print gather as its surface gather + the print uniforms', () => {
+    expect(BRISTLE_PRINT_UNIFORMS).toBe(
+      'uniform sampler2D uPrintA;\nuniform sampler2D uPrintB;\nuniform float uEdgePress;\n' +
+        'const float PRINT_PRESS_POW = 2.0;\n' +
+        'float printPress(float p){\n  return pow(clamp(p, 0.0, 1.0), PRINT_PRESS_POW);\n}\n',
+    )
+    expect(BRISTLE_PRINT_UNIFORMS).toContain('uniform float uEdgePress;')
+    expect(BRISTLE_PRINT_UNIFORMS).toContain('float printPress(float p){')
+    expect(BRISTLE_PRINT_UNIFORMS).toContain(`const float PRINT_PRESS_POW = ${PRINT_PRESS_POW}.0;`)
     expect(BRISTLE_PRINT_GATHER).toBe(BRISTLE_GATHER_SURFACE + BRISTLE_PRINT_UNIFORMS)
     expect(BRISTLE_PRINT_GATHER_CORNER).toBe(BRISTLE_GATHER_SURFACE_CORNER + BRISTLE_PRINT_UNIFORMS)
     expect(BRISTLE_PRINT_GATHER_OFFSET).toBe(BRISTLE_GATHER_SURFACE_OFFSET + BRISTLE_PRINT_UNIFORMS)
@@ -216,6 +226,15 @@ describe('photo-print consumer shaders', () => {
       expect(src, name).toContain(PRINT_TARGET)
       expect(src, name).not.toContain('a * uCoverTarget * g.alpha')
       expect(src, name).toContain('o0 = vec4(target, uReplaceW * target, 0.0, a);')
+    }
+  })
+
+  it('every print consumer carries printPress(uEdgePress) and declares uEdgePress — never uPressure in the print alpha', () => {
+    for (const [name, src] of [...depositCases, ...coverCases, ...coverLayerCases]) {
+      expect(src, name).toContain('printPress(uEdgePress)')
+      expect(src, name).toContain('uniform float uEdgePress;')
+      expect(src, name).toContain('float printPress(float p){')
+      expect(src, name).not.toContain('clamp(uPressure, 0.0, 1.0)')
     }
   })
 
@@ -416,6 +435,60 @@ describe('photo-print Engine wiring', () => {
     expect(afterPhotoBase).toContain('if (this.dabPhotoPrint && this.photoBaseTarget) {')
     expect(afterPhotoBase).toContain('gl.uniform1i(p.u.uPrintA!, g.bindTex(14, this.photoBaseTarget.tex[0]!));')
     expect(afterPhotoBase).toContain('gl.uniform1i(p.u.uPrintB!, g.bindTex(15, this.photoBaseTarget.tex[1]!));')
+  })
+
+  it('stamps the authored per-sample pressure onto dabPhotoPrintPress and binds it to uEdgePress on the print branch', () => {
+    expect(ENGINE_SOURCE).toContain('private dabPhotoPrintPress = 0;')
+    const head = sliceBetween(ENGINE_SOURCE, 'private stamp(', "case 'blender':")
+    const dabAt = head.indexOf("this.dabPhotoPrint = s.tool === 'photoPrint';")
+    const pressAt = head.indexOf('this.dabPhotoPrintPress = Number.isFinite(pr) ? Math.min(1, Math.max(0, pr)) : 0;')
+    expect(dabAt).toBeGreaterThanOrEqual(0)
+    expect(pressAt).toBeGreaterThan(dabAt)
+    const gather = sliceBetween(ENGINE_SOURCE, 'private bindGather(', 'private bristleInk(')
+    expect(gather).toContain('if (this.dabPhotoPrint) gl.uniform1f(p.u.uEdgePress!, this.dabPhotoPrintPress);')
+    // The shared contact-pressure bind stays verbatim — uPressure is NOT the print weight.
+    expect(gather).toContain('gl.uniform1f(p.u.uPressure!, clamp(pr, 0, 1));')
+    // pr is still the authored per-sample pressure (pressureOf in advanceSample).
+    expect(ENGINE_SOURCE).toContain('const pr = this.pressureOf(s, q.p);')
+    expect(ENGINE_SOURCE).toContain('private pressureOf(s: Stroke, p: number) { return p >= 0 ? p : s.simPressure; }')
+    // The relief pass keeps binding its own uEdgePress AFTER bindGather (its value still wins there).
+    const relief = sliceBetween(ENGINE_SOURCE, 'private bristleReliefPass(', 'private bristleReliefErode(')
+    const bindAt = relief.indexOf('this.bindGather(p,')
+    expect(bindAt).toBeGreaterThanOrEqual(0)
+    expect(relief.indexOf('gl.uniform1f(p.u.uEdgePress!, edgePress);')).toBeGreaterThan(bindAt)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 3b. The pressure curve — printPress (quick 261228-jgk)
+// ---------------------------------------------------------------------------
+
+describe('pen-pressure print opacity curve (quick 261228-jgk)', () => {
+  it('printPress is clamp01(p) ** PRINT_PRESS_POW (2): 0 -> 0, 1 -> 1, 0.5 -> 0.25', () => {
+    expect(PRINT_PRESS_POW).toBe(2)
+    expect(printPress(0)).toBe(0)
+    expect(printPress(1)).toBe(1)
+    expect(printPress(0.5)).toBe(0.25)
+    expect(printPress(0.2)).toBeCloseTo(0.04, 12)
+  })
+
+  it('clamps outside 0..1 and fails closed to 0 for non-finite input', () => {
+    expect(printPress(-1)).toBe(0)
+    expect(printPress(2)).toBe(1)
+    expect(printPress(Number.NaN)).toBe(0)
+    expect(printPress(Number.POSITIVE_INFINITY)).toBe(0)
+    expect(printPress(Number.NEGATIVE_INFINITY)).toBe(0)
+  })
+
+  it('is continuous and monotone non-decreasing across 0..1', () => {
+    let prev = printPress(0)
+    for (let i = 1; i <= 100; i++) {
+      const v = printPress(i / 100)
+      expect(v).toBeGreaterThanOrEqual(prev)
+      expect(v).toBeLessThanOrEqual(1)
+      prev = v
+    }
+    expect(prev).toBe(1)
   })
 })
 

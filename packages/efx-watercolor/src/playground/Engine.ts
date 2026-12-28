@@ -854,6 +854,11 @@ export class WatercolorEngine {
   // the tool): the photo-base pixel is deposited through the tip shape,
   // pressure-scaled alpha and relief — no wet, no splat, no snapshot.
   private dabPhotoPrint = false;
+  // quick 261228-jgk: the current photo-print dab's AUTHORED pressure (the
+  // per-sample pr, clamp01'd — non-finite -> 0). bindGather's print branch
+  // binds it to uEdgePress, the printPress input of PRINT_ALPHA; the gather's
+  // contact uPressure stays untouched (pinned at 1 by Medium's pressureLink 0).
+  private dabPhotoPrintPress = 0;
 
   private g: GL;
   private gl: WebGL2RenderingContext;
@@ -5270,6 +5275,10 @@ export class WatercolorEngine {
     // bindGather, bristleInk and the gather consumers read it.
     this.dabBlend = s.tool === 'blender';
     this.dabPhotoPrint = s.tool === 'photoPrint';
+    // quick 261228-jgk: the print alpha's authored-pressure weight (pr is the
+    // per-sample pressure: the real pen pressure, or the shipped simPressure
+    // for mouse/touch — pressureOf(s, q.p)). Non-finite fails closed to 0.
+    this.dabPhotoPrintPress = Number.isFinite(pr) ? Math.min(1, Math.max(0, pr)) : 0;
     let r = this.radius(s.tool, pr, s.speed, widthFactor);
     const dwell = moving ? 1 : dt * 8;
     switch (s.tool) {
@@ -6782,6 +6791,12 @@ export class WatercolorEngine {
     } else {
       gl.uniform1f(p.u.uSmear!, this.pickupResponse(this.params.pickup));
     }
+    // quick 261228-jgk: a photo-print dab's print alpha reads the AUTHORED
+    // stroke pressure (this.dabPhotoPrintPress), never the gather's contact
+    // uPressure (pinned at 1 by Medium's pressureLink 0). Bound only on the
+    // print-dab branch; programs that do not declare it ignore the null
+    // location (the relief pass re-binds its own uEdgePress afterwards).
+    if (this.dabPhotoPrint) gl.uniform1f(p.u.uEdgePress!, this.dabPhotoPrintPress);
     gl.uniform1f(p.u.uSmearPeriodPx!, BRISTLE_SMEAR_PERIOD_PX);
     gl.uniform1f(p.u.uSmearCap!, BRISTLE_SMEAR_CAP);
     // 261126 (edge-leg): the hash arm is the law that shipped; the stroke
