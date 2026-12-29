@@ -251,7 +251,7 @@ import { createPhotoEvent, type AquarellePhotoEvent } from '../../src/payload/ph
 // 64-29: the texture-tip A/B registers its own deterministic mask through the
 // SHIPPED registry (never a probe-private path), so the length contract the
 // engine trusts is the one the gate exercises.
-import { registerMask } from '../../src/brushes/maskRegistry'
+import { registerMask, resolveMask } from '../../src/brushes/maskRegistry'
 import { TIP_MASK_BYTES, TIP_MASK_EDGE } from '../../src/brushes/deriveMask'
 // 64-29: the echo reads the tip resolution through the SAME projection the
 // adapter hands the engine (buildBrushForStroke), not a re-derived guess.
@@ -300,6 +300,7 @@ import {
 import { SCATTER_EPSILON } from '../../src/playground/scattering'
 import { hashMutationId } from '@efxlab/efx-paint-host'
 import {
+  PHOTO_SPRAY_DEFAULT_TEXTURE_ID,
   toStudioStroke,
   type AquarelleColorStop,
   type AquarellePhotoTips,
@@ -12364,6 +12365,53 @@ function registerBundledProbeTip(): void {
   }
 }
 
+/** quick 261229-m9x: the Photo spray default dab-image operand — run.mjs
+ *  ships the app's own `wc/default-oil-large` mask bytes through
+ *  `sprayMaskId` + `sprayMaskB64`. Both absent means no default asset
+ *  travelled (every other scenario stays untouched). A half-travelled pair, a
+ *  foreign id, or bytes that are not exactly `TIP_MASK_BYTES` are loud
+ *  throws, so a capture can never photograph the procedural fallback and call
+ *  it the default dab image. */
+function readSprayDefaultMask(): { readonly id: string; readonly mask: Uint8Array } | null {
+  const params = new URLSearchParams(location.search)
+  const id = params.get('sprayMaskId')
+  const b64 = params.get('sprayMaskB64')
+  if (id === null && b64 === null) return null
+  if (id === null || b64 === null) {
+    throw new Error(
+      `photo-tips: sprayMaskId and sprayMaskB64 must travel together (got ${id === null ? 'no id' : `"${id}"`}, ${b64 === null ? 'no bytes' : 'bytes'})`,
+    )
+  }
+  if (id !== PHOTO_SPRAY_DEFAULT_TEXTURE_ID) {
+    throw new Error(
+      `photo-tips: default dab image id "${id}" is not the Photo spray default "${PHOTO_SPRAY_DEFAULT_TEXTURE_ID}"`,
+    )
+  }
+  const raw = atob(b64)
+  const mask = new Uint8Array(raw.length)
+  for (let i = 0; i < raw.length; i += 1) mask[i] = raw.charCodeAt(i)
+  if (mask.length !== TIP_MASK_BYTES) {
+    throw new Error(
+      `photo-tips: default dab image "${id}" decoded to ${mask.length} bytes (expected ${TIP_MASK_BYTES})`,
+    )
+  }
+  return { id, mask }
+}
+
+/** quick 261229-m9x: register the travelled Photo spray default mask BEFORE
+ *  the first stroke. No asset, no call — every other scenario stays
+ *  byte-identical. The registry's boolean is the whole contract: false is a
+ *  loud throw, never a silently procedural capture. */
+function registerSprayDefaultProbeMask(): void {
+  const spray = readSprayDefaultMask()
+  if (spray === null) return
+  if (!registerMask(spray.id, spray.mask)) {
+    throw new Error(
+      `photo-tips: registerMask refused the default dab image "${spray.id}" (expected ${TIP_MASK_BYTES} bytes)`,
+    )
+  }
+}
+
 /**
  * 64-29: the band metric over one across profile — the same stations the line
  * census uses (`lineProfileSet`'s offsets and `across.dark`). Runs of
@@ -12783,6 +12831,9 @@ async function run(
   // quick 261206-bz1: the bundled-mask arm rides the same pre-stroke window;
   // no bundle travelled means no call, so the 64-29 path stays byte-identical.
   registerBundledProbeTip()
+  // quick 261229-m9x: the Photo spray default dab image (wc/default-oil-large)
+  // rides the same pre-stroke window; absent means no call.
+  registerSprayDefaultProbeMask()
 
   // The tap must see the adapter's engine and only the adapter's engine:
   // the canary above already constructed and destroyed its own.
@@ -17758,6 +17809,13 @@ async function run(
     if (scenario === 'photo-tips') {
       // Pin the Pressure-size addition to 0, exactly like the blender scene.
       engine.setSolidTuning({ pressureSize: 0 })
+      // quick 261229-m9x: the Photo spray default dab image must be registered
+      // (run.mjs ships wc/default-oil-large through the page query), otherwise
+      // the bridge would silently fall back to the procedural tip and this
+      // capture would photograph the wrong dab image.
+      if (resolveMask(PHOTO_SPRAY_DEFAULT_TEXTURE_ID) === null) {
+        throw new Error('photo-tips: the Photo spray dab image is not registered')
+      }
       // The shipped Medium record's shape the color-stops scene mirrors
       // (Refill 0, Load 100, Dry 70 — the acrylic record the Studio opens
       // on). The Load/Dry pair matters here: each tip runs a FULL carrier
@@ -17821,15 +17879,18 @@ async function run(
       }
       // Thresholds re-derived from the measured capture at ~half the measured
       // evidence (the 261227-ctf / 261227-e2b / 261227-ikj precedent); never
-      // loosened to pass. Measured: left red share 0.9886 (min 0.49), right
-      // blue share 0.8991 (min 0.45), left colour sum 7149.39 (min 3500),
-      // right colour sum 42063.55 (min 21000), far-blank sums 0 (max 1e-6).
+      // loosened to pass. Re-derived again in quick 261229-m9x after the
+      // Photo spray default dab image (wc/default-oil-large) attached — the
+      // dab-image look changed. Measured: left red share 0.9872 (min 0.49),
+      // right blue share 0.9095 (min 0.45), left colour sum 4774.06 (min
+      // 2380), right colour sum 27169.78 (min 13580), far-blank sums 0 (max
+      // 1e-6).
       const thresholds = {
         fieldZeroMax: 0.000001,
         leftRedShareMin: 0.49,
         rightBlueShareMin: 0.45,
-        leftColourMin: 3500,
-        rightColourMin: 21000,
+        leftColourMin: 2380,
+        rightColourMin: 13580,
       }
       const photoTipsRegion = (rect: EdgeRect) => {
         const sums = blenderRectSums(engine, sheet, rect)
@@ -18063,11 +18124,119 @@ async function run(
           perStampMs: arm.dabs > 0 ? round4(arm.ms / arm.dabs) : 0,
         })
       }
-      dabEngine.bristleTravel = bristleTravelOriginal
       const rowPerf = {
         cases: perfCases,
         pass: perfCases.every((entry) => entry.callCountOk && entry.dabs > 0),
       }
+      // Row (e) — jitter (quick 261229-m9x): the optional rotationJitter /
+      // opacityJitter bag fields. Deterministic equalities ONLY (no wall-clock
+      // bar): each present field changes the digest against the neutral base,
+      // the two-fields bag is stable across two fresh runs and its adapter
+      // replay equals the live arm, a field present at 0 still draws (differs
+      // from absent), the neutral 3-field bag keeps the fu7 draw order (the
+      // base arm equals the colour-position arm), and every arm keeps the
+      // deterministic call count: tipColors length === source calls, equal
+      // across arms. Digests and right-band colour sums are recorded evidence.
+      const jitterArms: Array<{
+        arm: string
+        digest: string
+        sourceCalls: number
+        tipColorsLength: number
+        dabs: number
+        ms: number
+        rightColour: number
+        callsMatchLength: boolean
+      }> = []
+      const recordJitterArm = (name: string, bag: AquarellePhotoTips) => {
+        const arm = runLiveArm(bag)
+        jitterArms.push({
+          arm: name,
+          digest: arm.digest,
+          sourceCalls: arm.sourceCalls,
+          tipColorsLength: arm.tipColors.length,
+          dabs: arm.dabs,
+          ms: arm.ms,
+          rightColour: round2(photoTipsRegion(right).sums.colour),
+          callsMatchLength: arm.tipColors.length === arm.sourceCalls,
+        })
+        return arm
+      }
+      const jitterBaseArm = recordJitterArm('base', photoTipsBag)
+      const jitterRotationArm = recordJitterArm('rotationJitter 1', {
+        ...photoTipsBag,
+        rotationJitter: 1,
+      })
+      const jitterOpacityArm = recordJitterArm('opacityJitter 1', {
+        ...photoTipsBag,
+        opacityJitter: 1,
+      })
+      const jitterBothBag: AquarellePhotoTips = {
+        ...photoTipsBag,
+        rotationJitter: 1,
+        opacityJitter: 1,
+      }
+      const jitterBothA = recordJitterArm('both (run 1)', jitterBothBag)
+      const jitterBothB = recordJitterArm('both (run 2)', jitterBothBag)
+      const jitterZeroRotationArm = recordJitterArm('rotationJitter 0', {
+        ...photoTipsBag,
+        rotationJitter: 0,
+      })
+      const jitterZeroOpacityArm = recordJitterArm('opacityJitter 0', {
+        ...photoTipsBag,
+        opacityJitter: 0,
+      })
+      const jitterBothEntry: ScriptEntry = blenderEntry({
+        points: photoTipsPoints,
+        color: BLENDER_MIX_RED,
+        tool: 'brush',
+        params: photoTipsParams,
+        mutationId: photoTipsMut,
+        photoTips: jitterBothBag,
+        tipColors: jitterBothA.tipColors,
+      })
+      freshSheet()
+      adapter.applyStroke(makeStroke(jitterBothEntry))
+      settleAll()
+      const jitterBothReplayDigest = liveDigest()
+      const jitterBaseDigest = jitterBaseArm.digest
+      const jitterCallCountsEqual = jitterArms.every(
+        (entry) => entry.sourceCalls === jitterBaseArm.sourceCalls,
+      )
+      const jitterCallsMatchLength = jitterArms.every((entry) => entry.callsMatchLength)
+      const rowJitter = {
+        baseDigest: jitterBaseDigest,
+        colourArmDigest: liveArm.digest,
+        baseStable: jitterBaseDigest === liveArm.digest,
+        rotationDigest: jitterRotationArm.digest,
+        opacityDigest: jitterOpacityArm.digest,
+        bothDigestA: jitterBothA.digest,
+        bothDigestB: jitterBothB.digest,
+        zeroRotationDigest: jitterZeroRotationArm.digest,
+        zeroOpacityDigest: jitterZeroOpacityArm.digest,
+        bothReplayDigest: jitterBothReplayDigest,
+        rotationDiffers: jitterRotationArm.digest !== jitterBaseDigest,
+        opacityDiffers: jitterOpacityArm.digest !== jitterBaseDigest,
+        bothDiffers: jitterBothA.digest !== jitterBaseDigest,
+        bothStable: jitterBothA.digest === jitterBothB.digest,
+        bothReplayEquals: jitterBothReplayDigest === jitterBothA.digest,
+        zeroRotationDiffers: jitterZeroRotationArm.digest !== jitterBaseDigest,
+        zeroOpacityDiffers: jitterZeroOpacityArm.digest !== jitterBaseDigest,
+        callCountsEqual: jitterCallCountsEqual,
+        callsMatchLength: jitterCallsMatchLength,
+        arms: jitterArms,
+        pass:
+          jitterBaseDigest === liveArm.digest &&
+          jitterRotationArm.digest !== jitterBaseDigest &&
+          jitterOpacityArm.digest !== jitterBaseDigest &&
+          jitterBothA.digest !== jitterBaseDigest &&
+          jitterBothA.digest === jitterBothB.digest &&
+          jitterBothReplayDigest === jitterBothA.digest &&
+          jitterZeroRotationArm.digest !== jitterBaseDigest &&
+          jitterZeroOpacityArm.digest !== jitterBaseDigest &&
+          jitterCallCountsEqual &&
+          jitterCallsMatchLength,
+      }
+      dabEngine.bristleTravel = bristleTravelOriginal
       photoTipsCapture = {
         brush: BLENDER_SCENE_BRUSH,
         thresholds,
@@ -18076,9 +18245,14 @@ async function run(
           replayDigest: rowReplayDigest,
           liveVsReplay: rowLiveVsReplay,
           perf: rowPerf,
+          jitter: rowJitter,
         },
         pass:
-          rowColourPosition.pass && rowReplayDigest.pass && rowLiveVsReplay.pass && rowPerf.pass,
+          rowColourPosition.pass &&
+          rowReplayDigest.pass &&
+          rowLiveVsReplay.pass &&
+          rowPerf.pass &&
+          rowJitter.pass,
       }
     }
     // 2026-12-07: the Render tab's sampler rows, applied BEFORE the paint so

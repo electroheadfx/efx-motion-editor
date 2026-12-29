@@ -1135,6 +1135,31 @@ describe('photoTips + tipColors on the script engine slot (261229-fu7)', () => {
     expect(schema.describePersistedRotoScriptRefusal!(value)).toBeNull();
   });
 
+  it('accepts optional rotationJitter/opacityJitter 0 and 1 and preserves them through parse', async () => {
+    const schema = await loadSchema();
+    const fiveFieldBag = { count: 5, spread: 0.5, sizeJitter: 0.4, rotationJitter: 1, opacityJitter: 0 };
+    const value = schema.serializeAquarelleRotoScript!(aquarelleInput({
+      events: [tippedEvent(fiveFieldBag, GOOD_COLORS)],
+    }));
+    const parsed = schema.parseRotoScript!(value);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    const runtime = schema.persistedRotoScriptToRuntime!(parsed.document);
+    expect(runtime.aquarelleEvents![0].engine.photoTips).toEqual(fiveFieldBag);
+    expect(schema.isPersistedRotoScriptAquarelleV1!(value)).toBe(true);
+    expect(schema.describePersistedRotoScriptRefusal!(value)).toBeNull();
+
+    const zeroBag = { count: 3, spread: 0.25, sizeJitter: 0.75, rotationJitter: 0, opacityJitter: 1 };
+    const zeroValue = schema.serializeAquarelleRotoScript!(aquarelleInput({
+      events: [tippedEvent(zeroBag, GOOD_COLORS)],
+    }));
+    const zeroParsed = schema.parseRotoScript!(zeroValue);
+    expect(zeroParsed.ok).toBe(true);
+    if (!zeroParsed.ok) return;
+    const zeroRuntime = schema.persistedRotoScriptToRuntime!(zeroParsed.document);
+    expect(zeroRuntime.aquarelleEvents![0].engine.photoTips).toEqual(zeroBag);
+  });
+
   it('absence still parses and stays absent', async () => {
     const schema = await loadSchema();
     const value = schema.serializeAquarelleRotoScript!(aquarelleInput({
@@ -1165,6 +1190,14 @@ describe('photoTips + tipColors on the script engine slot (261229-fu7)', () => {
       { label: 'spread -0.1', photoTips: { count: 5, spread: -0.1, sizeJitter: 0.4 } },
       { label: 'sizeJitter -0.1', photoTips: { count: 5, spread: 0.5, sizeJitter: -0.1 } },
       { label: 'sizeJitter 1.1', photoTips: { count: 5, spread: 0.5, sizeJitter: 1.1 } },
+      { label: 'rotationJitter NaN', photoTips: { count: 5, spread: 0.5, sizeJitter: 0.4, rotationJitter: Number.NaN } },
+      { label: 'rotationJitter -0.1', photoTips: { count: 5, spread: 0.5, sizeJitter: 0.4, rotationJitter: -0.1 } },
+      { label: 'rotationJitter 1.1', photoTips: { count: 5, spread: 0.5, sizeJitter: 0.4, rotationJitter: 1.1 } },
+      { label: 'rotationJitter non-number', photoTips: { count: 5, spread: 0.5, sizeJitter: 0.4, rotationJitter: '0.5' } },
+      { label: 'opacityJitter NaN', photoTips: { count: 5, spread: 0.5, sizeJitter: 0.4, opacityJitter: Number.NaN } },
+      { label: 'opacityJitter -0.1', photoTips: { count: 5, spread: 0.5, sizeJitter: 0.4, opacityJitter: -0.1 } },
+      { label: 'opacityJitter 1.1', photoTips: { count: 5, spread: 0.5, sizeJitter: 0.4, opacityJitter: 1.1 } },
+      { label: 'opacityJitter non-number', photoTips: { count: 5, spread: 0.5, sizeJitter: 0.4, opacityJitter: null } },
       { label: 'null bag', photoTips: null },
       { label: 'array bag', photoTips: [] },
       { label: 'empty tipColors', tipColors: [] },
@@ -1209,6 +1242,21 @@ describe('photoTips + tipColors on the script engine slot (261229-fu7)', () => {
       {
         label: 'sizeJitter out of range',
         photoTips: { count: 5, spread: 0.5, sizeJitter: -0.1 },
+        expected: 'stroke 0: engine.photoTips',
+      },
+      {
+        label: 'rotationJitter out of range',
+        photoTips: { count: 5, spread: 0.5, sizeJitter: 0.4, rotationJitter: 1.1 },
+        expected: 'stroke 0: engine.photoTips',
+      },
+      {
+        label: 'opacityJitter NaN',
+        photoTips: { count: 5, spread: 0.5, sizeJitter: 0.4, opacityJitter: Number.NaN },
+        expected: 'stroke 0: engine.photoTips',
+      },
+      {
+        label: 'opacityJitter non-number',
+        photoTips: { count: 5, spread: 0.5, sizeJitter: 0.4, opacityJitter: '0.5' },
         expected: 'stroke 0: engine.photoTips',
       },
       { label: 'bad colour', tipColors: ['red'], expected: 'stroke 0: engine.tipColors' },

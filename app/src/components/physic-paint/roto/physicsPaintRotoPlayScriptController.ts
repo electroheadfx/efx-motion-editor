@@ -38,7 +38,7 @@ import type { EngineAdapter, StudioStroke } from '@efxlab/efx-paint-host';
 // runtime module is still imported lazily inside createDefaultAquarelleAdapter.
 import type { LightSettings, SheetSnapshot, SolidTuning } from '@efxlab/efx-watercolor';
 import type { AquarelleStrokePayload } from '@efxlab/efx-watercolor/payload';
-import { isAquarelleDryEvent, toStudioStroke, type AquarelleDryEvent, type AquarellePayloadEvent, type AquarellePhotoEvent, type AquarellePhotoSourcePlacement, type AquarelleStroke } from '@efxlab/efx-watercolor/payload';
+import { copyPhotoTips, isAquarelleDryEvent, toStudioStroke, type AquarelleDryEvent, type AquarellePayloadEvent, type AquarellePhotoEvent, type AquarellePhotoSourcePlacement, type AquarelleStroke } from '@efxlab/efx-watercolor/payload';
 import { getRecordedAquarelleDryEvents, getRecordedAquarellePayload, getRecordedAquarellePhotoEvents, getRecordedAquarelleStroke, isAquarelleStrokeDeleted } from '../view/aquarelleRecordState';
 import { aquarellePhotoRevealOpacity } from '../view/aquarelleAutoColor';
 import { applyPhotoRevealOpacity, resolvePhotoReferencePlacementAt } from '../view/aquarellePhotoSource';
@@ -4673,7 +4673,7 @@ function aquarelleEventsFromScript(script: RotoPaintScript): AquarellePayloadEve
       stored.tipColors !== undefined &&
       stored.tipColors.length > 0 &&
       stored.tool !== 'lift'
-        ? { count: stored.photoTips.count, spread: stored.photoTips.spread, sizeJitter: stored.photoTips.sizeJitter }
+        ? copyPhotoTips(stored.photoTips)
         : undefined;
     const tipColours =
       photoTipsBag !== undefined && stored?.tipColors !== undefined ? [...stored.tipColors] : undefined;

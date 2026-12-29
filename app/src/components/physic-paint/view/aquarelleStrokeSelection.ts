@@ -23,6 +23,7 @@ import {
   type AquarelleToolOverrides,
 } from '@efxlab/efx-watercolor/brushes';
 import {
+  copyPhotoTips,
   isAquarelleDryEvent,
   isAquarellePhotoEvent,
   resolveAquarelleCurveMode,
@@ -1197,7 +1198,7 @@ export function cloneAquarelleStrokeForDuplicate(
     stroke.tipColors !== undefined &&
     stroke.tipColors.length > 0 &&
     stroke.tool !== 'lift'
-      ? { count: stroke.photoTips.count, spread: stroke.photoTips.spread, sizeJitter: stroke.photoTips.sizeJitter }
+      ? copyPhotoTips(stroke.photoTips)
       : undefined;
   const tipColours =
     photoTipsBag !== undefined && stroke.tipColors !== undefined ? [...stroke.tipColors] : undefined;

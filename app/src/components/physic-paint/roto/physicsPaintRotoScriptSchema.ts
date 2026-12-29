@@ -1020,6 +1020,12 @@ function isValidPhotoTips(value: unknown): boolean {
   if (count < PHOTO_TIPS_COUNT_MIN || count > PHOTO_TIPS_COUNT_MAX) return false;
   if (typeof spread !== 'number' || !Number.isFinite(spread) || spread < 0 || spread > 1) return false;
   if (typeof sizeJitter !== 'number' || !Number.isFinite(sizeJitter) || sizeJitter < 0 || sizeJitter > 1) return false;
+  // 261229-m9x: the optional rotation/opacity jitters — undefined is valid,
+  // otherwise a finite number within 0..1 (absent stays absent).
+  for (const optional of [value.rotationJitter, value.opacityJitter]) {
+    if (optional === undefined) continue;
+    if (typeof optional !== 'number' || !Number.isFinite(optional) || optional < 0 || optional > 1) return false;
+  }
   return true;
 }
 function isValidTipColors(value: unknown): boolean {

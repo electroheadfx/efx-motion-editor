@@ -1677,8 +1677,8 @@ button.destructive {
 }
 
 .physics-paint-icon-button.physics-paint-auto-color-button.is-photo-spray:hover:not(:disabled) {
-  color: #c4b5fd;
-  border-color: #c4b5fd;
+  color: #c084fc;
+  border-color: #c084fc;
 }
 
 .physics-paint-auto-color-menu {

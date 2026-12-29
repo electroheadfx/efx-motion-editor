@@ -476,15 +476,16 @@ describe('JSON baseline codec', () => {
 describe('AQTL packed binary codec', () => {
   it('pins the magic/version constants', () => {
     expect(SCRIPT_TIMELINE_BINARY_MAGIC).toBe('AQTL');
-    // quick 261229-fu7: AQTL v17 is the one encoded version (appends the
-    // per-stroke photoTips + tipColors pair marker after photoFluid); v16
+    // quick 261229-m9x: AQTL v18 is the one encoded version (adds the optional
+    // rotationJitter/opacityJitter flags byte inside the per-stroke photoTips
+    // pair after sizeJitter); v17 (jitter-less pair, quick 261229-fu7), v16
     // (photo-tips-less, with the photoFluid presence byte), v15
     // (photo-fluid-less, with tool code 5), v14 (tool-code-5-less), v13
     // (color-stops-less), v12 (pressure-size-less), v11 (saturation-less),
     // v10 (grade-less), v9 (relief-depth-less), v8 (blend-mode-less), v7
     // (photo-less), v6 (offset-less), v5 (tip-marker-less), v4 (hidden-less)
     // and v3 (rotation-less) are read, and v1/v2 are refused below.
-    expect(SCRIPT_TIMELINE_BINARY_VERSION).toBe(17);
+    expect(SCRIPT_TIMELINE_BINARY_VERSION).toBe(18);
     expect(POINT_UV_STEP).toBeCloseTo(1 / 65535, 12);
     expect(POINT_DEGREE_STEP).toBeCloseTo(0.02, 12);
   });
@@ -1246,7 +1247,7 @@ describe('AQTL fail-closed validation', () => {
       upgraded.byteOffset,
       upgraded.byteLength,
     );
-    expect(upgradedView.getUint16(4, true)).toBe(17);
+    expect(upgradedView.getUint16(4, true)).toBe(18);
     expect(upgraded).toEqual(MINIMAL_BYTES);
   });
 
@@ -1433,7 +1434,7 @@ describe('AQTL v5 hidden-stroke marker (quick 261130-rvr)', () => {
       upgraded.byteOffset,
       upgraded.byteLength,
     );
-    expect(upgradedView.getUint16(4, true)).toBe(17);
+    expect(upgradedView.getUint16(4, true)).toBe(18);
     expect(upgraded).toEqual(MINIMAL_BYTES);
   });
 
@@ -1551,7 +1552,7 @@ describe('AQTL v6 tipStrokeAnchored marker (quick 261203-h8x)', () => {
       upgraded.byteOffset,
       upgraded.byteLength,
     );
-    expect(upgradedView.getUint16(4, true)).toBe(17);
+    expect(upgradedView.getUint16(4, true)).toBe(18);
     expect(upgraded).toEqual(MINIMAL_BYTES);
   });
 
@@ -1593,7 +1594,7 @@ describe('AQTL v6 tipStrokeAnchored marker (quick 261203-h8x)', () => {
       upgraded.byteOffset,
       upgraded.byteLength,
     );
-    expect(upgradedView.getUint16(4, true)).toBe(17);
+    expect(upgradedView.getUint16(4, true)).toBe(18);
     expect(upgraded).toEqual(MINIMAL_BYTES);
   });
 });
@@ -1636,7 +1637,7 @@ describe('AQTL v13 solidPressureSize marker (pressure-size-rerender)', () => {
       upgraded.byteOffset,
       upgraded.byteLength,
     );
-    expect(upgradedView.getUint16(4, true)).toBe(17);
+    expect(upgradedView.getUint16(4, true)).toBe(18);
     expect(upgraded).toEqual(MINIMAL_BYTES);
   });
 });
@@ -1971,7 +1972,7 @@ describe('2026-12-28 UAT round 4 photoFluid marker (v16)', () => {
       upgraded.byteOffset,
       upgraded.byteLength,
     );
-    expect(upgradedView.getUint16(4, true)).toBe(17);
+    expect(upgradedView.getUint16(4, true)).toBe(18);
     expect(upgraded).toEqual(MINIMAL_BYTES);
   });
 });

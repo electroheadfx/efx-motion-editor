@@ -1,37 +1,99 @@
-# Photo tips — the per-stroke photoTips bag + tipColors series (quick 261229-fu7)
+# Photo spray — the per-stroke photoTips bag + tipColors series (quick 261229-fu7 / 261229-m9x)
 
-The Medium-side companion to Auto-color: a photo-tips stroke scatters each dab
+The Medium-side companion to Auto-color: a Photo spray stroke scatters each dab
 into `count` projected tips whose pigment follows the Photo source where each
-tip lands. Session-only paint control, default OFF — the shipped Medium is
-untouched until the artist turns it on (neutral identity, below).
+tip lands, with optional rotation and opacity jitter (quick 261229-m9x). Photo
+spray is a paint COLOUR MODE (session-only, never persisted) — the shipped
+Medium is untouched until the artist turns it on (neutral identity, below).
+
+## The colour mode (quick 261229-m9x)
+
+`view/aquarelleAutoColor.ts` owns the three exclusive colour modes:
+
+- Signals: `aquarelleAutoColorEnabled` (persisted), `aquarellePhotoRevealEnabled`
+  (session-only) and `aquarellePhotoSprayEnabled` (session-only, NEVER
+  persisted — `persistAquarelleAutoColor` keeps exactly the five stored keys
+  `enabled`, `gridPx`, `source`, `resamplePx`, `photoRevealOpacity`).
+- `aquarelleColorMode(): 'photo' | 'spray' | 'auto' | 'normal'` — precedence
+  **reveal > spray > auto** (`photo` wins when reveal is ON, then `spray`,
+  then `auto`, else `normal`).
+- Exclusivity: Auto-color ON clears reveal and spray (before the
+  compare-then-write early return); entering reveal clears spray ONLY (never
+  writes stored Auto-color state); entering spray clears reveal and turns
+  Auto-color OFF (+ persists once when it was ON); a manual colour pick
+  (`deactivateAquarelleAutoColorForManualPick`) leaves reveal and spray too.
+- Bare R (`cycleAquarelleColorMode`): normal -> photo reveal -> Auto-color ->
+  Photo spray -> normal. Entering Auto-color persists; leaving Auto-color to
+  spray clears it and persists (the spray setter persists the auto-OFF once);
+  entering reveal and leaving spray never persist.
+- **Three-tab Auto-color dropdown** (`view/PhysicsPaintAutoColorButton.tsx`):
+  tablist row Auto color | Photo reveal | Photo spray; the trigger click only
+  opens/closes the menu (never changes the paint colour mode — artist fix
+  2026-12-28). Selecting Photo spray arms the session-only mode; the Photo
+  spray tab is native-disabled when `aquarellePhotoTipsAvailable` is false,
+  the Lift tool is active or the selected tip is not one of the 8 Medium
+  surface responses (`isSurfaceBristleResponseId`). The trigger cue carries
+  `is-photo-spray` and the title `Photo spray on — press R or pick Auto color
+  to paint again`.
+- **Reference-photo availability** (`aquarellePhotoTipsAvailable`,
+  `view/aquarelleRecordState.ts`): true when the key has a PAINTED photo
+  placement (`listPhotoObjectRows(currentFrame).length > 0`) OR a
+  frame-resolved Photo Reference placement
+  (`resolvePhotoReferencePlacementAt(layerId, currentFrame, projectCanvasWidth)
+  !== null`). The Studio rightPanel memo echoes it (guarded compare-then-write).
+  Without a photo the bag, the live brush binding, the snapshot gate and the
+  press seam all drop to the neutral single-tip path — no silent single-colour
+  tips.
 
 ## The bag (payload)
 
-`AquarellePhotoTips { count; spread; sizeJitter }` rides the opaque stroke
-payload `engine` slot beside `tipOffset` / `solidPressureSize` / `colorStops`
+`AquarellePhotoTips { count; spread; sizeJitter; rotationJitter?; opacityJitter? }`
+rides the opaque stroke payload `engine` slot beside `tipOffset` /
+`solidPressureSize` / `colorStops`
 (`packages/efx-watercolor/src/payload/toStudioStroke.ts`):
 
 - `count`: integer 2..8 tips per dab (`PHOTO_TIPS_COUNT_MIN = 2`,
-  `PHOTO_TIPS_COUNT_MAX = 8`).
+  `PHOTO_TIPS_COUNT_MAX = 8`). UI label: Dabs.
 - `spread`: finite 0..1 — the scatter-disc radius as a fraction of the dab
   radius `r` (isotropic disc, radius `spread x r` around the dab centre).
 - `sizeJitter`: finite 0..1 — per-tip radius shrink, `r x (1 - sizeJitter x u)`.
+- `rotationJitter?` (quick 261229-m9x): optional; `undefined` (absent) is
+  valid, otherwise a finite number within 0..1 inclusive. Absent = 0 for old
+  records; a PRESENT 0 still consumes its rng draw (it differs from absent).
+- `opacityJitter?` (quick 261229-m9x): the same optional law.
 - `tipColors`: the paired record series — one strict `#rrggbb` hex per emitted
   tip, 1..`PHOTO_TIPS_MAX_COLORS` (4096) entries, present iff `photoTips` is
   present (all-or-nothing pair; the codec refuses a one-sided pair).
+- `copyPhotoTips` preserves absent optional keys (a 3-field bag stays
+  3-field — no key invented); the carriers (selection, Roto duplicate, Play
+  Script controller) copy the bag through it.
 - Gates: written only for the 8 Medium surface responses
   (`isSurfaceBristleResponse` / `isSurfaceBristleResponseId` — the same
   `SURFACE_BRISTLE_RESPONSE_IDS` set the shared engine routes), non-lift,
-  toggle ON. Lift drops both keys; absent stays absent (no key invented).
+  `aquarelleColorMode() === 'spray'` AND `aquarellePhotoTipsAvailable`. Lift
+  drops both keys; absent stays absent (no key invented). The snapshot always
+  records the five-field bag (`count`, `spread`, `sizeJitter`, `rotationJitter`,
+  `opacityJitter`).
 
 Validation is fail-closed at all three boundaries, with fresh clone copies:
 the payload codec (`packages/efx-watercolor/src/payload/codec.ts`,
 `isValidPhotoTips` / `isValidTipColors`), the Roto script schema
-(`roto/physicsPaintRotoScriptSchema.ts`), and AQTL v17
-(`performance/scriptTimelineCodec.ts` — one pair presence byte after
-`photoFluid`; writer fail-closed before a byte is written, reader
-truncation-guarded against a colour table that runs past the body; a v16 body
-decodes with both fields absent and upgrades on re-encode).
+(`roto/physicsPaintRotoScriptSchema.ts`, optional fields validated as
+undefined-or-finite 0..1 at parse and capture), and **AQTL v18**
+(`performance/scriptTimelineCodec.ts`):
+
+- One pair presence byte after `photoFluid` (offset 82 in the minimal stroke).
+- Inside the pair after `sizeJitter` (offset 92..99): a **flags byte**
+  (offset 100) — bit0 `rotationJitter` present, bit1 `opacityJitter` present,
+  bits 2..7 must be 0 — then the optional f64s in order rotation (101..108)
+  then opacity (109..116), then the colour count (u16) and the colour table.
+  A no-optional pair writes only the presence byte, the count/spread/sizeJitter,
+  the flags byte 0, then the colour table (the old 19 bytes + 1 flag byte).
+- Writer fail-closed BEFORE any byte: non-finite / out-of-range optional
+  fields are refused (`invalid-value`). Reader refuses unknown flag bits
+  (`(flags & ~3) !== 0`) and non-finite / out-of-range optional f64s.
+  `SCRIPT_TIMELINE_BINARY_VERSION = 18`; READ_VERSIONS 3..18. A v17 body
+  (no flags byte) decodes with both fields absent and re-encodes as v18.
 
 ## The projected dab law (Engine.ts)
 
@@ -39,19 +101,29 @@ Inside `eachDab`, the per-dab prelude (`bristleTravel`, `tipOffsetDabAllowed`)
 stays ONCE per dab — the tip list shares this dab's travel record
 (`travel`, `travelPx`, `alongPx`):
 
-- Bag absent → the shipped single tip `{ dx, dy, r: dr }` with **zero** rng
-  draws (the neutral path is byte-identical; every existing record and probe
-  baseline unchanged).
-- Bag present → `count` tips, each with three seeded rng draws:
+- Bag absent -> the shipped single tip `{ dx, dy, r: dr, angle, bodyAlpha }`
+  with **zero** rng draws (the neutral path is byte-identical; every existing
+  record and probe baseline unchanged).
+- Bag present -> `count` tips, each with three seeded fu7 rng draws:
   `a = frame + rng() * 2π` (angle), `m = sqrt(rng()) * spread * dr` (radius,
   uniform in the disc), `tr = dr * (1 - sizeJitter * rng())` (radius shrink,
   never bigger than `r`). `frame = s.azimuth ?? this.tipStrokeAngle` — pen
   tilt azimuth when reported, the stable tip heading otherwise. Landing is
   aspect-corrected: `x = dx + cos(a) * m / aspect`, `y = dy + sin(a) * m`
   (`aspect = dw / dh`).
-- Each tip runs a **full Medium dab** at its own `(x, y, r)` with the dab's
-  angle: `carrierPass(tip.x, tip.y, tip.r, ...)` → `bristleInk(...)` →
-  relief/ridge → `brushWet`. The stamp protection rect (`coverRect`) grows by
+- **Presence-gated jitter draws** (quick 261229-m9x): AFTER the three fu7
+  draws, `rotU = rotationJitter !== undefined ? rng() : 0` then
+  `opU = opacityJitter !== undefined ? rng() : 0`. Only a PRESENT field draws
+  (`!== undefined`) — a 3-field bag keeps the fu7 draw order byte-identical;
+  a present 0 still consumes its draw.
+  - Rotation: `tipAngle = angle + (rotU - 0.5) * Math.PI * 2 * (rotationJitter ?? 0)`
+    — added to the dab's angle, never the shared dab.
+  - Opacity: `tipBodyAlpha = bristleBodyAlpha * (1 - (opacityJitter ?? 0) * opU)`
+    — the tip's `bodyAlpha` feeds `bristleInk` and `uCoverTarget`.
+- Each tip runs a **full Medium dab** at its own `(x, y, r, angle, bodyAlpha)`:
+  `carrierPass(tip.x, tip.y, tip.r, tip.angle, ...)` -> `bristleInk(...)` ->
+  relief/ridge -> `brushWet`. Rotation and opacity jitter ride the tip record,
+  never the shared dab. The stamp protection rect (`coverRect`) grows by
   `photoTips.spread` so the far tip is covered (zero when the bag is absent).
 - Per-tip pigment: `this.pigment = basePigment; hex = b.photoTips !== undefined
   && this.tipColorSource !== null ? this.tipColorSource(tip.x, tip.y) : null;
@@ -69,21 +141,47 @@ probe scene mirrors the shipped Medium record's tank shape (`load: 100`,
 `dry: 70`, `refill: 0`) — the canonical Load 50 / Dry 50 ran dry before the
 stroke's right half (see the probe section).
 
+## The default dab image (quick 261229-m9x)
+
+When a Photo spray stroke has NO texture chip selected, `brushBridge.ts`
+(`resolveStrokeBrush`) attaches the internal Built-in mask `wc/default-oil-large`
+(Oil Large, generated from `SPECS/v2.2.1/1_LARGE_800x800_tip.png` into
+`app/src/assets/brush-tips/oil-large.mask`, 512x512 R8 = 262144 bytes, manifest
+entry `{ id: "wc/default-oil-large", name: "Oil Large", file: "oil-large.mask" }`):
+
+- Attach gate: `photoTips !== undefined` AND the brush is a surface response
+  (`isSurfaceBristleResponse(base)`) AND `textureId` is null / empty. An
+  explicit texture chip wins.
+- `resolveMask(PHOTO_SPRAY_DEFAULT_TEXTURE_ID)` supplies the bytes — an
+  unregistered default leaves the procedural tip (no crash). No bag -> no
+  default; non-surface -> no default.
+- The brush carries `textureId = PHOTO_SPRAY_DEFAULT_TEXTURE_ID` and
+  `textureRotation = 0` (the GPU tip cache keys on the resolved id, exactly
+  like a picked chip).
+- A mask whose length differs from `TIP_MASK_BYTES` (262144) is refused by
+  `resolveMask`.
+- **Deliberate clean break**: an old fu7 Photo tips record (3-field bag, no
+  texture chip) now picks up the oil-large default mask on reload — its look
+  changes; a 3-field bag still draws in the fu7 order (no extra rng draw).
+
 ## The tip colour source seam (live vs replay)
 
 `Engine.setTipColorSource(source | null)` is the ONE seam both arms install
-(`tipColorSource` is `null` by default → every tip keeps the base pigment):
+(`tipColorSource` is `null` by default -> every tip keeps the base pigment):
 
 - **Live** (layer wrapper, `engine/AquarelleCanvasLayer.tsx`): the press seam
   `handleAquarellePhotoTipsPress` (on the stack pointerdown capture, beside
-  `onAutoColorSample`, non-consuming) pushes the photo sampler through
+  `onAutoColorSample`, non-consuming; returns with a null source when the mode
+  is not `spray`, unavailable, or lift) pushes the photo sampler through
   `pushAquarellePhotoTipSource` (`registerAquarellePhotoTipSourceSink` in
   `view/aquarelleRecordState.ts`). The layer wrapper **flips v**
   (`source(u, 1 - v)` — the engine tip coordinates are document uv y-up, the
   app sampler is y-down) and records one strict lowercase `#rrggbb` per
   emitted tip in emission order (`strokeTipColors.push(resolved)`, a null
   sample falls back to the stroke base colour so replay reproduces the exact
-  pigment). `setTipColorSource(null)` on stroke end.
+  pigment). `setTipColorSource(null)` on stroke end. `applyLiveConfig` binds
+  the five-field photoTips bag only when `aquarelleColorMode() === 'spray'`
+  AND `aquarellePhotoTipsAvailable.value`.
 - **Replay** (`packages/efx-watercolor/src/adapter/engineAdapter.ts`):
   `resolveTipColorFeed(tipColors)` returns a closed iterator over the
   recorded series — reset at `scriptBegin`, one hex per emitted tip, **holds
@@ -95,41 +193,48 @@ stroke's right half (see the probe section).
 - **The recorded pair**: `onStrokeEnd` writes `{ photoTips, tipColors }`
   all-or-nothing (`snap.photoTips !== undefined && tipColors.length > 0`);
   `aquarelleStrokeSelection`, `physicsPaintRotoDuplicateScript` and
-  `physicsPaintRotoPlayScriptController` copy the pair fresh all-or-nothing.
+  `physicsPaintRotoPlayScriptController` copy the pair fresh all-or-nothing
+  through `copyPhotoTips`.
+- **The Photo source** is the Auto-color Photo source sampler
+  (`photoSourceSampler` from `buildAquarellePickSource` — painted placement
+  graded source pixel, else the document reference with the colour grade),
+  one `readImagePixelHex` pixel per tip.
 
-## The Paint-tab Photo tips group
+## The Photo spray panel (Auto-color dropdown)
 
-`view/AquarelleGlobalsPanel.tsx` (`data-testid="aquarelle-param-group-photoTips"`,
-`RuleSectionHeader` "Photo tips"): a session-only group (like
-`aquarelleTipOffset`), shown only for the 8 Medium surface responses
-(`isPhotoTipsGroupVisible` in `view/aquarelleParamVisibility.ts`):
+`view/PhysicsPaintAutoColorButton.tsx` — the Photo spray tab panel
+(`role="tabpanel"`, aria-label "Photo spray options") hosts five
+`SliderStepper` rows, all 0..100 % display / 0..1 state except Dabs:
 
-- Toggle `Photo tips` (`aquarelle-photo-tips-toggle`) — default **OFF**;
-  native-disabled when `photoTipsPhotoAvailable` is false (no photo on the
-  frame: the toggle is greyed; no silent single-colour strokes).
-- `Tips` 2..8 default **5**; `Spread` 0..100 % default **50 %**; `Size jitter`
-  0..100 % default **40 %** — the three sliders are disabled when the toggle
-  is off or no photo is available.
-- State: `aquarellePhotoTips` signal + `setAquarellePhotoTips` (compare-then-
-  write on all four fields; count rounds/clamps 2..8, spread/sizeJitter
-  clamp 0..1, non-finite keeps the current value) in
-  `view/aquarelleRecordState.ts`. Never a medium-record row, never persisted.
-- `photoTipsPhotoAvailable` flows Studio → right panel → WatercolorModuleSection
-  → AquarelleGlobalsPanel + detached modal (`listPhotoObjectRows(currentFrame).length
-  > 0`).
-- The Photo source is the Auto-color Photo source sampler: `photoSourceSampler`
-  from `buildAquarellePickSource` (colour-reference chain — painted placement
-  graded source pixel, else the document reference with the colour grade), one
-  `readImagePixelHex` pixel per tip.
+- Dabs (`count`) 2..8, default **5**.
+- Spread 0..100 %, default **50 %**.
+- Size jitter 0..100 %, default **40 %**.
+- Rotation jitter 0..100 %, default **100 %** (`rotationJitter`).
+- Opacity jitter 0..100 %, default **100 %** (`opacityJitter`).
+
+State: `aquarellePhotoTips` signal (`AquarellePhotoTipsState`, five fields) +
+`setAquarellePhotoTips` (compare-then-write on all five fields; count
+rounds/clamps 2..8, the four jitters clamp 0..1, non-finite keeps the current
+value) in `view/aquarelleRecordState.ts`. Never a medium-record row, never
+persisted. The old Paint-tab Photo tips group (`aquarelle-param-group-photoTips`,
+`isPhotoTipsGroupVisible`) is REMOVED (quick 261229-m9x). Each slider is
+disabled by the component `disabled` or the spray tab gate (`sprayTabDisabled`).
 
 ## The probe scene (`medium-engine` photo-tips)
 
 `packages/efx-watercolor/probe/medium-engine/probe.ts` self-driving scene
 `scenario === 'photo-tips'` (512 sheet, `BLENDER_SCENE_BRUSH`, stroke across
 the two-colour boundary, synthetic photo source `(u) => u < 0.5 ? RED : BLUE`
-in engine uv, bag `{ count: 5, spread: 0.5, sizeJitter: 0.4 }`, params
-`{ ...STROKE_PARAMS, refill: 0, load: 100, dry: 70 }`). Baseline:
-`baselines/photo-tips.json` recorded from `run.mjs --gate photo-tips
+in engine uv, neutral 3-field bag `{ count: 5, spread: 0.5, sizeJitter: 0.4 }`
+— the fu7 path, now stamping the default mask — params `{ ...STROKE_PARAMS,
+refill: 0, load: 100, dry: 70 }`). `run.mjs` ships the Photo spray default dab
+image (`readBundledTipMask('wc/default-oil-large')`, 262144-byte guard) through
+the page query `sprayMaskId` + `sprayMaskB64`; `readSprayDefaultMask` /
+`registerSprayDefaultProbeMask` decode and register it before the first stroke
+(loud throws: half-travelled pair, foreign id, wrong length, refused
+registration), and the scene throws `photo-tips: the Photo spray dab image is
+not registered` when `resolveMask(PHOTO_SPRAY_DEFAULT_TEXTURE_ID) === null`.
+Baseline: `baselines/photo-tips.json` recorded from `run.mjs --gate photo-tips
 --scenario photo-tips` ONLY (`compare.mjs photo-tips` exits 0). Rows:
 
 - `colourPosition` — left band (u < 0.5) red-dominant (redShare >=
@@ -147,33 +252,50 @@ in engine uv, bag `{ count: 5, spread: 0.5, sizeJitter: 0.4 }`, params
 - `perf` — count 2..8 (fresh sheet each): per-stamp ms reported (no wall-clock
   threshold) and the deterministic photo read count `callCount === count x dabs`
   asserted for every count (`callCountOk`).
+- `jitter` (quick 261229-m9x) — the optional rotationJitter / opacityJitter
+  fields, deterministic equalities ONLY (no wall-clock bar): arms `base`
+  (equals the colour-position arm), `rotationJitter 1`, `opacityJitter 1`,
+  `both (run 1)`, `both (run 2)`, `rotationJitter 0`, `opacityJitter 0`;
+  `rotationDiffers`, `opacityDiffers`, `bothDiffers`, `bothStable`,
+  `bothReplayEquals` (adapter replay of the both-fields bag with its
+  recorded tipColors equals the live arm), `zeroRotationDiffers`,
+  `zeroOpacityDiffers`, `callCountsEqual` (every arm's `sourceCalls` equals
+  base), `callsMatchLength` (`tipColors.length === sourceCalls` per arm);
+  digests and right-band colour sums recorded as evidence.
 
 Thresholds live in the capture and are echoed in `harness.test.ts`
 (`fieldZeroMax: 0.000001`, `leftRedShareMin: 0.49`, `rightBlueShareMin: 0.45`,
-`leftColourMin: 3500`, `rightColourMin: 21000` — derived at about half of the
-measured values, never loosened to pass).
+`leftColourMin: 2380`, `rightColourMin: 13580` — re-derived at about half of
+the measured capture after the dab-image look change: left red share 0.9872,
+right blue share 0.9095, left colour sum 4774.06, right colour sum 27169.78;
+never loosened to pass).
 
 ## Neutral identity
 
 Bag absent = zero extra rng draws, no `photoTips` / `tipColors` key on decode,
-the single-tip path unchanged:
-- every existing record and probe baseline stays byte-identical (`blender`,
-  `neutral-identity`, `watercolor-50 --size 1080` unchanged; the baselines git
-  check only allows `photo-tips.json` added).
-- the default toggle is OFF — a Medium paints exactly as before.
+no default dab image without a bag, the single-tip path unchanged:
+- a 3-field bag draws in the fu7 order byte-identical (no optional draw);
+- a bag-absent stroke is byte-identical everywhere (no default mask without a
+  bag) — `blender`, `neutral-identity`, `watercolor-50 --size 1080` baselines
+  stay byte-identical (the baselines git check only allows `photo-tips.json`
+  changed);
+- v17 AQTL bodies still decode (optional fields absent);
+- the default colour mode is normal — a Medium paints exactly as before.
 
 ## Seams and files
 
 | Concern | File |
 | --- | --- |
-| Bag + constants | `packages/efx-watercolor/src/payload/toStudioStroke.ts` (`AquarellePhotoTips`, `PHOTO_TIPS_COUNT_MIN`, `PHOTO_TIPS_COUNT_MAX`, `PHOTO_TIPS_MAX_COLORS`, `toStudioStroke`) |
-| Codec validation | `packages/efx-watercolor/src/payload/codec.ts` (`isValidPhotoTips`, `isValidTipColors`, pair present-iff, fresh clones) |
-| Brush gating | `packages/efx-watercolor/src/playground/brushBridge.ts` (`normalizePhotoTips`, `resolveStrokeBrush` / `buildBrushForStroke`), `brushes.ts` (`Brush.photoTips`) |
-| Projected dab + pigment | `packages/efx-watercolor/src/playground/Engine.ts` (tip loop, `setTipColorSource`, `tipPigmentFor`, `coverRect` spread) |
+| Colour modes + tabs | `app/src/components/physic-paint/view/aquarelleAutoColor.ts` (`aquarellePhotoSprayEnabled`, `setAquarellePhotoSprayEnabled`, `aquarelleColorMode`, `cycleAquarelleColorMode`), `view/PhysicsPaintAutoColorButton.tsx` (three-tab dropdown, Photo spray panel), `physicsPaintStudio.css` (`is-photo-spray` cue) |
+| Bag + constants | `packages/efx-watercolor/src/payload/toStudioStroke.ts` (`AquarellePhotoTips`, `copyPhotoTips`, `PHOTO_TIPS_COUNT_MIN`, `PHOTO_TIPS_COUNT_MAX`, `PHOTO_TIPS_MAX_COLORS`, `PHOTO_SPRAY_DEFAULT_TEXTURE_ID = 'wc/default-oil-large'`, `toStudioStroke`) |
+| Codec validation | `packages/efx-watercolor/src/payload/codec.ts` (`isValidPhotoTips` optional jitter fields, `isValidTipColors`, pair present-iff, fresh clones) |
+| Brush gating + default dab image | `packages/efx-watercolor/src/playground/brushBridge.ts` (`normalizePhotoTips`, default mask attach in `resolveStrokeBrush`), `brushes.ts` (`Brush.photoTips`) |
+| Projected dab + pigment | `packages/efx-watercolor/src/playground/Engine.ts` (tip loop, presence-gated rotation/opacity jitter draws, `setTipColorSource`, `tipPigmentFor`, `coverRect` spread) |
 | Replay feed | `packages/efx-watercolor/src/adapter/engineAdapter.ts` (`resolveTipColorFeed`, configure install/clear) |
-| App state + UI | `app/src/components/physic-paint/view/aquarelleRecordState.ts` (`aquarellePhotoTips`, `setAquarellePhotoTips`, `registerAquarellePhotoTipSourceSink`, `pushAquarellePhotoTipSource`), `AquarelleGlobalsPanel.tsx`, `aquarelleParamVisibility.ts` (`isPhotoTipsGroupVisible`) |
-| Press seam + recording | `app/src/components/physic-paint/PhysicsPaintStudio.tsx` (`handleAquarellePhotoTipsPress`, `photoTipsPhotoAvailable`), `view/PhysicsPaintStudioView.tsx` (`onPhotoTipsPress`), `engine/AquarelleCanvasLayer.tsx` (v flip, `strokeTipColors`, all-or-nothing pair) |
-| Carriers | `app/src/components/physic-paint/view/aquarelleStrokeSelection.ts`, `roto/physicsPaintRotoDuplicateScript.ts`, `roto/physicsPaintRotoPlayScriptController.ts` |
-| Roto + AQTL | `roto/physicsPaintRotoScriptSchema.ts`, `performance/scriptTimelineCodec.ts` (v17) |
-| Probe | `probe/medium-engine/probe.ts`, `run.mjs`, `baselines/photo-tips.json`, `harness.test.ts` (`medium-engine probe — photo-tips scenario`) |
-| Tests | `payload/photoTips.test.ts`, `playground/enginePhotoTips.test.ts`, `adapter/engineAdapter.test.ts`, `view/aquarelleRecordState.photoTipsRecord.test.ts`, `view/AquarelleGlobalsPanel.test.ts`, `view/aquarelleParamVisibility.test.ts`, `view/PhysicsPaintRightPanel.test.ts`, `PhysicsPaintStudio.test.ts`, `roto/physicsPaintRotoScriptSchema.test.ts`, `performance/scriptTimelineCodec.photoTips.test.ts` |
+| App state + UI | `app/src/components/physic-paint/view/aquarelleRecordState.ts` (`aquarellePhotoTips`, `setAquarellePhotoTips`, `aquarellePhotoTipsAvailable`, `registerAquarellePhotoTipSourceSink`, `pushAquarellePhotoTipSource`), `PhysicsPaintAutoColorButton.tsx`, `aquarelleParamVisibility.ts` |
+| Availability + press seam + recording | `app/src/components/physic-paint/PhysicsPaintStudio.tsx` (`handleAquarellePhotoTipsPress`, `photoTipsPhotoAvailable` memo echo), `view/PhysicsPaintStudioView.tsx` (`onPhotoTipsPress`), `engine/AquarelleCanvasLayer.tsx` (v flip, `strokeTipColors`, `applyLiveConfig` five-field bag, all-or-nothing pair) |
+| Carriers | `app/src/components/physic-paint/view/aquarelleStrokeSelection.ts`, `roto/physicsPaintRotoDuplicateScript.ts`, `roto/physicsPaintRotoPlayScriptController.ts` (`copyPhotoTips`) |
+| Roto + AQTL | `roto/physicsPaintRotoScriptSchema.ts`, `performance/scriptTimelineCodec.ts` (v18) |
+| Default dab asset | `app/src/assets/brush-tips/oil-large.mask` (262144 bytes), `manifest.json` (`wc/default-oil-large` "Oil Large"), `scripts/gen-bristle-solid-mask.mjs` |
+| Probe | `probe/medium-engine/probe.ts` (`readSprayDefaultMask`, `registerSprayDefaultProbeMask`, jitter row), `run.mjs` (`sprayMaskId`/`sprayMaskB64`), `baselines/photo-tips.json`, `harness.test.ts` (`medium-engine probe — photo-tips scenario`) |
+| Tests | `payload/photoTips.test.ts`, `playground/brushBridge.test.ts`, `playground/enginePhotoTips.test.ts`, `adapter/engineAdapter.test.ts`, `view/aquarelleAutoColor.test.ts`, `view/PhysicsPaintAutoColorButton.test.ts`, `view/aquarelleRecordState.photoTipsRecord.test.ts`, `view/AquarelleGlobalsPanel.test.ts`, `view/aquarelleParamVisibility.test.ts`, `view/PhysicsPaintRightPanel.test.ts`, `PhysicsPaintStudio.test.ts`, `roto/physicsPaintRotoScriptSchema.test.ts`, `performance/scriptTimelineCodec.photoTips.test.ts` |

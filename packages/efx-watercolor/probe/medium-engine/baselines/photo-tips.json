@@ -6,27 +6,27 @@
   "body": null,
   "light": null,
   "wetMode": 1,
-  "bakeMs": 3376,
-  "renderMs": 32,
+  "bakeMs": 5728,
+  "renderMs": 30,
   "width": 512,
   "height": 512,
-  "digestPaper": "8b63999c",
-  "digestTransparent": "423195eb",
-  "digestWhite": "d18420eb",
-  "digestPigment": "49048205",
+  "digestPaper": "3b9d2354",
+  "digestTransparent": "60c4867c",
+  "digestWhite": "f46dbb85",
+  "digestPigment": "35163704",
   "digestRelief": "6abc9dc5",
   "byteLength": 1048576,
   "opaqueExportMinAlpha": 255,
   "opaqueExportMinAlphaSurface": "paper",
   "visibleAlphaMaxDelta": 0,
-  "visibleAlphaSamples": 8227,
-  "visibleAlphaWorstAt": "x=152,y=234",
+  "visibleAlphaSamples": 6098,
+  "visibleAlphaWorstAt": "x=154,y=240",
   "thresholds": {
     "fieldZeroMax": 0.000001,
     "leftRedShareMin": 0.49,
     "rightBlueShareMin": 0.45,
-    "leftColourMin": 3500,
-    "rightColourMin": 21000
+    "leftColourMin": 2380,
+    "rightColourMin": 13580
   },
   "rows": {
     "colourPosition": {
@@ -38,15 +38,15 @@
           "y1": 276
         },
         "sums": {
-          "colour": 7149.389267,
+          "colour": 4774.059264,
           "relief": 0,
-          "cover": 1106.552734,
-          "wet": 0.505933
+          "cover": 729.137077,
+          "wet": 0.4718
         },
-        "red": 2168.99,
-        "blue": 25.09,
-        "redShare": 0.9886,
-        "blueShare": 0.0114
+        "red": 1430.61,
+        "blue": 18.54,
+        "redShare": 0.9872,
+        "blueShare": 0.0128
       },
       "right": {
         "rect": {
@@ -56,15 +56,15 @@
           "y1": 276
         },
         "sums": {
-          "colour": 42063.549769,
+          "colour": 27169.783069,
           "relief": 0,
-          "cover": 779.368785,
-          "wet": 0.507329
+          "cover": 544.068575,
+          "wet": 0.472772
         },
-        "red": 200.12,
-        "blue": 1783,
-        "redShare": 0.1009,
-        "blueShare": 0.8991
+        "red": 114.72,
+        "blue": 1153.49,
+        "redShare": 0.0905,
+        "blueShare": 0.9095
       },
       "far": {
         "rect": {
@@ -91,9 +91,9 @@
       "pass": true
     },
     "replayDigest": {
-      "digestA": "a03dff3f",
-      "digestB": "a03dff3f",
-      "digestC": "a03dff3f",
+      "digestA": "7ea5362d",
+      "digestB": "7ea5362d",
+      "digestC": "7ea5362d",
       "digestNoBag": "ecffa8da",
       "replaysEqual": true,
       "directReplayEquals": true,
@@ -104,8 +104,8 @@
       "pass": true
     },
     "liveVsReplay": {
-      "replayDigest": "a03dff3f",
-      "liveDigest": "a03dff3f",
+      "replayDigest": "7ea5362d",
+      "liveDigest": "7ea5362d",
       "digestsEqual": true,
       "replayRight": {
         "rect": {
@@ -115,15 +115,15 @@
           "y1": 276
         },
         "sums": {
-          "colour": 42063.549769,
+          "colour": 27169.783069,
           "relief": 0,
-          "cover": 779.368785,
-          "wet": 0.507329
+          "cover": 544.068575,
+          "wet": 0.472772
         },
-        "red": 200.12,
-        "blue": 1783,
-        "redShare": 0.1009,
-        "blueShare": 0.8991
+        "red": 114.72,
+        "blue": 1153.49,
+        "redShare": 0.0905,
+        "blueShare": 0.9095
       },
       "liveRight": {
         "rect": {
@@ -133,15 +133,15 @@
           "y1": 276
         },
         "sums": {
-          "colour": 42063.549769,
+          "colour": 27169.783069,
           "relief": 0,
-          "cover": 779.368785,
-          "wet": 0.507329
+          "cover": 544.068575,
+          "wet": 0.472772
         },
-        "red": 200.12,
-        "blue": 1783,
-        "redShare": 0.1009,
-        "blueShare": 0.8991
+        "red": 114.72,
+        "blue": 1153.49,
+        "redShare": 0.0905,
+        "blueShare": 0.9095
       },
       "tipColorsLength": 545,
       "sourceCalls": 545,
@@ -157,8 +157,8 @@
           "expectedCalls": 218,
           "tipColorsLength": 218,
           "callCountOk": true,
-          "ms": 93.7,
-          "perStampMs": 0.8596
+          "ms": 98.7,
+          "perStampMs": 0.9055
         },
         {
           "count": 3,
@@ -167,8 +167,8 @@
           "expectedCalls": 327,
           "tipColorsLength": 327,
           "callCountOk": true,
-          "ms": 124.8,
-          "perStampMs": 1.145
+          "ms": 133.8,
+          "perStampMs": 1.2275
         },
         {
           "count": 4,
@@ -177,8 +177,8 @@
           "expectedCalls": 436,
           "tipColorsLength": 436,
           "callCountOk": true,
-          "ms": 155.3,
-          "perStampMs": 1.4248
+          "ms": 167.6,
+          "perStampMs": 1.5376
         },
         {
           "count": 5,
@@ -187,8 +187,8 @@
           "expectedCalls": 545,
           "tipColorsLength": 545,
           "callCountOk": true,
-          "ms": 185.6,
-          "perStampMs": 1.7028
+          "ms": 194.6,
+          "perStampMs": 1.7853
         },
         {
           "count": 6,
@@ -197,8 +197,8 @@
           "expectedCalls": 654,
           "tipColorsLength": 654,
           "callCountOk": true,
-          "ms": 216.8,
-          "perStampMs": 1.989
+          "ms": 229.4,
+          "perStampMs": 2.1046
         },
         {
           "count": 7,
@@ -207,8 +207,8 @@
           "expectedCalls": 763,
           "tipColorsLength": 763,
           "callCountOk": true,
-          "ms": 255.6,
-          "perStampMs": 2.345
+          "ms": 263.8,
+          "perStampMs": 2.4202
         },
         {
           "count": 8,
@@ -217,8 +217,102 @@
           "expectedCalls": 872,
           "tipColorsLength": 872,
           "callCountOk": true,
-          "ms": 284.1,
-          "perStampMs": 2.6064
+          "ms": 302.2,
+          "perStampMs": 2.7725
+        }
+      ],
+      "pass": true
+    },
+    "jitter": {
+      "baseDigest": "7ea5362d",
+      "colourArmDigest": "7ea5362d",
+      "baseStable": true,
+      "rotationDigest": "d2c2f1d3",
+      "opacityDigest": "3bda6afa",
+      "bothDigestA": "45ccee5e",
+      "bothDigestB": "45ccee5e",
+      "zeroRotationDigest": "cb954d82",
+      "zeroOpacityDigest": "cb954d82",
+      "bothReplayDigest": "45ccee5e",
+      "rotationDiffers": true,
+      "opacityDiffers": true,
+      "bothDiffers": true,
+      "bothStable": true,
+      "bothReplayEquals": true,
+      "zeroRotationDiffers": true,
+      "zeroOpacityDiffers": true,
+      "callCountsEqual": true,
+      "callsMatchLength": true,
+      "arms": [
+        {
+          "arm": "base",
+          "digest": "7ea5362d",
+          "sourceCalls": 545,
+          "tipColorsLength": 545,
+          "dabs": 109,
+          "ms": 191,
+          "rightColour": 27169.78,
+          "callsMatchLength": true
+        },
+        {
+          "arm": "rotationJitter 1",
+          "digest": "d2c2f1d3",
+          "sourceCalls": 545,
+          "tipColorsLength": 545,
+          "dabs": 109,
+          "ms": 193.6,
+          "rightColour": 27816.58,
+          "callsMatchLength": true
+        },
+        {
+          "arm": "opacityJitter 1",
+          "digest": "3bda6afa",
+          "sourceCalls": 545,
+          "tipColorsLength": 545,
+          "dabs": 109,
+          "ms": 192.9,
+          "rightColour": 21811.04,
+          "callsMatchLength": true
+        },
+        {
+          "arm": "both (run 1)",
+          "digest": "45ccee5e",
+          "sourceCalls": 545,
+          "tipColorsLength": 545,
+          "dabs": 109,
+          "ms": 193.3,
+          "rightColour": 22177.62,
+          "callsMatchLength": true
+        },
+        {
+          "arm": "both (run 2)",
+          "digest": "45ccee5e",
+          "sourceCalls": 545,
+          "tipColorsLength": 545,
+          "dabs": 109,
+          "ms": 194.1,
+          "rightColour": 22177.62,
+          "callsMatchLength": true
+        },
+        {
+          "arm": "rotationJitter 0",
+          "digest": "cb954d82",
+          "sourceCalls": 545,
+          "tipColorsLength": 545,
+          "dabs": 109,
+          "ms": 194.7,
+          "rightColour": 25555.35,
+          "callsMatchLength": true
+        },
+        {
+          "arm": "opacityJitter 0",
+          "digest": "cb954d82",
+          "sourceCalls": 545,
+          "tipColorsLength": 545,
+          "dabs": 109,
+          "ms": 194.4,
+          "rightColour": 25555.35,
+          "callsMatchLength": true
         }
       ],
       "pass": true

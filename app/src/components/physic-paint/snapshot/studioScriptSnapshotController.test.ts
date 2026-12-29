@@ -173,7 +173,8 @@ function concatBytes(parts: readonly Uint8Array[]): Uint8Array {
  * hidden (v5), tipStrokeAnchored (v6), tipOffset (v7), solidPressureSize
  * (v13, pressure-size-rerender), colorStops (v14, quick 261227-ikj),
  * photoFluid (v16, 2026-12-28 UAT round 4) and the photoTips/tipColors pair
- * presence byte (v17, 261229-fu7) — are
+ * presence byte (v17, 261229-fu7; the v18 optional jitter flags byte sits
+ * INSIDE the pair, so an absent pair still writes the one 0 byte only) — are
  * removed from a one-stroke, one-point buffer and the header version/body
  * length are corrected. This is the shape of every snapshot written before
  * quick 261116-inu, so the controller must restore it instead of latching the
@@ -189,7 +190,9 @@ function v3AqtlContainer(stroke: StudioStroke<AquarelleStrokePayload>): Uint8Arr
   // solidPressureSize presence byte sits after tipOffset, the v14 colorStops
   // presence byte sits after it, the v16 photoFluid presence byte sits after
   // that, 2026-12-28 UAT round 4, and the v17 photoTips pair presence byte
-  // sits last, 261229-fu7). A genuine v3 body carries none of the eight.
+  // sits last, 261229-fu7 — absent in this stroke, so v18 adds no flags byte
+  // and the fixture stays eight bytes long). A genuine v3 body carries none
+  // of the eight.
   const rotationAt = body.length - 28;
   const v3Body = new Uint8Array(body.length - 8);
   v3Body.set(body.subarray(0, rotationAt));

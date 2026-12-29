@@ -488,13 +488,13 @@ describe('studioScriptSnapshotCodec', () => {
       'version 3',
     ).toBe('watercolor');
 
-    // The CURRENT v17 body is not retired: the unpatched fixture decodes
-    // normally, and patching it to its own version 17 is a no-op.
+    // The CURRENT v18 body is not retired: the unpatched fixture decodes
+    // normally, and patching it to its own version 18 is a no-op.
     const current = decodeStudioScriptSnapshot(bytes, IDENTITY);
     expect(current.watercolorEvents).toHaveLength(2);
     expect(
-      decodeStudioScriptSnapshot(writeVersion(17), IDENTITY).watercolorEvents,
-      'version 17',
+      decodeStudioScriptSnapshot(writeVersion(18), IDENTITY).watercolorEvents,
+      'version 18',
     ).toHaveLength(2);
     // The v15 predecessor is the photoFluid-less body: v16 appends one
     // photoFluid presence byte per stroke BEFORE pointCount and v17 appends
@@ -566,13 +566,13 @@ describe('studioScriptSnapshotCodec', () => {
 
     // WR-01: retirement is versions 1 and 2 ONLY. The inner codec raises
     // `unsupported-version` for every version it does not read (v1, v2 and
-    // anything above v17), so a wholesale mapping would mislabel a future body,
+    // anything above v18), so a wholesale mapping would mislabel a future body,
     // a pre-format body and a bit-flipped version word as a deliberate
     // retirement — and "predates the texture format" is factually backwards for
-    // a v17 body, while "the frame pixels are unchanged" steers the user away
+    // a v18 body, while "the frame pixels are unchanged" steers the user away
     // from genuine corruption.
     expect(codeOf(() => decodeStudioScriptSnapshot(writeVersion(0), IDENTITY))).toBe('watercolor');
-    // Reading the v17 body as an older READABLE version is corruption, not a
+    // Reading the v18 body as an older READABLE version is corruption, not a
     // retirement: v5/v6 stop before the v7 tipOffset marker, v12 stops before
     // the v13 solidPressureSize marker, and v13 stops before the v14
     // colorStops marker, so each misreads the point header.
@@ -580,7 +580,7 @@ describe('studioScriptSnapshotCodec', () => {
     expect(codeOf(() => decodeStudioScriptSnapshot(writeVersion(6), IDENTITY))).toBe('watercolor');
     expect(codeOf(() => decodeStudioScriptSnapshot(writeVersion(12), IDENTITY))).toBe('watercolor');
     expect(codeOf(() => decodeStudioScriptSnapshot(writeVersion(13), IDENTITY))).toBe('watercolor');
-    expect(codeOf(() => decodeStudioScriptSnapshot(writeVersion(18), IDENTITY))).toBe('watercolor');
+    expect(codeOf(() => decodeStudioScriptSnapshot(writeVersion(19), IDENTITY))).toBe('watercolor');
 
     // A genuinely corrupt body keeps the watercolor tag, and the container
     // retirement stays distinct from the body retirement.

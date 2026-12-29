@@ -1103,6 +1103,11 @@ if (releaseRaw !== undefined) {
 // quick 261206-bz1: a `wc/default-*` texture resolves to the bundled mask
 // bytes before the query is built.
 const bundledTipMask = readBundledTipMask(texture)
+// quick 261229-m9x: the photo-tips scenario ships the Photo spray default dab
+// image (the app's own wc/default-oil-large bundled mask) through the page
+// query — same 262144-byte guard, loud exit 2 otherwise.
+const sprayDefaultMask =
+  scenario === 'photo-tips' ? readBundledTipMask('wc/default-oil-large') : null
 
 const pageQuery =
   `gate=${encodeURIComponent(gate)}` +
@@ -1128,6 +1133,11 @@ const pageQuery =
   (bundledTipMask === null
     ? ''
     : `&tipMaskId=${encodeURIComponent(bundledTipMask.id)}&tipMaskB64=${encodeURIComponent(bundledTipMask.b64)}`) +
+  // quick 261229-m9x: the Photo spray default dab image rides the page query
+  // the same way — the page decodes and registers it before the first stroke.
+  (sprayDefaultMask === null
+    ? ''
+    : `&sprayMaskId=${encodeURIComponent(sprayDefaultMask.id)}&sprayMaskB64=${encodeURIComponent(sprayDefaultMask.b64)}`) +
   // quick 261203-h8x: the textured-tip law's arm rides the explicit
   // enumeration (the --noise precedent) — parsed but not forwarded never
   // reaches the page, and every anchored cell would render shipped.

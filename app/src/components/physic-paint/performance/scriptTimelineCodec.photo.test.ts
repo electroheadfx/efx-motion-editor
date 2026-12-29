@@ -134,8 +134,8 @@ describe('AQTL v13 photo event kind', () => {
     const dry: AquarelleDryEvent = { kind: 'dry', tick: 2, recordedOrder: 3 };
     const bytes = encodeScriptTimelineBinary([stroke, photo, dry]);
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    expect(view.getUint16(4, true)).toBe(17);
-    expect(SCRIPT_TIMELINE_BINARY_VERSION).toBe(17);
+    expect(view.getUint16(4, true)).toBe(18);
+    expect(SCRIPT_TIMELINE_BINARY_VERSION).toBe(18);
 
     const decoded = decodeScriptTimelineBinary(bytes);
     expect(decoded).toEqual([stroke, photo, dry]);
@@ -209,8 +209,8 @@ describe('AQTL v13 photo event kind', () => {
     const dry: AquarelleDryEvent = { kind: 'dry', tick: 2, recordedOrder: 3 };
     const encoded = encodeScriptTimelineBinary([stroke, dry]);
     const currentView = new DataView(encoded.buffer, encoded.byteOffset, encoded.byteLength);
-    expect(currentView.getUint16(4, true)).toBe(17);
-    expect(SCRIPT_TIMELINE_BINARY_VERSION).toBe(17);
+    expect(currentView.getUint16(4, true)).toBe(18);
+    expect(SCRIPT_TIMELINE_BINARY_VERSION).toBe(18);
     expect(decodeScriptTimelineBinary(encoded)).toEqual([stroke, dry]);
 
     // v7..v12 stroke bodies predate the v13 solidPressureSize presence byte,

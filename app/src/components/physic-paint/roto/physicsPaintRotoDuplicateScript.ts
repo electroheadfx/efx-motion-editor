@@ -1,5 +1,6 @@
 import { effect, type ReadonlySignal } from '@preact/signals';
 import {
+  copyPhotoTips,
   isAquarelleDryEvent,
   isAquarellePhotoEvent,
   type AquarelleDryEvent,
@@ -193,7 +194,7 @@ export function aquarelleStrokeFromScriptEvent(
     engine.tipColors !== undefined &&
     engine.tipColors.length > 0 &&
     engine.tool !== 'lift'
-      ? { count: engine.photoTips.count, spread: engine.photoTips.spread, sizeJitter: engine.photoTips.sizeJitter }
+      ? copyPhotoTips(engine.photoTips)
       : undefined;
   const tipColours =
     photoTipsBag !== undefined && engine.tipColors !== undefined ? [...engine.tipColors] : undefined;

@@ -1840,7 +1840,7 @@ describe('the texture-tip A/B (64-29 task 3)', () => {
     })
 
     it('registers it through the shipped registry and fails loudly when refused', () => {
-      expectContains(PROBE, "import { registerMask } from '../../src/brushes/maskRegistry'")
+      expectContains(PROBE, "import { registerMask, resolveMask } from '../../src/brushes/maskRegistry'")
       expectContains(PROBE, "import { TIP_MASK_BYTES, TIP_MASK_EDGE } from '../../src/brushes/deriveMask'")
       expectContains(PROBE, 'function registerProbeTip(): void {')
       expectContains(PROBE, 'registerMask(TIP_PROBE_ID, probeTipMask())')
@@ -4915,7 +4915,7 @@ describe('medium-engine probe — color-stops scenario', () => {
 //  brush stroke across a synthetic two-colour photo boundary
 //  (red left of u = 0.5, blue right).
 //
-//  The scenario drives four rows on a 512 sheet:
+//  The scenario drives five rows on a 512 sheet:
 //    colourPosition  the left band paints red-dominant, the right
 //                    band blue-dominant, a far-blank rect zero
 //    replayDigest    the recorded { photoTips, tipColors } pair
@@ -4929,12 +4929,18 @@ describe('medium-engine probe — color-stops scenario', () => {
 //                    tipColors.length === source calls
 //    perf            per-stamp ms at count 2..8 (report only) with
 //                    source calls === count x dabs for every count
+//    jitter          quick 261229-m9x: the optional rotationJitter /
+//                    opacityJitter bag fields — deterministic
+//                    equalities only (rotation and opacity each
+//                    change the digest, both together are stable and
+//                    replay identically, a present 0 still draws,
+//                    call counts equal across arms), no wall-clock bar
 // ============================================================
 
 describe('medium-engine probe — photo-tips scenario', () => {
   const BASELINES = resolve(HERE, 'baselines')
   const PHOTO_TIPS = JSON.parse(readFileSync(resolve(BASELINES, 'photo-tips.json'), 'utf8'))
-  const PHOTO_TIPS_ROWS = ['colourPosition', 'replayDigest', 'liveVsReplay', 'perf']
+  const PHOTO_TIPS_ROWS = ['colourPosition', 'replayDigest', 'liveVsReplay', 'perf', 'jitter']
 
   it('registers the additive photo-tips scene in both closed lists and the usage', () => {
     expectContains(PROBE, "if (scenario === 'photo-tips') {")
@@ -4976,8 +4982,8 @@ describe('medium-engine probe — photo-tips scenario', () => {
       fieldZeroMax: 0.000001,
       leftRedShareMin: 0.49,
       rightBlueShareMin: 0.45,
-      leftColourMin: 3500,
-      rightColourMin: 21000,
+      leftColourMin: 2380,
+      rightColourMin: 13580,
     })
   })
 
@@ -5038,5 +5044,80 @@ describe('medium-engine probe — photo-tips scenario', () => {
       expect(entry.tipColorsLength).toBe(entry.callCount)
       expect(entry.ms).toBeGreaterThan(0)
     }
+  })
+
+  it('records the jitter row: deterministic equalities only (quick 261229-m9x)', () => {
+    const jitter = PHOTO_TIPS.rows.jitter
+    expect(jitter.pass).toBe(true)
+    expect(jitter.baseStable).toBe(true)
+    expect(jitter.baseDigest).toBe(jitter.colourArmDigest)
+    expect(jitter.rotationDiffers).toBe(true)
+    expect(jitter.rotationDigest).not.toBe(jitter.baseDigest)
+    expect(jitter.opacityDiffers).toBe(true)
+    expect(jitter.opacityDigest).not.toBe(jitter.baseDigest)
+    expect(jitter.bothDiffers).toBe(true)
+    expect(jitter.bothDigestA).not.toBe(jitter.baseDigest)
+    expect(jitter.bothStable).toBe(true)
+    expect(jitter.bothDigestA).toBe(jitter.bothDigestB)
+    expect(jitter.bothReplayEquals).toBe(true)
+    expect(jitter.bothReplayDigest).toBe(jitter.bothDigestA)
+    expect(jitter.zeroRotationDiffers).toBe(true)
+    expect(jitter.zeroRotationDigest).not.toBe(jitter.baseDigest)
+    expect(jitter.zeroOpacityDiffers).toBe(true)
+    expect(jitter.zeroOpacityDigest).not.toBe(jitter.baseDigest)
+    expect(jitter.callCountsEqual).toBe(true)
+    expect(jitter.callsMatchLength).toBe(true)
+    const arms = jitter.arms as Array<{
+      arm: string
+      sourceCalls: number
+      tipColorsLength: number
+      callsMatchLength: boolean
+      dabs: number
+      ms: number
+      rightColour: number
+    }>
+    expect(arms.map((entry) => entry.arm)).toEqual([
+      'base',
+      'rotationJitter 1',
+      'opacityJitter 1',
+      'both (run 1)',
+      'both (run 2)',
+      'rotationJitter 0',
+      'opacityJitter 0',
+    ])
+    for (const entry of arms) {
+      expect(entry.tipColorsLength).toBe(entry.sourceCalls)
+      expect(entry.callsMatchLength).toBe(true)
+      expect(entry.sourceCalls).toBe(arms[0]!.sourceCalls)
+      expect(entry.dabs).toBeGreaterThan(0)
+      expect(entry.ms).toBeGreaterThan(0)
+      expect(entry.rightColour).toBeGreaterThan(0)
+    }
+  })
+
+  it('registers the Photo spray default dab image through the page query (quick 261229-m9x)', () => {
+    expectContains(RUN, "readBundledTipMask('wc/default-oil-large')")
+    expectContains(RUN, "scenario === 'photo-tips' ? readBundledTipMask('wc/default-oil-large') : null")
+    expectContains(
+      RUN,
+      '`&sprayMaskId=${encodeURIComponent(sprayDefaultMask.id)}&sprayMaskB64=${encodeURIComponent(sprayDefaultMask.b64)}`',
+    )
+    expectContains(
+      PROBE,
+      'function readSprayDefaultMask(): { readonly id: string; readonly mask: Uint8Array } | null {',
+    )
+    expectContains(PROBE, "const id = params.get('sprayMaskId')")
+    expectContains(PROBE, "const b64 = params.get('sprayMaskB64')")
+    expectContains(PROBE, 'id !== PHOTO_SPRAY_DEFAULT_TEXTURE_ID')
+    expectContains(PROBE, 'function registerSprayDefaultProbeMask(): void {')
+    expectContains(PROBE, 'photo-tips: registerMask refused the default dab image')
+    expectContains(PROBE, '  registerSprayDefaultProbeMask()')
+    expect(PROBE.indexOf('  registerSprayDefaultProbeMask()')).toBeGreaterThan(
+      PROBE.indexOf('  registerBundledProbeTip()'),
+    )
+    expectContains(PROBE, 'if (resolveMask(PHOTO_SPRAY_DEFAULT_TEXTURE_ID) === null) {')
+    expectContains(PROBE, "throw new Error('photo-tips: the Photo spray dab image is not registered')")
+    expectContains(PROBE, 'jitter: rowJitter,')
+    expectContains(PROBE, 'const rowJitter = {')
   })
 })

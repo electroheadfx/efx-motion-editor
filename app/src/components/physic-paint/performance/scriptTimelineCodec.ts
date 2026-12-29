@@ -9,7 +9,7 @@
 //  1. JSON baseline — JSON.stringify / JSON.parse, UTF-8.
 //     Exact and simple; repeats keys and writes decimal numbers.
 //
-//  2. AQTL v17 packed binary (61-05; textureId in 63-15; textureRotation in
+//  2. AQTL v18 packed binary (61-05; textureId in 63-15; textureRotation in
 //     quick 261116-inu; the hidden-stroke marker in quick 261130-rvr; the
 //     stroke-anchored tip marker in quick 261203-h8x; the photo placement
 //     event kind in quick 261217-s2u; the photo blend byte in quick
@@ -18,7 +18,8 @@
 //     f64 in 67-UAT-2; the per-stroke solid Pressure size in
 //     pressure-size-rerender; the per-stroke colorStops in quick 261227-ikj;
 //     the per-stroke photoFluid marker in 2026-12-28 UAT round 4; the
-//     per-stroke photoTips + tipColors pair in quick 261229-fu7) —
+//     per-stroke photoTips + tipColors pair in quick 261229-fu7; the
+//     optional rotationJitter/opacityJitter flags byte in quick 261229-m9x) —
 //     little-endian, 24-byte fixed header, packed stroke metadata, quantized
 //     point records, the vector path block, the texture axis, the
 //     visibility marker and the tip-law marker.
@@ -76,8 +77,12 @@
 //      then the photoTips pair marker (quick 261229-fu7; ONE presence byte
 //      for the pair — 1 = photoTips + tipColors present together, 0 =
 //      neither; absent writes one 0 byte and nothing else): u8 count, f64
-//      spread, f64 sizeJitter, u16 colour count, then per colour u8 r, u8 g,
-//      u8 b. A v16 body decodes with both fields absent.
+//      spread, f64 sizeJitter, u8 flags (quick 261229-m9x, v18+ — bit0 =
+//      rotationJitter present, bit1 = opacityJitter present, bits 2..7 must
+//      be 0; a v17 body has no flags byte and decodes with both optional
+//      fields absent), then the optional f64s in rotation-then-opacity
+//      order, then u16 colour count, then per colour u8 r, u8 g, u8 b. A
+//      v16 body decodes with both fields absent.
 //      The AQTL body
 //      is the ONE hundredths boundary in the feature: `Math.round(degrees*100)`
 //      here, `value/100` on read; every JSON carrier stays in integer DEGREES.
@@ -133,6 +138,9 @@
 //      round 4) bumped the format to v16 and sits right after colorStops.
 //      The fifteenth marker (the photoTips + tipColors pair, quick
 //      261229-fu7) bumped the format to v17 and sits right after photoFluid.
+//      The sixteenth change (the optional rotationJitter/opacityJitter flags
+//      byte inside the pair, quick 261229-m9x) bumped the format to v18 and
+//      sits right after sizeJitter inside the pair block.
 //    Point record (16 bytes): u16 x, u16 y, u16 p, i16 tx, i16 ty,
 //      i16 tw, u32 tick.
 //
@@ -153,16 +161,22 @@
 //  BEFORE allocating or reading. Every failure is a typed
 //  ScriptTimelineCodecError — never a raw RangeError.
 //
-//  VERSION LAW: v17 is the ONE encoded version (quick 261229-fu7: the
-//  engine block appends the per-stroke photoTips + tipColors pair marker
-//  after `photoFluid`; vice versa v16 was 2026-12-28 UAT round 4: the
-//  engine block appends the per-stroke `engine.photoFluid` presence byte
+//  VERSION LAW: v18 is the ONE encoded version (quick 261229-m9x: the
+//  photoTips pair gains a u8 flags byte after sizeJitter — bit0 =
+//  rotationJitter present, bit1 = opacityJitter present, bits 2..7 must be 0
+//  — then the optional f64s in rotation-then-opacity order; vice versa v17
+//  was quick 261229-fu7: the engine block appends the per-stroke photoTips +
+//  tipColors pair marker after `photoFluid`; v16 was 2026-12-28 UAT round 4:
+//  the engine block appends the per-stroke `engine.photoFluid` presence byte
 //  after `colorStops`; v15 was quick 261228-fmr: tool code 5 for
 //  photoPrint, no wire-layout change — the body is v14's; v14 was quick
 //  261227-ikj: the engine block appends the per-stroke `colorStops` marker
-//  after solidPressureSize). The decoder reads v3..v17:
-//  v16 is the photo-tips-less predecessor whose only wire difference is the
-//  absent `engine.photoTips` + `engine.tipColors` pair marker; v15 is the
+//  after solidPressureSize). The decoder reads v3..v18:
+//  v17 is the jitter-less predecessor whose only wire difference is the
+//  absent flags byte after sizeJitter (a v17 stroke decodes with both
+//  optional fields absent); v16 is the photo-tips-less predecessor whose
+//  only wire difference is the absent `engine.photoTips` + `engine.tipColors`
+//  pair marker; v15 is the
 //  photo-fluid-less predecessor whose only wire difference is the
 //  absent `engine.photoFluid` presence byte; v14 is the tool-code-5-less
 //  predecessor whose only difference is the
@@ -191,7 +205,7 @@
 //  `engine.hidden` presence byte (quick 261130-rvr); v3 lacks both that byte
 //  and the `engine.textureRotation` presence byte (quick 261116-inu).
 //  Snapshots saved before those quicks still carry the older bodies. Reading
-//  v3..v16 is not a migration — the next save re-encodes as v17.
+//  v3..v17 is not a migration — the next save re-encodes as v18.
 //  Versions 1 and 2 remain refused with `unsupported-version`: they predate
 //  the texture format and have no reader (project law: no backward
 //  compatibility for retired payloads).
@@ -227,11 +241,13 @@ import {
 /** ASCII magic carried by every AQTL buffer. */
 export const SCRIPT_TIMELINE_BINARY_MAGIC = 'AQTL';
 
-/** The binary version this module always encodes (quick 261229-fu7: v17). */
-export const SCRIPT_TIMELINE_BINARY_VERSION = 17;
+/** The binary version this module always encodes (quick 261229-m9x: v18). */
+export const SCRIPT_TIMELINE_BINARY_VERSION = 18;
 
 /**
- * Versions this decoder reads. v16 differs from v17 by the absent per-stroke
+ * Versions this decoder reads. v17 differs from v18 by the absent flags byte
+ * after sizeJitter (a v17 photoTips bag has no rotationJitter / opacityJitter
+ * and both stay absent), v16 differs from v17 by the absent per-stroke
  * photoTips + tipColors pair marker (a v16 stroke has no `photoTips` /
  * `tipColors` and stays absent), v15 differs from v16 by the absent per-stroke
  * `engine.photoFluid` presence byte (a v15 stroke has no `photoFluid` and
@@ -252,9 +268,9 @@ export const SCRIPT_TIMELINE_BINARY_VERSION = 17;
  * 3), v6 by the absent tip-offset marker, v5 by the absent tip-anchored
  * presence byte too, v4 by the absent hidden presence byte and v3 by the
  * absent rotation byte as well, so version-aware branches read them; the
- * encoder still writes v17, upgrading the body on the next save.
+ * encoder still writes v18, upgrading the body on the next save.
  */
-const SCRIPT_TIMELINE_BINARY_READ_VERSIONS = new Set([3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]);
+const SCRIPT_TIMELINE_BINARY_READ_VERSIONS = new Set([3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
 
 /** Photo blend mode wire codes (v9+ trailing u8, before the v10 reliefDepth f64): 0 normal .. 4 add. */
 const PHOTO_BLEND_CODES: Record<AquarellePhotoBlendMode, number> = {
@@ -1153,6 +1169,29 @@ function encodeStroke(writer: BinaryWriter, stroke: StudioStroke<AquarelleStroke
     if (typeof sizeJitter !== 'number' || !Number.isFinite(sizeJitter) || sizeJitter < 0 || sizeJitter > 1) {
       fail('invalid-value', 'engine.photoTips.sizeJitter must be a finite number within 0..1');
     }
+    // 261229-m9x (v18): the optional rotation/opacity jitters validate
+    // fail-closed BEFORE any byte is written — undefined is valid; otherwise a
+    // finite number within 0..1.
+    const rotationJitter = photoTips.rotationJitter;
+    const opacityJitter = photoTips.opacityJitter;
+    if (
+      rotationJitter !== undefined &&
+      (typeof rotationJitter !== 'number' ||
+        !Number.isFinite(rotationJitter) ||
+        rotationJitter < 0 ||
+        rotationJitter > 1)
+    ) {
+      fail('invalid-value', 'engine.photoTips.rotationJitter must be a finite number within 0..1');
+    }
+    if (
+      opacityJitter !== undefined &&
+      (typeof opacityJitter !== 'number' ||
+        !Number.isFinite(opacityJitter) ||
+        opacityJitter < 0 ||
+        opacityJitter > 1)
+    ) {
+      fail('invalid-value', 'engine.photoTips.opacityJitter must be a finite number within 0..1');
+    }
     if (!Array.isArray(tipColors) || tipColors.length < 1 || tipColors.length > PHOTO_TIPS_MAX_COLORS) {
       fail(
         'invalid-value',
@@ -1168,6 +1207,13 @@ function encodeStroke(writer: BinaryWriter, stroke: StudioStroke<AquarelleStroke
     writer.u8(count);
     writer.f64(spread);
     writer.f64(sizeJitter);
+    // 261229-m9x (v18): the flags byte after sizeJitter — bit0 rotationJitter
+    // present, bit1 opacityJitter present, bits 2..7 zero — then the optional
+    // f64s in rotation-then-opacity order, then the colour table.
+    const flags = (rotationJitter !== undefined ? 1 : 0) | (opacityJitter !== undefined ? 2 : 0);
+    writer.u8(flags);
+    if (rotationJitter !== undefined) writer.f64(rotationJitter);
+    if (opacityJitter !== undefined) writer.f64(opacityJitter);
     writer.u16(tipColors.length);
     for (const colour of tipColors) {
       writer.u8(parseInt(colour.slice(1, 3), 16));
@@ -1659,10 +1705,12 @@ function decodeStroke(reader: BinaryReader, version: number): {
     photoFluid = reader.presence('engine.photoFluid');
   }
 
-  // 261229-fu7: the Photo tips pair marker (v17+). v16 bodies predate the
+  // 261229-fu7 / 261229-m9x: the Photo tips pair marker (v17+; v18+ adds the
+  // optional rotation/opacity jitter flags byte). v16 bodies predate the
   // field — no presence byte; absence stays absent so a plain stroke never
   // gains a `photoTips: undefined` residue. ONE presence byte covers the
-  // present-iff pair.
+  // present-iff pair. A v17 body has no flags byte and decodes with both
+  // optional fields absent.
   let photoTips: AquarellePhotoTips | undefined;
   let tipColors: string[] | undefined;
   if (version >= 17) {
@@ -1683,6 +1731,24 @@ function decodeStroke(reader: BinaryReader, version: number): {
       ) {
         fail('invalid-value', 'engine.photoTips out of range', reader.offset);
       }
+      let rotationJitter: number | undefined;
+      let opacityJitter: number | undefined;
+      if (version >= 18) {
+        const flags = reader.u8();
+        if ((flags & ~3) !== 0) {
+          fail('invalid-value', 'engine.photoTips flags carry unknown bits', reader.offset);
+        }
+        if (flags & 1) rotationJitter = reader.f64();
+        if (flags & 2) opacityJitter = reader.f64();
+        if (
+          (rotationJitter !== undefined &&
+            (!Number.isFinite(rotationJitter) || rotationJitter < 0 || rotationJitter > 1)) ||
+          (opacityJitter !== undefined &&
+            (!Number.isFinite(opacityJitter) || opacityJitter < 0 || opacityJitter > 1))
+        ) {
+          fail('invalid-value', 'engine.photoTips out of range', reader.offset);
+        }
+      }
       const colourCount = reader.u16();
       if (colourCount < 1 || colourCount > PHOTO_TIPS_MAX_COLORS) {
         fail('invalid-count', 'engine.tipColors count out of range', reader.offset);
@@ -1699,7 +1765,13 @@ function decodeStroke(reader: BinaryReader, version: number): {
           `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`,
         );
       }
-      photoTips = { count, spread, sizeJitter };
+      photoTips = {
+        count,
+        spread,
+        sizeJitter,
+        ...(rotationJitter !== undefined ? { rotationJitter } : {}),
+        ...(opacityJitter !== undefined ? { opacityJitter } : {}),
+      };
     }
   }
 

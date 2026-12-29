@@ -1089,8 +1089,8 @@ describe('261229-m9x Photo spray tab and panel', () => {
     const sprayHover = cssBlock(
       '.physics-paint-icon-button.physics-paint-auto-color-button.is-photo-spray:hover:not(:disabled) {',
     );
-    expect(sprayHover).toContain('color: #c4b5fd');
-    expect(sprayHover).toContain('border-color: #c4b5fd');
+    expect(sprayHover).toContain('color: #c084fc');
+    expect(sprayHover).toContain('border-color: #c084fc');
     expect(CSS_SOURCE.indexOf('.is-photo-spray {')).toBeGreaterThan(
       CSS_SOURCE.indexOf(
         '.physics-paint-icon-button.physics-paint-auto-color-button.is-photo-reveal:hover:not(:disabled) {',
