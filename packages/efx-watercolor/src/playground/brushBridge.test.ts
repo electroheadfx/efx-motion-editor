@@ -475,8 +475,8 @@ describe('tipOffset (quick 261213-tpo)', () => {
     expect(source.includes('isSolidResponseId'), 'isSolidResponseId is retired').toBe(false)
     expect(
       (source.match(/isSurfaceBristleResponse\(base\)/g) ?? []).length,
-      'the attach gate reads the surface-bristle predicate exactly once',
-    ).toBe(1)
+      'the attach gates read the surface-bristle predicate once each (Pressure size + photo tips, 261229-fu7)',
+    ).toBe(2)
   })
 })
 

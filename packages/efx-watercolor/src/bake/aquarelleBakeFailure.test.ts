@@ -36,6 +36,7 @@ function makeStubEngine(): WatercolorEngine {
     setBrush: (): void => {},
     setPigment: (): void => {},
     setTool: (): void => {},
+    setTipColorSource: (): void => {},
     setPaper: (): void => {},
     setLight: (): void => {},
     setPaperSeed: (): void => {},

@@ -90,6 +90,7 @@ const replayEngine = vi.hoisted(() => {
     setBrush(): void {}
     setPigment(): void {}
     setTool(): void {}
+    setTipColorSource(): void {}
 
     scriptBegin(
       _tool: string,

@@ -497,7 +497,7 @@ describe('the composition of order and opacity (MED-36)', () => {
     // Inside eachDab the carrier comes FIRST, before the cover pass and the
     // deposit; the gather deposit itself is 64-22's.
     expectContains(brush, 'if (bristle) {')
-    const dab = sliceBetween(brush, 'this.eachDab(s, x, y, r, (dx, dy, dr, angle) => {', '});')
+    const dab = sliceBetween(brush, 'this.eachDab(s, x, y, r, (dx, dy, dr, angle) => {', 'this.splatVelocity(')
     const carrierAt = dab.indexOf('this.carrierPass(')
     const coverAt = dab.indexOf('this.coverPass(')
     const depositAt = dab.indexOf('this.brushInk(')
@@ -714,7 +714,7 @@ describe('64-22 — the bristle gather rides the one curve (T-64-72)', () => {
     // not the dab's pigment amount — the deposit is the gather's lerp weight.
     // Spike 004: the sixth argument is the reference's CONTACT pressure, not
     // the pointer's (the authored `pr` still owns the footprint and radius).
-    expectContains(brush, 'if (bristle) this.bristleInk(dx, dy, dr, angle, bristleBodyAlpha, contactPr, this.dabPhotoPrint ? 0 : c1[3]!, alongPx, this.bristleEndCap, replace);')
+    expectContains(brush, 'if (bristle) this.bristleInk(tip.x, tip.y, tip.r, angle, bristleBodyAlpha, contactPr, this.dabPhotoPrint ? 0 : c1[3]!, alongPx, this.bristleEndCap, replace);')
     expectNotContains(brush, 'Math.pow(')
   })
 
@@ -816,7 +816,7 @@ describe('post-UAT — the bristle Body mask is gone, Body is film opacity', () 
     expectContains(brush, 'if (coverAmount > 0 && !bristle) {')
     expectContains(
       brush,
-      'this.coverPass(dx, dy, dr, angle, coverAmount, coverDensity, coverRelief, dryness, grainThr);',
+      'this.coverPass(tip.x, tip.y, tip.r, angle, coverAmount, coverDensity, coverRelief, dryness, grainThr);',
     )
     // The undo coverage moves WITH the write: the settled pool is now reached
     // by the bristle lerp too, so the protect block covers both paths and
@@ -829,7 +829,7 @@ describe('post-UAT — the bristle Body mask is gone, Body is film opacity', () 
     expectContains(brush, 'if (coverAmount > 0 || bristle) {')
     expectContains(brush, 'const coverRect = this.stampRect(')
     // Order inside eachDab: carrier -> (cover, non-bristle only) -> deposit.
-    const dab = sliceBetween(brush, 'this.eachDab(s, x, y, r, (dx, dy, dr, angle) => {', '});')
+    const dab = sliceBetween(brush, 'this.eachDab(s, x, y, r, (dx, dy, dr, angle) => {', 'this.splatVelocity(')
     const carrierAt = dab.indexOf('this.carrierPass(')
     const coverAt = dab.indexOf('this.coverPass(')
     const depositAt = dab.indexOf('this.bristleInk(')
@@ -1229,7 +1229,7 @@ describe('64-24 — the wetness gate and the touch refresh (D-24)', () => {
     const depositAt = brush.indexOf('this.bristleInk(')
     const touchAt = brush.indexOf('this.bristleTouch(')
     const reliefAt = brush.indexOf('this.brushRelief(')
-    expectContains(brush, 'if (bristle) this.bristleTouch(dx, dy, dr, angle);')
+    expectContains(brush, 'if (bristle) this.bristleTouch(tip.x, tip.y, tip.r, angle);')
     expect(depositAt, 'the deposit runs inside eachDab').toBeGreaterThan(-1)
     expect(touchAt, 'the touch follows the deposit').toBeGreaterThan(depositAt)
     expect(reliefAt, 'the relief follows the touch').toBeGreaterThan(touchAt)
@@ -1618,7 +1618,7 @@ describe('261119-pod — the §3.3 smear, the snapshot and the four-side Feather
     // even when a rest catch-up already caught the curve up (a moved stroke).
     expectContains(ENGINE_SOURCE, 'if (s.started && !s.ending && !s.moved && !caughtUp) {')
     expectContains(ENGINE_SOURCE, 'if (s.started && s.ending && (!caughtUp || (bristleStroke && s.moved))) {')
-    expectContains(ENGINE_SOURCE, 'this.bristleInk(dx, dy, dr, angle, bristleBodyAlpha, contactPr, this.dabPhotoPrint ? 0 : c1[3]!, alongPx, this.bristleEndCap, replace);')
+    expectContains(ENGINE_SOURCE, 'this.bristleInk(tip.x, tip.y, tip.r, angle, bristleBodyAlpha, contactPr, this.dabPhotoPrint ? 0 : c1[3]!, alongPx, this.bristleEndCap, replace);')
     // The end report: one smooth along profile reads as a knife cut, so the
     // hairs LIFT OFF at staggered points inside the cap band (mirroring the
     // landing ramp). The per-hair mask must never restore paint past the

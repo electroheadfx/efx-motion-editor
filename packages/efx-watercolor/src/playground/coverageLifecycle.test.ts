@@ -806,7 +806,7 @@ describe('the layer path stamps last-touch like the sheet path (261126)', () => 
 
   it('the dab loop stamps every bristle dab AFTER its deposit', () => {
     const at = firstIndexAfter(ENGINE, 'if (bristle) this.bristleInk(')
-    const touchAt = firstIndexAfter(ENGINE, 'if (bristle) this.bristleTouch(dx, dy, dr, angle);', at)
+    const touchAt = firstIndexAfter(ENGINE, 'if (bristle) this.bristleTouch(tip.x, tip.y, tip.r, angle);', at)
     expect(touchAt).toBeGreaterThan(at)
   })
 
