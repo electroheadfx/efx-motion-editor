@@ -852,6 +852,17 @@ export class WatercolorEngine {
    */
   private tipCornerFade = 0;
   private tipFrameExact = false;                    // the trace supplied the stable frame for this stamp
+  // 261229-fu7: the projected-dab tip colour source — the per-tip photo
+  // pigment seam. A live stroke installs the app's photo sampler, a replay
+  // installs resolveTipColorFeed(tipColors); null = every tip keeps the
+  // stroke's base pigment. Only consulted when the brush carries a photoTips
+  // bag (a bag-absent stroke never calls it and never draws its rng).
+  private tipColorSource: ((u: number, v: number) => string | null) | null = null;
+  // 261229-fu7: one-entry pigment memo — the last hex the source returned
+  // and its Pigment object, so a colour region shares ONE Pigment across
+  // every tip and dab (never one allocation per tip).
+  private tipPigmentHex: string | null = null;
+  private tipPigment: Pigment | null = null;
   // 261222-vo7: the per-dab recorded tilt the gather's uTiltAcross reads
   // (stamp snapshots it from the stroke sample; held dabs carry their own).
   private dabTiltX = 0;
@@ -2981,6 +2992,26 @@ export class WatercolorEngine {
   }
 
   setPigment(p: Pigment) { this.pigment = p; }
+
+  /**
+   * 261229-fu7: install the projected-dab tip colour source (live sampler or
+   * resolveTipColorFeed replay). `null` clears it: every tip keeps the
+   * stroke's base pigment. Clears the one-entry pigment memo too.
+   */
+  setTipColorSource(source: ((u: number, v: number) => string | null) | null): void {
+    this.tipColorSource = source;
+    this.tipPigmentHex = null;
+    this.tipPigment = null;
+  }
+
+  /** 261229-fu7: one-entry pigment memo — a hex region shares ONE Pigment. */
+  private tipPigmentFor(hex: string): Pigment {
+    if (hex === this.tipPigmentHex && this.tipPigment !== null) return this.tipPigment;
+    const pigment = pigmentFromHex(hex);
+    this.tipPigmentHex = hex;
+    this.tipPigment = pigment;
+    return pigment;
+  }
 
   /**
    * 261227-ikj: the samples queued by scriptBegin / scriptMove and not yet
@@ -5486,9 +5517,8 @@ export class WatercolorEngine {
           : pr;
         // 261226-qeu: a Blend stroke adds no water (the wet arms stay gated > 0).
         const wet = blend ? 0 : (0.25 + 0.75 * P.water) * (0.7 + 0.3 * pr) * b.water * (0.4 + 0.6 * reservoir);
-        const c = this.pigment.coeffs;
-        const c0 = [c[0] * amount, c[1] * amount, c[2] * amount, c[3] * amount];
-        const c1 = [c[4] * amount, c[5] * amount, c[6] * amount, scatteringDeposit(P.body, amount)];
+        // 261229-fu7: the deposit coefficient rows (c, c0, c1) moved inside the
+        // per-tip loop below — each projected tip may carry its own photo pigment.
         if (coverAmount > 0 || bristle) {
           // Ordering hazard (spec 06): the cover pass runs BEFORE brushInk, so
           // the deposit's own touch() comes too late to restore a relief this
@@ -5500,7 +5530,10 @@ export class WatercolorEngine {
           // cover draw itself uses. A bristle response reaches `fixed` too
           // (the settled half of the canvas lerp in `bristleInk`), so it
           // takes the same protection.
-          const coverRect = this.stampRect(x, y, r * (1 + b.sizeJitter + b.scatter), this.dw, this.dh, 2);
+          // 261229-fu7: the projected-dab spread reach joins the protection
+          // rect (zero when the bag is absent — the neutral path keeps the
+          // exact pre-change rect).
+          const coverRect = this.stampRect(x, y, r * (1 + b.sizeJitter + b.scatter + (bristle && b.photoTips !== undefined ? b.photoTips.spread : 0)), this.dw, this.dh, 2);
           this.touch(coverRect);
           // 261028-k03 D1 / MED-22: the settled pool is saved the same way
           // lift() saves it — the cover pass (and the bristle lerp) is the
@@ -5518,10 +5551,16 @@ export class WatercolorEngine {
           // `alongPx` feeds the carrier's contact noise AND the gather's
           // streak/landing uniforms — calling it twice would double-count the
           // path distance.
+          // 261229-fu7: the prelude stays ONCE per dab (never per tip) — the
+          // tip list below shares this dab's travel record.
           let alongPx = 0;
+          let travel = 0;
+          let travelPx = 0;
           if (bristle) {
             const t = this.bristleTravel(dx, dy, dr);
             alongPx = t.alongPx;
+            travel = t.travel;
+            travelPx = t.travelPx;
             // quick 261213-tpo (UAT follow-up rev 3): the offset DAB
             // SCHEDULE — one whole-footprint impression per `tipOffset`
             // document px of travel. A dab inside the dry remainder paints
@@ -5529,143 +5568,188 @@ export class WatercolorEngine {
             // that leaves no mark); the gather itself only stamps the whole
             // tip, so the spacing lives here, not in the shader.
             if (!this.tipOffsetDabAllowed(s, t.travelPx)) return;
-            this.carrierPass(dx, dy, dr, angle, t.travel, t.travelPx, t.alongPx, contactPr);
           }
-          // spec 06: the cover pass draws here, before this dab's deposit.
-          // Post-UAT (GAP-1): a bristle response has NO erode pass at all —
-          // Body is the film's opacity inside the one deposit lerp (below), so
-          // nothing may dim the underlayer outside the paint that replaces it.
-          // Every other response keeps the shipped footprint mask, untouched.
-          if (coverAmount > 0 && !bristle) {
-            this.coverPass(dx, dy, dr, angle, coverAmount, coverDensity, coverRelief, dryness, grainThr);
+          // 261229-fu7: the projected dab — the tip list. A bag-absent brush
+          // emits the shipped single tip with ZERO rng draws (the neutral
+          // path stays byte-identical); a photo-tips brush scatters `count`
+          // full Medium tips inside the isotropic spread x dr disc around the
+          // dab centre, framed on the pen-tilt azimuth when reported and the
+          // stable stroke heading otherwise (three seeded draws per tip:
+          // angle, radius, radius-size — never bigger than dr).
+          const tips: { x: number; y: number; r: number }[] = [];
+          if (b.photoTips === undefined) {
+            tips.push({ x: dx, y: dy, r: dr });
+          } else {
+            const photoTips = b.photoTips;
+            const frame = s.azimuth ?? this.tipStrokeAngle;
+            const aspect = this.dw / this.dh;
+            for (let k = 0; k < photoTips.count; k++) {
+              const a = frame + this.rng() * Math.PI * 2;
+              const m = Math.sqrt(this.rng()) * photoTips.spread * dr;
+              const tr = dr * (1 - photoTips.sizeJitter * this.rng());
+              tips.push({ x: dx + (Math.cos(a) * m) / aspect, y: dy + Math.sin(a) * m, r: tr });
+            }
           }
-          // 261222-fhh Law 2 (direct path): a direct Level stroke copies the
-          // pre-dab relief and stroke film over the dab stamp rect BEFORE the
-          // ink pass, so the gather's unit 13 (reliefRead) and the unified
-          // shader's uReliefRead / uStrokeFilmRead read the pre-dab bytes —
-          // never the bytes the ink pass writes (no same-pass feedback loop).
-          const levelActive = reliefAmount >= 0 && this.burialOn();
-          const directLevel = s.directLevel && levelActive;
-          const dabRect = directLevel ? this.stampRect(dx, dy, dr, this.dw, this.dh, 1.6) : null;
-          if (dabRect !== null) {
-            this.g.blit(this.relief.views[0]!, dabRect.x0, dabRect.y0, this.reliefRead.views[0]!, dabRect.x0, dabRect.y0, dabRect.x1 - dabRect.x0, dabRect.y1 - dabRect.y0);
-            this.g.blit(this.strokeFilm.views[0]!, dabRect.x0, dabRect.y0, this.strokeFilmRead.views[0]!, dabRect.x0, dabRect.y0, dabRect.x1 - dabRect.x0, dabRect.y1 - dabRect.y0);
-          }
-          // SPIKE 001: source-over inside the pigment layer, replacing "erase
-          // the underlayer, then deposit". No snapshot, no full-document pass,
-          // no cached-base punch callback. Body 0 keeps the additive brushInk
-          // path unchanged, so the neutral gate stays byte-identical.
-          // Post-UAT (GAP-1): a bristle response deposits the five nearest
-          // bristles' CARRIED coefficients through the shared gather as the
-          // reference's ONE lerp — `canvas <- mix(canvas, carried, coverage)`
-          // in coefficient space — and its layer alpha is the same lerp's
-          // weight times Body's opacity, so the film and its paint can never
-          // disagree. Every other response keeps the shipped chain, untouched.
-          if (bristle) this.bristleInk(dx, dy, dr, angle, bristleBodyAlpha, contactPr, this.dabPhotoPrint ? 0 : c1[3]!, alongPx, this.bristleEndCap, replace);
-          else if (coverAmount > 0) this.coverageDeposit(dx, dy, dr, angle, coverAmount, coverDensity, c, c1[3]!, dryness, grainThr);
-          else if (this.dabPhotoPrint) this.photoInk(dx, dy, dr, angle, amount, dryness, grainThr);
-          else this.brushInk(dx, dy, dr, angle, c0, c1, dryness, grainThr);
-          // 64-24 (D-24): the dab records its own touch AFTER depositing and
-          // after its one coverage write — the next dab's carrier reads an
-          // honest age of the paint it crosses.
-          if (bristle) this.bristleTouch(dx, dy, dr, angle);
-          // Post-UAT (2026-11-21): a bristle response's thickness follows the
-          // gather's REAL coverage, never the solid base footprint — the
-          // footprint's boundary lit as a dark/white seam inside the
-          // feathered mark at big sizes. Every other response keeps reliefFS,
-          // which already IS its pigment stamp's footprint.
-          // Quick 261123-hr5 (signed Emboss): above 0 deposits thickness
-          // exactly as before; below 0 SUBTRACTS it under the same footprint,
-          // so the artist smooths a dry impasto and keeps the paint. Undo
-          // rides the dab's own touch above — no new protection site.
-          // 261222-fhh Law 2: a Level-active layer stroke (Medium burial with
-          // an open layer) skips the layerRelief erode — the merge equalizes
-          // the old sheet relief itself (evalBase), so nothing erodes.
-          // 261222-fhh Law 2 (direct path): a direct Level stroke draws ONE
-          // no-blend MRT pass instead of the historical erode + additive pass —
-          // their algebra lives inside dBase / uAmount * a. It sits OUTSIDE the
-          // reliefAmount > 0 arm, so a direct dab with reliefAmount === 0
-          // (levelActive = reliefAmount >= 0 && burialOn()) still equalizes old
-          // relief through dBase with uAmount = 0. Replay/bake parity: the
-          // snapshot (beginLevel from scriptBegin), the per-dab copies and this
-          // draw all live in the shared stamp path; reliefAmount and replace are
-          // computed only here in the stamp and no bake/replay shortcut bypasses
-          // the stamp for surface strokes.
-          if (directLevel) {
-            const p = this.reliefUnifiedProgram();
-            p.bind();
-            gl.disable(gl.BLEND);
-            this.bindGather(p, dx, dy, dr, angle, contactPr, alongPx, this.bristleEndCap);
-            // Rebind the three extra samplers AFTER bindGather on units 5/6/7 —
-            // this overwrites the gather's uSnapA/uSnapB/uTimes binds, safe
-            // because gatherBristle() samples none of them. Never 12 (uBaseB)
-            // or 13 (uReliefRead, bound by bindGather to reliefRead while
-            // direct).
-            gl.uniform1i(p.u.uStrokeFilmRead!, g.bindTex(5, this.strokeFilmRead.tex[0]!));
-            gl.uniform1i(p.u.uReliefStart!, g.bindTex(6, this.reliefStart.tex[0]!));
-            gl.uniform1i(p.u.uMarker!, g.bindTex(7, this.marker.read.tex[0]!));
-            gl.uniform2f(p.u.uDocSize!, this.dw, this.dh);
-            gl.uniform1f(p.u.uAmount!, reliefAmount);
-            // 261225-gdd: the ridge rides the pre-gain deposit (exempt from the gain).
-            gl.uniform1f(p.u.uRidgeAmount!, ridgeAmount);
-            gl.uniform1f(p.u.uReplace!, replace);
-            // 261222-vo7: the edge-thickness ridge (0 = identity, no rim).
-            gl.uniform1f(p.u.uReliefEdge!, P.reliefEdge);
-            // 261222-vo7 revision: the ridge pressure curve rides the AUTHORED
-            // stroke pressure (uPressure is the contact pressure — pinned at 1
-            // for Medium's pressureLink 0).
-            gl.uniform1f(p.u.uEdgePress!, clamp(pr, 0, 1));
-            gl.uniform1f(p.u.uCoverTarget!, bristleBodyAlpha);
-            gl.uniform1f(p.u.uLevelBase!, LEVEL_BASE);
-            gl.uniform1f(p.u.uKeepBase!, REPLACE_KEEP_BASE);
-            gl.uniform1f(p.u.uLevelRadiusPx!, s.levelRadiusPx);
-            gl.uniform1f(p.u.uBurialThick!, burialThickFor(this.brush.id));
-            g.draw({ w: this.dw, h: this.dh, fbo: this.unifiedFBO!, tex: [], views: [] }, dabRect!);
-            this.directStrokeRect = this.directStrokeRect === null ? dabRect! : union(this.directStrokeRect, dabRect!);
-          } else if (reliefAmount > 0 || (bristle && ridgeAmount > 0)) {
-            // quick 261220-owk (progressive Replace): before the dab deposits
-            // its own thickness it suppresses the relief under itself through
-            // the same gather/brush coverage — c' = c·(1 − λ·a) + a·reliefAmount.
-            // The erode draws after the dab's own ink pass protected this rect,
-            // so undo needs no new protection site.
-            if (replace > 0) {
-              if (!(levelActive && this.layerOpen)) {
-                if (bristle) this.bristleReliefErode(dx, dy, dr, angle, replace, contactPr, alongPx, this.bristleEndCap);
-                else this.reliefErode(dx, dy, dr, angle, replace, dryness, grainThr);
+          // 261229-fu7: every tip runs the full Medium dab at its own
+          // (x, y, r) with the dab's angle. The tip pigment swaps around the
+          // tip's own carrierPass + bristleInk; the try/finally restores the
+          // stroke's base pigment (the stampScripted precedent). A null
+          // sample keeps the base pigment (never black).
+          const basePigment = this.pigment;
+          try {
+            for (const tip of tips) {
+              this.pigment = basePigment;
+              const hex =
+                b.photoTips !== undefined && this.tipColorSource !== null
+                  ? this.tipColorSource(tip.x, tip.y)
+                  : null;
+              if (hex !== null) this.pigment = this.tipPigmentFor(hex);
+              const c = this.pigment.coeffs;
+              const c0 = [c[0] * amount, c[1] * amount, c[2] * amount, c[3] * amount];
+              const c1 = [c[4] * amount, c[5] * amount, c[6] * amount, scatteringDeposit(P.body, amount)];
+              // 64-21 (SPIKE 002): the carrier samples the canvas under this
+              // tip and updates the reservoirs BEFORE the tip deposits, so it
+              // never picks up its own output.
+              if (bristle) this.carrierPass(tip.x, tip.y, tip.r, angle, travel, travelPx, alongPx, contactPr);
+              // spec 06: the cover pass draws here, before this dab's deposit.
+              // Post-UAT (GAP-1): a bristle response has NO erode pass at all —
+              // Body is the film's opacity inside the one deposit lerp (below), so
+              // nothing may dim the underlayer outside the paint that replaces it.
+              // Every other response keeps the shipped footprint mask, untouched.
+              if (coverAmount > 0 && !bristle) {
+                this.coverPass(tip.x, tip.y, tip.r, angle, coverAmount, coverDensity, coverRelief, dryness, grainThr);
+              }
+              // 261222-fhh Law 2 (direct path): a direct Level stroke copies the
+              // pre-dab relief and stroke film over the dab stamp rect BEFORE the
+              // ink pass, so the gather's unit 13 (reliefRead) and the unified
+              // shader's uReliefRead / uStrokeFilmRead read the pre-dab bytes —
+              // never the bytes the ink pass writes (no same-pass feedback loop).
+              const levelActive = reliefAmount >= 0 && this.burialOn();
+              const directLevel = s.directLevel && levelActive;
+              const dabRect = directLevel ? this.stampRect(tip.x, tip.y, tip.r, this.dw, this.dh, 1.6) : null;
+              if (dabRect !== null) {
+                this.g.blit(this.relief.views[0]!, dabRect.x0, dabRect.y0, this.reliefRead.views[0]!, dabRect.x0, dabRect.y0, dabRect.x1 - dabRect.x0, dabRect.y1 - dabRect.y0);
+                this.g.blit(this.strokeFilm.views[0]!, dabRect.x0, dabRect.y0, this.strokeFilmRead.views[0]!, dabRect.x0, dabRect.y0, dabRect.x1 - dabRect.x0, dabRect.y1 - dabRect.y0);
+              }
+              // SPIKE 001: source-over inside the pigment layer, replacing "erase
+              // the underlayer, then deposit". No snapshot, no full-document pass,
+              // no cached-base punch callback. Body 0 keeps the additive brushInk
+              // path unchanged, so the neutral gate stays byte-identical.
+              // Post-UAT (GAP-1): a bristle response deposits the five nearest
+              // bristles' CARRIED coefficients through the shared gather as the
+              // reference's ONE lerp — `canvas <- mix(canvas, carried, coverage)`
+              // in coefficient space — and its layer alpha is the same lerp's
+              // weight times Body's opacity, so the film and its paint can never
+              // disagree. Every other response keeps the shipped chain, untouched.
+              if (bristle) this.bristleInk(tip.x, tip.y, tip.r, angle, bristleBodyAlpha, contactPr, this.dabPhotoPrint ? 0 : c1[3]!, alongPx, this.bristleEndCap, replace);
+              else if (coverAmount > 0) this.coverageDeposit(tip.x, tip.y, tip.r, angle, coverAmount, coverDensity, c, c1[3]!, dryness, grainThr);
+              else if (this.dabPhotoPrint) this.photoInk(tip.x, tip.y, tip.r, angle, amount, dryness, grainThr);
+              else this.brushInk(tip.x, tip.y, tip.r, angle, c0, c1, dryness, grainThr);
+              // 64-24 (D-24): the dab records its own touch AFTER depositing and
+              // after its one coverage write — the next dab's carrier reads an
+              // honest age of the paint it crosses.
+              if (bristle) this.bristleTouch(tip.x, tip.y, tip.r, angle);
+              // Post-UAT (2026-11-21): a bristle response's thickness follows the
+              // gather's REAL coverage, never the solid base footprint — the
+              // footprint's boundary lit as a dark/white seam inside the
+              // feathered mark at big sizes. Every other response keeps reliefFS,
+              // which already IS its pigment stamp's footprint.
+              // Quick 261123-hr5 (signed Emboss): above 0 deposits thickness
+              // exactly as before; below 0 SUBTRACTS it under the same footprint,
+              // so the artist smooths a dry impasto and keeps the paint. Undo
+              // rides the dab's own touch above — no new protection site.
+              // 261222-fhh Law 2: a Level-active layer stroke (Medium burial with
+              // an open layer) skips the layerRelief erode — the merge equalizes
+              // the old sheet relief itself (evalBase), so nothing erodes.
+              // 261222-fhh Law 2 (direct path): a direct Level stroke draws ONE
+              // no-blend MRT pass instead of the historical erode + additive pass —
+              // their algebra lives inside dBase / uAmount * a. It sits OUTSIDE the
+              // reliefAmount > 0 arm, so a direct dab with reliefAmount === 0
+              // (levelActive = reliefAmount >= 0 && burialOn()) still equalizes old
+              // relief through dBase with uAmount = 0. Replay/bake parity: the
+              // snapshot (beginLevel from scriptBegin), the per-dab copies and this
+              // draw all live in the shared stamp path; reliefAmount and replace are
+              // computed only here in the stamp and no bake/replay shortcut bypasses
+              // the stamp for surface strokes.
+              if (directLevel) {
+                const p = this.reliefUnifiedProgram();
+                p.bind();
+                gl.disable(gl.BLEND);
+                this.bindGather(p, tip.x, tip.y, tip.r, angle, contactPr, alongPx, this.bristleEndCap);
+                // Rebind the three extra samplers AFTER bindGather on units 5/6/7 —
+                // this overwrites the gather's uSnapA/uSnapB/uTimes binds, safe
+                // because gatherBristle() samples none of them. Never 12 (uBaseB)
+                // or 13 (uReliefRead, bound by bindGather to reliefRead while
+                // direct).
+                gl.uniform1i(p.u.uStrokeFilmRead!, g.bindTex(5, this.strokeFilmRead.tex[0]!));
+                gl.uniform1i(p.u.uReliefStart!, g.bindTex(6, this.reliefStart.tex[0]!));
+                gl.uniform1i(p.u.uMarker!, g.bindTex(7, this.marker.read.tex[0]!));
+                gl.uniform2f(p.u.uDocSize!, this.dw, this.dh);
+                gl.uniform1f(p.u.uAmount!, reliefAmount);
+                // 261225-gdd: the ridge rides the pre-gain deposit (exempt from the gain).
+                gl.uniform1f(p.u.uRidgeAmount!, ridgeAmount);
+                gl.uniform1f(p.u.uReplace!, replace);
+                // 261222-vo7: the edge-thickness ridge (0 = identity, no rim).
+                gl.uniform1f(p.u.uReliefEdge!, P.reliefEdge);
+                // 261222-vo7 revision: the ridge pressure curve rides the AUTHORED
+                // stroke pressure (uPressure is the contact pressure — pinned at 1
+                // for Medium's pressureLink 0).
+                gl.uniform1f(p.u.uEdgePress!, clamp(pr, 0, 1));
+                gl.uniform1f(p.u.uCoverTarget!, bristleBodyAlpha);
+                gl.uniform1f(p.u.uLevelBase!, LEVEL_BASE);
+                gl.uniform1f(p.u.uKeepBase!, REPLACE_KEEP_BASE);
+                gl.uniform1f(p.u.uLevelRadiusPx!, s.levelRadiusPx);
+                gl.uniform1f(p.u.uBurialThick!, burialThickFor(this.brush.id));
+                g.draw({ w: this.dw, h: this.dh, fbo: this.unifiedFBO!, tex: [], views: [] }, dabRect!);
+                this.directStrokeRect = this.directStrokeRect === null ? dabRect! : union(this.directStrokeRect, dabRect!);
+              } else if (reliefAmount > 0 || (bristle && ridgeAmount > 0)) {
+                // quick 261220-owk (progressive Replace): before the dab deposits
+                // its own thickness it suppresses the relief under itself through
+                // the same gather/brush coverage — c' = c·(1 − λ·a) + a·reliefAmount.
+                // The erode draws after the dab's own ink pass protected this rect,
+                // so undo needs no new protection site.
+                if (replace > 0) {
+                  if (!(levelActive && this.layerOpen)) {
+                    if (bristle) this.bristleReliefErode(tip.x, tip.y, tip.r, angle, replace, contactPr, alongPx, this.bristleEndCap);
+                    else this.reliefErode(tip.x, tip.y, tip.r, angle, replace, dryness, grainThr);
+                  }
+                }
+                if (bristle) this.bristleReliefPass(tip.x, tip.y, tip.r, angle, reliefAmount, contactPr, alongPx, this.bristleEndCap, P.reliefEdge, clamp(pr, 0, 1), ridgeAmount);
+                else this.brushRelief(tip.x, tip.y, tip.r, angle, reliefAmount, dryness, grainThr);
+              } else if (reliefAmount < 0) {
+                // GAP-1: gated by the recorded emboss SIGN only — the paint's own
+                // coverage must never erode the relief under it.
+                // 261125-kvl: an open layer stroke ERODES NOTHING on the sheet —
+                // the negative emboss is dropped for the stroke (a layer merge is
+                // additive thickness only).
+                const erodeAmount = Math.min(1, -reliefAmount * RELIEF_ERODE_NEGATIVE);
+                if (!this.layerOpen) {
+                  if (bristle) this.bristleReliefErode(tip.x, tip.y, tip.r, angle, erodeAmount, contactPr, alongPx, this.bristleEndCap);
+                  else this.reliefErode(tip.x, tip.y, tip.r, angle, erodeAmount, dryness, grainThr);
+                }
+              }
+              // soft brushes wet a little beyond the tip; textured ones keep their
+              // edges. A waterless brush never wakes the fluid sim at all.
+              // quick 261228-fmr: a photo-print dab pushes no fluid.
+              // 2026-12-28 UAT round 4: the Cmd-held watercolor print (photoFluid)
+              // pushes wet like its brush so the sim advects the photo wash.
+              if (!this.dabPhotoPrint || photoFluid) {
+                if (wet > 0) this.brushWet(tip.x, tip.y, tip.r * (1 + 0.12 * b.wetRound), angle, wet, b.wetRound, dryness, grainThr);
+              }
+              // 261223-nih (water dilution law): a watercolor-group brush dilutes
+              // the emboss thickness per dab on the wet stamp's own footprint —
+              // T <- T * (1 - dilute * m). Drawn AFTER the wet pass: its touch
+              // already snapshotted the thickness for the identical stampRect, so
+              // one Cmd+Z restores paint and relief together and no new touch is
+              // added. Medium surface responses and Pen 1B (group 'acrylic') fail
+              // the gate -> no draw, byte-identical.
+              if (wet > 0 && (!this.dabPhotoPrint || photoFluid) && brushGroupOf(b) === 'watercolor') {
+                const dilute = reliefDilute(wet);
+                if (dilute > 0) this.reliefErode(tip.x, tip.y, tip.r * (1 + 0.12 * b.wetRound), angle, dilute, dryness, grainThr, b.wetRound);
               }
             }
-            if (bristle) this.bristleReliefPass(dx, dy, dr, angle, reliefAmount, contactPr, alongPx, this.bristleEndCap, P.reliefEdge, clamp(pr, 0, 1), ridgeAmount);
-            else this.brushRelief(dx, dy, dr, angle, reliefAmount, dryness, grainThr);
-          } else if (reliefAmount < 0) {
-            // GAP-1: gated by the recorded emboss SIGN only — the paint's own
-            // coverage must never erode the relief under it.
-            // 261125-kvl: an open layer stroke ERODES NOTHING on the sheet —
-            // the negative emboss is dropped for the stroke (a layer merge is
-            // additive thickness only).
-            const erodeAmount = Math.min(1, -reliefAmount * RELIEF_ERODE_NEGATIVE);
-            if (!this.layerOpen) {
-              if (bristle) this.bristleReliefErode(dx, dy, dr, angle, erodeAmount, contactPr, alongPx, this.bristleEndCap);
-              else this.reliefErode(dx, dy, dr, angle, erodeAmount, dryness, grainThr);
-            }
-          }
-          // soft brushes wet a little beyond the tip; textured ones keep their
-          // edges. A waterless brush never wakes the fluid sim at all.
-          // quick 261228-fmr: a photo-print dab pushes no fluid.
-          // 2026-12-28 UAT round 4: the Cmd-held watercolor print (photoFluid)
-          // pushes wet like its brush so the sim advects the photo wash.
-          if (!this.dabPhotoPrint || photoFluid) {
-            if (wet > 0) this.brushWet(dx, dy, dr * (1 + 0.12 * b.wetRound), angle, wet, b.wetRound, dryness, grainThr);
-          }
-          // 261223-nih (water dilution law): a watercolor-group brush dilutes
-          // the emboss thickness per dab on the wet stamp's own footprint —
-          // T <- T * (1 - dilute * m). Drawn AFTER the wet pass: its touch
-          // already snapshotted the thickness for the identical stampRect, so
-          // one Cmd+Z restores paint and relief together and no new touch is
-          // added. Medium surface responses and Pen 1B (group 'acrylic') fail
-          // the gate -> no draw, byte-identical.
-          if (wet > 0 && (!this.dabPhotoPrint || photoFluid) && brushGroupOf(b) === 'watercolor') {
-            const dilute = reliefDilute(wet);
-            if (dilute > 0) this.reliefErode(dx, dy, dr * (1 + 0.12 * b.wetRound), angle, dilute, dryness, grainThr, b.wetRound);
+          } finally {
+            this.pigment = basePigment;
           }
         });
         // A waterless brush (dry media) imparts no flow: the velocity splat

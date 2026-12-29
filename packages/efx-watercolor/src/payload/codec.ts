@@ -34,7 +34,11 @@ import {
 import {
   AQUARELLE_TOOLS,
   DIFFUSION_CAP,
+  PHOTO_TIPS_COUNT_MAX,
+  PHOTO_TIPS_COUNT_MIN,
+  PHOTO_TIPS_MAX_COLORS,
   type AquarelleColorStop,
+  type AquarellePhotoTips,
   type AquarelleStrokePayload,
 } from './toStudioStroke'
 import { isAquarelleCurveMode, normaliseAquarelleAnchors } from './vectorPath'
@@ -116,6 +120,47 @@ function isValidColorStops(value: unknown): value is readonly AquarelleColorStop
     if (typeof color !== 'string' || !COLOR_STOP_HEX.test(color)) return false
     if (i <= previous) return false
     previous = i
+  }
+  return true
+}
+
+// 261229-fu7: the Photo tips bag + its paired tipColors series — fail closed,
+// the colorStops present-rule precedent. A present bag is a record with a
+// safe-integer count in PHOTO_TIPS_COUNT_MIN..PHOTO_TIPS_COUNT_MAX and finite
+// spread / sizeJitter in 0..1; a present series is a non-empty array of
+// 1..PHOTO_TIPS_MAX_COLORS strict #rrggbb entries; the pair is present-iff.
+function isValidPhotoTips(value: unknown): value is AquarellePhotoTips {
+  if (!isRecord(value)) return false
+  const count = value['count']
+  const spread = value['spread']
+  const sizeJitter = value['sizeJitter']
+  if (
+    typeof count !== 'number' ||
+    !Number.isSafeInteger(count) ||
+    count < PHOTO_TIPS_COUNT_MIN ||
+    count > PHOTO_TIPS_COUNT_MAX
+  ) {
+    return false
+  }
+  if (typeof spread !== 'number' || !Number.isFinite(spread) || spread < 0 || spread > 1) {
+    return false
+  }
+  if (
+    typeof sizeJitter !== 'number' ||
+    !Number.isFinite(sizeJitter) ||
+    sizeJitter < 0 ||
+    sizeJitter > 1
+  ) {
+    return false
+  }
+  return true
+}
+
+function isValidTipColors(value: unknown): value is readonly string[] {
+  if (!Array.isArray(value)) return false
+  if (value.length < 1 || value.length > PHOTO_TIPS_MAX_COLORS) return false
+  for (const entry of value) {
+    if (typeof entry !== 'string' || !COLOR_STOP_HEX.test(entry)) return false
   }
   return true
 }
@@ -211,6 +256,16 @@ function isStrokeShape(value: unknown): value is StudioStroke<AquarelleStrokePay
   // boundary.
   const colorStops = engine['colorStops']
   if (colorStops !== undefined && !isValidColorStops(colorStops)) return false
+  // 261229-fu7: the Photo tips pair is a render input; absent is valid (a
+  // single-tip stroke), a present value must pass the fail-closed bag /
+  // series rule and the pair is present-iff. The saved-Roto-script schema
+  // runs the same rule at its own boundary.
+  const photoTips = engine['photoTips']
+  const tipColors = engine['tipColors']
+  if ((photoTips !== undefined) !== (tipColors !== undefined)) return false
+  if (photoTips !== undefined && (!isValidPhotoTips(photoTips) || !isValidTipColors(tipColors))) {
+    return false
+  }
   // quick-261115-oh9: the texture axis. Absent is valid (no texture); a
   // present value must be a non-empty string. The Roto script schema runs
   // the same rule at its own boundary — a script can meet that guard
@@ -269,6 +324,18 @@ function cloneStrokeForWire(
             })),
           }
         : {}),
+      // 261229-fu7: canonical fresh copies of the Photo tips pair — never an
+      // alias to the untrusted wire object. Absent stays absent.
+      ...(stroke.engine.photoTips !== undefined
+        ? {
+            photoTips: {
+              count: stroke.engine.photoTips.count,
+              spread: stroke.engine.photoTips.spread,
+              sizeJitter: stroke.engine.photoTips.sizeJitter,
+            },
+          }
+        : {}),
+      ...(stroke.engine.tipColors !== undefined ? { tipColors: [...stroke.engine.tipColors] } : {}),
     },
   }
 }

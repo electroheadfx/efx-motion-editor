@@ -341,6 +341,24 @@ export function resolveStrokeColorFeed(
   return colors
 }
 
+/**
+ * 261229-fu7: the ONE replay feed for the recorded per-tip Photo tips colours
+ * — an iterator over `tipColors` in emission order, installed as the engine's
+ * tip colour source right before scriptBegin. One call per emitted tip: a
+ * short series holds its last colour (never black), extra entries are never
+ * reached, and the replay NEVER re-samples the photo. An empty list is the
+ * absent source (null on every call).
+ */
+export function resolveTipColorFeed(colors: readonly string[]): () => string | null {
+  let index = 0
+  return () => {
+    if (colors.length === 0) return null
+    const colour = colors[Math.min(index, colors.length - 1)]!
+    index += 1
+    return colour
+  }
+}
+
 export function createAquarelleEngineAdapter(
   options: AquarelleAdapterOptions = {},
 ): EngineAdapter<AquarelleStrokePayload> & {
@@ -606,6 +624,10 @@ export function createAquarelleEngineAdapter(
         // after the Render-tab row moves. A lift never carries one; an absent
         // value is a legacy stroke (the document-tuning fallback).
         solidPressureSize: tool === 'lift' ? undefined : payload.solidPressureSize,
+        // 261229-fu7: the recorded Photo tips bag — the STROKE snapshot is the
+        // replay authority (brushBridge attaches Brush.photoTips only for the
+        // 8 Medium surface responses). A lift never carries one.
+        photoTips: tool === 'lift' ? undefined : payload.photoTips ?? undefined,
         overrides: payload.toolOverrides ?? stroke.toolOverrides,
       }),
     )
@@ -614,6 +636,10 @@ export function createAquarelleEngineAdapter(
     const hex = resolveStrokeBaseColor(stroke)
     if (hex !== null) engine.setPigment(pigmentFromHex(hex))
     engine.setTool(tool)
+    // 261229-fu7: the per-tip Photo tips colour source is per-stroke state —
+    // configure resets it; feedDueSample installs the recorded series right
+    // before scriptBegin (a bag-absent stroke replays the base pigment).
+    engine.setTipColorSource(null)
     // traceSeed is the D-20 per-stroke determinism key. With a paint-seed
     // frame set, the key is mixed with that frame (pure host mix) so the same
     // stroke re-patterns per output frame without touching its geometry.
@@ -689,6 +715,14 @@ export function createAquarelleEngineAdapter(
       advanceClock(1000 * HOST_DT)
       if (!active.started) {
         active.started = true
+        // 261229-fu7: install the recorded per-tip Photo tips colour series as
+        // a fresh iterator at every scriptBegin — a short series holds its
+        // last colour, extra entries are ignored, and the replay never
+        // re-samples the photo. configure() already reset the source to null.
+        const tipColors = active.stroke.engine.tipColors
+        engine.setTipColorSource(
+          tipColors !== undefined && tipColors.length > 0 ? resolveTipColorFeed(tipColors) : null,
+        )
         // p.p keeps the mouse sentinel (-1) — the engine derives pressure from
         // speed exactly like the live pointer path. Tilt rides through too so
         // asymmetric tips keep their recorded azimuth. The width factor is the

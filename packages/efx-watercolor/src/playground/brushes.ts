@@ -200,6 +200,14 @@ export interface Brush extends Omit<BrushPreset, 'tip'> {
    * 'bristle-solid-paint') by `buildBrushForStroke`.
    */
   solidPressureSize?: number;
+  /**
+   * 261229-fu7: the Photo tips bag — each dab of a photo-tips stroke projects
+   * `count` full Medium tips scattered in a disc of radius `spread x r`
+   * around the dab centre, each with radius `r x (1 - sizeJitter x u)`.
+   * Attached only for the eight Medium surface responses by
+   * `buildBrushForStroke`; ABSENT = the shipped single-tip dab.
+   */
+  photoTips?: { count: number; spread: number; sizeJitter: number };
 }
 
 /**

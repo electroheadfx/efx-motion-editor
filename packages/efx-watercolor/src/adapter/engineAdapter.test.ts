@@ -30,6 +30,7 @@ import {
   resolveStrokeColorFeed,
   resolveStrokeColors,
   resolveStrokeWidthFactors,
+  resolveTipColorFeed,
   strokeRandomForMutationId,
 } from './engineAdapter'
 import { PAPERS } from '../playground/papers'
@@ -866,6 +867,40 @@ describe('resolveStrokeColorFeed (261227-ikj)', () => {
 })
 
 // ---------------------------------------------------------------------------
+// 261229-fu7 — the replay feed for the recorded per-tip Photo tips colours.
+// One call per emitted tip in emission order: a short series holds its last
+// colour (never black, never null), extra entries are never reached, and an
+// empty list is the absent source (null).
+// ---------------------------------------------------------------------------
+
+describe('resolveTipColorFeed (261229-fu7)', () => {
+  it('emits the recorded colours in order, one per call', () => {
+    const feed = resolveTipColorFeed(['#ff0000', '#00ff00', '#0000ff'])
+    expect([feed(), feed(), feed()]).toEqual(['#ff0000', '#00ff00', '#0000ff'])
+  })
+
+  it('a short series holds its last colour — never black', () => {
+    const feed = resolveTipColorFeed(['#ff0000'])
+    expect([feed(), feed(), feed()]).toEqual(['#ff0000', '#ff0000', '#ff0000'])
+  })
+
+  it('extra entries beyond the series are never reached (last colour holds)', () => {
+    const feed = resolveTipColorFeed(['#ff0000', '#00ff00'])
+    expect([feed(), feed(), feed(), feed()]).toEqual([
+      '#ff0000',
+      '#00ff00',
+      '#00ff00',
+      '#00ff00',
+    ])
+  })
+
+  it('an empty list is the absent source — null on every call', () => {
+    const feed = resolveTipColorFeed([])
+    expect([feed(), feed()]).toEqual([null, null])
+  })
+})
+
+// ---------------------------------------------------------------------------
 // 10. quick-261115-oh9 — the bake leg forwards the texture axis.
 //    `configure()` is a closure inside `createAquarelleEngineAdapter` with no
 //    injectable engine seam, and the behavioural legs that would observe
@@ -935,6 +970,39 @@ describe('configure() forwards the texture axis to buildBrushForStroke (source p
     const configure = adapterSource.slice(start, adapterSource.indexOf('return {', start))
     expect(configure).toContain("solidPressureSize: tool === 'lift' ? undefined : payload.solidPressureSize")
   })
+
+  // 261229-fu7: the Photo tips bag rides the same options object — the
+  // payload is the ONE recorded carrier on the replay path and a lift never
+  // carries one.
+  it('passes the recorded payload photoTips under the lift gate', () => {
+    const adapterSource = readFileSync(
+      resolve(dirname(fileURLToPath(import.meta.url)), 'engineAdapter.ts'),
+      'utf8',
+    )
+    const start = adapterSource.indexOf('const configure')
+    const configure = adapterSource.slice(start, adapterSource.indexOf('return {', start))
+    expect(configure).toContain("photoTips: tool === 'lift' ? undefined : payload.photoTips ?? undefined")
+    // The per-tip colour source is per-stroke state — configure resets it.
+    expect(configure).toContain('engine.setTipColorSource(null)')
+  })
+
+  // 261229-fu7: the recorded tipColors series is installed as a fresh feed
+  // right BEFORE scriptBegin — never at configure time, so a partial re-render
+  // restarts the series at its owning scriptBegin.
+  it('installs resolveTipColorFeed(tipColors) right before scriptBegin', () => {
+    const adapterSource = readFileSync(
+      resolve(dirname(fileURLToPath(import.meta.url)), 'engineAdapter.ts'),
+      'utf8',
+    )
+    const feedStart = adapterSource.indexOf('const feedDueSample')
+    expect(feedStart).toBeGreaterThan(-1)
+    const beginAt = adapterSource.indexOf('engine.scriptBegin(', feedStart)
+    expect(beginAt).toBeGreaterThan(-1)
+    const prelude = adapterSource.slice(feedStart, beginAt)
+    expect(prelude).toContain('resolveTipColorFeed(tipColors)')
+    expect(prelude).toContain('engine.setTipColorSource(')
+    expect(prelude).toContain('tipColors.length > 0 ?')
+  })
 })
 
 // ---------------------------------------------------------------------------
@@ -984,10 +1052,11 @@ describe('adapter render-state options: light + paper seed + wetness seams (64-0
     }
     setPaper(): void { record('setPaper') }
     setParams(): void { record('setParams') }
-    setBrush(): void { record('setBrush') }
+    setBrush(brush?: unknown): void { record('setBrush', [brush]) }
     setLiftBrush(): void { record('setLiftBrush') }
     setPigment(): void { record('setPigment') }
     setTool(): void { record('setTool') }
+    setTipColorSource(source: unknown): void { record('setTipColorSource', [source]) }
     setLight(next: { azimuth?: number; elevation?: number; intensity?: number }): void {
       record('setLight', [next])
     }
@@ -1429,6 +1498,99 @@ describe('adapter render-state options: light + paper seed + wetness seams (64-0
       // so the `--wet-mode 0` proxy capture selects exactly that mode.
       expect(modeCalls.map((call) => call.args[0])).toEqual([0, 1])
       expect(calls.filter((call) => SIMULATION.includes(call.method))).toHaveLength(0)
+      adapter.dispose()
+    })
+  })
+
+  // 261229-fu7: the Photo tips pair binds at the stroke seams — the recorded
+  // bag rides setBrush (lift-gated), and the recorded tipColors series becomes
+  // the engine's per-tip colour source as a fresh feed right before scriptBegin.
+  describe('261229-fu7 Photo tips replay seams', () => {
+    const PHOTO_BAG = { count: 5, spread: 0.5, sizeJitter: 0.4 }
+    const TIP_COLORS = ['#ff0000', '#00ff00', '#0000ff'] as const
+    const photoPayload = (
+      overrides: Partial<AquarelleStroke> = {},
+    ): StudioStroke<AquarelleStrokePayload> =>
+      toStudioStroke(
+        makeStrokePayload({
+          brushId: 'bristle-round',
+          photoTips: PHOTO_BAG,
+          tipColors: TIP_COLORS,
+          ...overrides,
+        }),
+      )
+
+    it('binds the recorded photoTips bag and installs the tipColors feed before scriptBegin', async () => {
+      const { canvas } = makeMockCanvas(8, 8)
+      const adapter = await adapterWithStubEngine({ canvas, width: 8, height: 8 })
+
+      adapter.applyStroke(photoPayload())
+
+      // The bag rides the configure brush — one setBrush per stroke.
+      const brushCalls = calls.filter((call) => call.method === 'setBrush')
+      expect(brushCalls).toHaveLength(1)
+      const brush = brushCalls[0]!.args[0] as { photoTips?: unknown }
+      expect(brush.photoTips).toEqual(PHOTO_BAG)
+      // configure() reset the source to null before the feed install...
+      const sourceCalls = calls.filter((call) => call.method === 'setTipColorSource')
+      expect(sourceCalls.length).toBeGreaterThan(0)
+      expect(sourceCalls[0]!.args[0]).toBeNull()
+      // ...and the feed lands right before scriptBegin as a function.
+      const beginIndex = calls.findIndex((call) => call.method === 'scriptBegin')
+      expect(beginIndex).toBeGreaterThan(-1)
+      const beforeBegin = calls
+        .slice(0, beginIndex)
+        .filter((call) => call.method === 'setTipColorSource')
+      const installed = beforeBegin[beforeBegin.length - 1]!.args[0]
+      expect(typeof installed).toBe('function')
+      const feed = installed as () => string | null
+      // Recorded order; a short series holds its last colour.
+      expect([feed(), feed(), feed(), feed()]).toEqual([
+        '#ff0000',
+        '#00ff00',
+        '#0000ff',
+        '#0000ff',
+      ])
+      adapter.dispose()
+    })
+
+    it('a bag-absent stroke carries no photoTips and leaves the source null', async () => {
+      const { canvas } = makeMockCanvas(8, 8)
+      const adapter = await adapterWithStubEngine({ canvas, width: 8, height: 8 })
+
+      adapter.applyStroke(STROKE)
+
+      const brush = calls.filter((call) => call.method === 'setBrush')[0]!.args[0] as {
+        photoTips?: unknown
+      }
+      expect(brush.photoTips).toBeUndefined()
+      const beginIndex = calls.findIndex((call) => call.method === 'scriptBegin')
+      expect(beginIndex).toBeGreaterThan(-1)
+      const beforeBegin = calls
+        .slice(0, beginIndex)
+        .filter((call) => call.method === 'setTipColorSource')
+      expect(beforeBegin.length).toBeGreaterThan(0)
+      expect(beforeBegin[beforeBegin.length - 1]!.args[0]).toBeNull()
+      adapter.dispose()
+    })
+
+    it('a lift stroke never binds photoTips even when the payload still carries the pair', async () => {
+      const { canvas } = makeMockCanvas(8, 8)
+      const adapter = await adapterWithStubEngine({ canvas, width: 8, height: 8 })
+
+      // Bypass toStudioStroke's lift drop: a hand-built lift stroke that still
+      // carries the pair — the adapter's own gate must drop it.
+      const photo = photoPayload()
+      const liftStroke: StudioStroke<AquarelleStrokePayload> = {
+        ...photo,
+        engine: { ...photo.engine, tool: 'lift' },
+      }
+      adapter.applyStroke(liftStroke)
+
+      const brush = calls.filter((call) => call.method === 'setBrush')[0]!.args[0] as {
+        photoTips?: unknown
+      }
+      expect(brush.photoTips).toBeUndefined()
       adapter.dispose()
     })
   })

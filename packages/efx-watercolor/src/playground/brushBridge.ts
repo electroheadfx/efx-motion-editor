@@ -42,6 +42,11 @@ import {
   type BrushPreset,
 } from './brushes'
 import { SOLID_PRESSURE_SIZE_MAX } from './bristles'
+import {
+  PHOTO_TIPS_COUNT_MAX,
+  PHOTO_TIPS_COUNT_MIN,
+  type AquarellePhotoTips,
+} from '../payload/toStudioStroke'
 import { baseIdForCloneId } from '../brushes/cloneIds'
 import { resolveMask } from '../brushes/maskRegistry'
 
@@ -112,6 +117,12 @@ export interface BrushStrokeOptions {
    * 'bristle-solid-paint'); absent = the legacy document-tuning fallback.
    */
   solidPressureSize?: number
+  /**
+   * 261229-fu7: the per-stroke Photo tips bag — a projected dab of `count`
+   * full Medium tips. Honoured ONLY for the eight Medium surface responses;
+   * absent/null = the shipped single-tip dab.
+   */
+  photoTips?: { count: number; spread: number; sizeJitter: number } | null
 }
 
 /**
@@ -141,6 +152,27 @@ export function normalizeSolidPressureSize(
   if (typeof v !== 'number' || !Number.isFinite(v)) return undefined
   const n = Math.trunc(v)
   return n < 0 ? 0 : n > SOLID_PRESSURE_SIZE_MAX ? SOLID_PRESSURE_SIZE_MAX : n
+}
+
+/**
+ * 261229-fu7: sanitise a Photo tips bag — count rounded to the
+ * PHOTO_TIPS_COUNT_MIN..PHOTO_TIPS_COUNT_MAX band, spread / sizeJitter
+ * clamped 0..1. A null/undefined bag or a non-finite member means ABSENT
+ * (the single-tip dab), never a partial bag.
+ */
+export function normalizePhotoTips(
+  v: { count: number; spread: number; sizeJitter: number } | null | undefined,
+): AquarellePhotoTips | undefined {
+  if (v === null || v === undefined) return undefined
+  const { count, spread, sizeJitter } = v
+  if (typeof count !== 'number' || !Number.isFinite(count)) return undefined
+  if (typeof spread !== 'number' || !Number.isFinite(spread)) return undefined
+  if (typeof sizeJitter !== 'number' || !Number.isFinite(sizeJitter)) return undefined
+  return {
+    count: Math.min(PHOTO_TIPS_COUNT_MAX, Math.max(PHOTO_TIPS_COUNT_MIN, Math.round(count))),
+    spread: Math.min(1, Math.max(0, spread)),
+    sizeJitter: Math.min(1, Math.max(0, sizeJitter)),
+  }
 }
 
 function mult(v: number | undefined, fallback = 1): number {
@@ -183,6 +215,7 @@ function resolveStrokeBrush(
   tipStrokeAnchored = false,
   tipOffset = 1,
   solidPressureSize: number | undefined = undefined,
+  photoTips: AquarellePhotoTips | undefined = undefined,
 ): Brush {
   const base = presetFor(brushId)
   const resolved = resolveTextureMask(textureId)
@@ -214,6 +247,18 @@ function resolveStrokeBrush(
     // and the engine's document-tuning fallback.
     ...(solidPressureSize !== undefined && isSurfaceBristleResponse(base)
       ? { solidPressureSize }
+      : {}),
+    // 261229-fu7: the Photo tips bag rides ONLY the eight Medium surface
+    // responses — the SAME surface-bristle predicate as the record gate
+    // (Pen 1B / watercolor excluded); absent keeps the pre-change brush shape.
+    ...(photoTips !== undefined && isSurfaceBristleResponse(base)
+      ? {
+          photoTips: {
+            count: photoTips.count,
+            spread: photoTips.spread,
+            sizeJitter: photoTips.sizeJitter,
+          },
+        }
       : {}),
   }
 }
@@ -263,6 +308,7 @@ export function buildBrushForStroke(brushId: string, options?: BrushStrokeOption
     options?.tipStrokeAnchored === true,
     normalizeTipOffset(options?.tipOffset),
     normalizeSolidPressureSize(options?.solidPressureSize),
+    normalizePhotoTips(options?.photoTips),
   )
   const overrides = options?.overrides
   if (!overrides) return base

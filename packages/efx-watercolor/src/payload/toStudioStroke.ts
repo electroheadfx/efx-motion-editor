@@ -105,6 +105,25 @@ export interface AquarelleColorStop {
   color: string
 }
 
+/**
+ * 261229-fu7: the per-stroke Photo tips bag — a rendering INPUT beside
+ * tipOffset / solidPressureSize on the 8 Medium surface responses. Each dab
+ * of a photo-tips stroke projects `count` full Medium tips scattered in a
+ * disc of radius `spread x r` around the dab centre; each tip's radius is
+ * `r x (1 - sizeJitter x u)` (never bigger than the brush). ABSENT means a
+ * single-tip stroke — every existing record stays byte-identical.
+ */
+export interface AquarellePhotoTips {
+  count: number
+  spread: number
+  sizeJitter: number
+}
+
+/** The recorded Photo tips count band (integer, tips per dab) and series cap. */
+export const PHOTO_TIPS_COUNT_MIN = 2
+export const PHOTO_TIPS_COUNT_MAX = 8
+export const PHOTO_TIPS_MAX_COLORS = 4096
+
 /** Engine-2 private fields carried in the opaque `engine: P` slot. */
 export interface AquarelleStrokePayload {
   tool: AquarelleTool
@@ -197,6 +216,19 @@ export interface AquarelleStrokePayload {
    * smoothRelief: absent on every ordinary stroke, written only as `true`.
    */
   photoFluid?: true
+  /**
+   * 261229-fu7: the Photo tips bag (a rendering INPUT beside tipOffset /
+   * solidPressureSize) — present only on a stroke painted with Photo tips
+   * enabled on a Medium surface response; ABSENT = single-tip stroke.
+   * Paired with `tipColors` (present iff).
+   */
+  photoTips?: AquarellePhotoTips
+  /**
+   * 261229-fu7: the recorded per-tip photo colours of a Photo tips stroke —
+   * one strict `#rrggbb` per emitted tip in emission order, 1..4096 entries
+   * (PHOTO_TIPS_MAX_COLORS). Present iff `photoTips` is present.
+   */
+  tipColors?: readonly string[]
 }
 
 /** Host cap policy (55 D-20 / D-19) — engine-owned, script-visible. */
@@ -306,6 +338,16 @@ export interface AquarelleStroke {
    * (absent = the plain reveal / an ordinary paint stroke).
    */
   photoFluid?: true
+  /**
+   * 261229-fu7: the per-stroke Photo tips bag (absent = single-tip stroke).
+   * Only meaningful on the 8 Medium surface responses — never on a lift.
+   */
+  photoTips?: AquarellePhotoTips
+  /**
+   * 261229-fu7: the recorded per-tip photo colours (one strict `#rrggbb` per
+   * emitted tip, emission order). Present iff `photoTips` is present.
+   */
+  tipColors?: readonly string[]
 }
 
 /**
@@ -340,6 +382,18 @@ export function toStudioStroke(
     previousTick = point.tick
   }
   const lastTick = pts.length > 0 ? pts[pts.length - 1]!.tick : 0
+  // 261229-fu7: the Photo tips pair is all-or-nothing — both keys ride
+  // together (fresh copies) only when both are present, non-empty, and the
+  // stroke is not a lift (the eraser has no tips).
+  const photoTipsBag =
+    s.photoTips !== undefined &&
+    s.tipColors !== undefined &&
+    s.tipColors.length > 0 &&
+    s.tool !== 'lift'
+      ? { count: s.photoTips.count, spread: s.photoTips.spread, sizeJitter: s.photoTips.sizeJitter }
+      : undefined
+  const tipColours =
+    photoTipsBag !== undefined && s.tipColors !== undefined ? [...s.tipColors] : undefined
   return {
     pts,
     ticks: Math.max(1, lastTick),
@@ -417,6 +471,12 @@ export function toStudioStroke(
       // follows the same conditional law — LAST, ONLY as `true`, so every
       // existing stroke keeps its exact pre-change key set.
       ...(s.photoFluid === true ? { photoFluid: true as const } : {}),
+      // 261229-fu7: the Photo tips pair follows the same conditional law —
+      // written LAST as fresh copies, only when both halves are present (the
+      // record gate already limits it to the 8 Medium surface responses),
+      // never as an undefined residue, never on a lift.
+      ...(photoTipsBag !== undefined ? { photoTips: photoTipsBag } : {}),
+      ...(tipColours !== undefined ? { tipColors: tipColours } : {}),
     },
   }
 }
