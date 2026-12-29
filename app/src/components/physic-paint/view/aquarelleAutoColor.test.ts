@@ -490,6 +490,109 @@ describe('aquarellePhotoRevealOpacity (quick 261228-qv5)', () => {
   });
 });
 
+// Quick 261229-srh — the Auto-color popup's transient accordion collapse state:
+// never hydrated, never persisted, reset when the menu opens (even when it is
+// already open); the menuOpen notify counts stay unchanged.
+describe('aquarelleAutoColorAccordionCollapsed (quick 261229-srh)', () => {
+  it('defaults null and setAquarelleAutoColorAccordionCollapsed is compare-then-write', async () => {
+    vi.resetModules();
+    const fresh = await import('./aquarelleAutoColor');
+    const collapsed = (fresh as Record<string, unknown>).aquarelleAutoColorAccordionCollapsed as
+      | { peek: () => string | null; subscribe: (fn: () => void) => () => void }
+      | undefined;
+    expect(collapsed, 'aquarelleAutoColorAccordionCollapsed signal export').toBeDefined();
+    expect(collapsed!.peek()).toBeNull();
+    const setCollapsed = (fresh as Record<string, unknown>).setAquarelleAutoColorAccordionCollapsed;
+    expect(setCollapsed, 'setAquarelleAutoColorAccordionCollapsed export').toBeTypeOf('function');
+    let writes = 0;
+    const unsubscribe = collapsed!.subscribe(() => {
+      writes += 1;
+    });
+    // subscribe() runs its effect once on registration — the baseline is the
+    // count AFTER subscribing; only a real value change may move it.
+    const baseline = writes;
+    try {
+      (setCollapsed as (next: string | null) => void)('auto');
+      expect(collapsed!.peek()).toBe('auto');
+      expect(writes - baseline, 'a real change notifies once').toBe(1);
+      (setCollapsed as (next: string | null) => void)('auto');
+      expect(writes - baseline, 'a same-value write never notifies').toBe(1);
+      (setCollapsed as (next: string | null) => void)(null);
+      expect(collapsed!.peek()).toBeNull();
+      expect(writes - baseline, 'clearing notifies once').toBe(2);
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  it('aquarelleAccordionIdForColorMode maps the four colour modes to the four accordions', async () => {
+    vi.resetModules();
+    const fresh = await import('./aquarelleAutoColor');
+    const mapFor = (fresh as Record<string, unknown>).aquarelleAccordionIdForColorMode;
+    expect(mapFor, 'aquarelleAccordionIdForColorMode export').toBeTypeOf('function');
+    const map = mapFor as (mode: string) => string;
+    expect(map('photo')).toBe('reveal');
+    expect(map('spray')).toBe('spray');
+    expect(map('auto')).toBe('auto');
+    expect(map('normal')).toBe('color');
+  });
+
+  it('opening the menu clears the collapse; closing leaves it; re-asserting open while open still clears', async () => {
+    vi.resetModules();
+    const fresh = await import('./aquarelleAutoColor');
+    const collapsed = (fresh as Record<string, unknown>).aquarelleAutoColorAccordionCollapsed as
+      | { peek: () => string | null; subscribe: (fn: () => void) => () => void }
+      | undefined;
+    expect(collapsed, 'aquarelleAutoColorAccordionCollapsed signal export').toBeDefined();
+    const setCollapsed = (fresh as Record<string, unknown>).setAquarelleAutoColorAccordionCollapsed as (next: string | null) => void;
+    const menuOpen = (fresh as Record<string, unknown>).aquarelleAutoColorMenuOpen as { peek: () => boolean; subscribe: (fn: () => void) => () => void };
+    const setMenuOpen = (fresh as Record<string, unknown>).setAquarelleAutoColorMenuOpen as (next: boolean) => void;
+
+    // Opening the menu clears the transient collapse.
+    setCollapsed('spray');
+    expect(collapsed!.peek()).toBe('spray');
+    setMenuOpen(true);
+    expect(menuOpen.peek()).toBe(true);
+    expect(collapsed!.peek()).toBeNull();
+
+    // Closing the menu leaves the collapse untouched.
+    setCollapsed('auto');
+    setMenuOpen(false);
+    expect(menuOpen.peek()).toBe(false);
+    expect(collapsed!.peek()).toBe('auto');
+
+    // Re-asserting open while already open still clears the collapse, and the
+    // menuOpen subscriber is not notified again.
+    setMenuOpen(true);
+    let menuWrites = 0;
+    const unsubscribe = menuOpen.subscribe(() => {
+      menuWrites += 1;
+    });
+    // subscribe() runs its effect once on registration — the baseline is the
+    // count AFTER subscribing; only a real value change may move it.
+    const baseline = menuWrites;
+    try {
+      setCollapsed('auto');
+      expect(collapsed!.peek()).toBe('auto');
+      setMenuOpen(true);
+      expect(collapsed!.peek()).toBeNull();
+      expect(menuWrites - baseline, 're-asserting open never notifies the menuOpen subscriber').toBe(0);
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  it('the collapse state is never hydrated by the prefs load', async () => {
+    vi.resetModules();
+    prefsBridge.load.mockReset();
+    prefsBridge.load.mockResolvedValue({ enabled: true, gridPx: 16, source: 'photo', resamplePx: 60, photoRevealOpacity: 60 });
+    const fresh = await import('./aquarelleAutoColor');
+    await fresh.hydrateAquarelleAutoColorOnce();
+    const collapsed = (fresh as Record<string, unknown>).aquarelleAutoColorAccordionCollapsed as { peek: () => string | null };
+    expect(collapsed.peek()).toBeNull();
+  });
+});
+
 // 261229-m9x — Photo spray colour mode: session-only signal, exclusive with
 // reveal and Auto-color, never persisted, plus the four-mode color-mode law.
 describe('aquarellePhotoSprayEnabled (261229-m9x)', () => {

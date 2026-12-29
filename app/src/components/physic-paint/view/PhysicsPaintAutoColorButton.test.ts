@@ -2,6 +2,9 @@
 // ============================================================
 //  quick 261218-qrc — the canvas-toolbar Auto-color icon button + mini
 //  dropdown (moved out of the right-sidebar Color tab).
+//  261229-srh — the dropdown is a four-accordion card (Color | Auto color |
+//  Photo reveal | Photo spray) with the transient collapse state, the Color
+//  accordion's MiniColorPickerBody and studioBar SliderSteppers.
 //
 //  Node-env vnode pins (PhysicsPaintTextureMenu.test.ts idiom): hooks are
 //  mocked (useRef → {current: initial}, useEffect → no-op), the prefs bridge
@@ -11,7 +14,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { Image, ImagePlus, SprayCan } from 'lucide-preact';
+import { ChevronDown, Image, ImagePlus, SprayCan } from 'lucide-preact';
 
 const prefsBridge = vi.hoisted(() => ({
   load: vi.fn(),
@@ -50,7 +53,11 @@ vi.mock('../../../lib/paintPreferences', async (importOriginal) => {
 });
 
 import { PhysicsPaintAutoColorButton } from './PhysicsPaintAutoColorButton';
+import { MiniColorPickerBody } from '../../sidebar/MiniColorPickerPopover';
+import { paintStore } from '../../../stores/paintStore';
 import {
+  aquarelleAccordionIdForColorMode,
+  aquarelleAutoColorAccordionCollapsed,
   aquarelleAutoColorEnabled,
   aquarelleAutoColorGridPx,
   aquarelleAutoColorMenuOpen,
@@ -59,6 +66,7 @@ import {
   aquarellePhotoRevealEnabled,
   aquarellePhotoRevealOpacity,
   aquarellePhotoSprayEnabled,
+  setAquarelleAutoColorAccordionCollapsed,
   setAquarelleAutoColorEnabled,
   setAquarelleAutoColorGridPx,
   setAquarelleAutoColorMenuOpen,
@@ -122,26 +130,66 @@ function buttonByText(nodes: TestVNode[], label: string): TestVNode {
   return node!;
 }
 
-function tabs(nodes: TestVNode[]): TestVNode[] {
-  return nodes.filter((node) => node.type === 'button' && node.props?.role === 'tab');
-}
+// 261229-srh — accordion helpers (replace the tab-era tabs/tabByText/
+// leadingIcon/tabPanels helpers). All four panels are always mounted, so
+// every per-panel lookup is scoped to its accordion root.
+const ACCORDION_IDS = ['color', 'auto', 'reveal', 'spray'] as const;
 
-function tabByText(nodes: TestVNode[], label: string): TestVNode {
-  const node = tabs(nodes).find((tab) => textOf(tab) === label);
-  expect(node, `tab "${label}" renders`).toBeDefined();
+function accordionOf(nodes: TestVNode[], id: string): TestVNode {
+  const node = nodes.find(
+    (n) => n.props?.class === 'physics-paint-auto-color-accordion' && n.props?.['data-accordion'] === id,
+  );
+  expect(node, `accordion "${id}" renders`).toBeDefined();
   return node!;
 }
 
-function leadingIcon(tab: TestVNode): TestVNode {
-  const children = tab.props?.children;
-  expect(Array.isArray(children), 'tab children are an icon + label array').toBe(true);
-  const first = (children as unknown[])[0] as TestVNode;
-  expect(typeof first === 'object' && first !== null, 'leading child is a vnode').toBe(true);
-  return first;
+function scoped(nodes: TestVNode[], id: string): TestVNode[] {
+  return collect(accordionOf(nodes, id));
 }
 
-function tabPanels(nodes: TestVNode[]): TestVNode[] {
-  return nodes.filter((node) => node.props?.role === 'tabpanel');
+function summaryOf(nodes: TestVNode[], id: string): TestVNode {
+  const root = accordionOf(nodes, id);
+  const summary = collect(root).find(
+    (n) => n.type === 'button' && n.props?.class === 'physics-paint-auto-color-accordion-summary',
+  );
+  expect(summary, `accordion "${id}" summary renders`).toBeDefined();
+  expect(summary!.props?.type).toBe('button');
+  // The summary aria-expanded mirrors the root data-open.
+  expect(summary!.props?.['aria-expanded']).toBe(root.props?.['data-open'] === 'true');
+  return summary!;
+}
+
+function summaryLabelOf(nodes: TestVNode[], id: string): string {
+  const label = scoped(nodes, id).find(
+    (node) => node.props?.class === 'physics-paint-auto-color-accordion-label',
+  );
+  expect(label, `accordion "${id}" label renders`).toBeDefined();
+  return textOf(label!);
+}
+
+function headingOf(nodes: TestVNode[], id: string): TestVNode {
+  const heading = scoped(nodes, id).find(
+    (node) => node.props?.class === 'physics-paint-auto-color-accordion-heading',
+  );
+  expect(heading, `accordion "${id}" heading renders`).toBeDefined();
+  return heading!;
+}
+
+function leadIconOf(nodes: TestVNode[], id: string): TestVNode {
+  const heading = headingOf(nodes, id);
+  const children = heading.props?.children;
+  expect(Array.isArray(children), 'heading children are [lead, label]').toBe(true);
+  const lead = (children as unknown[])[0] as TestVNode;
+  expect(typeof lead === 'object' && lead !== null, 'lead is a vnode').toBe(true);
+  return lead;
+}
+
+function isOpen(nodes: TestVNode[], id: string): boolean {
+  return accordionOf(nodes, id).props?.['data-open'] === 'true';
+}
+
+function openIds(nodes: TestVNode[]): string[] {
+  return ACCORDION_IDS.filter((id) => isOpen(nodes, id));
 }
 
 const COMPONENT_SOURCE = readFileSync(resolve(__dirname, 'PhysicsPaintAutoColorButton.tsx'), 'utf8');
@@ -162,9 +210,16 @@ beforeEach(() => {
   setAquarelleAutoColorSource('canvas');
   setAquarelleAutoColorResamplePx(0);
   setAquarelleAutoColorMenuOpen(false);
+  // 261229-srh: the collapse export lands with the implementation — the
+  // typeof guard keeps the RED run failing on the planned assertions instead
+  // of every beforeEach hook.
+  if (typeof setAquarelleAutoColorAccordionCollapsed === 'function') {
+    setAquarelleAutoColorAccordionCollapsed(null);
+  }
   setAquarellePhotoRevealEnabled(false);
   setAquarellePhotoRevealOpacity(null);
   setAquarellePhotoSprayEnabled(false);
+  paintStore.setForeground('#103c65');
   aquarellePhotoTips.value = {
     count: 5,
     spread: 0.5,
@@ -224,7 +279,7 @@ describe('quick 261218-qrc PhysicsPaintAutoColorButton', () => {
     expect(prefsBridge.save).not.toHaveBeenCalled();
   });
 
-  it('open menu renders the three-tab strip, the Auto color panel settings and the signal marks', () => {
+  it('open menu renders the four-accordion card, the Auto color panel settings and the signal marks', () => {
     setAquarelleAutoColorEnabled(true);
     setAquarelleAutoColorGridPx(4);
     setAquarelleAutoColorSource('canvas');
@@ -236,55 +291,103 @@ describe('quick 261218-qrc PhysicsPaintAutoColorButton', () => {
     expect(menu!.props?.role).toBe('menu');
     expect(menu!.props?.['aria-label']).toBe('Auto-color options');
 
-    // quick 261228-qv5: the tab strip (sidebar tab idiom scoped to the menu).
-    // 261229-m9x: three tabs — Photo spray appended after Photo reveal.
-    const tablist = nodes.find((node) => node.props?.role === 'tablist');
-    expect(tablist, 'tablist renders').toBeDefined();
-    expect(tablist!.props?.class).toBe('physics-paint-options-tabs physics-paint-auto-color-tabs');
-    expect(tablist!.props?.['aria-label']).toBe('Auto-color mode');
-    expect(tabs(nodes)).toHaveLength(3);
-    const autoTab = tabByText(nodes, 'Auto color');
-    const revealTab = tabByText(nodes, 'Photo reveal');
-    const sprayTab = tabByText(nodes, 'Photo spray');
-    expect(autoTab.props?.['aria-selected']).toBe(true);
-    expect(String(autoTab.props?.class)).toBe(
-      'physics-paint-options-tab physics-paint-auto-color-tab active',
+    // 261229-srh: one accordion card holding four roots in fixed order.
+    const card = nodes.find((node) => node.props?.class === 'physics-paint-auto-color-accordions');
+    expect(card, 'accordion card renders').toBeDefined();
+    const roots = nodes.filter((node) => node.props?.class === 'physics-paint-auto-color-accordion');
+    expect(roots).toHaveLength(4);
+    expect(roots.map((root) => root.props?.['data-accordion'])).toEqual(['color', 'auto', 'reveal', 'spray']);
+
+    // Only the active mode's accordion is expanded; the rest are collapsed.
+    expect(openIds(nodes)).toEqual(['auto']);
+    expect(isOpen(nodes, 'auto')).toBe(true);
+    expect(summaryOf(nodes, 'auto').props?.['aria-expanded']).toBe(true);
+    for (const id of ['color', 'reveal', 'spray'] as const) {
+      expect(isOpen(nodes, id)).toBe(false);
+      expect(summaryOf(nodes, id).props?.['aria-expanded']).toBe(false);
+    }
+
+    // Summary labels via the label span (the Color summary also carries its hex meta).
+    expect(summaryLabelOf(nodes, 'color')).toBe('Color');
+    expect(summaryLabelOf(nodes, 'auto')).toBe('Auto color');
+    expect(summaryLabelOf(nodes, 'reveal')).toBe('Photo reveal');
+    expect(summaryLabelOf(nodes, 'spray')).toBe('Photo spray');
+
+    // 261229-srh: Color leads with the 14 px foreground dot, the modes with
+    // their 14 px aria-hidden icons.
+    const colorLead = leadIconOf(nodes, 'color');
+    expect(colorLead.props?.class).toBe('physics-paint-auto-color-color-dot');
+    expect((colorLead.props?.style as Record<string, string>)?.backgroundColor).toBe(
+      paintStore.foregroundColor.peek(),
     );
-    expect(revealTab.props?.['aria-selected']).toBe(false);
-    expect(String(revealTab.props?.class)).toBe(
-      'physics-paint-options-tab physics-paint-auto-color-tab',
-    );
-    expect(sprayTab.props?.['aria-selected']).toBe(false);
-    expect(String(sprayTab.props?.class)).toBe(
-      'physics-paint-options-tab physics-paint-auto-color-tab',
-    );
-    // 261229-orb: each tab leads with its 14 px aria-hidden mode icon.
-    const autoIcon = leadingIcon(autoTab);
+    expect(colorLead.props?.['aria-hidden']).toBe('true');
+
+    const autoIcon = leadIconOf(nodes, 'auto');
     expect(autoIcon.type).toBe(Image);
     expect(autoIcon.props?.size).toBe(14);
     expect(autoIcon.props?.color).toBe('#f59e0b');
     expect(autoIcon.props?.['aria-hidden']).toBe('true');
-    const revealIcon = leadingIcon(revealTab);
+    const revealIcon = leadIconOf(nodes, 'reveal');
     expect(revealIcon.type).toBe(ImagePlus);
     expect(revealIcon.props?.size).toBe(14);
     expect(revealIcon.props?.color).toBe('#38bdf8');
     expect(revealIcon.props?.['aria-hidden']).toBe('true');
-    const sprayIcon = leadingIcon(sprayTab);
+    const sprayIcon = leadIconOf(nodes, 'spray');
     expect(sprayIcon.type).toBe(SprayCan);
     expect(sprayIcon.props?.size).toBe(14);
     expect(sprayIcon.props?.color).toBe('#a78bfa');
     expect(sprayIcon.props?.['aria-hidden']).toBe('true');
-    // Reveal is OFF -> exactly one rendered panel: the Auto color options.
-    const panels = tabPanels(nodes);
-    expect(panels).toHaveLength(1);
-    expect(panels[0]!.props?.['aria-label']).toBe('Auto color options');
-    expect(panels[0]!.props?.class).toBe('physics-paint-auto-color-tab-panel');
 
-    const sizeRow = nodes.find((node) => node.props?.['aria-label'] === 'Auto-color sample size');
-    expect(sizeRow, 'sample-size segmented row').toBeDefined();
-    expect(sizeRow!.props?.class).toBe('physics-paint-segmented-row');
+    // Every summary carries a 12 px ChevronDown with its class, aria-hidden.
+    for (const id of ACCORDION_IDS) {
+      const chevron = scoped(nodes, id).find(
+        (node) => node.props?.class === 'physics-paint-auto-color-accordion-chevron',
+      );
+      expect(chevron, `accordion "${id}" chevron renders`).toBeDefined();
+      expect(chevron!.type).toBe(ChevronDown);
+      expect(chevron!.props?.size).toBe(12);
+      expect(chevron!.props?.['aria-hidden']).toBe('true');
+    }
+
+    // Color carries the hex meta on the right ONLY while collapsed (auto is
+    // the open accordion here -> the Color meta renders).
+    const colorMeta = scoped(nodes, 'color').find(
+      (node) => node.props?.class === 'physics-paint-auto-color-accordion-meta',
+    );
+    expect(colorMeta, 'Color hex meta renders while collapsed').toBeDefined();
+    expect(textOf(colorMeta!)).toBe(paintStore.foregroundColor.peek());
+
+    // All four panels always render (CSS-collapsed), each with body + body-inner.
+    const panels = nodes.filter(
+      (node) => node.props?.class === 'physics-paint-auto-color-accordion-panel',
+    );
+    expect(panels).toHaveLength(4);
+    for (const root of roots) {
+      const scope = collect(root);
+      expect(scope.some((node) => node.props?.class === 'physics-paint-auto-color-accordion-panel')).toBe(true);
+      expect(scope.some((node) => node.props?.class === 'physics-paint-auto-color-accordion-body')).toBe(true);
+      expect(scope.some((node) => node.props?.class === 'physics-paint-auto-color-accordion-body-inner')).toBe(true);
+    }
+
+    // No tab ARIA survives the accordion rewrite.
+    expect(nodes.some((node) => node.props?.role === 'tablist')).toBe(false);
+    expect(nodes.some((node) => node.props?.role === 'tab')).toBe(false);
+    expect(nodes.some((node) => node.props?.role === 'tabpanel')).toBe(false);
+    expect(nodes.some((node) => node.props?.['aria-selected'] !== undefined)).toBe(false);
+
+    // Auto color panel: captions + equal-segment tracks + the signal marks.
+    const autoScope = scoped(nodes, 'auto');
+    const captions = autoScope.filter(
+      (node) => node.props?.class === 'physics-paint-auto-color-caption',
+    );
+    expect(captions.map((caption) => textOf(caption))).toEqual(['Sample size', 'Sample source']);
+
+    const sizeRow = autoScope.find((node) => node.props?.['aria-label'] === 'Auto-color sample size');
+    expect(sizeRow, 'sample-size segmented track').toBeDefined();
+    expect(sizeRow!.props?.class).toBe('physics-paint-auto-color-segmented-track');
+    expect(sizeRow!.props?.role).toBe('group');
     for (const label of ['2 px', '4 px', '16 px']) {
-      const button = buttonByText(nodes, label);
+      const button = buttonByText(autoScope, label);
       const active = label === '4 px';
       expect(button.props?.['aria-pressed'], `${label} pressed`).toBe(active);
       expect(String(button.props?.class)).toBe(
@@ -292,11 +395,12 @@ describe('quick 261218-qrc PhysicsPaintAutoColorButton', () => {
       );
     }
 
-    const sourceRow = nodes.find((node) => node.props?.['aria-label'] === 'Auto-color sample source');
-    expect(sourceRow, 'sample-source segmented row').toBeDefined();
-    expect(sourceRow!.props?.class).toBe('physics-paint-segmented-row');
-    const canvasButton = buttonByText(nodes, 'Canvas');
-    const photoButton = buttonByText(nodes, 'Photo');
+    const sourceRow = autoScope.find((node) => node.props?.['aria-label'] === 'Auto-color sample source');
+    expect(sourceRow, 'sample-source segmented track').toBeDefined();
+    expect(sourceRow!.props?.class).toBe('physics-paint-auto-color-segmented-track');
+    expect(sourceRow!.props?.role).toBe('group');
+    const canvasButton = buttonByText(autoScope, 'Canvas');
+    const photoButton = buttonByText(autoScope, 'Photo');
     expect(canvasButton.props?.['aria-pressed']).toBe(true);
     expect(String(canvasButton.props?.class)).toContain(' active');
     expect(canvasButton.props?.title).toBe('Sample the visible canvas (paint included)');
@@ -308,14 +412,25 @@ describe('quick 261218-qrc PhysicsPaintAutoColorButton', () => {
     setAquarelleAutoColorGridPx(16);
     setAquarelleAutoColorSource('photo');
     const next = collect(PhysicsPaintAutoColorButton({ disabled: false }));
-    expect(buttonByText(next, '16 px').props?.['aria-pressed']).toBe(true);
-    expect(String(buttonByText(next, '16 px').props?.class)).toContain(' active');
-    expect(buttonByText(next, '4 px').props?.['aria-pressed']).toBe(false);
-    expect(buttonByText(next, 'Photo').props?.['aria-pressed']).toBe(true);
-    expect(buttonByText(next, 'Canvas').props?.['aria-pressed']).toBe(false);
+    const nextAuto = scoped(next, 'auto');
+    expect(buttonByText(nextAuto, '16 px').props?.['aria-pressed']).toBe(true);
+    expect(String(buttonByText(nextAuto, '16 px').props?.class)).toContain(' active');
+    expect(buttonByText(nextAuto, '4 px').props?.['aria-pressed']).toBe(false);
+    expect(buttonByText(nextAuto, 'Photo').props?.['aria-pressed']).toBe(true);
+    expect(buttonByText(nextAuto, 'Canvas').props?.['aria-pressed']).toBe(false);
+
+    // Normal mode opens the Color accordion and hides its collapsed hex meta.
+    setAquarelleAutoColorEnabled(false);
+    const normal = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+    expect(openIds(normal)).toEqual(['color']);
+    expect(
+      scoped(normal, 'color').some(
+        (node) => node.props?.class === 'physics-paint-auto-color-accordion-meta',
+      ),
+    ).toBe(false);
   });
 
-  it('clicking 16 px sets gridPx 16, closes the menu and persists once', async () => {
+  it('clicking 16 px sets gridPx 16, keeps the menu open and persists once', async () => {
     setAquarelleAutoColorEnabled(false);
     setAquarelleAutoColorGridPx(2);
     setAquarelleAutoColorSource('canvas');
@@ -325,7 +440,7 @@ describe('quick 261218-qrc PhysicsPaintAutoColorButton', () => {
     expect(onClick).toBeTypeOf('function');
     onClick();
     expect(aquarelleAutoColorGridPx.peek()).toBe(16);
-    expect(aquarelleAutoColorMenuOpen.peek()).toBe(false);
+    expect(aquarelleAutoColorMenuOpen.peek(), 'the menu stays open').toBe(true);
     await vi.waitFor(() => expect(prefsBridge.save).toHaveBeenCalledTimes(1));
     expect(prefsBridge.save).toHaveBeenCalledWith({
       enabled: false,
@@ -336,7 +451,7 @@ describe('quick 261218-qrc PhysicsPaintAutoColorButton', () => {
     });
   });
 
-  it('clicking Photo sets source photo, closes the menu and persists once', async () => {
+  it('clicking Photo sets source photo, keeps the menu open and persists once', async () => {
     setAquarelleAutoColorEnabled(true);
     setAquarelleAutoColorGridPx(4);
     setAquarelleAutoColorSource('canvas');
@@ -346,7 +461,7 @@ describe('quick 261218-qrc PhysicsPaintAutoColorButton', () => {
     expect(onClick).toBeTypeOf('function');
     onClick();
     expect(aquarelleAutoColorSource.peek()).toBe('photo');
-    expect(aquarelleAutoColorMenuOpen.peek()).toBe(false);
+    expect(aquarelleAutoColorMenuOpen.peek(), 'the menu stays open').toBe(true);
     await vi.waitFor(() => expect(prefsBridge.save).toHaveBeenCalledTimes(1));
     expect(prefsBridge.save).toHaveBeenCalledWith({
       enabled: true,
@@ -357,15 +472,15 @@ describe('quick 261218-qrc PhysicsPaintAutoColorButton', () => {
     });
   });
 
-  it('selecting the Photo reveal tab is session-only: reveal ON, stored Auto-color state untouched, menu open, never persists', async () => {
+  it('clicking the Photo reveal summary is session-only: reveal ON, stored Auto-color state untouched, menu open, never persists', async () => {
     setAquarelleAutoColorEnabled(false);
     setAquarelleAutoColorGridPx(4);
     setAquarelleAutoColorSource('canvas');
     setAquarelleAutoColorMenuOpen(true);
     const nodes = collect(PhysicsPaintAutoColorButton({ disabled: false }));
-    const revealTab = tabByText(nodes, 'Photo reveal');
-    expect(revealTab.props?.['aria-selected']).toBe(false);
-    const onClick = revealTab.props?.onClick as () => void;
+    const revealSummary = summaryOf(nodes, 'reveal');
+    expect(revealSummary.props?.['aria-expanded']).toBe(false);
+    const onClick = revealSummary.props?.onClick as () => void;
     expect(onClick).toBeTypeOf('function');
     onClick();
     expect(aquarellePhotoRevealEnabled.peek()).toBe(true);
@@ -375,31 +490,24 @@ describe('quick 261218-qrc PhysicsPaintAutoColorButton', () => {
     await Promise.resolve();
     expect(prefsBridge.save).not.toHaveBeenCalled();
 
-    // Next render: the Photo reveal tab wins and the panel flips to Photo reveal options.
+    // Next render: only the Photo reveal accordion is expanded.
     const revealed = collect(PhysicsPaintAutoColorButton({ disabled: false }));
-    expect(tabByText(revealed, 'Photo reveal').props?.['aria-selected']).toBe(true);
-    expect(String(tabByText(revealed, 'Photo reveal').props?.class)).toBe(
-      'physics-paint-options-tab physics-paint-auto-color-tab active',
-    );
-    expect(tabByText(revealed, 'Auto color').props?.['aria-selected']).toBe(false);
-    expect(String(tabByText(revealed, 'Auto color').props?.class)).toBe(
-      'physics-paint-options-tab physics-paint-auto-color-tab',
-    );
-    const panels = tabPanels(revealed);
-    expect(panels).toHaveLength(1);
-    expect(panels[0]!.props?.['aria-label']).toBe('Photo reveal options');
+    expect(openIds(revealed)).toEqual(['reveal']);
+    expect(summaryOf(revealed, 'reveal').props?.['aria-expanded']).toBe(true);
+    expect(isOpen(revealed, 'auto')).toBe(false);
+    expect(summaryOf(revealed, 'auto').props?.['aria-expanded']).toBe(false);
   });
 
-  it('selecting the Auto color tab sets enabled, persists once, clears reveal and keeps the menu open', async () => {
+  it('clicking the Auto color summary sets enabled, persists once, clears reveal and keeps the menu open', async () => {
     setAquarelleAutoColorEnabled(false);
     setAquarelleAutoColorGridPx(4);
     setAquarelleAutoColorSource('canvas');
     setAquarellePhotoRevealEnabled(true);
     setAquarelleAutoColorMenuOpen(true);
     const nodes = collect(PhysicsPaintAutoColorButton({ disabled: false }));
-    const autoTab = tabByText(nodes, 'Auto color');
-    expect(autoTab.props?.['aria-selected']).toBe(false);
-    const onClick = autoTab.props?.onClick as () => void;
+    const autoSummary = summaryOf(nodes, 'auto');
+    expect(autoSummary.props?.['aria-expanded']).toBe(false);
+    const onClick = autoSummary.props?.onClick as () => void;
     expect(onClick).toBeTypeOf('function');
     onClick();
     expect(aquarellePhotoRevealEnabled.peek()).toBe(false);
@@ -415,14 +523,9 @@ describe('quick 261218-qrc PhysicsPaintAutoColorButton', () => {
     });
 
     const back = collect(PhysicsPaintAutoColorButton({ disabled: false }));
-    expect(tabByText(back, 'Auto color').props?.['aria-selected']).toBe(true);
-    expect(String(tabByText(back, 'Auto color').props?.class)).toBe(
-      'physics-paint-options-tab physics-paint-auto-color-tab active',
-    );
-    expect(tabByText(back, 'Photo reveal').props?.['aria-selected']).toBe(false);
-    const panels = tabPanels(back);
-    expect(panels).toHaveLength(1);
-    expect(panels[0]!.props?.['aria-label']).toBe('Auto color options');
+    expect(openIds(back)).toEqual(['auto']);
+    expect(summaryOf(back, 'auto').props?.['aria-expanded']).toBe(true);
+    expect(isOpen(back, 'reveal')).toBe(false);
   });
 
   it('the trigger reads is-on only while Auto-color is enabled, and its title opens the options', () => {
@@ -442,11 +545,13 @@ describe('quick 261218-qrc PhysicsPaintAutoColorButton', () => {
     setAquarelleAutoColorMenuOpen(true);
     const nodes = collect(PhysicsPaintAutoColorButton({ disabled: true }));
     expect(triggerButton(nodes).props?.disabled).toBe(true);
-    for (const tab of tabs(nodes)) expect(tab.props?.disabled).toBe(true);
+    for (const id of ACCORDION_IDS) {
+      expect(summaryOf(nodes, id).props?.disabled).toBe(true);
+    }
     const menuButtons = nodes.filter(
       (node) => node.type === 'button' && node.props?.['data-auto-color-trigger'] !== 'true',
     );
-    expect(menuButtons.length, 'three tabs + three sizes + two sources').toBe(8);
+    expect(menuButtons.length, 'four summaries + three sizes + two sources + two Default resets').toBe(11);
     for (const button of menuButtons) expect(button.props?.disabled).toBe(true);
     const slider = nodes.find((node) => node.props?.ariaLabel === 'Auto-color re-sample distance');
     expect(slider, 'Re-sample SliderStepper renders').toBeDefined();
@@ -485,7 +590,8 @@ describe('quick 261218-qrc PhysicsPaintAutoColorButton', () => {
     expect(menuRule).toContain('top: 50%');
     expect(menuRule).toContain('transform: translateY(-50%)');
     expect(menuRule).toContain('z-index: 80');
-    expect(menuRule).toContain('width: 280px');
+    expect(menuRule).toContain('width: 288px');
+    expect(menuRule).toContain('border-radius: 12px');
   });
 
   it('quick 261227-qi8: the trigger carries the is-photo-reveal cue and the reveal title while photo reveal is ON', () => {
@@ -593,6 +699,148 @@ describe('quick 261218-qrc PhysicsPaintAutoColorButton', () => {
   });
 });
 
+// 261229-srh — activation + collapse laws: the active mode's accordion is
+// expanded when the menu opens; clicking it collapses (mode stays active);
+// clicking another summary re-activates and clears the collapse.
+describe('261229-srh accordion collapse and Color live pick', () => {
+  it('the open accordion mirrors aquarelleAccordionIdForColorMode for the four colour modes', () => {
+    setAquarelleAutoColorMenuOpen(true);
+    expect(aquarelleAccordionIdForColorMode('normal')).toBe('color');
+    expect(openIds(collect(PhysicsPaintAutoColorButton({ disabled: false })))).toEqual(['color']);
+
+    aquarellePhotoSprayEnabled.value = true;
+    expect(aquarelleAccordionIdForColorMode('spray')).toBe('spray');
+    expect(openIds(collect(PhysicsPaintAutoColorButton({ disabled: false })))).toEqual(['spray']);
+
+    setAquarelleAutoColorEnabled(true);
+    expect(aquarelleAccordionIdForColorMode('auto')).toBe('auto');
+    expect(openIds(collect(PhysicsPaintAutoColorButton({ disabled: false })))).toEqual(['auto']);
+
+    setAquarellePhotoRevealEnabled(true);
+    expect(aquarelleAccordionIdForColorMode('photo')).toBe('reveal');
+    expect(openIds(collect(PhysicsPaintAutoColorButton({ disabled: false })))).toEqual(['reveal']);
+  });
+
+  it('clicking the active summary collapses it without changing the mode; a second click re-expands', () => {
+    setAquarelleAutoColorEnabled(true);
+    setAquarelleAutoColorMenuOpen(true);
+    const nodes = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+    expect(openIds(nodes)).toEqual(['auto']);
+
+    const collapse = summaryOf(nodes, 'auto').props?.onClick as () => void;
+    collapse();
+    expect(aquarelleAutoColorAccordionCollapsed.peek()).toBe('auto');
+    expect(aquarelleAutoColorEnabled.peek(), 'the mode stays active').toBe(true);
+    expect(aquarellePhotoRevealEnabled.peek()).toBe(false);
+    expect(aquarellePhotoSprayEnabled.peek()).toBe(false);
+    const collapsed = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+    for (const id of ACCORDION_IDS) {
+      expect(isOpen(collapsed, id), `${id} closed`).toBe(false);
+      expect(summaryOf(collapsed, id).props?.['aria-expanded']).toBe(false);
+    }
+
+    const expand = summaryOf(collapsed, 'auto').props?.onClick as () => void;
+    expand();
+    expect(aquarelleAutoColorAccordionCollapsed.peek()).toBeNull();
+    expect(aquarelleAutoColorEnabled.peek()).toBe(true);
+    expect(openIds(collect(PhysicsPaintAutoColorButton({ disabled: false })))).toEqual(['auto']);
+  });
+
+  it('clicking another summary while collapsed re-activates and opens that accordion', () => {
+    setAquarelleAutoColorEnabled(true);
+    setAquarelleAutoColorMenuOpen(true);
+    const collapsing = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+    (summaryOf(collapsing, 'auto').props?.onClick as () => void)();
+    expect(aquarelleAutoColorAccordionCollapsed.peek()).toBe('auto');
+    expect(openIds(collect(PhysicsPaintAutoColorButton({ disabled: false })))).toEqual([]);
+
+    const nodes = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+    const revealClick = summaryOf(nodes, 'reveal').props?.onClick as () => void;
+    revealClick();
+    expect(aquarellePhotoRevealEnabled.peek()).toBe(true);
+    expect(aquarelleAutoColorEnabled.peek(), 'stored Auto-color state untouched').toBe(true);
+    expect(aquarelleAutoColorAccordionCollapsed.peek()).toBeNull();
+    expect(openIds(collect(PhysicsPaintAutoColorButton({ disabled: false })))).toEqual(['reveal']);
+  });
+
+  it('re-asserting the menu open clears the collapse so the active accordion renders open', () => {
+    setAquarelleAutoColorEnabled(true);
+    setAquarelleAutoColorMenuOpen(true);
+    const nodes = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+    (summaryOf(nodes, 'auto').props?.onClick as () => void)();
+    expect(aquarelleAutoColorAccordionCollapsed.peek()).toBe('auto');
+    expect(openIds(collect(PhysicsPaintAutoColorButton({ disabled: false })))).toEqual([]);
+
+    setAquarelleAutoColorMenuOpen(true);
+    expect(aquarelleAutoColorAccordionCollapsed.peek()).toBeNull();
+    expect(openIds(collect(PhysicsPaintAutoColorButton({ disabled: false })))).toEqual(['auto']);
+  });
+
+  it('the Color summary activates manual paint: turns Auto-color OFF, clears reveal/spray and persists once', async () => {
+    setAquarelleAutoColorEnabled(true);
+    setAquarelleAutoColorGridPx(4);
+    setAquarelleAutoColorSource('canvas');
+    setAquarelleAutoColorMenuOpen(true);
+    const nodes = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+    expect(openIds(nodes)).toEqual(['auto']);
+    const colorClick = summaryOf(nodes, 'color').props?.onClick as () => void;
+    colorClick();
+    expect(aquarelleAutoColorEnabled.peek()).toBe(false);
+    expect(aquarellePhotoRevealEnabled.peek()).toBe(false);
+    expect(aquarellePhotoSprayEnabled.peek()).toBe(false);
+    await vi.waitFor(() => expect(prefsBridge.save).toHaveBeenCalledTimes(1));
+    expect(prefsBridge.save).toHaveBeenCalledWith({
+      enabled: false,
+      gridPx: 4,
+      source: 'canvas',
+      resamplePx: 0,
+      photoRevealOpacity: null,
+    });
+    expect(openIds(collect(PhysicsPaintAutoColorButton({ disabled: false })))).toEqual(['color']);
+  });
+
+  it('clicking the Color summary while already in normal mode persists nothing', async () => {
+    prefsBridge.save.mockResolvedValue(undefined);
+    setAquarelleAutoColorMenuOpen(true);
+    const nodes = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+    expect(openIds(nodes)).toEqual(['color']);
+    // The open Color summary collapses on click (never a save, mode stays normal).
+    (summaryOf(nodes, 'color').props?.onClick as () => void)();
+    expect(aquarelleAutoColorAccordionCollapsed.peek()).toBe('color');
+    expect(aquarelleAutoColorEnabled.peek()).toBe(false);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(prefsBridge.save).not.toHaveBeenCalled();
+  });
+
+  it('the Color accordion renders one MiniColorPickerBody; a live pick sets the foreground and calls onManualColorChange', () => {
+    const onManualColorChange = vi.fn<(color: string) => void>();
+    setAquarelleAutoColorMenuOpen(true);
+    const nodes = collect(PhysicsPaintAutoColorButton({ disabled: false, onManualColorChange }));
+    const pickers = scoped(nodes, 'color').filter((node) => node.type === MiniColorPickerBody);
+    expect(pickers).toHaveLength(1);
+    expect(nodes.filter((node) => node.type === MiniColorPickerBody), 'only the Color panel hosts the picker').toHaveLength(1);
+    const picker = pickers[0]!;
+    expect(picker.props?.initialColor).toBe(paintStore.foregroundColor.peek());
+    expect(picker.props?.onBoxRelease).toBeUndefined();
+    const onColorChange = picker.props?.onColorChange as (color: string) => void;
+    expect(onColorChange).toBeTypeOf('function');
+    onColorChange('#225577');
+    expect(paintStore.foregroundColor.peek()).toBe('#225577');
+    expect(onManualColorChange).toHaveBeenCalledWith('#225577');
+
+    // Without the optional seam prop the live pick still writes the store.
+    setAquarelleAutoColorMenuOpen(true);
+    const bare = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+    const barePicker = scoped(bare, 'color').find((node) => node.type === MiniColorPickerBody);
+    expect(barePicker, 'MiniColorPickerBody renders without the seam prop').toBeDefined();
+    expect(() =>
+      (barePicker!.props?.onColorChange as (color: string) => void)('#336699'),
+    ).not.toThrow();
+    expect(paintStore.foregroundColor.peek()).toBe('#336699');
+  });
+});
+
 // quick 261227-ikj — the Re-sample row in the Auto-color mini dropdown.
 describe('quick 261227-ikj Re-sample row', () => {
   function resampleSlider(nodes: TestVNode[]): TestVNode {
@@ -601,7 +849,7 @@ describe('quick 261227-ikj Re-sample row', () => {
     return slider!;
   }
 
-  it('the open menu exposes the Re-sample SliderStepper with label, value, bounds and step', () => {
+  it('the open menu exposes the Re-sample SliderStepper with label, value, bounds, step and studioBar', () => {
     setAquarelleAutoColorMenuOpen(true);
     const nodes = collect(PhysicsPaintAutoColorButton({ disabled: false }));
     const slider = resampleSlider(nodes);
@@ -612,6 +860,7 @@ describe('quick 261227-ikj Re-sample row', () => {
     expect(slider.props?.step).toBe(1);
     expect(slider.props?.precision).toBe(0);
     expect(slider.props?.disabled).toBe(false);
+    expect(slider.props?.studioBar).toBe(true);
 
     // A non-default signal value renders through the value prop.
     setAquarelleAutoColorResamplePx(60);
@@ -656,9 +905,9 @@ describe('quick 261227-ikj Re-sample row', () => {
   });
 });
 
-// quick 261228-qv5 — the two-tab Auto-color dropdown (Auto color | Photo reveal)
-// plus the Photo opacity override row and its Default reset.
-describe('quick 261228-qv5 two-tab Auto-color dropdown + Photo opacity row', () => {
+// quick 261228-qv5 + 261229-srh — the Photo opacity override row and its
+// Default reset, scoped to their accordion panels (all panels always mount).
+describe('quick 261228-qv5 + 261229-srh Photo opacity row and Default reset', () => {
   function photoOpacitySlider(nodes: TestVNode[]): TestVNode {
     const slider = nodes.find((node) => node.props?.ariaLabel === 'Photo reveal opacity override');
     expect(slider, 'Photo opacity SliderStepper renders').toBeDefined();
@@ -673,52 +922,49 @@ describe('quick 261228-qv5 two-tab Auto-color dropdown + Photo opacity row', () 
     return node!;
   }
 
-  it('the open menu renders one tablist, three tabs and one rendered tabpanel; the closed menu renders none', () => {
+  it('the closed menu renders no accordions; the open menu renders all four roots and opens the active mode', () => {
     const closed = collect(PhysicsPaintAutoColorButton({ disabled: false }));
-    expect(closed.some((node) => node.props?.role === 'tablist')).toBe(false);
-    expect(closed.some((node) => node.props?.role === 'tab')).toBe(false);
-    expect(closed.some((node) => node.props?.role === 'tabpanel')).toBe(false);
+    expect(closed.some((node) => node.props?.class === 'physics-paint-auto-color-accordion')).toBe(false);
+    expect(closed.some((node) => node.props?.['data-accordion'] !== undefined)).toBe(false);
 
     setAquarelleAutoColorMenuOpen(true);
     const open = collect(PhysicsPaintAutoColorButton({ disabled: false }));
-    expect(open.filter((node) => node.props?.role === 'tablist')).toHaveLength(1);
-    expect(tabs(open)).toHaveLength(3);
-    expect(tabPanels(open)).toHaveLength(1);
-    expect(tabPanels(open)[0]!.props?.['aria-label']).toBe('Auto color options');
+    expect(open.filter((node) => node.props?.class === 'physics-paint-auto-color-accordion')).toHaveLength(4);
+    expect(openIds(open)).toEqual(['color']);
+
+    setAquarelleAutoColorEnabled(true);
+    const auto = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+    expect(openIds(auto)).toEqual(['auto']);
 
     setAquarellePhotoRevealEnabled(true);
     const revealed = collect(PhysicsPaintAutoColorButton({ disabled: false }));
-    expect(tabPanels(revealed)).toHaveLength(1);
-    expect(tabPanels(revealed)[0]!.props?.['aria-label']).toBe('Photo reveal options');
+    expect(openIds(revealed)).toEqual(['reveal']);
   });
 
-  it('each tab renders only its own settings (per-tab exclusivity)', () => {
-    setAquarellePhotoRevealEnabled(false);
+  it('each accordion renders only its own settings (scoped per accordion root)', () => {
     setAquarelleAutoColorMenuOpen(true);
-    const autoNodes = collect(PhysicsPaintAutoColorButton({ disabled: false }));
-    expect(buttonByText(autoNodes, '2 px'), 'Auto color panel carries the size row').toBeDefined();
-    expect(buttonByText(autoNodes, 'Canvas')).toBeDefined();
-    expect(
-      autoNodes.find((node) => node.props?.ariaLabel === 'Auto-color re-sample distance'),
-      'Auto color panel carries the Re-sample stepper',
-    ).toBeDefined();
-    expect(
-      autoNodes.some((node) => node.props?.ariaLabel === 'Photo reveal opacity override'),
-      'no Photo opacity row outside the Photo reveal panel',
-    ).toBe(false);
-    expect(
-      autoNodes.some((node) => node.props?.class === 'physics-paint-auto-color-photo-opacity-reset'),
-      'no Default reset button outside the Photo reveal panel',
-    ).toBe(false);
+    const nodes = collect(PhysicsPaintAutoColorButton({ disabled: false }));
 
-    setAquarellePhotoRevealEnabled(true);
-    const revealNodes = collect(PhysicsPaintAutoColorButton({ disabled: false }));
-    expect(revealNodes.some((node) => node.type === 'button' && textOf(node) === '2 px')).toBe(false);
-    expect(revealNodes.some((node) => node.type === 'button' && textOf(node) === 'Canvas')).toBe(false);
-    expect(
-      revealNodes.some((node) => node.props?.ariaLabel === 'Auto-color re-sample distance'),
-    ).toBe(false);
-    expect(photoOpacitySlider(revealNodes)).toBeDefined();
+    // Auto color scope: the sample size/source tracks + Re-sample; no Photo
+    // opacity row, no Default, no mini palette.
+    const autoScope = scoped(nodes, 'auto');
+    expect(autoScope.some((node) => node.props?.['aria-label'] === 'Auto-color sample size')).toBe(true);
+    expect(autoScope.some((node) => node.props?.['aria-label'] === 'Photo reveal opacity override')).toBe(false);
+    expect(autoScope.some((node) => node.props?.class === 'physics-paint-auto-color-photo-opacity-reset')).toBe(false);
+    expect(autoScope.some((node) => node.type === MiniColorPickerBody)).toBe(false);
+
+    // Reveal scope: Photo opacity + Default; no sample rows, no spray rows.
+    const revealScope = scoped(nodes, 'reveal');
+    expect(photoOpacitySlider(revealScope)).toBeDefined();
+    expect(opacityResetButton(revealScope)).toBeDefined();
+    expect(revealScope.some((node) => node.props?.['aria-label'] === 'Auto-color sample size')).toBe(false);
+    expect(revealScope.some((node) => node.props?.['aria-label'] === 'Auto-color re-sample distance')).toBe(false);
+    expect(revealScope.some((node) => node.props?.['aria-label'] === 'Photo spray dabs')).toBe(false);
+
+    // Color scope: the inline mini palette; no sliders.
+    const colorScope = scoped(nodes, 'color');
+    expect(colorScope.some((node) => node.props?.['aria-label'] === 'Auto-color re-sample distance')).toBe(false);
+    expect(colorScope.some((node) => node.props?.['aria-label'] === 'Photo reveal opacity override')).toBe(false);
   });
 
   it('the Photo opacity SliderStepper shows the override, else the Studio follow percent, else 0', () => {
@@ -729,7 +975,7 @@ describe('quick 261228-qv5 two-tab Auto-color dropdown + Photo opacity row', () 
     const follow = collect(
       PhysicsPaintAutoColorButton({ disabled: false, photoRevealFollowOpacity: 40 }),
     );
-    const slider = photoOpacitySlider(follow);
+    const slider = photoOpacitySlider(scoped(follow, 'reveal'));
     expect(slider.props?.label).toBe('Photo opacity');
     expect(slider.props?.value).toBe(40);
     expect(slider.props?.min).toBe(0);
@@ -740,14 +986,14 @@ describe('quick 261228-qv5 two-tab Auto-color dropdown + Photo opacity row', () 
 
     // Nothing resolves -> 0.
     const zero = collect(PhysicsPaintAutoColorButton({ disabled: false }));
-    expect(photoOpacitySlider(zero).props?.value).toBe(0);
+    expect(photoOpacitySlider(scoped(zero, 'reveal')).props?.value).toBe(0);
 
     // An override wins over the follow percent.
     setAquarellePhotoRevealOpacity(60);
     const overridden = collect(
       PhysicsPaintAutoColorButton({ disabled: false, photoRevealFollowOpacity: 40 }),
     );
-    expect(photoOpacitySlider(overridden).props?.value).toBe(60);
+    expect(photoOpacitySlider(scoped(overridden, 'reveal')).props?.value).toBe(60);
   });
 
   it('onChange sets the override with no save; onCommit persists once', async () => {
@@ -757,7 +1003,7 @@ describe('quick 261228-qv5 two-tab Auto-color dropdown + Photo opacity row', () 
     setAquarellePhotoRevealEnabled(true);
     setAquarelleAutoColorMenuOpen(true);
     const nodes = collect(PhysicsPaintAutoColorButton({ disabled: false }));
-    const slider = photoOpacitySlider(nodes);
+    const slider = photoOpacitySlider(scoped(nodes, 'reveal'));
     const onChange = slider.props?.onChange as (value: number) => void;
     expect(onChange).toBeTypeOf('function');
     onChange(70);
@@ -790,14 +1036,15 @@ describe('quick 261228-qv5 two-tab Auto-color dropdown + Photo opacity row', () 
 
     // Following (override null): disabled.
     const following = collect(PhysicsPaintAutoColorButton({ disabled: false }));
-    expect(opacityResetButton(following).props?.disabled).toBe(true);
-    expect(opacityResetButton(following).props?.title).toBe('Follow the compositing opacity');
-    expect(textOf(opacityResetButton(following))).toBe('Default');
+    const followingReset = opacityResetButton(scoped(following, 'reveal'));
+    expect(followingReset.props?.disabled).toBe(true);
+    expect(followingReset.props?.title).toBe('Follow the compositing opacity');
+    expect(textOf(followingReset)).toBe('Default');
 
     // Override set: enabled; a click returns to follow and persists once.
     setAquarellePhotoRevealOpacity(70);
     const overridden = collect(PhysicsPaintAutoColorButton({ disabled: false }));
-    const reset = opacityResetButton(overridden);
+    const reset = opacityResetButton(scoped(overridden, 'reveal'));
     expect(reset.props?.disabled).toBe(false);
     const onClick = reset.props?.onClick as () => void;
     expect(onClick).toBeTypeOf('function');
@@ -814,28 +1061,38 @@ describe('quick 261228-qv5 two-tab Auto-color dropdown + Photo opacity row', () 
     });
   });
 
-  it('the Photo reveal tab natively disables its slider and Default with the component disabled prop', () => {
+  it('the reveal summary and its slider + Default natively disable with the component disabled prop', () => {
     setAquarellePhotoRevealEnabled(true);
     setAquarelleAutoColorMenuOpen(true);
     const nodes = collect(PhysicsPaintAutoColorButton({ disabled: true }));
-    for (const tab of tabs(nodes)) expect(tab.props?.disabled).toBe(true);
-    expect(photoOpacitySlider(nodes).props?.disabled).toBe(true);
-    expect(opacityResetButton(nodes).props?.disabled).toBe(true);
+    expect(summaryOf(nodes, 'reveal').props?.disabled).toBe(true);
+    expect(photoOpacitySlider(scoped(nodes, 'reveal')).props?.disabled).toBe(true);
+    expect(opacityResetButton(scoped(nodes, 'reveal')).props?.disabled).toBe(true);
   });
 
-  it('pins the qv5 tab-strip markup, activation law and Photo opacity row in the component source', () => {
-    expect((COMPONENT_SOURCE.match(/role="tablist"/g) ?? []).length, 'ONE tablist').toBe(1);
-    // 261229-m9x: three tabs (Auto color / Photo reveal / Photo spray) + three panel branches.
-    expect((COMPONENT_SOURCE.match(/role="tab"/g) ?? []).length, 'THREE tabs').toBe(3);
-    expect((COMPONENT_SOURCE.match(/role="tabpanel"/g) ?? []).length, 'THREE tabpanel branches').toBe(3);
-    expect(COMPONENT_SOURCE).toContain('aria-selected');
+  it('pins the accordion markup, activation law and Photo opacity row in the component source', () => {
+    for (const literal of ['color', 'auto', 'reveal', 'spray']) {
+      expect(
+        (COMPONENT_SOURCE.match(new RegExp(`data-accordion="${literal}"`, 'g')) ?? []).length,
+        `one data-accordion="${literal}"`,
+      ).toBe(1);
+    }
+    expect(COMPONENT_SOURCE).toContain('aria-expanded');
+    expect(COMPONENT_SOURCE).toContain('data-open');
+    expect(COMPONENT_SOURCE).toContain('aquarelleAutoColorAccordionCollapsed');
+    expect(COMPONENT_SOURCE).toContain('setAquarelleAutoColorAccordionCollapsed');
+    expect(COMPONENT_SOURCE).toContain('aquarelleAccordionIdForColorMode');
+    expect(COMPONENT_SOURCE).toContain('deactivateAquarelleAutoColorForManualPick');
+    expect(COMPONENT_SOURCE).toContain('MiniColorPickerBody');
+    expect(COMPONENT_SOURCE).toContain('paintStore.setForeground(color)');
+    expect(COMPONENT_SOURCE).toContain('onManualColorChange?.(color)');
+    expect(COMPONENT_SOURCE).toContain('studioBar');
     expect(COMPONENT_SOURCE).toContain('Auto color');
     expect(COMPONENT_SOURCE).toContain('Photo reveal');
     expect(COMPONENT_SOURCE).toContain('Photo spray');
     expect(COMPONENT_SOURCE).toContain('setAquarellePhotoRevealEnabled(true)');
     expect(COMPONENT_SOURCE).toContain('setAquarellePhotoSprayEnabled(true)');
     expect(COMPONENT_SOURCE).toContain('setAquarellePhotoTips(');
-    expect(COMPONENT_SOURCE).toContain('aria-label="Photo spray options"');
     expect(COMPONENT_SOURCE).toContain('setAquarelleAutoColorEnabled(true)');
     expect(COMPONENT_SOURCE).toContain('persistAquarelleAutoColor()');
     expect(COMPONENT_SOURCE).toContain('setAquarellePhotoRevealOpacity(');
@@ -854,36 +1111,89 @@ describe('quick 261228-qv5 two-tab Auto-color dropdown + Photo opacity row', () 
     expect(COMPONENT_SOURCE).not.toContain('physics-paint-photo-reference-mode-switch');
     expect(COMPONENT_SOURCE).not.toContain('toggleAquarellePhotoReveal');
     expect(COMPONENT_SOURCE).not.toContain('disabled || reveal');
+    // Negative pins: the tab-strip ARIA and classes are gone.
+    expect(COMPONENT_SOURCE).not.toContain('role="tablist"');
+    expect(COMPONENT_SOURCE).not.toContain('role="tab"');
+    expect(COMPONENT_SOURCE).not.toContain('role="tabpanel"');
+    expect(COMPONENT_SOURCE).not.toContain('aria-selected');
+    expect(COMPONENT_SOURCE).not.toContain('physics-paint-auto-color-tabs');
+    expect(COMPONENT_SOURCE).not.toContain('physics-paint-auto-color-tab-panel');
+    expect(COMPONENT_SOURCE).not.toContain('physics-paint-options-tab');
   });
 
-  it('pins the qv5 scoped tab CSS and the reset-button class', () => {
-    const menuTabs = cssBlock('.physics-paint-auto-color-menu .physics-paint-auto-color-tabs {');
-    expect(menuTabs).toContain('height: 28px');
-    expect(menuTabs).toContain('padding: 0');
-    const tab = cssBlock('.physics-paint-auto-color-tabs .physics-paint-options-tab {');
-    // 2026-12-29 orb-2: content-sized growth — an equal-split flex 1 1 0
-    // squeezed the two longer labels' icons to zero width.
-    expect(tab).toContain('flex: 1 1 auto');
-    expect(tab).toContain('height: 28px');
-    expect(tab).toContain('gap: 3px');
-    expect(tab).toContain('padding: 0 2px');
-    expect(tab).toContain('font-size: 11px');
-    const tabIcon = cssBlock('.physics-paint-auto-color-tabs .physics-paint-options-tab svg {');
-    expect(tabIcon).toContain('flex: 0 0 auto');
-    const active = cssBlock('.physics-paint-auto-color-tabs .physics-paint-options-tab.active {');
-    expect(active).toContain('border-bottom-color: #181a1e !important');
-    const panel = cssBlock('.physics-paint-auto-color-tab-panel {');
-    expect(panel).toContain('display: flex');
-    expect(panel).toContain('flex-direction: column');
-    expect(panel).toContain('gap: 8px');
+  it('pins the accordion CSS tokens and the reset-button classes', () => {
+    const menuRule = cssBlock('.physics-paint-auto-color-menu {');
+    expect(menuRule).toContain('width: 288px');
+    expect(menuRule).toContain('border-radius: 12px');
+    const accordions = cssBlock('.physics-paint-auto-color-accordions {');
+    expect(accordions).toContain('background: #1a222c');
+    expect(accordions).toContain('border: 1px solid #2a3540');
+    expect(accordions).toContain('border-radius: 10px');
+    const summary = cssBlock('.physics-paint-auto-color-accordion-summary {');
+    expect(summary).toContain('height: 36px');
+    expect(summary).toContain('font-size: 12px');
+    expect(summary).toContain('font-weight: 600');
+    expect(summary).toContain('color: #7e8894');
+    const openSummary = cssBlock(
+      ".physics-paint-auto-color-accordion[data-open='true'] .physics-paint-auto-color-accordion-summary {",
+    );
+    expect(openSummary).toContain('color: #ffffff');
+    const chevron = cssBlock('.physics-paint-auto-color-accordion-chevron {');
+    expect(chevron).toContain('color: #7e8894');
+    const openChevron = cssBlock(
+      ".physics-paint-auto-color-accordion[data-open='true'] .physics-paint-auto-color-accordion-chevron {",
+    );
+    expect(openChevron).toContain('rotate(180deg)');
+    const meta = cssBlock('.physics-paint-auto-color-accordion-meta {');
+    expect(meta).toContain('color: #6e7986');
+    expect(meta).toContain('font-size: 11px');
+    const dot = cssBlock('.physics-paint-auto-color-color-dot {');
+    expect(dot).toContain('width: 14px');
+    expect(dot).toContain('height: 14px');
+    const panel = cssBlock('.physics-paint-auto-color-accordion-panel {');
+    expect(panel).toContain('grid-template-rows: 0fr');
+    const openPanel = cssBlock(
+      ".physics-paint-auto-color-accordion[data-open='true'] .physics-paint-auto-color-accordion-panel {",
+    );
+    expect(openPanel).toContain('grid-template-rows: 1fr');
+    const body = cssBlock('.physics-paint-auto-color-accordion-body {');
+    expect(body).toContain('min-height: 0');
+    expect(body).toContain('overflow: hidden');
+    const bodyInner = cssBlock('.physics-paint-auto-color-accordion-body-inner {');
+    expect(bodyInner).toContain('gap: 8px');
+    expect(bodyInner).toContain('padding: 2px 10px 10px');
+    const caption = cssBlock('.physics-paint-auto-color-caption {');
+    expect(caption).toContain('color: #7e8894');
+    expect(caption).toContain('font-size: 11px');
+    const track = cssBlock('.physics-paint-auto-color-segmented-track {');
+    expect(track).toContain('background: #141a21');
+    expect(track).toContain('border-radius: 8px');
+    const scopedButton = cssBlock('.physics-paint-auto-color-segmented-track .physics-paint-segmented-button {');
+    expect(scopedButton).toContain('flex: 1 1 0');
+    const scopedActive = cssBlock(
+      '.physics-paint-auto-color-segmented-track .physics-paint-segmented-button.active {',
+    );
+    expect(scopedActive).toContain('background: #365ed6');
+    const miniOverride = cssBlock(
+      '.physics-paint-auto-color-accordion-body-inner .physics-paint-mini-color-box-wrap {',
+    );
+    expect(miniOverride).toContain('height: 116px');
+    expect(miniOverride).toContain('border-radius: 8px');
+    const reset = cssBlock('.physics-paint-auto-color-photo-opacity-reset {');
+    expect(reset).toContain('width: 100%');
+    expect(reset).toContain('height: 28px');
+    const geometryReset = cssBlock('.physics-paint-photo-reference-geometry-reset {');
+    expect(geometryReset).toContain('height: 24px');
+    expect(CSS_SOURCE).not.toContain('.physics-paint-auto-color-tabs');
+    expect(CSS_SOURCE).not.toContain('.physics-paint-auto-color-tab-panel');
     expect(CSS_SOURCE).toContain('.physics-paint-auto-color-photo-opacity-reset');
   });
 });
 
-// 261229-m9x — the Photo spray colour mode: the third tab and its five-row panel.
-describe('261229-m9x Photo spray tab and panel', () => {
-  function sprayTabOf(nodes: TestVNode[]): TestVNode {
-    return tabByText(nodes, 'Photo spray');
+// 261229-m9x — the Photo spray colour mode: the third accordion and its five-row panel.
+describe('261229-m9x Photo spray accordion and panel', () => {
+  function spraySummaryOf(nodes: TestVNode[]): TestVNode {
+    return summaryOf(nodes, 'spray');
   }
 
   function spraySlider(nodes: TestVNode[], ariaLabel: string): TestVNode {
@@ -908,50 +1218,50 @@ describe('261229-m9x Photo spray tab and panel', () => {
     'Photo spray opacity jitter',
   ];
 
-  it('the Photo spray tab is natively disabled without availability, on lift, or for a null / non-surface tip', () => {
+  it('the Photo spray summary is natively disabled without availability, on lift, or for a null / non-surface tip', () => {
     setAquarelleAutoColorMenuOpen(true);
 
     // No availability -> disabled.
     const unavailable = collect(PhysicsPaintAutoColorButton({ disabled: false }));
-    expect(sprayTabOf(unavailable).props?.disabled).toBe(true);
-    expect(sprayTabOf(unavailable).props?.['aria-selected']).toBe(false);
+    expect(spraySummaryOf(unavailable).props?.disabled).toBe(true);
+    expect(spraySummaryOf(unavailable).props?.['aria-expanded']).toBe(false);
 
     // Available + surface tip + non-lift -> enabled.
     aquarellePhotoTipsAvailable.value = true;
     const enabled = collect(PhysicsPaintAutoColorButton({ disabled: false }));
-    expect(sprayTabOf(enabled).props?.disabled).toBe(false);
+    expect(spraySummaryOf(enabled).props?.disabled).toBe(false);
 
     // Lift tool -> disabled.
     aquarelleActiveTool.value = 'lift';
     const lift = collect(PhysicsPaintAutoColorButton({ disabled: false }));
-    expect(sprayTabOf(lift).props?.disabled).toBe(true);
+    expect(spraySummaryOf(lift).props?.disabled).toBe(true);
     aquarelleActiveTool.value = 'brush';
 
     // Null selected tip -> disabled.
     aquarelleSelectedTipId.value = null;
     const noTip = collect(PhysicsPaintAutoColorButton({ disabled: false }));
-    expect(sprayTabOf(noTip).props?.disabled).toBe(true);
+    expect(spraySummaryOf(noTip).props?.disabled).toBe(true);
 
     // Non-surface tip -> disabled.
     aquarelleSelectedTipId.value = 'pen';
     const nonSurface = collect(PhysicsPaintAutoColorButton({ disabled: false }));
-    expect(sprayTabOf(nonSurface).props?.disabled).toBe(true);
+    expect(spraySummaryOf(nonSurface).props?.disabled).toBe(true);
 
     // Surface tip again -> enabled.
     aquarelleSelectedTipId.value = 'bristle-round';
     const back = collect(PhysicsPaintAutoColorButton({ disabled: false }));
-    expect(sprayTabOf(back).props?.disabled).toBe(false);
+    expect(spraySummaryOf(back).props?.disabled).toBe(false);
   });
 
-  it('clicking the Photo spray tab arms the spray (reveal cleared, auto OFF, persisted once) and shows the spray panel', async () => {
+  it('clicking the Photo spray summary arms the spray (reveal cleared, auto OFF, persisted once) and opens the spray accordion', async () => {
     aquarellePhotoTipsAvailable.value = true;
     setAquarelleAutoColorEnabled(true);
     setAquarellePhotoRevealEnabled(true);
     setAquarelleAutoColorMenuOpen(true);
     const nodes = collect(PhysicsPaintAutoColorButton({ disabled: false }));
-    const sprayTab = sprayTabOf(nodes);
-    expect(sprayTab.props?.['aria-selected']).toBe(false);
-    const onClick = sprayTab.props?.onClick as () => void;
+    const spraySummary = spraySummaryOf(nodes);
+    expect(spraySummary.props?.['aria-expanded']).toBe(false);
+    const onClick = spraySummary.props?.onClick as () => void;
     expect(onClick).toBeTypeOf('function');
     onClick();
     expect(aquarellePhotoSprayEnabled.peek()).toBe(true);
@@ -967,18 +1277,12 @@ describe('261229-m9x Photo spray tab and panel', () => {
       photoRevealOpacity: null,
     });
 
-    // Next render: the Photo spray tab wins and the panel flips.
+    // Next render: only the Photo spray accordion is open.
     const sprayed = collect(PhysicsPaintAutoColorButton({ disabled: false }));
-    expect(tabByText(sprayed, 'Photo spray').props?.['aria-selected']).toBe(true);
-    expect(String(tabByText(sprayed, 'Photo spray').props?.class)).toBe(
-      'physics-paint-options-tab physics-paint-auto-color-tab active',
-    );
-    expect(tabByText(sprayed, 'Auto color').props?.['aria-selected']).toBe(false);
-    expect(tabByText(sprayed, 'Photo reveal').props?.['aria-selected']).toBe(false);
-    const panels = tabPanels(sprayed);
-    expect(panels).toHaveLength(1);
-    expect(panels[0]!.props?.['aria-label']).toBe('Photo spray options');
-    expect(panels[0]!.props?.class).toBe('physics-paint-auto-color-tab-panel');
+    expect(openIds(sprayed)).toEqual(['spray']);
+    expect(summaryOf(sprayed, 'spray').props?.['aria-expanded']).toBe(true);
+    expect(isOpen(sprayed, 'auto')).toBe(false);
+    expect(isOpen(sprayed, 'reveal')).toBe(false);
   });
 
   it('the Photo spray panel exposes the five SliderStepper rows with labels, values and bounds', () => {
@@ -986,8 +1290,9 @@ describe('261229-m9x Photo spray tab and panel', () => {
     setAquarellePhotoSprayEnabled(true);
     setAquarelleAutoColorMenuOpen(true);
     const nodes = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+    const sprayScope = scoped(nodes, 'spray');
 
-    const dabs = spraySlider(nodes, 'Photo spray dabs');
+    const dabs = spraySlider(sprayScope, 'Photo spray dabs');
     expect(dabs.props?.label).toBe('Dabs');
     expect(dabs.props?.value).toBe(5);
     expect(dabs.props?.min).toBe(2);
@@ -1003,7 +1308,7 @@ describe('261229-m9x Photo spray tab and panel', () => {
       ['Photo spray opacity jitter', 'Opacity jitter', 100],
     ];
     for (const [ariaLabel, label, value] of rows) {
-      const slider = spraySlider(nodes, ariaLabel);
+      const slider = spraySlider(sprayScope, ariaLabel);
       expect(slider.props?.label).toBe(label);
       expect(slider.props?.value).toBe(value);
       expect(slider.props?.min).toBe(0);
@@ -1022,11 +1327,12 @@ describe('261229-m9x Photo spray tab and panel', () => {
       opacityJitter: 0,
     };
     const next = collect(PhysicsPaintAutoColorButton({ disabled: false }));
-    expect(spraySlider(next, 'Photo spray dabs').props?.value).toBe(3);
-    expect(spraySlider(next, 'Photo spray spread').props?.value).toBe(25);
-    expect(spraySlider(next, 'Photo spray size jitter').props?.value).toBe(10);
-    expect(spraySlider(next, 'Photo spray rotation jitter').props?.value).toBe(50);
-    expect(spraySlider(next, 'Photo spray opacity jitter').props?.value).toBe(0);
+    const nextScope = scoped(next, 'spray');
+    expect(spraySlider(nextScope, 'Photo spray dabs').props?.value).toBe(3);
+    expect(spraySlider(nextScope, 'Photo spray spread').props?.value).toBe(25);
+    expect(spraySlider(nextScope, 'Photo spray size jitter').props?.value).toBe(10);
+    expect(spraySlider(nextScope, 'Photo spray rotation jitter').props?.value).toBe(50);
+    expect(spraySlider(nextScope, 'Photo spray opacity jitter').props?.value).toBe(0);
   });
 
   it('2026-12-29 orb-2: the Photo spray panel carries the shared Photo opacity row (Cmd + drag) reading and writing the reveal override', async () => {
@@ -1039,14 +1345,24 @@ describe('261229-m9x Photo spray tab and panel', () => {
       photoRevealFollowOpacity: 40,
     }));
 
+    // Each Photo opacity row + Default reset is scoped to its own accordion:
+    // exactly one slider and one Default in the spray scope, and one each in
+    // the reveal scope.
+    const sprayScope = scoped(nodes, 'spray');
+    const revealScope = scoped(nodes, 'reveal');
+    expect(sprayScope.filter((n) => n.props?.ariaLabel === 'Photo reveal opacity override')).toHaveLength(1);
+    expect(sprayScope.filter((n) => n.props?.class === 'physics-paint-auto-color-photo-opacity-reset')).toHaveLength(1);
+    expect(revealScope.filter((n) => n.props?.ariaLabel === 'Photo reveal opacity override')).toHaveLength(1);
+    expect(revealScope.filter((n) => n.props?.class === 'physics-paint-auto-color-photo-opacity-reset')).toHaveLength(1);
+
     // Following: the row shows the resolved compositing percent; Default disabled.
-    const slider = spraySlider(nodes, 'Photo reveal opacity override');
+    const slider = spraySlider(sprayScope, 'Photo reveal opacity override');
     expect(slider.props?.label).toBe('Photo opacity');
     expect(slider.props?.value).toBe(40);
     expect(slider.props?.min).toBe(0);
     expect(slider.props?.max).toBe(100);
     expect(slider.props?.disabled).toBe(false);
-    const reset = sprayPhotoOpacityReset(nodes);
+    const reset = sprayPhotoOpacityReset(sprayScope);
     expect(reset.props?.disabled).toBe(true);
 
     // onChange writes the SHARED reveal override and never persists.
@@ -1058,7 +1374,8 @@ describe('261229-m9x Photo spray tab and panel', () => {
 
     // Override set: the row reads it; onCommit persists once; Default resets to null.
     const overridden = collect(PhysicsPaintAutoColorButton({ disabled: false }));
-    const overriddenSlider = spraySlider(overridden, 'Photo reveal opacity override');
+    const overriddenScope = scoped(overridden, 'spray');
+    const overriddenSlider = spraySlider(overriddenScope, 'Photo reveal opacity override');
     expect(overriddenSlider.props?.value).toBe(62);
     (overriddenSlider.props?.onCommit as () => void)();
     await vi.waitFor(() => expect(prefsBridge.save).toHaveBeenCalledTimes(1));
@@ -1069,7 +1386,7 @@ describe('261229-m9x Photo spray tab and panel', () => {
       resamplePx: 0,
       photoRevealOpacity: 62,
     });
-    const enabledReset = sprayPhotoOpacityReset(overridden);
+    const enabledReset = sprayPhotoOpacityReset(overriddenScope);
     expect(enabledReset.props?.disabled).toBe(false);
     (enabledReset.props?.onClick as () => void)();
     expect(aquarellePhotoRevealOpacity.peek()).toBeNull();
@@ -1080,8 +1397,9 @@ describe('261229-m9x Photo spray tab and panel', () => {
     setAquarellePhotoSprayEnabled(true);
     setAquarelleAutoColorMenuOpen(true);
     const nodes = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+    const sprayScope = scoped(nodes, 'spray');
 
-    (spraySlider(nodes, 'Photo spray dabs').props?.onChange as (value: number) => void)(7);
+    (spraySlider(sprayScope, 'Photo spray dabs').props?.onChange as (value: number) => void)(7);
     expect(aquarellePhotoTips.peek()).toEqual({
       count: 7,
       spread: 0.5,
@@ -1089,13 +1407,13 @@ describe('261229-m9x Photo spray tab and panel', () => {
       rotationJitter: 1,
       opacityJitter: 1,
     });
-    (spraySlider(nodes, 'Photo spray spread').props?.onChange as (value: number) => void)(20);
+    (spraySlider(sprayScope, 'Photo spray spread').props?.onChange as (value: number) => void)(20);
     expect(aquarellePhotoTips.peek().spread).toBe(0.2);
-    (spraySlider(nodes, 'Photo spray size jitter').props?.onChange as (value: number) => void)(15);
+    (spraySlider(sprayScope, 'Photo spray size jitter').props?.onChange as (value: number) => void)(15);
     expect(aquarellePhotoTips.peek().sizeJitter).toBe(0.15);
-    (spraySlider(nodes, 'Photo spray rotation jitter').props?.onChange as (value: number) => void)(35);
+    (spraySlider(sprayScope, 'Photo spray rotation jitter').props?.onChange as (value: number) => void)(35);
     expect(aquarellePhotoTips.peek().rotationJitter).toBe(0.35);
-    (spraySlider(nodes, 'Photo spray opacity jitter').props?.onChange as (value: number) => void)(80);
+    (spraySlider(sprayScope, 'Photo spray opacity jitter').props?.onChange as (value: number) => void)(80);
     expect(aquarellePhotoTips.peek().opacityJitter).toBe(0.8);
     expect(aquarelleAutoColorMenuOpen.peek()).toBe(true);
     await Promise.resolve();
@@ -1103,55 +1421,56 @@ describe('261229-m9x Photo spray tab and panel', () => {
     expect(prefsBridge.save).not.toHaveBeenCalled();
   });
 
-  it('the Photo spray rows are natively disabled with the component disabled prop or when the tab is unavailable', () => {
+  it('the Photo spray rows are natively disabled with the component disabled prop or when the accordion is unavailable', () => {
     setAquarellePhotoSprayEnabled(true);
     setAquarelleAutoColorMenuOpen(true);
 
     const disabled = collect(PhysicsPaintAutoColorButton({ disabled: true }));
     for (const ariaLabel of SPRAY_SLIDER_LABELS) {
-      expect(spraySlider(disabled, ariaLabel).props?.disabled).toBe(true);
+      expect(spraySlider(scoped(disabled, 'spray'), ariaLabel).props?.disabled).toBe(true);
     }
 
-    // Spray reached while unavailable (e.g. the key changed) -> rows disabled by the tab gate.
+    // Spray reached while unavailable (e.g. the key changed) -> rows disabled by the accordion gate.
     const unavailable = collect(PhysicsPaintAutoColorButton({ disabled: false }));
     for (const ariaLabel of SPRAY_SLIDER_LABELS) {
-      expect(spraySlider(unavailable, ariaLabel).props?.disabled).toBe(true);
+      expect(spraySlider(scoped(unavailable, 'spray'), ariaLabel).props?.disabled).toBe(true);
     }
 
     // Available + enabled -> the rows follow.
     aquarellePhotoTipsAvailable.value = true;
     const live = collect(PhysicsPaintAutoColorButton({ disabled: false }));
     for (const ariaLabel of SPRAY_SLIDER_LABELS) {
-      expect(spraySlider(live, ariaLabel).props?.disabled).toBe(false);
+      expect(spraySlider(scoped(live, 'spray'), ariaLabel).props?.disabled).toBe(false);
     }
   });
 
-  it('the panel is three-way: each mode renders only its own panel; reveal still wins over spray when both are armed', () => {
+  it('only the active accordion is data-open; reveal still wins over spray when both are armed', () => {
     setAquarelleAutoColorMenuOpen(true);
 
+    const normal = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+    expect(openIds(normal)).toEqual(['color']);
+
+    setAquarelleAutoColorEnabled(true);
     const auto = collect(PhysicsPaintAutoColorButton({ disabled: false }));
-    expect(tabPanels(auto)).toHaveLength(1);
-    expect(tabPanels(auto)[0]!.props?.['aria-label']).toBe('Auto color options');
+    expect(openIds(auto)).toEqual(['auto']);
 
     setAquarellePhotoSprayEnabled(true);
     const spray = collect(PhysicsPaintAutoColorButton({ disabled: false }));
-    expect(tabPanels(spray)).toHaveLength(1);
-    expect(tabPanels(spray)[0]!.props?.['aria-label']).toBe('Photo spray options');
-    expect(spray.some((node) => node.props?.ariaLabel === 'Auto-color re-sample distance')).toBe(false);
-    // 2026-12-29 orb-2: the spray panel carries the shared Photo opacity row
+    expect(openIds(spray)).toEqual(['spray']);
+    // 2026-12-29 orb-2: the spray accordion carries the shared Photo opacity row
     // (Cmd + drag is a plain photo print) beside the five spray rows.
-    expect(spray.some((node) => node.props?.ariaLabel === 'Photo reveal opacity override')).toBe(true);
-    expect(spray.some((node) => node.props?.ariaLabel === 'Auto-color sample size')).toBe(false);
+    expect(scoped(spray, 'spray').some((node) => node.props?.ariaLabel === 'Photo reveal opacity override')).toBe(true);
+    expect(scoped(spray, 'spray').some((node) => node.props?.ariaLabel === 'Auto-color sample size')).toBe(false);
+    expect(scoped(spray, 'auto').some((node) => node.props?.ariaLabel === 'Auto-color sample size')).toBe(true);
 
     // Directly arranging reveal + spray (bypassing the setters' mutual clearing):
-    // reveal wins the panel, the tab marks and the trigger cue.
+    // reveal wins the open accordion and the trigger cue.
     setAquarellePhotoRevealEnabled(true);
     aquarellePhotoSprayEnabled.value = true;
     const both = collect(PhysicsPaintAutoColorButton({ disabled: false }));
-    expect(tabPanels(both)).toHaveLength(1);
-    expect(tabPanels(both)[0]!.props?.['aria-label']).toBe('Photo reveal options');
-    expect(tabByText(both, 'Photo spray').props?.['aria-selected']).toBe(false);
-    expect(tabByText(both, 'Photo reveal').props?.['aria-selected']).toBe(true);
+    expect(openIds(both)).toEqual(['reveal']);
+    expect(isOpen(both, 'spray')).toBe(false);
+    expect(summaryOf(both, 'reveal').props?.['aria-expanded']).toBe(true);
     const trigger = triggerButton(both);
     expect(String(trigger.props?.class)).toContain('is-photo-reveal');
     expect(String(trigger.props?.class)).not.toContain('is-photo-spray');
@@ -1183,5 +1502,33 @@ describe('261229-m9x Photo spray tab and panel', () => {
         '.physics-paint-icon-button.physics-paint-auto-color-button.is-photo-reveal:hover:not(:disabled) {',
       ),
     );
+  });
+});
+
+// 261229-srh — every SliderStepper in the open menu uses the studioBar variant.
+describe('261229-srh studioBar SliderSteppers', () => {
+  it('every SliderStepper in the open menu uses the studioBar variant (8 total)', () => {
+    aquarellePhotoTipsAvailable.value = true;
+    setAquarellePhotoSprayEnabled(true);
+    setAquarelleAutoColorMenuOpen(true);
+    const nodes = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+    const labels = [
+      'Auto-color re-sample distance',
+      'Photo reveal opacity override',
+      'Photo spray dabs',
+      'Photo spray spread',
+      'Photo spray size jitter',
+      'Photo spray rotation jitter',
+      'Photo spray opacity jitter',
+    ];
+    const sliders = nodes.filter(
+      (node) =>
+        typeof node.props?.ariaLabel === 'string' &&
+        labels.includes(node.props.ariaLabel as string),
+    );
+    expect(sliders, '8 SliderSteppers across the four panels').toHaveLength(8);
+    for (const slider of sliders) {
+      expect(slider.props?.studioBar, `${String(slider.props?.ariaLabel)} studioBar`).toBe(true);
+    }
   });
 });
