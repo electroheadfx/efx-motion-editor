@@ -1,6 +1,6 @@
 ---
 name: efx-studio-paint
-description: EFX Motion Studio paint engine — entry point and skill router for every paint/compositing change (Physic Paint, Studio watercolor washes, acrylic bristle media). Owns the one dab law (pigment replacement with coverage, the Body cliff) and routes to the focused paint skills (router table in SKILL.md): efx-paint-edge-layer, efx-paint-fibers, efx-paint-emboss-light, efx-paint-solid-bristle, efx-paint-parity-cache, efx-paint-photo-placement, efx-paint-decal-relief, efx-paint-auto-color, efx-paint-editor-composite. Keywords: paint, Studio, Physic Paint, watercolor, acrylic, bristle, compositing, live vs committed, capture merge, auto-color, photo placement, Blend tool, Blender tool, blendStrength, dilution, blendLaw, blendSpread, uBlend, pigment-free Medium stroke, dabBlend, blendIgnoreMask, uBlendIgnoreMask, Ignore paint mask, photo placement pickup canvas, photoBaseBound, uPhotoBase, photoBaseRaster, basePickupActive, relief, emboss, edge layer, parity, photo reveal, photo reveal mode, aquarellePhotoRevealEnabled, cycleAquarelleColorMode, aquarelleColorMode, photo reveal brush mode, hold to show photo, bare R colour mode cycle, photoPrint, photoFluid, watercolor fluid reveal, Cmd plain print, AQTL v16, setPhotoBase, photo base, ForegroundBackgroundSwatch, ImagePlus, SprayCan, Image, 280 px three-tab menu, spray Cmd print, Medium print over paint, photo opacity = brush opacity, uPrintOpacity, photoBaseOpacity, photoPrintBasePlacements, full-opacity print source. Load FIRST before touching the aquarelle engine (@efxlab/efx-watercolor), its Studio layers, the key/sheet path, the capture merge, brush/mutation recording, medium records, or anything that changes what the paint looks like.
+description: EFX Motion Studio paint engine — entry point and skill router for every paint/compositing change (Physic Paint, Studio watercolor washes, acrylic bristle media). Owns the one dab law (pigment replacement with coverage, the Body cliff) and routes to the focused paint skills (router table in SKILL.md): efx-paint-edge-layer, efx-paint-fibers, efx-paint-emboss-light, efx-paint-solid-bristle, efx-paint-parity-cache, efx-paint-photo-placement, efx-paint-decal-relief, efx-paint-auto-color, efx-paint-editor-composite. Keywords: paint, Studio, Physic Paint, watercolor, acrylic, bristle, compositing, live vs committed, capture merge, auto-color, photo placement, Blend tool, Blender tool, blendStrength, dilution, blendLaw, blendSpread, uBlend, pigment-free Medium stroke, dabBlend, blendIgnoreMask, uBlendIgnoreMask, Ignore paint mask, photo placement pickup canvas, photoBaseBound, uPhotoBase, photoBaseRaster, basePickupActive, relief, emboss, edge layer, parity, photo reveal, photo reveal mode, aquarellePhotoRevealEnabled, cycleAquarelleColorMode, aquarelleColorMode, photo reveal brush mode, hold to show photo, bare R colour mode cycle, photoPrint, photoFluid, watercolor fluid reveal, Cmd plain print, AQTL v16, setPhotoBase, photo base, ForegroundBackgroundSwatch, ImagePlus, SprayCan, Image, 288 px four-accordion menu, spray Cmd print, Medium print over paint, photo opacity = brush opacity, uPrintOpacity, photoBaseOpacity, photoPrintBasePlacements, full-opacity print source. Load FIRST before touching the aquarelle engine (@efxlab/efx-watercolor), its Studio layers, the key/sheet path, the capture merge, brush/mutation recording, medium records, or anything that changes what the paint looks like.
 ---
 
 # EFX Studio Paint — core law and skill router
@@ -383,15 +383,12 @@ Consequences, and they are not negotiable:
   record gate is tool-based (`tool === 'photoPrint'`, never a response id).
   Auto-color exclusivity stays (`setAquarelleAutoColorEnabled(true)` clears
   reveal before its early return; the persisted pref is untouched); the
-  Auto-color menu's mode row is ONE two-position mode switch (quick
-  261228-moi: one `role="switch"`, `aria-checked` true = Photo reveal,
-  `.physics-paint-photo-reference-mode-switch` + `is-on`, the
-  `-mode-switch-label` reads the active mode `Photo reveal` / `Auto-color`,
-  `-mode-switch-knob`; flip to reveal is session-only and never persists,
-  flip back to Auto-color sets enabled + persists, the menu stays open; the
-  grid px row / source row / Re-sample stepper render `disabled || reveal`
-  while reveal is ON; the switch is disabled only by the button's own
-  `disabled` prop); the rail
+  Auto-color menu's four-accordion popup (quick 261229-srh: Color | Auto
+  color | Photo reveal | Photo spray, `aria-expanded`, `data-open`; opening
+  an accordion activates its mode, clicking the open accordion collapses it
+  through the transient `aquarelleAutoColorAccordionCollapsed`; the Color
+  accordion hosts `MiniColorPickerBody`; all SliderSteppers `studioBar`;
+  the old 261228-moi mode switch is gone); the rail
   `ForegroundBackgroundSwatch` colour-source thumb shows `ImagePlus` sky in
   reveal, `SprayCan` violet in Photo spray and `Image` orange for the
   Auto-color canvas/photo sources (precedence reveal > spray > auto > manual);

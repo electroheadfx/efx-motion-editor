@@ -26,15 +26,17 @@ Medium is untouched until the artist turns it on (neutral identity, below).
   Photo spray -> normal. Entering Auto-color persists; leaving Auto-color to
   spray clears it and persists (the spray setter persists the auto-OFF once);
   entering reveal and leaving spray never persist.
-- **Three-tab Auto-color dropdown** (`view/PhysicsPaintAutoColorButton.tsx`):
-  tablist row Auto color | Photo reveal | Photo spray; the trigger click only
-  opens/closes the menu (never changes the paint colour mode — artist fix
-  2026-12-28). Selecting Photo spray arms the session-only mode; the Photo
-  spray tab is native-disabled when `aquarellePhotoTipsAvailable` is false,
-  the Lift tool is active or the selected tip is not one of the 8 Medium
-  surface responses (`isSurfaceBristleResponseId`). The trigger cue carries
+- **Four-accordion Auto-color dropdown** (`view/PhysicsPaintAutoColorButton.tsx`):
+  accordion card Color | Auto color | Photo reveal | Photo spray
+  (`aria-expanded`, `data-open`); the trigger click only opens/closes the menu
+  (never changes the paint colour mode — artist fix 2026-12-28). Opening the
+  Photo spray accordion arms the session-only mode; the Photo spray accordion
+  is native-disabled when `aquarellePhotoTipsAvailable` is false, the Lift
+  tool is active or the selected tip is not one of the 8 Medium surface
+  responses (`isSurfaceBristleResponseId`). The trigger cue carries
   `is-photo-spray` and the title `Photo spray on — press R or pick Auto color
-  to paint again`.
+  to paint again`. Clicking the open accordion collapses it (the mode stays
+  active); the active accordion mirrors `aquarelleColorMode()`.
 - **Reference-photo availability** (`aquarellePhotoTipsAvailable`,
   `view/aquarelleRecordState.ts`): true when the key has a PAINTED photo
   placement (`listPhotoObjectRows(currentFrame).length > 0`) OR a
@@ -200,11 +202,12 @@ entry `{ id: "wc/default-oil-large", name: "Oil Large", file: "oil-large.mask" }
   graded source pixel, else the document reference with the colour grade),
   one `readImagePixelHex` pixel per tip.
 
-## The Photo spray panel (Auto-color dropdown)
+## The Photo spray accordion panel (Auto-color dropdown)
 
-`view/PhysicsPaintAutoColorButton.tsx` — the Photo spray tab panel
-(`role="tabpanel"`, aria-label "Photo spray options") hosts five
-`SliderStepper` rows, all 0..100 % display / 0..1 state except Dabs:
+`view/PhysicsPaintAutoColorButton.tsx` — the Photo spray accordion panel
+(`data-accordion="spray"`, `data-open` when expanded) hosts five
+`SliderStepper` rows (all `studioBar`, sharing the Photo opacity row), all
+0..100 % display / 0..1 state except Dabs:
 
 - Dabs (`count`) 2..8, default **5**.
 - Spread 0..100 %, default **50 %**.
@@ -218,7 +221,8 @@ rounds/clamps 2..8, the four jitters clamp 0..1, non-finite keeps the current
 value) in `view/aquarelleRecordState.ts`. Never a medium-record row, never
 persisted. The old Paint-tab Photo tips group (`aquarelle-param-group-photoTips`,
 `isPhotoTipsGroupVisible`) is REMOVED (quick 261229-m9x). Each slider is
-disabled by the component `disabled` or the spray tab gate (`sprayTabDisabled`).
+disabled by the component `disabled` or the spray accordion gate
+(`sprayAccordionDisabled`).
 
 ## The probe scene (`medium-engine` photo-tips)
 
@@ -286,7 +290,7 @@ no default dab image without a bag, the single-tip path unchanged:
 
 | Concern | File |
 | --- | --- |
-| Colour modes + tabs | `app/src/components/physic-paint/view/aquarelleAutoColor.ts` (`aquarellePhotoSprayEnabled`, `setAquarellePhotoSprayEnabled`, `aquarelleColorMode`, `cycleAquarelleColorMode`), `view/PhysicsPaintAutoColorButton.tsx` (three-tab dropdown, Photo spray panel), `physicsPaintStudio.css` (`is-photo-spray` cue) |
+| Colour modes + accordions | `app/src/components/physic-paint/view/aquarelleAutoColor.ts` (`aquarellePhotoSprayEnabled`, `setAquarellePhotoSprayEnabled`, `aquarelleColorMode`, `cycleAquarelleColorMode`, `aquarelleAutoColorAccordionCollapsed`, `aquarelleAccordionIdForColorMode`), `view/PhysicsPaintAutoColorButton.tsx` (four-accordion dropdown, Photo spray accordion), `physicsPaintStudio.css` (`is-photo-spray` cue) |
 | Bag + constants | `packages/efx-watercolor/src/payload/toStudioStroke.ts` (`AquarellePhotoTips`, `copyPhotoTips`, `PHOTO_TIPS_COUNT_MIN`, `PHOTO_TIPS_COUNT_MAX`, `PHOTO_TIPS_MAX_COLORS`, `PHOTO_SPRAY_DEFAULT_TEXTURE_ID = 'wc/default-oil-large'`, `toStudioStroke`) |
 | Codec validation | `packages/efx-watercolor/src/payload/codec.ts` (`isValidPhotoTips` optional jitter fields, `isValidTipColors`, pair present-iff, fresh clones) |
 | Brush gating + default dab image | `packages/efx-watercolor/src/playground/brushBridge.ts` (`normalizePhotoTips`, default mask attach in `resolveStrokeBrush`), `brushes.ts` (`Brush.photoTips`) |

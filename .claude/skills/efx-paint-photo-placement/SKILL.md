@@ -1,6 +1,6 @@
 ---
 name: efx-paint-photo-placement
-description: EFX paint photo placement as a script event — the AquarellePhotoEvent payload event (kind 'photo', AQTL tag 3 / binary v12; fields blendMode, reliefDepth, colour grade), the Reference Paint handler (record placement → bake re-render, no purge), the look pipeline (stamp → colour grade → relief-shade fold shadeStampBytes with AO + presence mask → combine by coverage with blendMode), the bake photo compositor (engine dab law t_sheet x t_stamp^(1 - cover), captureCoverageFrame / combinePhotoByCoveragePixels), the commit law (plain coverage-composite — never the retired photo-under-sheet blend), per-key designation (DOCUMENT_PHOTO_DESIGNATION sentinel 0), the wireframe placeholder, delete → re-render. Keywords: photo placement, AquarellePhotoEvent, Reference Paint, photo under sheet, combinePhotoByCoveragePixels, captureCoverageFrame, reliefShade, shadeStampBytes, blendMode, reliefDepth, colour grade, applyReferenceColorGrade, AQTL v12, photoId, designation, zero-base floor, black photo holes, pow(0,0), photo reveal, photo reveal mode, aquarellePhotoRevealEnabled, hold to show photo, aquarellePhotoPeekHeld, PhysicsPaintPhotoPeekLayer, photo peek overlay, photoPrint, setPhotoBase, syncPhotoBase, resolvePhotoReferencePlacementAt, photoReferencePlacement, photoBaseReference, AquarellePhotoSourcePlacement, photoSourcePlacementSignature, printPress, uEdgePress, PRINT_PRESS_POW, PRINT_PRESS_FULL, layerStrokeActive, aEff, photoInk, photoFluid, watercolor fluid reveal, Cmd plain print, spray Cmd print, Medium print over paint, 280 px menu, AQTL v16, coverDepositPhotoFS, brushGroupOf, watercolor reveal, ForegroundBackgroundSwatch, ImagePlus, SprayCan, Image, full-opacity peek, photoRevealOpacity, photoPrintBasePlacements, photoRevealFollowOpacityPercent, photoBasePickupRaster, photoBaseOpacity, uPrintOpacity, photo opacity = brush opacity, Photo opacity, three-tab dropdown, tablist, role=tab, role=tabpanel, Photo reveal tab. Detail: references/photo-placement.md (seams, files, tests, UAT). Load before touching photo placements in the script, the bake photo compositor, the colour-grade / relief look, the capture of a photo frame, or the photo-object UI. Auto-color: efx-paint-auto-color; cache → editor display: efx-paint-editor-composite.
+description: EFX paint photo placement as a script event — the AquarellePhotoEvent payload event (kind 'photo', AQTL tag 3 / binary v12; fields blendMode, reliefDepth, colour grade), the Reference Paint handler (record placement → bake re-render, no purge), the look pipeline (stamp → colour grade → relief-shade fold shadeStampBytes with AO + presence mask → combine by coverage with blendMode), the bake photo compositor (engine dab law t_sheet x t_stamp^(1 - cover), captureCoverageFrame / combinePhotoByCoveragePixels), the commit law (plain coverage-composite — never the retired photo-under-sheet blend), per-key designation (DOCUMENT_PHOTO_DESIGNATION sentinel 0), the wireframe placeholder, delete → re-render. Keywords: photo placement, AquarellePhotoEvent, Reference Paint, photo under sheet, combinePhotoByCoveragePixels, captureCoverageFrame, reliefShade, shadeStampBytes, blendMode, reliefDepth, colour grade, applyReferenceColorGrade, AQTL v12, photoId, designation, zero-base floor, black photo holes, pow(0,0), photo reveal, photo reveal mode, aquarellePhotoRevealEnabled, hold to show photo, aquarellePhotoPeekHeld, PhysicsPaintPhotoPeekLayer, photo peek overlay, photoPrint, setPhotoBase, syncPhotoBase, resolvePhotoReferencePlacementAt, photoReferencePlacement, photoBaseReference, AquarellePhotoSourcePlacement, photoSourcePlacementSignature, printPress, uEdgePress, PRINT_PRESS_POW, PRINT_PRESS_FULL, layerStrokeActive, aEff, photoInk, photoFluid, watercolor fluid reveal, Cmd plain print, spray Cmd print, Medium print over paint, 288 px menu, AQTL v16, coverDepositPhotoFS, brushGroupOf, watercolor reveal, ForegroundBackgroundSwatch, ImagePlus, SprayCan, Image, full-opacity peek, photoRevealOpacity, photoPrintBasePlacements, photoRevealFollowOpacityPercent, photoBasePickupRaster, photoBaseOpacity, uPrintOpacity, photo opacity = brush opacity, Photo opacity, four-accordion dropdown, accordion, aria-expanded, data-open, Color accordion, Photo reveal accordion. Detail: references/photo-placement.md (seams, files, tests, UAT). Load before touching photo placements in the script, the bake photo compositor, the colour-grade / relief look, the capture of a photo frame, or the photo-object UI. Auto-color: efx-paint-auto-color; cache → editor display: efx-paint-editor-composite.
 ---
 
 # EFX Paint — photo placement as a script event
@@ -232,28 +232,41 @@ preview). Decal relief depth / normal / AO / the shade fold:
   draws / `tipColors` are emitted (the record keeps tool photoPrint, no
   photoTips pair). Live `syncPhotoBase` binds the same photo base while the
   spray colour mode is armed (gate 'spray', same placements as reveal). The
-  Photo spray tab carries the SAME shared Photo opacity row + Default reset
-  (`aquarellePhotoRevealOpacity`).
-- **Three-tab dropdown (quick 261228-qv5 + 261229-orb)** — the Auto-color
-  dropdown is a three-tab strip (Auto color | Photo reveal | Photo spray)
-  using the sidebar tab idiom scoped to the 280 px menu: one `role="tablist"`
-  row (`aria-label` "Auto-color mode", classes `physics-paint-options-tabs
-  physics-paint-auto-color-tabs`, 28 px rows, scoped tab gap 3 px + padding
-  0 2 px), three `role="tab"` buttons each leading with a 14 px icon —
+  Photo spray accordion carries the SAME shared Photo opacity row + Default
+  reset (`aquarellePhotoRevealOpacity`).
+- **Four-accordion dropdown (quick 261229-srh)** — the Auto-color dropdown
+  (the **288 px** menu, border-radius 12 px) is ONE
+  `.physics-paint-auto-color-accordions` card (background #1a222c, border
+  1px solid #2a3540, border-radius 10 px) holding four accordion roots in
+  the fixed order Color | Auto color | Photo reveal | Photo spray
+  (`data-accordion`, `data-open` = 'true' while expanded, summary button
+  `aria-expanded`, 36 px rows 12 px/600 #7e8894 -> #ffffff when open, 12 px
+  `ChevronDown` rotate 180deg, panel grid `0fr -> 1fr` 220 ms). Leads:
   `Image` #f59e0b (Auto color), `ImagePlus` #38bdf8 (Photo reveal),
-  `SprayCan` #a78bfa (Photo spray) — (`aria-selected`, `.active`) and one
-  rendered `role="tabpanel"` body per tab. Tab activation laws: Auto color →
+  `SprayCan` #a78bfa (Photo spray) + the Color accordion's 14 px foreground
+  dot and collapsed hex meta. Opening an accordion activates its mode —
+  Color → `deactivateAquarelleAutoColorForManualPick`; Auto color →
   `setAquarelleAutoColorEnabled(true)` + `persistAquarelleAutoColor()`;
   Photo reveal → `setAquarellePhotoRevealEnabled(true)` only (session-only,
   never persists, stored Auto-color state untouched); Photo spray →
   `setAquarellePhotoSprayEnabled(true)` (session-only; clears reveal, turns
-  Auto-color OFF + persists once when it was ON). The menu stays open on a
-  tab switch; the active tab mirrors `aquarellePhotoRevealEnabled` /
-  `aquarellePhotoSprayEnabled`; each tab renders only its settings (Auto
-  color: 2/4/16 px, Canvas/Photo source, Re-sample stepper; Photo reveal: the
-  Photo opacity row + Default reset; Photo spray: the 261229-fu7 spray
-  sliders — dabs, spread, size / rotation / opacity jitter). The old moi mode
-  switch is gone (no `role="switch"`, no checkbox input).
+  Auto-color OFF + persists once when it was ON) and native-disabled when
+  Photo spray is unavailable, under Lift or on a null / non-surface tip.
+  The active accordion mirrors `aquarelleColorMode()` through
+  `aquarelleAccordionIdForColorMode`; clicking the OPEN accordion collapses
+  it (the mode stays active) through the transient
+  `aquarelleAutoColorAccordionCollapsed` signal (never persisted, never
+  hydrated, reset by `setAquarelleAutoColorMenuOpen(true)`); clicking another
+  clears the collapse and activates its mode. Panels: Auto color (captions
+  'Sample size' / 'Sample source' + equal segments active #365ed6, a
+  segmented click keeps the menu open, Re-sample stepper); Color (inline
+  `MiniColorPickerBody` HSV box 116 px radius 8 px + hue strip — a pick sets
+  the foreground and routes through the Studio `onManualColorChange` seam);
+  Photo reveal (Photo opacity row + full-width 28 px Default reset); Photo
+  spray (the 261229-fu7 spray sliders — dabs, spread, size / rotation /
+  opacity jitter — plus the shared Photo opacity row + Default reset). All
+  SliderSteppers pass `studioBar`. The trigger only opens/closes; the old
+  moi mode switch is gone (no `role="switch"`, no checkbox input).
 - **Photo opacity = brush opacity (quick 261228-qv5; 2026-12-29 law)** — the
   persisted Auto-color pref `photoRevealOpacity` (`lib/paintPreferences.ts`:
   0..100 integer percent or null = follow the compositing setup, the default;
@@ -294,10 +307,12 @@ preview). Decal relief depth / normal / AO / the shade fold:
   ghost (`drawReferenceGhost`), placement compositor/bake
   (`combinePhotoByCoveragePixels`), H peek (`planPhotoPeekDraws`), the Photo
   Reference dialog Opacity slider, payload / AQTL (stays v16); no per-stroke
-  record of the override. The Photo reveal tab hosts the Photo opacity row
-  (`SliderStepper` label "Photo opacity", ariaLabel "Photo reveal opacity
-  override", 0..100 step 1 precision 0, persists on commit) + the Default
-  reset (returns to follow, persists, disabled while following); while
+  record of the override. The Photo reveal accordion hosts the Photo opacity
+  row (`SliderStepper` with `studioBar`, label "Photo opacity", ariaLabel
+  "Photo reveal opacity override", 0..100 step 1 precision 0, persists on
+  commit) + the full-width 28 px Default reset (returns to follow, persists,
+  disabled while following; the Photo spray accordion shares the same row +
+  reset); while
   following the slider shows the Studio's `photoRevealFollowOpacity` —
   `photoRevealFollowOpacityPercent` (`view/aquarellePhotoSource.ts`): the
   resolved reference placement opacity percent rounded first, else the last
