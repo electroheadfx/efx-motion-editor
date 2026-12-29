@@ -2553,6 +2553,23 @@ describe('quick 261228-qv5 photoRevealFollowOpacity thread (Studio)', () => {
   });
 });
 
+describe('261229-srh onManualColorChange thread (Studio)', () => {
+  it('maps the Studio manual-colour wrapper onto the Auto-color Color accordion seam', () => {
+    expect(studio).toContain('onManualColorChange: handleManualColorChanged,');
+    expect(studioView).toContain('onManualColorChange?: (color: string) => void;');
+    expect(studioView).toContain('onManualColorChange={onManualColorChange}');
+    expect(studioView).toContain('photoRevealFollowOpacity, onManualColorChange,');
+    expect(studioView).toContain('autoColorPhotoAvailable, photoRevealFollowOpacity,');
+    // The wrapper stays singular — a future edit must not duplicate it.
+    expect(countOccurrences(studio, 'const handleManualColorChanged = useCallback(')).toBe(1);
+    expect(countOccurrences(studio, 'deactivateAquarelleAutoColorForManualPick();')).toBe(1);
+    expect(countOccurrences(studio, 'handleManualColorChanged(hex);')).toBe(1);
+    expect(countOccurrences(studio, 'handleManualColorChanged(paintStore.foregroundColor.peek());')).toBe(2);
+    expect(countOccurrences(studio, 'handleManualColorChanged(color);')).toBe(1);
+    expect(countOccurrences(studio, 'onActiveColorChanged: handleManualColorChanged,')).toBe(1);
+  });
+});
+
 describe('Physics Paint reference transform handles (50-05, S4/D-13/D-06)', () => {
   it('writes the transform to the display property setter, never layerStore/keyframeStore (D-13)', () => {
     // The reference is not a layer: the handles write to setPhotoReferenceTransform

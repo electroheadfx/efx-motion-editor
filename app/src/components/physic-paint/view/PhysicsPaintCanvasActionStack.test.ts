@@ -114,6 +114,19 @@ describe('261130-gto canvas action stack', () => {
     for (const child of children) expect(child.props?.disabled).toBe(false);
   });
 
+  it('261229-srh: threads onManualColorChange onto the Auto-color button; absent without the prop', () => {
+    const spy = vi.fn<(color: string) => void>();
+    const threaded = PhysicsPaintCanvasActionStack({
+      ...baseStackProps(),
+      onManualColorChange: spy,
+    }) as AnyVNode;
+    const button = stackChildren(threaded)[4]!;
+    expect(button.type).toBe(PhysicsPaintAutoColorButton);
+    expect(button.props?.onManualColorChange).toBe(spy);
+    const bare = PhysicsPaintCanvasActionStack(baseStackProps()) as AnyVNode;
+    expect(stackChildren(bare)[4]!.props?.onManualColorChange).toBeUndefined();
+  });
+
   it('the sound button tints when hasSound is true and invokes onOpenSound once', () => {
     const onOpenSound = vi.fn();
     const withSound = PhysicsPaintCanvasActionStack({
@@ -276,6 +289,7 @@ describe('261130-gto canvas action stack', () => {
       'onOpenSound={documentSoundAction?.onOpenSound}',
       'photoSourceAvailable={autoColorPhotoAvailable}',
       'photoRevealFollowOpacity={photoRevealFollowOpacity}',
+      'onManualColorChange={onManualColorChange}',
     ]) {
       expect(view, `the view threads ${wiring}`).toContain(wiring);
     }
