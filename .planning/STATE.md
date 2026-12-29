@@ -4,11 +4,11 @@ milestone: v2.2.1
 current_phase: 67
 current_phase_name: Relief, Grain & Light Response
 status: verifying
-stopped_at: Completed quick task 261220-egc — Studio stroke settings filter; UAT APPROVED (artist) 2026-12-20
-last_updated: "2026-12-29T17:15:49.095Z"
+stopped_at: Completed quick task 261229-orb + 261229-m9x — UAT APPROVED (artist) 2026-12-29
+last_updated: "2026-12-29T18:57:28.000Z"
 last_activity: 2026-12-29
-last_activity_desc: "Photo spray/reveal follow-up — quick 261229-orb: 260 px Auto-color dropdown + tab icons (Image/ImagePlus/SprayCan), rail swatch colour-source Image/ImagePlus/SprayCan, Shift relief dig (was Cmd), inverted watercolor Photo reveal Cmd (plain print) vs normal fluid reveal, 100% H peek; Needs Review (8 UAT rows PENDING). Previous: Photo spray follow-up — quick 261229-m9x (Needs Review, 8 UAT rows PENDING); Medium photo tips UAT APPROVED (artist) 2026-12-29 — quick 261229-fu7 (7/7 rows); roto capture guard textureRotation fix 939da0444; Photo reveal opacity override UAT APPROVED (artist) 2026-12-28 — quick 261228-qv5 (12/12 rows)"
-state_head: b03bc05f0380afcc4ed9929c5ddb0f9c2d92235b
+last_activity_desc: "Photo spray/reveal follow-up — quick 261229-orb: 260 px Auto-color dropdown + tab icons (Image/ImagePlus/SprayCan), rail swatch colour-source Image/ImagePlus/SprayCan, Shift relief dig (was Cmd), inverted watercolor Photo reveal Cmd (plain print) vs normal fluid reveal, 100% H peek; UAT APPROVED (artist) 2026-12-29 (8/8 rows) + same-UAT follow-up fixes approved: orb-2 (5577105ae — legible 3-tab icons, Medium print composites over paint, spray Cmd plain print) and photo opacity = brush opacity (5a4918fc2 — full-opacity print source + print alpha uPrintOpacity/photoBaseOpacity). Previous: Photo spray follow-up — quick 261229-m9x UAT APPROVED (artist) 2026-12-29 (8/8 rows); Medium photo tips UAT APPROVED (artist) 2026-12-29 — quick 261229-fu7 (7/7 rows); roto capture guard textureRotation fix 939da0444; Photo reveal opacity override UAT APPROVED (artist) 2026-12-28 — quick 261228-qv5 (12/12 rows)"
+state_head: 5a4918fc23cd60ecdbd08c1fde8568e329f0bcfc
 progress:
   total_phases: 3
   completed_phases: 2
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-12-17 after Phase 66 completed)
 Phase: 67 (Relief, Grain & Light Response) — EXECUTING
 Plan: 11 of 11
 Status: Phase complete — ready for verification
-Last activity: 2026-12-29 - Completed quick task 261229-orb: Photo spray/reveal follow-up — 260 px 3-tab dropdown icons, swatch Image/ImagePlus/SprayCan, Shift relief dig, inverted watercolor Cmd reveal, 100% H peek; Needs Review — 8 UAT rows PENDING
+Last activity: 2026-12-29 - Completed quick task 261229-orb: Photo spray/reveal follow-up — 260 px 3-tab dropdown icons, swatch Image/ImagePlus/SprayCan, Shift relief dig, inverted watercolor Cmd reveal, 100% H peek; UAT APPROVED (artist) 2026-12-29 — 8/8 rows + follow-up fixes 5577105ae (icons, Medium print over paint, spray Cmd print) and 5a4918fc2 (photo opacity = brush opacity)
 
 
 ## Performance Metrics
@@ -906,8 +906,8 @@ Items acknowledged and carried forward from previous milestone close:
 | 261228-obg | Watercolor reveal round 3 — source-over photoInk deposit through the wash's own alpha (additive stamp removed) + photoPrint script save (Rust script-library guard); UAT APPROVED (artist) 2026-12-28 (9/9 rows) | 2026-12-28 | fd0731b89 | [261228-obg-read-specs-v2-2-1-gsd-quick-prompt-18-ph](./quick/261228-obg-read-specs-v2-2-1-gsd-quick-prompt-18-ph/) |
 | 261228-qv5 | Photo reveal paint-only opacity override (photoRevealOpacity + Photo reveal tab) + two-tab Auto-color dropdown (Auto color \| Photo reveal); UAT APPROVED (artist) 2026-12-28 (12/12 rows) | 2026-12-28 | 304726a3e | [261228-qv5-read-specs-v2-2-1-gsd-quick-prompt-19-ph](./quick/261228-qv5-read-specs-v2-2-1-gsd-quick-prompt-19-ph/) |
 | 261229-fu7 | Medium photo tips — per-stroke photoTips bag (count, spread, sizeJitter) on the 8 Medium surface responses; projected dab, per-tip photo colour, tipColors record + replay, Paint-tab Photo tips group, probe photo-tips; UAT APPROVED (artist) 2026-12-29 (7/7 rows) | 2026-12-29 | 34679dfb1 | [261229-fu7-medium-photo-tips-per-stroke-phototips-b](./quick/261229-fu7-medium-photo-tips-per-stroke-phototips-b/) |
-| 261229-m9x | Photo spray follow-up — 3rd Auto-color tab + 4-mode R cycle, rotation/opacity jitter on the photoTips bag, reference-photo availability, oil-large dab image; Needs Review — 8 UAT rows PENDING | 2026-12-29 | 86f260ed1 | [261229-m9x-photo-spray-follow-up-uat-approved-26122](./quick/261229-m9x-photo-spray-follow-up-uat-approved-26122/) |
-| 261229-orb | Photo spray/reveal follow-up — 260 px 3-tab dropdown icons, swatch Image/ImagePlus/SprayCan, Shift relief dig, inverted watercolor Cmd reveal, 100% H peek; Needs Review — 8 UAT rows PENDING | 2026-12-29 | b03bc05f0 | [261229-orb-photo-spray-photo-reveal-follow-up-uat-2](./quick/261229-orb-photo-spray-photo-reveal-follow-up-uat-2/) |
+| 261229-m9x | Photo spray follow-up — 3rd Auto-color tab + 4-mode R cycle, rotation/opacity jitter on the photoTips bag, reference-photo availability, oil-large dab image; UAT APPROVED (artist) 2026-12-29 (8/8 rows) | 2026-12-29 | 86f260ed1 | [261229-m9x-photo-spray-follow-up-uat-approved-26122](./quick/261229-m9x-photo-spray-follow-up-uat-approved-26122/) |
+| 261229-orb | Photo spray/reveal follow-up — 260 px 3-tab dropdown icons, swatch Image/ImagePlus/SprayCan, Shift relief dig, inverted watercolor Cmd reveal, 100% H peek; UAT APPROVED (artist) 2026-12-29 (8/8 rows) + follow-up fixes 5577105ae (orb-2: legible icons, Medium print over paint, spray Cmd print) + 5a4918fc2 (photo opacity = brush opacity) | 2026-12-29 | b03bc05f0 | [261229-orb-photo-spray-photo-reveal-follow-up-uat-2](./quick/261229-orb-photo-spray-photo-reveal-follow-up-uat-2/) |
 
 ## Roadmap Evolution
 

@@ -100,7 +100,7 @@ coverage:
         ref: "app/src/components/physic-paint/view/aquarelleAutoColor.test.ts; PhysicsPaintAutoColorButton.test.ts; AquarelleGlobalsPanel.test.ts; PhysicsPaintRightPanel.test.ts; PhysicsPaintStudio.test.ts; AquarelleParamsPanel.test.tsx; panelSplitShell.test.tsx; aquarelleParamVisibility.test.ts"
         status: pass
     human_judgment: true
-    rationale: "The 3-tab dropdown, the Photo spray sliders, the R-cycle UX and the trigger cue are the artist's live UAT — PENDING (quick 261229-m9x, 2026-12-29)."
+    rationale: "The 3-tab dropdown, the Photo spray sliders, the R-cycle UX and the trigger cue are the artist's live UAT — APPROVED (artist) 2026-12-29."
   - id: D3
     description: "App state: aquarellePhotoSprayEnabled 4-mode authority, five-field bag setter, snapshot/live-config/press seam on the spray mode, carriers + Roto schema + AQTL v18"
     requirement: m9x-04
@@ -117,7 +117,7 @@ coverage:
         ref: "app/src/components/physic-paint/view/aquarelleRecordState.photoTipsRecord.test.ts; PhysicsPaintStudio.test.ts (availability echo)"
         status: pass
     human_judgment: true
-    rationale: "That a frame-resolved Photo Reference (no painted placement) enables the Photo spray tab and paints photo colours is the artist's live UAT — PENDING."
+    rationale: "That a frame-resolved Photo Reference (no painted placement) enables the Photo spray tab and paints photo colours is the artist's live UAT — APPROVED (artist) 2026-12-29."
   - id: D5
     description: "oil-large.mask (262144 bytes) + manifest wc/default-oil-large 'Oil Large' + builtinBrushTips listing + bridge default dab image for chip-less Photo spray strokes"
     requirement: m9x-06
@@ -126,7 +126,7 @@ coverage:
         ref: "packages/efx-watercolor/src/playground/brushBridge.test.ts; app/src/stores/builtinBrushTips.test.ts; asset gate wc -c = 262144"
         status: pass
     human_judgment: true
-    rationale: "The Oil Large dab-image look on a chip-less Photo spray stroke (and an explicit chip overriding it) is the artist's live UAT — PENDING."
+    rationale: "The Oil Large dab-image look on a chip-less Photo spray stroke (and an explicit chip overriding it) is the artist's live UAT — APPROVED (artist) 2026-12-29."
   - id: D6
     description: "Probe: spray default mask registration via page query + jitter row (deterministic equalities only) + re-derived thresholds + re-recorded baselines/photo-tips.json + harness pins"
     requirement: m9x-07
@@ -339,38 +339,42 @@ None — no stub, placeholder or TODO introduced.
 
 No new security-relevant surface beyond the plan's threat_model (T-261229-m9x-01…06): optional-field validation fail-closed at codec / Roto / AQTL v18 (unknown flag bits refused), presence-gated draw order (determinism), spray gated on availability (tab disabled + press seam + snapshot/live config), dab-image default resolveMask length guard + probe loud throw, spray never persisted, baseline recorded from run.mjs only. No new dependencies.
 
-## Live UAT — artist follow-up acceptance rows (PENDING)
+## Live UAT — artist follow-up acceptance rows (all APPROVED, artist live UAT 2026-12-29)
 
-Automated verification is not live UAT. Every acceptance row below is **PENDING** — to be confirmed by the artist in the live app (2026-12-29 follow-up to the 7/7 approved fu7).
+Automated verification is not live UAT. Every acceptance row below is **APPROVED** — confirmed by the artist in the live app on 2026-12-29 (follow-up to the 7/7 approved fu7).
 
 | # | Scenario | Expected | Status |
 |---|---|---|---|
-| 1 | Auto-color dropdown | three tabs Auto color \| Photo reveal \| Photo spray; selecting Photo spray activates the mode; the trigger click still only opens/closes the menu; the trigger shows the violet Photo spray cue | PENDING |
-| 2 | Photo spray panel | sliders Dabs (2..8), Spread (0..100 %), Size jitter (0..100 %), Rotation jitter (0..100 %), Opacity jitter (0..100 %) live in the Photo spray tab; the Paint-tab Photo tips group is gone; mixed-case copy | PENDING |
-| 3 | Bare R | cycles normal → photo reveal → auto color → photo spray → normal; modes exclusive; a manual colour pick leaves Photo spray; default stays normal colour | PENDING |
-| 4 | Rotation jitter (default 100 %) | each tip's dab angle is rotated a random full-circle orientation — (u − 0.5)·2π·rotationJitter; 0 = off | PENDING |
-| 5 | Opacity jitter (default 100 %) | each tip's deposit opacity varies 1 − opacityJitter·u (0..100 %); 0 = off | PENDING |
-| 6 | Photo Reference only (no painted placement) | the Photo spray tab is enabled and the stroke scatters photo-coloured dabs of the reference | PENDING |
-| 7 | Photo spray ON, no texture chip | the projected dabs scatter the Oil Large dab image (wc/default-oil-large, listed in Built-in tips); an explicitly picked chip still wins | PENDING |
-| 8 | Non-Medium response or no photo | the Photo spray tab is disabled / inert — no silent single-colour strokes | PENDING |
+| 1 | Auto-color dropdown | three tabs Auto color \| Photo reveal \| Photo spray; selecting Photo spray activates the mode; the trigger click still only opens/closes the menu; the trigger shows the violet Photo spray cue | APPROVED |
+| 2 | Photo spray panel | sliders Dabs (2..8), Spread (0..100 %), Size jitter (0..100 %), Rotation jitter (0..100 %), Opacity jitter (0..100 %) live in the Photo spray tab; the Paint-tab Photo tips group is gone; mixed-case copy | APPROVED |
+| 3 | Bare R | cycles normal → photo reveal → auto color → photo spray → normal; modes exclusive; a manual colour pick leaves Photo spray; default stays normal colour | APPROVED |
+| 4 | Rotation jitter (default 100 %) | each tip's dab angle is rotated a random full-circle orientation — (u − 0.5)·2π·rotationJitter; 0 = off | APPROVED |
+| 5 | Opacity jitter (default 100 %) | each tip's deposit opacity varies 1 − opacityJitter·u (0..100 %); 0 = off | APPROVED |
+| 6 | Photo Reference only (no painted placement) | the Photo spray tab is enabled and the stroke scatters photo-coloured dabs of the reference | APPROVED |
+| 7 | Photo spray ON, no texture chip | the projected dabs scatter the Oil Large dab image (wc/default-oil-large, listed in Built-in tips); an explicitly picked chip still wins | APPROVED |
+| 8 | Non-Medium response or no photo | the Photo spray tab is disabled / inert — no silent single-colour strokes | APPROVED |
 
-- Live UAT status: **PENDING** (8/8 rows).
+- Live UAT status: **APPROVED** (8/8 rows) — artist live UAT 2026-12-29.
 - Deterministic pre-UAT state: all gates green (this SUMMARY — package build/check/vitest, app tsc, app vitest allow-list, four probe runs/compares, baselines scope check, doc greps).
 - Clean break note: old fu7 records with a 3-field bag and no texture chip now pick up the oil-large default mask on reload — their look changes; a 3-field bag still draws in the fu7 order byte-identically.
+
+## Live UAT — artist APPROVED (2026-12-29)
+
+- Artist verdict: approved — 8/8 follow-up rows accepted as shipped (artist confirmation 2026-12-29: "approbated UAT and all previous quicks").
 
 ## Next Phase Readiness
 
 - Photo spray end-to-end: colour mode + 3-tab dropdown + five-slider panel + jitter fields (payload/codec/Roto/AQTL v18/bridge/Engine) + reference-photo availability + Oil Large default dab image + probe jitter row + skill docs.
 - Probe: `photo-tips` baseline re-recorded from run.mjs only; thresholds echoed in the capture + pinned in harness.test.ts; blender / neutral-identity / watercolor-50 byte-identical.
-- Open: the two pre-existing app test files; live UAT rows above.
+- Open: the two pre-existing app test files.
 
 ---
 *Phase: 261229-m9x-photo-spray-follow-up-uat-approved-26122*
-*Completed: 2026-12-29 — live UAT PENDING (8 rows)*
+*Completed: 2026-12-29 — artist UAT APPROVED 2026-12-29 (8/8 rows)*
 
 ## Self-Check: PASSED
 
 - Created files exist: `app/src/assets/brush-tips/oil-large.mask`, `.claude/skills/efx-paint-solid-bristle/references/photo-tips.md`, `.planning/quick/261229-m9x-photo-spray-follow-up-uat-approved-26122/261229-m9x-SUMMARY.md` — FOUND (3/3).
 - Commits exist (ancestors of HEAD): `5e7aab600`, `a73f5f62f`, `53956247b`, `86f260ed1` — FOUND (4/4).
 - `git rev-list --count b627f7054bc457371a528a645e1fad1258fecc4d..HEAD` = 4 — matches `commits: 4`.
-- SUMMARY non-empty and documents live UAT PENDING (8 rows) — confirmed.
+- 8 follow-up UAT rows APPROVED (artist) 2026-12-29.

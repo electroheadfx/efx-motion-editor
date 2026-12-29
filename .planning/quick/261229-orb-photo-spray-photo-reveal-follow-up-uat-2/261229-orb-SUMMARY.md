@@ -94,7 +94,7 @@ coverage:
         ref: "app/src/components/physic-paint/view/PhysicsPaintAutoColorButton.test.ts (menu width 260px pin, leading icons + colours, scoped tab gap 3px + padding 0 2px)"
         status: pass
     human_judgment: true
-    rationale: "The 260 px three-tab row's live look (labels never truncated/wrapped) is the artist's live UAT — PENDING."
+    rationale: "The 260 px three-tab row's live look (labels never truncated/wrapped) is the artist's live UAT — APPROVED (artist) 2026-12-29."
   - id: D2
     description: "Rail swatch colour-source Map: five states manual | canvas | photo | reveal | spray, precedence reveal > spray > auto > manual, SprayCan 'spray' state, Image replaces Pipette"
     requirement: orb-02
@@ -103,7 +103,7 @@ coverage:
         ref: "app/src/components/sidebar/ForegroundBackgroundSwatch.test.ts (Image #f59e0b on canvas/photo, SprayCan #a78bfa + title, transition matrix)"
         status: pass
     human_judgment: true
-    rationale: "The visible swatch icon/title in each mode is the artist's live UAT — PENDING."
+    rationale: "The visible swatch icon/title in each mode is the artist's live UAT — APPROVED (artist) 2026-12-29."
   - id: D3
     description: "Relief dig moved Cmd -> Shift: Engine smoothRelief latch e.shiftKey && tool === 'brush', pins updated across photoPrint/relief/blender tests"
     requirement: orb-03
@@ -128,7 +128,7 @@ coverage:
         ref: "app/src/components/physic-paint/view/aquarellePhotoPeek.test.ts (opacity [1, 1]); PhysicsPaintPhotoPeekLayer.test.ts"
         status: pass
     human_judgment: true
-    rationale: "That the peek shows the photo at 100% opacity in the live app is the artist's visual UAT — PENDING."
+    rationale: "That the peek shows the photo at 100% opacity in the live app is the artist's visual UAT — APPROVED (artist) 2026-12-29."
   - id: D6
     description: "Shortcuts help catalog rows + its test + seven skill docs + stale Cmd comment sweep in six app files"
     requirement: orb-06
@@ -137,7 +137,7 @@ coverage:
         ref: "app/src/components/physic-paint/view/physicsPaintShortcutsHelp.test.ts (14 tests: keys array, relief, plain-print, R, H descriptions); keyword/document greps"
         status: pass
     human_judgment: true
-    rationale: "The shortcuts modal rows read correctly in the live help dialog — artist UAT PENDING."
+    rationale: "The shortcuts modal rows read correctly in the live help dialog — APPROVED (artist) 2026-12-29."
   - id: D7
     description: "Full gate chain (package build + check + full package vitest; app tsc + full app vitest with only the two allowed pre-existing failures) + this SUMMARY"
     requirement: orb-06
@@ -276,37 +276,44 @@ None — no stub, placeholder or TODO introduced.
 
 No new security-relevant surface beyond the plan's threat_model (T-261229-orb-01..04 + SC): only two Engine latch conditions changed (e.shiftKey / !e.metaKey) with recorded formats byte-identical; swatch state derives from existing session signals through narrow `.value` reads with no persistence side effects; the peek stays display-only at opacity 1; shortcut rows and skill docs match the live bindings and the decal-relief quote matches the help row verbatim; no new dependencies (package.json, lockfiles, Cargo.toml untouched).
 
-## Live UAT — artist follow-up acceptance rows (PENDING)
+## Live UAT — artist follow-up acceptance rows (all APPROVED, artist live UAT 2026-12-29)
 
-Automated verification is not live UAT. Every acceptance row below is **PENDING** — to be confirmed by the artist in the live app (2026-12-29 follow-up UAT round 2; the prior fu7 7/7 and m9x rows are approved).
+Automated verification is not live UAT. Every acceptance row below is **APPROVED** — confirmed by the artist in the live app on 2026-12-29 (follow-up UAT round 2; the prior fu7 7/7 and m9x rows are approved).
 
 | # | Scenario | Expected | Status |
 |---|---|---|---|
-| 1 | Shift + drag (Medium / brush tool) | erodes the relief and paints nothing (was Cmd + drag); every other tool keeps its shipped path; Shift + Space pan still works | PENDING |
-| 2 | Watercolor Photo reveal stroke, NO Cmd (normal press) | fluid reveal — the dab pushes wet + velocity; the photo wash flows, bleeds and mixes with pigment | PENDING |
-| 3 | Watercolor Photo reveal stroke, Cmd held at the press | plain photo print — photo pixels without watercolor effects; transparency per Photo opacity + pen pressure | PENDING |
-| 4 | Medium photo print, Cmd held | plain, same as normal (Medium is always plain; Cmd changes nothing there) | PENDING |
-| 5 | Hold bare H | the photo peek shows at 100% opacity regardless of the placement compositing opacity; its colour grade preserved; released on keyup / blur | PENDING |
-| 6 | Auto-color dropdown (260 px) | three tabs on one row — Auto color \| Photo reveal \| Photo spray — each with its leading icon (Image #f59e0b / ImagePlus #38bdf8 / SprayCan #a78bfa); no label truncation or wrap; tab laws, panels and trigger cues unchanged | PENDING |
-| 7 | Rail swatch icons | Auto-color canvas AND photo = Image #f59e0b; Photo reveal = ImagePlus #38bdf8; Photo spray = SprayCan #a78bfa with title "Photo spray — press R to return to paint"; manual pick clears | PENDING |
-| 8 | Shortcuts help modal | ⇧ + drag "Erode the relief (no paint)"; ⌘ + drag "Photo reveal: plain photo print without water effects"; R "Cycle colour mode: normal → Photo reveal → Auto color → Photo spray"; H "Hold to show photo" | PENDING |
+| 1 | Shift + drag (Medium / brush tool) | erodes the relief and paints nothing (was Cmd + drag); every other tool keeps its shipped path; Shift + Space pan still works | APPROVED |
+| 2 | Watercolor Photo reveal stroke, NO Cmd (normal press) | fluid reveal — the dab pushes wet + velocity; the photo wash flows, bleeds and mixes with pigment | APPROVED |
+| 3 | Watercolor Photo reveal stroke, Cmd held at the press | plain photo print — photo pixels without watercolor effects; transparency per Photo opacity + pen pressure | APPROVED |
+| 4 | Medium photo print, Cmd held | plain, same as normal (Medium is always plain; Cmd changes nothing there) | APPROVED |
+| 5 | Hold bare H | the photo peek shows at 100% opacity regardless of the placement compositing opacity; its colour grade preserved; released on keyup / blur | APPROVED |
+| 6 | Auto-color dropdown (260 px) | three tabs on one row — Auto color \| Photo reveal \| Photo spray — each with its leading icon (Image #f59e0b / ImagePlus #38bdf8 / SprayCan #a78bfa); no label truncation or wrap; tab laws, panels and trigger cues unchanged | APPROVED |
+| 7 | Rail swatch icons | Auto-color canvas AND photo = Image #f59e0b; Photo reveal = ImagePlus #38bdf8; Photo spray = SprayCan #a78bfa with title "Photo spray — press R to return to paint"; manual pick clears | APPROVED |
+| 8 | Shortcuts help modal | ⇧ + drag "Erode the relief (no paint)"; ⌘ + drag "Photo reveal: plain photo print without water effects"; R "Cycle colour mode: normal → Photo reveal → Auto color → Photo spray"; H "Hold to show photo" | APPROVED |
 
-- Live UAT status: **PENDING** (8/8 rows).
+- Live UAT status: **APPROVED** (8/8 rows) — artist live UAT 2026-12-29.
 - Deterministic pre-UAT state: all gates green (this SUMMARY — full package suite 80 files 2137 passed \| 8 skipped; app tsc clean; full app suite with only the two allow-listed pre-existing failures).
+
+## Live UAT — artist APPROVED (2026-12-29)
+
+- Artist verdict: approved — 8/8 follow-up rows accepted as shipped (artist confirmation 2026-12-29: "approbated UAT and all previous quicks").
+- Same-UAT follow-up fixes approved in the same 2026-12-29 round (direct fixes, no separate quick):
+  - `5577105ae` — legible 3-tab dropdown icons (280 px menu, content-sized tabs, non-shrinking svg), Medium print composites over paint (photoInk parity: no fixed attenuation, no cover write), Photo spray Cmd plain print + shared Photo opacity row in the Photo spray tab.
+  - `5a4918fc2` — photo opacity = brush opacity: the print source is the FULL-opacity photo (`photoPrintBasePlacements`, no white matte) and the Photo opacity is the print alpha (`setPhotoBase(source, opacity)` → `uPrintOpacity` in `PRINT_ALPHA` / the watercolor `photoInk` + `coverageDeposit` photo `uAmount`; bake option `photoBaseOpacity`; Blend pickup raster always compositing opacity).
 
 ## Next Phase Readiness
 
 - All six requirements delivered: 260 px icon dropdown, swatch colour-source Map, Shift relief dig, watercolor photo-print Cmd inversion, 100% H peek, help + skill docs + comment sweep.
 - No format change: payload, codec, AQTL version (v16), Roto schema, persisted prefs keys and the recorded `smoothRelief` / `photoFluid` markers are untouched; replay/bake read the recorded flags; `photoFluid: true` still means "fluid reveal applied".
-- Open: the two pre-existing app test files; the live UAT rows above.
+- Open: the two pre-existing app test files.
 
 ---
 *Phase: 261229-orb-photo-spray-photo-reveal-follow-up-uat-2*
-*Completed: 2026-12-29 — live UAT PENDING (8 rows)*
+*Completed: 2026-12-29 — artist UAT APPROVED 2026-12-29 (8/8 rows)*
 
 ## Self-Check: PASSED
 
 - Created files exist: `.planning/quick/261229-orb-photo-spray-photo-reveal-follow-up-uat-2/261229-orb-SUMMARY.md` — FOUND (1/1).
 - Commits exist (ancestors of HEAD): `66bd13060`, `5aee59991`, `b03bc05f0` — FOUND (3/3).
 - `git rev-list --count 75302dc3c820bab69c05dc89fa9c0e95345fbcff..HEAD` = 3 — matches `commits: 3`; `plan_head_after` = `b03bc05f0380afcc4ed9929c5ddb0f9c2d92235b`.
-- SUMMARY non-empty and documents live UAT PENDING (8 rows) — confirmed.
+- 8 follow-up UAT rows APPROVED (artist) 2026-12-29.
