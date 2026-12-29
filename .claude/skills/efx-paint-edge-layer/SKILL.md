@@ -1,6 +1,6 @@
 ---
 name: efx-paint-edge-layer
-description: EFX paint edge laws — the transient per-stroke layer behind ONE global Opacity (stored edgeFade, shown inverted 100 = opaque; the lateral Edge-transparency/falloff law is retired), the alpha law (aEff = A·cover_L, uniform glaze, no rim opening), the coefficient-space commit lerp with the live layer compositor (live = committed), the Edge blur spatial band (reach 4..16, mask-confined min pair, product-gather commit, byte-identical at 0), the feather-noise threshold law (0 clean / 20 shipped base / 40–100 dense fine breakup; neutral/extended shader permutation) and Feather falloff. Keywords: opacity, glaze, transparency, edge blur, feather noise, raggedness, stroke layer, edgeFade, edgeBlur, featherFalloff, fringe, zebra band, soft edge, bristle edge, rim, breakup, photoPrint, layerStrokeActive. Load before touching the bristle edge layer, Opacity, Noise rows, or their shaders.
+description: EFX paint edge laws — the transient per-stroke layer behind ONE global Opacity (stored edgeFade, shown inverted 100 = opaque; the lateral Edge-transparency/falloff law is retired), the alpha law (aEff = A·cover_L, uniform glaze, no rim opening), the coefficient-space commit lerp with the live layer compositor (live = committed), the Edge blur spatial band (reach 4..16, mask-confined min pair, product-gather commit, byte-identical at 0), the feather-noise threshold law (0 clean / 20 shipped base / 40–100 dense fine breakup; neutral/extended shader permutation) and Feather falloff, and the photo-print photo opacity = brush-opacity law (full-opacity print source, print alpha = Photo opacity: uPrintOpacity / photoBaseOpacity / setPhotoBase(source, opacity)). Keywords: opacity, glaze, transparency, edge blur, feather noise, raggedness, stroke layer, edgeFade, edgeBlur, featherFalloff, fringe, zebra band, soft edge, bristle edge, rim, breakup, photoPrint, layerStrokeActive, photo opacity = brush opacity, uPrintOpacity, photoBaseOpacity, photoPrintBasePlacements, Photo opacity. Load before touching the bristle edge layer, Opacity, Noise rows, or their shaders.
 ---
 
 # EFX Paint — edge layer, Opacity, Edge blur, Feather noise
@@ -42,6 +42,26 @@ a merge — the shipped deposit renders byte-identically (`layerAllocated false`
 261228-moi): the photoPrint reveal joins the stroke layer so the Opacity
 parameter / Edge blur govern it, the merge `aEff = A·cover_L` (A = 1 − edgeFade)
 is the ceiling.
+
+**Photo opacity = brush opacity (2026-12-29, artist ruling).** The photo
+print (Photo reveal / Photo spray Cmd print) carries its OWN opacity on the
+SAME source-over law as the Opacity row: the print source is the
+FULL-opacity photo (`photoPrintBasePlacements`, no white matte) and the
+Photo opacity `o` (the `photoRevealOpacity` override, else the follow
+percent the Photo opacity row shows) is the print alpha —
+
+    ink ← ink · (1 − o·a) + photo · (o·a)      // o = setPhotoBase(source, opacity)
+
+`o` is stored as `photoBaseOpacity`; the Medium print gather multiplies
+`uPrintOpacity` into `PRINT_ALPHA` (the print's stroke-layer merge
+`aEff = A·cover_L` composes on top, so a layered print carries brush
+Opacity × Photo opacity), the watercolor `photoInk` / `coverageDeposit`
+photo arm weight `uAmount` by it (`dabAmount`), and the bake forwards
+`photoBaseOpacity` as `setPhotoBase`'s second argument (fail-closed without
+`photoBaseRaster`). Never white-matte the print source again — an overridden
+Photo opacity 33 % reads like a brush at 33 % over the paint (the paint
+beneath stays at 67 %), not a pale photo replacing it. Detail:
+`Skill("efx-paint-photo-placement")`.
 
 **The stroke layer.** While a stroke with `edgeFade > 0` is live, its dabs
 render into a transient LAYER instead of the sheet (lazy, 40 B/px: ink pair
