@@ -1,0 +1,230 @@
+{
+  "gate": "photo-tips",
+  "scenario": "photo-tips",
+  "brush": "bristle-round",
+  "emboss": null,
+  "body": null,
+  "light": null,
+  "wetMode": 1,
+  "bakeMs": 3376,
+  "renderMs": 32,
+  "width": 512,
+  "height": 512,
+  "digestPaper": "8b63999c",
+  "digestTransparent": "423195eb",
+  "digestWhite": "d18420eb",
+  "digestPigment": "49048205",
+  "digestRelief": "6abc9dc5",
+  "byteLength": 1048576,
+  "opaqueExportMinAlpha": 255,
+  "opaqueExportMinAlphaSurface": "paper",
+  "visibleAlphaMaxDelta": 0,
+  "visibleAlphaSamples": 8227,
+  "visibleAlphaWorstAt": "x=152,y=234",
+  "thresholds": {
+    "fieldZeroMax": 0.000001,
+    "leftRedShareMin": 0.49,
+    "rightBlueShareMin": 0.45,
+    "leftColourMin": 3500,
+    "rightColourMin": 21000
+  },
+  "rows": {
+    "colourPosition": {
+      "left": {
+        "rect": {
+          "x0": 169,
+          "y0": 236,
+          "x1": 225,
+          "y1": 276
+        },
+        "sums": {
+          "colour": 7149.389267,
+          "relief": 0,
+          "cover": 1106.552734,
+          "wet": 0.505933
+        },
+        "red": 2168.99,
+        "blue": 25.09,
+        "redShare": 0.9886,
+        "blueShare": 0.0114
+      },
+      "right": {
+        "rect": {
+          "x0": 287,
+          "y0": 236,
+          "x1": 343,
+          "y1": 276
+        },
+        "sums": {
+          "colour": 42063.549769,
+          "relief": 0,
+          "cover": 779.368785,
+          "wet": 0.507329
+        },
+        "red": 200.12,
+        "blue": 1783,
+        "redShare": 0.1009,
+        "blueShare": 0.8991
+      },
+      "far": {
+        "rect": {
+          "x0": 10,
+          "y0": 20,
+          "x1": 72,
+          "y1": 82
+        },
+        "sums": {
+          "colour": 0,
+          "relief": 0,
+          "cover": 0,
+          "wet": 0
+        },
+        "red": 0,
+        "blue": 0,
+        "redShare": 0,
+        "blueShare": 0
+      },
+      "tipsRed": 285,
+      "tipsBlue": 260,
+      "sourceMinU": 0.2879,
+      "sourceMaxU": 0.6944,
+      "pass": true
+    },
+    "replayDigest": {
+      "digestA": "a03dff3f",
+      "digestB": "a03dff3f",
+      "digestC": "a03dff3f",
+      "digestNoBag": "ecffa8da",
+      "replaysEqual": true,
+      "directReplayEquals": true,
+      "feedCalls": 545,
+      "tipColorsLength": 545,
+      "feedCallsOk": true,
+      "noBagDiffers": true,
+      "pass": true
+    },
+    "liveVsReplay": {
+      "replayDigest": "a03dff3f",
+      "liveDigest": "a03dff3f",
+      "digestsEqual": true,
+      "replayRight": {
+        "rect": {
+          "x0": 287,
+          "y0": 236,
+          "x1": 343,
+          "y1": 276
+        },
+        "sums": {
+          "colour": 42063.549769,
+          "relief": 0,
+          "cover": 779.368785,
+          "wet": 0.507329
+        },
+        "red": 200.12,
+        "blue": 1783,
+        "redShare": 0.1009,
+        "blueShare": 0.8991
+      },
+      "liveRight": {
+        "rect": {
+          "x0": 287,
+          "y0": 236,
+          "x1": 343,
+          "y1": 276
+        },
+        "sums": {
+          "colour": 42063.549769,
+          "relief": 0,
+          "cover": 779.368785,
+          "wet": 0.507329
+        },
+        "red": 200.12,
+        "blue": 1783,
+        "redShare": 0.1009,
+        "blueShare": 0.8991
+      },
+      "tipColorsLength": 545,
+      "sourceCalls": 545,
+      "tipColorsMatchCalls": true,
+      "pass": true
+    },
+    "perf": {
+      "cases": [
+        {
+          "count": 2,
+          "dabs": 109,
+          "callCount": 218,
+          "expectedCalls": 218,
+          "tipColorsLength": 218,
+          "callCountOk": true,
+          "ms": 93.7,
+          "perStampMs": 0.8596
+        },
+        {
+          "count": 3,
+          "dabs": 109,
+          "callCount": 327,
+          "expectedCalls": 327,
+          "tipColorsLength": 327,
+          "callCountOk": true,
+          "ms": 124.8,
+          "perStampMs": 1.145
+        },
+        {
+          "count": 4,
+          "dabs": 109,
+          "callCount": 436,
+          "expectedCalls": 436,
+          "tipColorsLength": 436,
+          "callCountOk": true,
+          "ms": 155.3,
+          "perStampMs": 1.4248
+        },
+        {
+          "count": 5,
+          "dabs": 109,
+          "callCount": 545,
+          "expectedCalls": 545,
+          "tipColorsLength": 545,
+          "callCountOk": true,
+          "ms": 185.6,
+          "perStampMs": 1.7028
+        },
+        {
+          "count": 6,
+          "dabs": 109,
+          "callCount": 654,
+          "expectedCalls": 654,
+          "tipColorsLength": 654,
+          "callCountOk": true,
+          "ms": 216.8,
+          "perStampMs": 1.989
+        },
+        {
+          "count": 7,
+          "dabs": 109,
+          "callCount": 763,
+          "expectedCalls": 763,
+          "tipColorsLength": 763,
+          "callCountOk": true,
+          "ms": 255.6,
+          "perStampMs": 2.345
+        },
+        {
+          "count": 8,
+          "dabs": 109,
+          "callCount": 872,
+          "expectedCalls": 872,
+          "tipColorsLength": 872,
+          "callCountOk": true,
+          "ms": 284.1,
+          "perStampMs": 2.6064
+        }
+      ],
+      "pass": true
+    }
+  },
+  "pass": true,
+  "renderer": "WebKit WebGL",
+  "verdict": "MEDIUM-ENGINE CAPTURED"
+}

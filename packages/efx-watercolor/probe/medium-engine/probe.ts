@@ -245,7 +245,7 @@ import { BRUSH_PRESETS } from '../../src/playground/brushes'
 import { PAPERS, type PaperPreset } from '../../src/playground/papers'
 import { MEDIUMS } from '../../src/playground/mediums'
 import { fromHalf, toHalf } from '../../src/playground/half'
-import { createAquarelleEngineAdapter } from '../../src/adapter/engineAdapter'
+import { createAquarelleEngineAdapter, resolveTipColorFeed } from '../../src/adapter/engineAdapter'
 import { createAquarelleBake } from '../../src/bake/aquarelleBake'
 import { createPhotoEvent, type AquarellePhotoEvent } from '../../src/payload/photoEvent'
 // 64-29: the texture-tip A/B registers its own deterministic mask through the
@@ -302,6 +302,7 @@ import { hashMutationId } from '@efxlab/efx-paint-host'
 import {
   toStudioStroke,
   type AquarelleColorStop,
+  type AquarellePhotoTips,
   type AquarellePoint,
   type AquarelleStrokePayload,
 } from '../../src/payload/toStudioStroke'
@@ -903,6 +904,13 @@ interface ScriptEntry {
    *  `toStudioStroke` payload slot the app records. Omitted adds no key, so
    *  every pre-existing script records its exact pre-change stroke. */
   readonly colorStops?: readonly AquarelleColorStop[]
+  /** quick 261229-fu7: the per-stroke Photo tips bag — the same `toStudioStroke`
+   *  payload slot the app records. Omitted adds no key, so every pre-existing
+   *  script records its exact pre-change stroke. */
+  readonly photoTips?: AquarellePhotoTips
+  /** quick 261229-fu7: the recorded per-tip photo colours (present iff with
+   *  photoTips). Omitted adds no key. */
+  readonly tipColors?: readonly string[]
 }
 
 /** The canonical bag as the app records it (0..100). A knob adds its key;
@@ -955,6 +963,10 @@ function makeStroke(entry: ScriptEntry): StudioStroke<AquarelleStrokePayload> {
     // quick 261227-ikj: the colorStops payload slot — the same conditional
     // projection shape, so the probe exercises the payload chain the app uses.
     ...(entry.colorStops !== undefined ? { colorStops: entry.colorStops } : {}),
+    // quick 261229-fu7: the Photo tips pair payload slots — the same
+    // conditional projection shape (toStudioStroke is all-or-nothing on both).
+    ...(entry.photoTips !== undefined ? { photoTips: entry.photoTips } : {}),
+    ...(entry.tipColors !== undefined ? { tipColors: entry.tipColors } : {}),
   })
 }
 
@@ -10184,6 +10196,8 @@ function blenderEntry(entry: {
   readonly tool?: 'brush' | 'blender' | 'water'
   readonly textureId?: string
   readonly colorStops?: readonly AquarelleColorStop[]
+  readonly photoTips?: AquarellePhotoTips
+  readonly tipColors?: readonly string[]
 }): ScriptEntry {
   return {
     color: entry.color,
@@ -10194,6 +10208,8 @@ function blenderEntry(entry: {
     brushId: BLENDER_SCENE_BRUSH,
     ...(entry.textureId !== undefined ? { textureId: entry.textureId } : {}),
     ...(entry.colorStops !== undefined ? { colorStops: entry.colorStops } : {}),
+    ...(entry.photoTips !== undefined ? { photoTips: entry.photoTips } : {}),
+    ...(entry.tipColors !== undefined ? { tipColors: entry.tipColors } : {}),
   }
 }
 
@@ -12777,7 +12793,7 @@ async function run(
   // canvas off-screen for the solid scenes only (headless dpr 1), so every
   // existing scenario's construction stays byte-identical.
   const solidScene =
-    scenario === 'solid-mixed' || scenario === 'solid-twin' || scenario === 'solid-parity' || scenario === 'solid-emboss-pair' || scenario === 'relief-replace-pair' || scenario === 'tooth-burial' || scenario === 'blender' || scenario === 'photo-blend' || scenario === 'color-stops'
+    scenario === 'solid-mixed' || scenario === 'solid-twin' || scenario === 'solid-parity' || scenario === 'solid-emboss-pair' || scenario === 'relief-replace-pair' || scenario === 'tooth-burial' || scenario === 'blender' || scenario === 'photo-blend' || scenario === 'color-stops' || scenario === 'photo-tips'
   let solidCanvas: HTMLCanvasElement | null = null
   if (solidScene) {
     solidCanvas = document.createElement('canvas')
@@ -13391,6 +13407,9 @@ async function run(
     // quick 261227-ikj: the color-stops scene's rows (raw measured numbers;
     // the pass flags carry the acceptance bar and the thresholds are echoed).
     let colorStopsCapture: Record<string, unknown> | null = null
+    // quick 261229-fu7: the photo-tips scene's rows (raw measured numbers;
+    // the pass flags carry the acceptance bar and the thresholds are echoed).
+    let photoTipsCapture: Record<string, unknown> | null = null
     if (scenario === 'solid-mixed' || scenario === 'solid-twin') {
       pinStrokeStart(engine)
       for (const entry of solidPairScript()) {
@@ -17719,6 +17738,349 @@ async function run(
         pass: rowSegmentColour.pass && rowReplayDigest.pass && rowLiveVsReplay.pass,
       }
     }
+    // quick 261229-fu7: the photo-tips scene — the per-stroke Photo tips bag
+    // (count 2..8, spread 0..1, sizeJitter 0..1) + its paired tipColors series
+    // on a Medium surface response. One brush stroke across a synthetic
+    // two-colour photo boundary: the source is a function of ENGINE uv — the
+    // normalized document uv the engine's toUv produces (the app layer wrapper
+    // flips v to its y-down sampler; the probe source reads the engine uv
+    // directly). Rows: (1) colourPosition — the left band paints red, the
+    // right band blue, a far corner blank; (2) replayDigest — two fresh
+    // adapter replays of the recorded { photoTips, tipColors } pair agree, a
+    // counting engine-direct feed matches them and calls the source once per
+    // recorded colour, and the no-bag control differs; (3) liveVsReplay — the
+    // live wrapper arm that records one colour per emitted tip produces the
+    // replay's digest and a blue-dominant right band; (4) perf — per-stamp ms
+    // for count 2..8 (report only, no wall-clock bar) with the deterministic
+    // photo read count === count x dabs. The Photo tips bag rides only the
+    // Medium surface responses; bag absent stays the single-tip dab (the
+    // neutral identity gate pins that).
+    if (scenario === 'photo-tips') {
+      // Pin the Pressure-size addition to 0, exactly like the blender scene.
+      engine.setSolidTuning({ pressureSize: 0 })
+      // The shipped Medium record's shape the color-stops scene mirrors
+      // (Refill 0, Load 100, Dry 70 — the acrylic record the Studio opens
+      // on). The Load/Dry pair matters here: each tip runs a FULL carrier
+      // pass with the dab's shared travelPx (the spec's full-Medium-dab
+      // law), so a count-5 dab depletes the tank 5x per dab and the
+      // canonical Load 50 / Dry 50 ran dry before the right band (measured:
+      // the left band painted, the right band wet-only).
+      const photoTipsParams = blenderStrokeParams({
+        size: 12,
+        emboss: 0,
+        params: { ...STROKE_PARAMS, refill: 0, load: 100, dry: 70 },
+      })
+      const photoTipsPoints = blenderRun(BLENDER_ROW_Y, 0.3, 0.7, 1, 17)
+      const photoTipsBag: AquarellePhotoTips = { count: 5, spread: 0.5, sizeJitter: 0.4 }
+      const photoTipsMut = BLENDER_MUTATION_BASE + 0xa0
+      // The synthetic photo: a two-colour split at u = 0.5 (engine uv).
+      const photoTipsSource = (u: number, _v: number): string =>
+        u < 0.5 ? BLENDER_MIX_RED : BLENDER_MIX_BLUE
+      const settleAll = () => {
+        for (let tick = 0; tick <= SETTLE_TICKS; tick += 1) adapter.stepTick(tick)
+        adapter.fix()
+        let settleDrain = 0
+        while (adapter.isAwake() && settleDrain < 1200) {
+          adapter.stepTick(0)
+          settleDrain += 1
+        }
+        adapter.stepTick(0)
+      }
+      const freshSheet = () => {
+        adapter.resetSheet()
+        pinStrokeStart(engine)
+        // The same pins the blender / photo-blend / color-stops fresh sheets
+        // use: resetSheet() leaves the previous visit's sim residue — pin the
+        // four fields.
+        const internals = engine as unknown as Record<string, unknown>
+        internals['minAwakeUntil'] = 0
+        internals['growCarry'] = 0
+        internals['maskCounter'] = 0
+        internals['brushNow'] = { x: 0, y: 0, r: 0 }
+      }
+      const rectUV = (u0: number, v0: number, u1: number, v1: number): EdgeRect => ({
+        x0: Math.round(u0 * sheet),
+        y0: Math.round(v0 * sheet),
+        x1: Math.round(u1 * sheet),
+        y1: Math.round(v1 * sheet),
+      })
+      const left = rectUV(0.33, 0.46, 0.44, 0.54)
+      const right = rectUV(0.56, 0.46, 0.67, 0.54)
+      const far = rectUV(0.02, 0.04, 0.14, 0.16)
+      // The dab counter — every bristleTravel call is one stamped dab (the
+      // bristle-tip census law). Wrapped once on the scene's own engine so the
+      // perf row's deterministic read count can compare against count x dabs.
+      const dabEngine = engine as unknown as {
+        bristleTravel: (this: unknown, x: number, y: number, r: number) => unknown
+      }
+      let dabCount = 0
+      const bristleTravelOriginal = dabEngine.bristleTravel
+      dabEngine.bristleTravel = function (this: unknown, x: number, y: number, r: number) {
+        dabCount += 1
+        return bristleTravelOriginal.call(this, x, y, r)
+      }
+      // Thresholds re-derived from the measured capture at ~half the measured
+      // evidence (the 261227-ctf / 261227-e2b / 261227-ikj precedent); never
+      // loosened to pass. Measured: left red share 0.9886 (min 0.49), right
+      // blue share 0.8991 (min 0.45), left colour sum 7149.39 (min 3500),
+      // right colour sum 42063.55 (min 21000), far-blank sums 0 (max 1e-6).
+      const thresholds = {
+        fieldZeroMax: 0.000001,
+        leftRedShareMin: 0.49,
+        rightBlueShareMin: 0.45,
+        leftColourMin: 3500,
+        rightColourMin: 21000,
+      }
+      const photoTipsRegion = (rect: EdgeRect) => {
+        const sums = blenderRectSums(engine, sheet, rect)
+        const split = blenderMixColumnSplit(engine, sheet, rect, BLENDER_MIX_RED, BLENDER_MIX_BLUE)
+        let red = 0
+        let blue = 0
+        for (let c = 0; c < split.red.length; c += 1) {
+          red += split.red[c]!
+          blue += split.blue[c]!
+        }
+        const total = red + blue
+        return {
+          rect,
+          sums,
+          red: round2(red),
+          blue: round2(blue),
+          redShare: total > 0 ? round4(red / total) : 0,
+          blueShare: total > 0 ? round4(blue / total) : 0,
+        }
+      }
+      const liveDigest = (): string =>
+        digestCanvas(engine.exportCanvas('transparent', true, true)).digest
+      const blankAllZero = (region: ReturnType<typeof photoTipsRegion>) =>
+        Math.abs(region.sums.colour) <= thresholds.fieldZeroMax &&
+        Math.abs(region.sums.relief) <= thresholds.fieldZeroMax &&
+        Math.abs(region.sums.cover) <= thresholds.fieldZeroMax &&
+        Math.abs(region.sums.wet) <= thresholds.fieldZeroMax &&
+        Math.abs(region.red) <= thresholds.fieldZeroMax &&
+        Math.abs(region.blue) <= thresholds.fieldZeroMax
+      // The live wrapper arm: the engine configured like the adapter's own
+      // configure() plus the Photo tips brush, the recording wrapper over the
+      // synthetic two-colour source counting calls and collecting one strict
+      // `#rrggbb` per emitted tip, then the live queue cadence (the color-stops
+      // live arm is the model).
+      const runLiveArm = (bag: AquarellePhotoTips) => {
+        freshSheet()
+        configureLiveEnd(engine, photoTipsParams, photoTipsMut, BLENDER_SCENE_BRUSH, BLENDER_MIX_RED)
+        engine.setBrush(buildBrushForStroke(BLENDER_SCENE_BRUSH, { photoTips: bag }))
+        let sourceCalls = 0
+        let sourceMinU = Number.POSITIVE_INFINITY
+        let sourceMaxU = Number.NEGATIVE_INFINITY
+        const tipColors: string[] = []
+        engine.setTipColorSource((u, v) => {
+          sourceCalls += 1
+          if (u < sourceMinU) sourceMinU = u
+          if (u > sourceMaxU) sourceMaxU = u
+          const hex = photoTipsSource(u, v)
+          tipColors.push(hex)
+          return hex
+        })
+        const live = engine as unknown as EndLiveEngine
+        const first = photoTipsPoints[0]!
+        dabCount = 0
+        const started = performance.now()
+        adapter.advanceClock(END_TICK_MS)
+        engine.scriptBegin('brush', first.x, first.y, first.p, 'Stroke')
+        engine.tick(END_DT)
+        for (let i = 1; i < photoTipsPoints.length; i += 1) {
+          adapter.advanceClock(END_TICK_MS)
+          const pt = photoTipsPoints[i]!
+          live.queue.push({ x: pt.x, y: pt.y, p: pt.p, t: live.clock(), tx: 0, ty: 0, w: 1 })
+          engine.tick(END_DT)
+        }
+        engine.scriptEnd()
+        adapter.advanceClock(END_TICK_MS)
+        engine.tick(END_DT)
+        settleAll()
+        const ms = round2(performance.now() - started)
+        return {
+          digest: liveDigest(),
+          sourceCalls,
+          tipColors,
+          dabs: dabCount,
+          ms,
+          sourceMinU,
+          sourceMaxU,
+        }
+      }
+      // Row (a) — colour position: the live wrapper arm paints the stroke
+      // across the two-colour photo boundary — the left band red, the right
+      // band blue, the far corner blank.
+      const liveArm = runLiveArm(photoTipsBag)
+      const colourLeft = photoTipsRegion(left)
+      const colourRight = photoTipsRegion(right)
+      const colourFar = photoTipsRegion(far)
+      const recordedTipColors = liveArm.tipColors
+      const tipsRed = recordedTipColors.filter((c) => c === BLENDER_MIX_RED).length
+      const tipsBlue = recordedTipColors.filter((c) => c === BLENDER_MIX_BLUE).length
+      const rowColourPosition = {
+        left: colourLeft,
+        right: colourRight,
+        far: colourFar,
+        tipsRed,
+        tipsBlue,
+        sourceMinU: round4(liveArm.sourceMinU),
+        sourceMaxU: round4(liveArm.sourceMaxU),
+        pass:
+          colourLeft.redShare >= thresholds.leftRedShareMin &&
+          colourLeft.redShare > colourLeft.blueShare &&
+          colourRight.blueShare >= thresholds.rightBlueShareMin &&
+          colourRight.blueShare > colourRight.redShare &&
+          colourLeft.sums.colour >= thresholds.leftColourMin &&
+          colourRight.sums.colour >= thresholds.rightColourMin &&
+          blankAllZero(colourFar),
+      }
+      // Row (b) — replay digest: the recorded { photoTips, tipColors } pair
+      // replays through the adapter twice with EQUAL digests, the counting
+      // engine-direct feed (the feedDueSample cadence) matches the adapter
+      // digest and calls the source once per recorded colour, and the no-bag
+      // control differs.
+      const tipsEntry: ScriptEntry = blenderEntry({
+        points: photoTipsPoints,
+        color: BLENDER_MIX_RED,
+        tool: 'brush',
+        params: photoTipsParams,
+        mutationId: photoTipsMut,
+        photoTips: photoTipsBag,
+        tipColors: recordedTipColors,
+      })
+      const noBagEntry: ScriptEntry = blenderEntry({
+        points: photoTipsPoints,
+        color: BLENDER_MIX_RED,
+        tool: 'brush',
+        params: photoTipsParams,
+        mutationId: photoTipsMut,
+      })
+      freshSheet()
+      adapter.applyStroke(makeStroke(tipsEntry))
+      settleAll()
+      const digestA = liveDigest()
+      const replayRight = photoTipsRegion(right)
+      freshSheet()
+      adapter.applyStroke(makeStroke(tipsEntry))
+      settleAll()
+      const digestB = liveDigest()
+      freshSheet()
+      configureLiveEnd(engine, photoTipsParams, photoTipsMut, BLENDER_SCENE_BRUSH, BLENDER_MIX_RED)
+      engine.setBrush(buildBrushForStroke(BLENDER_SCENE_BRUSH, { photoTips: photoTipsBag }))
+      const directLive = engine as unknown as EndLiveEngine
+      let feedCalls = 0
+      const feed = resolveTipColorFeed(recordedTipColors)
+      engine.setTipColorSource(() => {
+        feedCalls += 1
+        return feed()
+      })
+      const directFirst = photoTipsPoints[0]!
+      adapter.advanceClock(END_TICK_MS)
+      engine.scriptBegin('brush', directFirst.x, directFirst.y, directFirst.p, 'Stroke')
+      engine.tick(END_DT)
+      for (let i = 1; i < photoTipsPoints.length; i += 1) {
+        adapter.advanceClock(END_TICK_MS)
+        const pt = photoTipsPoints[i]!
+        engine.scriptMove(pt.x, pt.y, pt.p, directLive.clock(), pt.tx, pt.ty, 1)
+        engine.tick(END_DT)
+      }
+      engine.scriptEnd()
+      adapter.advanceClock(END_TICK_MS)
+      engine.tick(END_DT)
+      settleAll()
+      const digestC = liveDigest()
+      freshSheet()
+      adapter.applyStroke(makeStroke(noBagEntry))
+      settleAll()
+      const digestNoBag = liveDigest()
+      const tipColorsLength = recordedTipColors.length
+      const rowReplayDigest = {
+        digestA,
+        digestB,
+        digestC,
+        digestNoBag,
+        replaysEqual: digestA === digestB,
+        directReplayEquals: digestC === digestA,
+        feedCalls,
+        tipColorsLength,
+        feedCallsOk: feedCalls === tipColorsLength,
+        noBagDiffers: digestNoBag !== digestA,
+        pass:
+          digestA === digestB &&
+          digestC === digestA &&
+          feedCalls === tipColorsLength &&
+          digestNoBag !== digestA,
+      }
+      // Row (c) — live vs replay: the live wrapper arm's digest equals the
+      // adapter replay digest, the right band is blue-dominant and the
+      // recorded tipColors length equals the source call count (one call per
+      // emitted tip).
+      const rowLiveVsReplay = {
+        replayDigest: digestA,
+        liveDigest: liveArm.digest,
+        digestsEqual: liveArm.digest === digestA,
+        replayRight,
+        liveRight: colourRight,
+        tipColorsLength,
+        sourceCalls: liveArm.sourceCalls,
+        tipColorsMatchCalls: tipColorsLength === liveArm.sourceCalls,
+        pass:
+          liveArm.digest === digestA &&
+          colourRight.blueShare >= thresholds.rightBlueShareMin &&
+          colourRight.blueShare > colourRight.redShare &&
+          tipColorsLength === liveArm.sourceCalls,
+      }
+      // Row (d) — perf: for count 2..8 (fresh sheet each) run the live
+      // wrapper arm and measure per-stamp ms (report only — NO wall-clock
+      // threshold assertion) and the deterministic photo read count: source
+      // calls === count x dabs for every count.
+      const perfCases: Array<{
+        count: number
+        dabs: number
+        callCount: number
+        expectedCalls: number
+        tipColorsLength: number
+        callCountOk: boolean
+        ms: number
+        perStampMs: number
+      }> = []
+      for (let count = 2; count <= 8; count += 1) {
+        const arm = runLiveArm({
+          count,
+          spread: photoTipsBag.spread,
+          sizeJitter: photoTipsBag.sizeJitter,
+        })
+        const expectedCalls = count * arm.dabs
+        perfCases.push({
+          count,
+          dabs: arm.dabs,
+          callCount: arm.sourceCalls,
+          expectedCalls,
+          tipColorsLength: arm.tipColors.length,
+          callCountOk: arm.sourceCalls === expectedCalls,
+          ms: arm.ms,
+          perStampMs: arm.dabs > 0 ? round4(arm.ms / arm.dabs) : 0,
+        })
+      }
+      dabEngine.bristleTravel = bristleTravelOriginal
+      const rowPerf = {
+        cases: perfCases,
+        pass: perfCases.every((entry) => entry.callCountOk && entry.dabs > 0),
+      }
+      photoTipsCapture = {
+        brush: BLENDER_SCENE_BRUSH,
+        thresholds,
+        rows: {
+          colourPosition: rowColourPosition,
+          replayDigest: rowReplayDigest,
+          liveVsReplay: rowLiveVsReplay,
+          perf: rowPerf,
+        },
+        pass:
+          rowColourPosition.pass && rowReplayDigest.pass && rowLiveVsReplay.pass && rowPerf.pass,
+      }
+    }
     // 2026-12-07: the Render tab's sampler rows, applied BEFORE the paint so
     // the gather binds them. Absent operands write nothing (shipped look).
     if (scenario === 'bristle-tip') {
@@ -17755,6 +18117,8 @@ async function run(
       if (scenario === 'photo-blend') return
       // quick 261227-ikj: the color-stops scene drives its own rows above.
       if (scenario === 'color-stops') return
+      // quick 261229-fu7: the photo-tips scene drives its own rows above.
+      if (scenario === 'photo-tips') return
       // 64-24: the acceptance's clock-only age — the virtual clock moves, the
       // fluid does not, so "thirty seconds old" and "just re-wetted" are
       // independent facts. Applied BEFORE the entry, so the entry's own dabs
@@ -18242,6 +18606,7 @@ async function run(
     const blenderReport = scenario === 'blender' && blenderCapture !== null ? blenderCapture : {}
     const photoBlendReport = scenario === 'photo-blend' && photoBlendCapture !== null ? photoBlendCapture : {}
     const colorStopsReport = scenario === 'color-stops' && colorStopsCapture !== null ? colorStopsCapture : {}
+    const photoTipsReport = scenario === 'photo-tips' && photoTipsCapture !== null ? photoTipsCapture : {}
 
     writeResult({
       gate,
@@ -18289,6 +18654,7 @@ async function run(
       ...blenderReport,
       ...photoBlendReport,
       ...colorStopsReport,
+      ...photoTipsReport,
       ...solidCostBlock,
       ...embossSmoothReport,
       ...reliefBlurReport,
@@ -18392,14 +18758,14 @@ function readScenario(): string {
   // quick 261128-r9p: `edge-blur` is APPENDED LAST so every earlier adjacency
   // pin (bristle-line / bristle-blend / bristle-tip included) survives as a
   // prefix — the khp precedent.
-  if (raw !== 'cover' && raw !== 'cover-over-wet' && raw !== 'watercolor-50' && raw !== 'white-over-blue' && raw !== 'cover-advect' && raw !== 'cover-lift' && raw !== 'cover-textured' && raw !== 'red-over-blue-50' && raw !== 'bristle-edge' && raw !== 'bristle-wet' && raw !== 'bristle-line' && raw !== 'bristle-blend' && raw !== 'bristle-tip' && raw !== 'bristle-end' && raw !== 'emboss-smooth' && raw !== 'edge-layer' && raw !== 'edge-rim' && raw !== 'feather-noise' && raw !== 'pickup-under' && raw !== 'relief-blur' && raw !== 'edge-blur' && raw !== 'solid-mixed' && raw !== 'solid-twin' && raw !== 'solid-parity' && raw !== 'solid-emboss-pair' && raw !== 'relief-replace-pair' && raw !== 'tooth-burial' && raw !== 'blender' && raw !== 'photo-blend' && raw !== 'color-stops') {
+  if (raw !== 'cover' && raw !== 'cover-over-wet' && raw !== 'watercolor-50' && raw !== 'white-over-blue' && raw !== 'cover-advect' && raw !== 'cover-lift' && raw !== 'cover-textured' && raw !== 'red-over-blue-50' && raw !== 'bristle-edge' && raw !== 'bristle-wet' && raw !== 'bristle-line' && raw !== 'bristle-blend' && raw !== 'bristle-tip' && raw !== 'bristle-end' && raw !== 'emboss-smooth' && raw !== 'edge-layer' && raw !== 'edge-rim' && raw !== 'feather-noise' && raw !== 'pickup-under' && raw !== 'relief-blur' && raw !== 'edge-blur' && raw !== 'solid-mixed' && raw !== 'solid-twin' && raw !== 'solid-parity' && raw !== 'solid-emboss-pair' && raw !== 'relief-replace-pair' && raw !== 'tooth-burial' && raw !== 'blender' && raw !== 'photo-blend' && raw !== 'color-stops' && raw !== 'photo-tips') {
     throw new Error(
       // quick 261206-gjh (Q2b): the three solid scenes are APPENDED to the
       // chain tail and named BEFORE the pinned `"edge-rim", "pickup-under" or
       // "bristle-tip"` clause, so every existing message pin survives
       // verbatim (the r9p placement rule). quick 261225-hvk appends `blender`
       // the same way.
-      `invalid scenario "${raw}" (expected "cover", "cover-over-wet", "watercolor-50", "white-over-blue", "cover-advect", "cover-lift", "cover-textured", "red-over-blue-50", "bristle-edge", "bristle-wet", "bristle-line", "bristle-blend", "feather-noise", "bristle-end", "emboss-smooth", "relief-blur", "edge-blur", "edge-layer", "solid-mixed", "solid-twin", "solid-parity", "solid-emboss-pair", "relief-replace-pair", "tooth-burial", "blender", "photo-blend", "color-stops", "edge-rim", "pickup-under" or "bristle-tip")`,
+      `invalid scenario "${raw}" (expected "cover", "cover-over-wet", "watercolor-50", "white-over-blue", "cover-advect", "cover-lift", "cover-textured", "red-over-blue-50", "bristle-edge", "bristle-wet", "bristle-line", "bristle-blend", "feather-noise", "bristle-end", "emboss-smooth", "relief-blur", "edge-blur", "edge-layer", "solid-mixed", "solid-twin", "solid-parity", "solid-emboss-pair", "relief-replace-pair", "tooth-burial", "blender", "photo-blend", "color-stops", "photo-tips", "edge-rim", "pickup-under" or "bristle-tip")`,
     )
   }
   return raw
