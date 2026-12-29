@@ -610,7 +610,19 @@ function describeEngineRefusal(value: unknown): string {
   if (value.playFrame !== undefined && !nonNegativeInteger(value.playFrame)) return 'engine.playFrame';
   if (value.diffusionFrames !== undefined && !positiveInteger(value.diffusionFrames, DIFFUSION_CAP)) return 'engine.diffusionFrames';
   if (value.textureId !== undefined && (typeof value.textureId !== 'string' || value.textureId.length === 0)) return 'engine.textureId';
-  if (value.textureRotation !== undefined) return 'engine.textureRotation';
+  // quick 261116-inu: the projected-texture orientation is integer DEGREES in
+  // -180..180 — the same rule as the parse guard (isEnginePayloadAquarelleStroke).
+  // The capture guard must accept what the parse guard accepts and the payload
+  // codec writes (a capture that refuses a legal stroke field blocks the whole
+  // script save: "Captured Roto script is not persistable (stroke N:
+  // engine.textureRotation)").
+  if (
+    value.textureRotation !== undefined
+    && (typeof value.textureRotation !== 'number'
+      || !Number.isInteger(value.textureRotation)
+      || value.textureRotation < -180
+      || value.textureRotation > 180)
+  ) return 'engine.textureRotation';
   // quick 261213-tpo: the tip offset present-rule, named like its siblings
   // (integer 0..TIP_OFFSET_MAX — the u16 recorded domain).
   if (

@@ -238,6 +238,37 @@ describe('capture-refusal diagnostics (quick 261116-inu regression)', () => {
       events: [aquarelleStrokeEvent({ engine: { ...aquarelleStrokeEvent().engine, params: { size: null } } })],
     }))).toThrow('Captured Roto script is not persistable (stroke 0: engine.params.size)');
   });
+
+  it('accepts a captured stroke carrying a valid textureRotation (capture/parse parity)', async () => {
+    const schema = await loadSchema();
+    const refused = schema.describePersistedRotoScriptRefusal!;
+    const rotated = (textureRotation: unknown) => aquarelleStrokeEvent({
+      engine: {
+        ...aquarelleStrokeEvent().engine,
+        textureId: 'wc/custom-chalk',
+        textureRotation,
+      },
+    });
+
+    // A legal rotation (integer degrees -180..180) must never block the save:
+    // the parse guard accepts it, so the capture guard accepts it too and the
+    // value survives the round trip.
+    for (const degrees of [-180, -120, 0, 37, 180]) {
+      const captured = schema.serializeAquarelleRotoScript!(aquarelleInput({ events: [rotated(degrees)] }));
+      expect(refused(captured), `capture degrees ${degrees}`).toBeNull();
+      const parsed = schema.parseRotoScript!(captured);
+      expect(parsed.ok, `parse degrees ${degrees}`).toBe(true);
+      if (!parsed.ok) continue;
+      const runtime = schema.persistedRotoScriptToRuntime!(parsed.document);
+      expect(runtime.aquarelleEvents![0].engine.textureRotation).toBe(degrees);
+    }
+
+    // Out-of-range / non-integer values still name the rotation slot.
+    for (const bad of [3700, 37.5, 181, -181, '37', null]) {
+      expect(() => schema.serializeAquarelleRotoScript!(aquarelleInput({ events: [rotated(bad)] })), `capture ${String(bad)}`)
+        .toThrow('Captured Roto script is not persistable (stroke 0: engine.textureRotation)');
+    }
+  });
 });
 
 describe('capture sample normalization (quick 261116-inu save refusal)', () => {
