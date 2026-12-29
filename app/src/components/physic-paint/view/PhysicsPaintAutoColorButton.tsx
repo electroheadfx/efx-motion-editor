@@ -1,14 +1,14 @@
 // ============================================================
 //  quick 261218-qrc — the canvas-toolbar Auto-color icon button + mini
-//  dropdown.
+//  popup.
 //
 //  Auto-color moved out of the right-sidebar Color tab into the canvas
 //  action stack (between the Photo reference button and Dry). The trigger
-//  only opens/closes the dropdown (artist fix 2026-12-28): it never changes
+//  only opens/closes the popup (artist fix 2026-12-28): it never changes
 //  the paint colour mode — a click while on Photo reveal keeps the reveal,
 //  and a click while Auto-color is ON keeps it ON. The mode is chosen from
-//  the two tabs or bare R; the icon reads orange while Auto-color is ON
-//  (`is-on`). The dropdown opens vertically centred on the trigger, to the
+//  the accordions or bare R; the icon reads orange while Auto-color is ON
+//  (`is-on`). The popup opens vertically centred on the trigger, to the
 //  LEFT of the right-edge stack.
 //
 //  Open-state listener law (PhysicsPaintTextureMenu idiom): while open, a
@@ -20,54 +20,61 @@
 //  quick 261227-qi8: the trigger also carries the photo-reveal mode cue —
 //  `is-photo-reveal` (sky) and a reveal title while `aquarellePhotoRevealEnabled`
 //  is ON. 2026-12-28 artist fix: the trigger click only toggles the menu — it
-//  no longer turns Auto-color ON / clears the reveal (the Auto color tab and
-//  bare R do).
+//  no longer turns Auto-color ON / clears the reveal (the Auto color accordion
+//  and bare R do).
 //
-//  quick 261228-qv5 + 261229-orb: the dropdown is a tab strip (Auto color |
-//  Photo reveal | Photo spray) using the sidebar tab idiom scoped to the
-//  260 px menu — one role=tablist row of role=tab buttons (aria-selected,
-//  .active), one rendered role=tabpanel body per tab. 261229-orb: each tab
-//  leads with its 14 px aria-hidden mode icon (Image #f59e0b / ImagePlus
-//  #38bdf8 / SprayCan #a78bfa). Selecting a tab activates its mode:
-//  Auto color -> `setAquarelleAutoColorEnabled(true)` + `persistAquarelleAutoColor()`;
-//  Photo reveal -> `setAquarellePhotoRevealEnabled(true)` only (session-only,
-//  never persists, the stored Auto-color state untouched). The menu stays open
-//  on a tab switch; the active tab mirrors `aquarellePhotoRevealEnabled`. Each
-//  tab renders only its settings: Auto color -> 2/4/16 px sizes, Canvas/Photo
-//  source, Re-sample stepper (gated only by the component `disabled` / source
-//  unavailable); Photo reveal -> the Photo opacity override SliderStepper
-//  (`aquarellePhotoRevealOpacity`, shows the Studio's photoRevealFollowOpacity
-//  while following) + the Default reset (returns to follow, persists).
-//
-//  261229-m9x: the tablist has THREE tabs — "Photo spray" appended after
-//  "Photo reveal". Selecting it arms the session-only Photo spray mode
-//  (`setAquarellePhotoSprayEnabled(true)` — clears reveal, turns Auto-color
-//  OFF + persists once when it was ON, never persists spray itself). The tab
-//  is natively disabled without availability (`aquarellePhotoTipsAvailable`),
-//  on the lift tool, or when the selected tip is null / a non-surface
-//  response. Its panel carries the five Photo tips SliderSteppers (Dabs
-//  2..8, Spread / Size jitter / Rotation jitter / Opacity jitter 0..100 %,
-//  no persist in onChange). The trigger reads `is-photo-spray` + a spray
-//  title while spray is ON (reveal still wins the cue and the panel).
+//  261229-srh: the popup is a four-accordion card (Color | Auto color |
+//  Photo reveal | Photo spray) in the Photo Reference accordion idiom — one
+//  `.physics-paint-auto-color-accordions` group holding four
+//  `.physics-paint-auto-color-accordion` roots (`data-accordion`,
+//  `data-open`, summary button `aria-expanded`, panel grid 0fr->1fr). All
+//  four panels always render (CSS-collapsed). Opening an accordion activates
+//  its mode: Color -> `deactivateAquarelleAutoColorForManualPick()` (manual
+//  paint — the inline mini palette), Auto color -> `setAquarelleAutoColorEnabled(true)`
+//  + `persistAquarelleAutoColor()`, Photo reveal -> `setAquarellePhotoRevealEnabled(true)`
+//  (session-only, never persists, stored Auto-color untouched), Photo spray
+//  -> `setAquarellePhotoSprayEnabled(true)` (summary natively disabled when
+//  unavailable / Lift / null or non-surface tip — `sprayAccordionDisabled`).
+//  The active mode's accordion is expanded when the menu opens; clicking
+//  the open accordion collapses it (mode stays active) via the transient
+//  `aquarelleAutoColorAccordionCollapsed` (reset by
+//  `setAquarelleAutoColorMenuOpen(true)`); clicking another summary
+//  re-activates and clears the collapse. The Color accordion renders the
+//  shared `MiniColorPickerBody` (live picks call `paintStore.setForeground`
+//  and `onManualColorChange?.(color)`) with its 14 px foreground dot + hex
+//  meta while collapsed; the mode summaries lead with their 14 px aria-hidden
+//  icons (Image #f59e0b / ImagePlus #38bdf8 / SprayCan #a78bfa) and a 12 px
+//  ChevronDown. Segmented option clicks keep the menu open (signal + persist
+//  only). Every SliderStepper (Re-sample, the shared Photo opacity rows and
+//  the five spray rows) uses the studioBar variant; the Photo opacity rows
+//  carry the full-width 28 px Default reset. Reveal keeps precedence over
+//  spray for the trigger cue and the expanded accordion.
 // ============================================================
 
 import { useEffect, useRef } from 'preact/hooks';
-import { Image, ImagePlus, Palette, SprayCan } from 'lucide-preact';
+import { ChevronDown, Image, ImagePlus, Palette, SprayCan } from 'lucide-preact';
 import { isSurfaceBristleResponseId, PHOTO_TIPS_COUNT_MAX, PHOTO_TIPS_COUNT_MIN } from '@efxlab/efx-watercolor';
 import { SliderStepper } from '../../shared/SliderStepper';
+import { MiniColorPickerBody } from '../../sidebar/MiniColorPickerPopover';
+import { paintStore } from '../../../stores/paintStore';
 import {
   AUTO_COLOR_GRID_PX_VALUES,
   AUTO_COLOR_RESAMPLE_PX_MAX,
   AUTO_COLOR_SOURCE_VALUES,
+  aquarelleAccordionIdForColorMode,
+  aquarelleAutoColorAccordionCollapsed,
   aquarelleAutoColorEnabled,
   aquarelleAutoColorGridPx,
   aquarelleAutoColorMenuOpen,
   aquarelleAutoColorResamplePx,
   aquarelleAutoColorSource,
+  aquarelleColorMode,
   aquarellePhotoRevealEnabled,
   aquarellePhotoRevealOpacity,
   aquarellePhotoSprayEnabled,
+  deactivateAquarelleAutoColorForManualPick,
   persistAquarelleAutoColor,
+  setAquarelleAutoColorAccordionCollapsed,
   setAquarelleAutoColorEnabled,
   setAquarelleAutoColorGridPx,
   setAquarelleAutoColorMenuOpen,
@@ -76,6 +83,7 @@ import {
   setAquarellePhotoRevealEnabled,
   setAquarellePhotoRevealOpacity,
   setAquarellePhotoSprayEnabled,
+  type AutoColorAccordionId,
 } from './aquarelleAutoColor';
 import {
   aquarelleActiveTool,
@@ -89,6 +97,7 @@ export function PhysicsPaintAutoColorButton({
   disabled,
   photoSourceAvailable = true,
   photoRevealFollowOpacity = null,
+  onManualColorChange,
 }: {
   disabled: boolean;
   /** quick 261218-vgz UAT round 7: false when the current key carries no photo
@@ -99,6 +108,9 @@ export function PhysicsPaintAutoColorButton({
    *  opacity row while following, resolved by the Studio, null when nothing
    *  resolves. */
   photoRevealFollowOpacity?: number | null;
+  /** 261229-srh — the Color accordion manual-colour seam: every live pick
+   *  routes through the Studio wrapper (deactivate Auto-color + set color). */
+  onManualColorChange?: (color: string) => void;
 }) {
   // Narrow signal reads (efx-preact-reactivity rule 5): one read per signal
   // per render body, no writes here.
@@ -114,17 +126,23 @@ export function PhysicsPaintAutoColorButton({
   const selectedTipId = aquarelleSelectedTipId.value;
   const activeTool = aquarelleActiveTool.value;
   const photoTips = aquarellePhotoTips.value;
+  const foreground = paintStore.foregroundColor.value;
+  const collapsed = aquarelleAutoColorAccordionCollapsed.value;
   const effectiveSource = photoSourceAvailable ? source : 'canvas';
   // 261229-m9x: reveal keeps precedence over spray for the trigger cue and
-  // the rendered panel (the mode-switch flip law: reveal never changes the
-  // stored Auto-color state, and spray never paints while reveal owns the cue).
+  // the expanded accordion (the mode-switch flip law: reveal never changes
+  // the stored Auto-color state, and spray never paints while reveal owns the cue).
   const sprayMode = !reveal && spray;
-  const sprayTabDisabled =
+  const sprayAccordionDisabled =
     disabled ||
     !sprayAvailable ||
     activeTool === 'lift' ||
     selectedTipId === null ||
     !isSurfaceBristleResponseId(selectedTipId);
+  // 261229-srh: the active mode's accordion is expanded unless the user
+  // collapsed it (transient — the mode itself stays active).
+  const activeAccordion = aquarelleAccordionIdForColorMode(aquarelleColorMode());
+  const expandedAccordion = collapsed === activeAccordion ? null : activeAccordion;
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -156,6 +174,27 @@ export function PhysicsPaintAutoColorButton({
     setAquarelleAutoColorMenuOpen(!open);
   };
 
+  // 261229-srh: clicking the active mode's summary collapses it (the mode
+  // stays active); clicking any other summary clears the collapse and
+  // activates that accordion's colour mode.
+  const onAccordionSummaryClick = (id: AutoColorAccordionId) => {
+    if (id === activeAccordion) {
+      setAquarelleAutoColorAccordionCollapsed(collapsed === id ? null : id);
+      return;
+    }
+    setAquarelleAutoColorAccordionCollapsed(null);
+    if (id === 'color') {
+      deactivateAquarelleAutoColorForManualPick();
+    } else if (id === 'auto') {
+      setAquarelleAutoColorEnabled(true);
+      persistAquarelleAutoColor();
+    } else if (id === 'reveal') {
+      setAquarellePhotoRevealEnabled(true);
+    } else {
+      setAquarellePhotoSprayEnabled(true);
+    }
+  };
+
   return (
     <div ref={menuRef} class="physics-paint-auto-color-anchor">
       <button
@@ -181,231 +220,303 @@ export function PhysicsPaintAutoColorButton({
       </button>
       {open ? (
         <div class="physics-paint-auto-color-menu" role="menu" aria-label="Auto-color options">
-          <div
-            class="physics-paint-options-tabs physics-paint-auto-color-tabs"
-            role="tablist"
-            aria-label="Auto-color mode"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={!reveal && !sprayMode}
-              class={`physics-paint-options-tab physics-paint-auto-color-tab${!reveal && !sprayMode ? ' active' : ''}`}
-              disabled={disabled}
-              onClick={() => {
-                setAquarelleAutoColorEnabled(true);
-                persistAquarelleAutoColor();
-              }}
-            >
-              <Image size={14} color="#f59e0b" aria-hidden="true" />
-              Auto color
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={reveal}
-              class={`physics-paint-options-tab physics-paint-auto-color-tab${reveal ? ' active' : ''}`}
-              disabled={disabled}
-              onClick={() => setAquarellePhotoRevealEnabled(true)}
-            >
-              <ImagePlus size={14} color="#38bdf8" aria-hidden="true" />
-              Photo reveal
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={sprayMode}
-              class={`physics-paint-options-tab physics-paint-auto-color-tab${sprayMode ? ' active' : ''}`}
-              disabled={sprayTabDisabled}
-              onClick={() => setAquarellePhotoSprayEnabled(true)}
-            >
-              <SprayCan size={14} color="#a78bfa" aria-hidden="true" />
-              Photo spray
-            </button>
-          </div>
-          {reveal ? (
+          <div class="physics-paint-auto-color-accordions">
             <div
-              class="physics-paint-auto-color-tab-panel"
-              role="tabpanel"
-              aria-label="Photo reveal options"
+              class="physics-paint-auto-color-accordion"
+              data-accordion="color"
+              data-open={expandedAccordion === 'color' ? 'true' : 'false'}
             >
-              <SliderStepper
-                label="Photo opacity"
-                value={photoRevealOpacity ?? photoRevealFollowOpacity ?? 0}
-                min={0}
-                max={100}
-                step={1}
-                precision={0}
-                ariaLabel="Photo reveal opacity override"
-                disabled={disabled}
-                onChange={(value) => setAquarellePhotoRevealOpacity(value)}
-                onCommit={() => persistAquarelleAutoColor()}
-              />
               <button
                 type="button"
-                class="physics-paint-auto-color-photo-opacity-reset"
-                disabled={disabled || photoRevealOpacity === null}
-                title="Follow the compositing opacity"
-                onClick={() => {
-                  setAquarellePhotoRevealOpacity(null);
-                  persistAquarelleAutoColor();
-                }}
-              >
-                Default
-              </button>
-            </div>
-          ) : sprayMode ? (
-            <div
-              class="physics-paint-auto-color-tab-panel"
-              role="tabpanel"
-              aria-label="Photo spray options"
-            >
-              <SliderStepper
-                label="Dabs"
-                value={photoTips.count}
-                min={PHOTO_TIPS_COUNT_MIN}
-                max={PHOTO_TIPS_COUNT_MAX}
-                step={1}
-                precision={0}
-                ariaLabel="Photo spray dabs"
-                disabled={disabled || sprayTabDisabled}
-                onChange={(value) => setAquarellePhotoTips({ count: value })}
-              />
-              <SliderStepper
-                label="Spread"
-                value={Math.round(photoTips.spread * 100)}
-                min={0}
-                max={100}
-                step={1}
-                precision={0}
-                ariaLabel="Photo spray spread"
-                disabled={disabled || sprayTabDisabled}
-                onChange={(value) => setAquarellePhotoTips({ spread: value / 100 })}
-              />
-              <SliderStepper
-                label="Size jitter"
-                value={Math.round(photoTips.sizeJitter * 100)}
-                min={0}
-                max={100}
-                step={1}
-                precision={0}
-                ariaLabel="Photo spray size jitter"
-                disabled={disabled || sprayTabDisabled}
-                onChange={(value) => setAquarellePhotoTips({ sizeJitter: value / 100 })}
-              />
-              <SliderStepper
-                label="Rotation jitter"
-                value={Math.round(photoTips.rotationJitter * 100)}
-                min={0}
-                max={100}
-                step={1}
-                precision={0}
-                ariaLabel="Photo spray rotation jitter"
-                disabled={disabled || sprayTabDisabled}
-                onChange={(value) => setAquarellePhotoTips({ rotationJitter: value / 100 })}
-              />
-              <SliderStepper
-                label="Opacity jitter"
-                value={Math.round(photoTips.opacityJitter * 100)}
-                min={0}
-                max={100}
-                step={1}
-                precision={0}
-                ariaLabel="Photo spray opacity jitter"
-                disabled={disabled || sprayTabDisabled}
-                onChange={(value) => setAquarellePhotoTips({ opacityJitter: value / 100 })}
-              />
-              {/* 2026-12-29 orb-2: Cmd + drag on the spray brush is a plain
-                  photo print — its Photo opacity is the SAME shared reveal
-                  override (aquarellePhotoRevealOpacity), so the row and the
-                  Default reset here read and write the Photo reveal value. */}
-              <SliderStepper
-                label="Photo opacity"
-                value={photoRevealOpacity ?? photoRevealFollowOpacity ?? 0}
-                min={0}
-                max={100}
-                step={1}
-                precision={0}
-                ariaLabel="Photo reveal opacity override"
+                class="physics-paint-auto-color-accordion-summary"
+                aria-expanded={expandedAccordion === 'color'}
                 disabled={disabled}
-                onChange={(value) => setAquarellePhotoRevealOpacity(value)}
-                onCommit={() => persistAquarelleAutoColor()}
-              />
-              <button
-                type="button"
-                class="physics-paint-auto-color-photo-opacity-reset"
-                disabled={disabled || photoRevealOpacity === null}
-                title="Follow the compositing opacity"
-                onClick={() => {
-                  setAquarellePhotoRevealOpacity(null);
-                  persistAquarelleAutoColor();
-                }}
+                onClick={() => onAccordionSummaryClick('color')}
               >
-                Default
+                <span class="physics-paint-auto-color-accordion-heading">
+                  <span
+                    class="physics-paint-auto-color-color-dot"
+                    style={{ backgroundColor: foreground }}
+                    aria-hidden="true"
+                  />
+                  <span class="physics-paint-auto-color-accordion-label">Color</span>
+                </span>
+                <span class="physics-paint-auto-color-accordion-trailing">
+                  {expandedAccordion !== 'color' ? (
+                    <span class="physics-paint-auto-color-accordion-meta">{foreground}</span>
+                  ) : null}
+                  <ChevronDown size={12} class="physics-paint-auto-color-accordion-chevron" aria-hidden="true" />
+                </span>
               </button>
-            </div>
-          ) : (
-            <div
-              class="physics-paint-auto-color-tab-panel"
-              role="tabpanel"
-              aria-label="Auto color options"
-            >
-              <div class="physics-paint-segmented-row" role="group" aria-label="Auto-color sample size">
-                {AUTO_COLOR_GRID_PX_VALUES.map((value) => (
-                  <button
-                    type="button"
-                    key={value}
-                    class={`physics-paint-segmented-button${gridPx === value ? ' active' : ''}`}
-                    aria-pressed={gridPx === value}
-                    disabled={disabled}
-                    onClick={() => {
-                      setAquarelleAutoColorGridPx(value);
-                      persistAquarelleAutoColor();
-                      setAquarelleAutoColorMenuOpen(false);
-                    }}
-                  >
-                    {value} px
-                  </button>
-                ))}
+              <div class="physics-paint-auto-color-accordion-panel">
+                <div class="physics-paint-auto-color-accordion-body">
+                  <div class="physics-paint-auto-color-accordion-body-inner">
+                    <MiniColorPickerBody
+                      initialColor={foreground}
+                      onColorChange={(color) => {
+                        paintStore.setForeground(color);
+                        onManualColorChange?.(color);
+                      }}
+                    />
+                  </div>
+                </div>
               </div>
-              <div class="physics-paint-segmented-row" role="group" aria-label="Auto-color sample source">
-                {AUTO_COLOR_SOURCE_VALUES.map((value) => {
-                  const unavailable = value === 'photo' && !photoSourceAvailable;
-                  return (
+            </div>
+            <div
+              class="physics-paint-auto-color-accordion"
+              data-accordion="auto"
+              data-open={expandedAccordion === 'auto' ? 'true' : 'false'}
+            >
+              <button
+                type="button"
+                class="physics-paint-auto-color-accordion-summary"
+                aria-expanded={expandedAccordion === 'auto'}
+                disabled={disabled}
+                onClick={() => onAccordionSummaryClick('auto')}
+              >
+                <span class="physics-paint-auto-color-accordion-heading">
+                  <Image size={14} color="#f59e0b" aria-hidden="true" />
+                  <span class="physics-paint-auto-color-accordion-label">Auto color</span>
+                </span>
+                <span class="physics-paint-auto-color-accordion-trailing">
+                  <ChevronDown size={12} class="physics-paint-auto-color-accordion-chevron" aria-hidden="true" />
+                </span>
+              </button>
+              <div class="physics-paint-auto-color-accordion-panel">
+                <div class="physics-paint-auto-color-accordion-body">
+                  <div class="physics-paint-auto-color-accordion-body-inner">
+                    <div class="physics-paint-auto-color-field">
+                      <span class="physics-paint-auto-color-caption">Sample size</span>
+                      <div class="physics-paint-auto-color-segmented-track" role="group" aria-label="Auto-color sample size">
+                        {AUTO_COLOR_GRID_PX_VALUES.map((value) => (
+                          <button
+                            type="button"
+                            key={value}
+                            class={`physics-paint-segmented-button${gridPx === value ? ' active' : ''}`}
+                            aria-pressed={gridPx === value}
+                            disabled={disabled}
+                            onClick={() => {
+                              setAquarelleAutoColorGridPx(value);
+                              persistAquarelleAutoColor();
+                            }}
+                          >
+                            {value} px
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div class="physics-paint-auto-color-field">
+                      <span class="physics-paint-auto-color-caption">Sample source</span>
+                      <div class="physics-paint-auto-color-segmented-track" role="group" aria-label="Auto-color sample source">
+                        {AUTO_COLOR_SOURCE_VALUES.map((value) => {
+                          const unavailable = value === 'photo' && !photoSourceAvailable;
+                          return (
+                            <button
+                              type="button"
+                              key={value}
+                              class={`physics-paint-segmented-button${effectiveSource === value ? ' active' : ''}`}
+                              aria-pressed={effectiveSource === value}
+                              title={value === 'canvas'
+                                ? 'Sample the visible canvas (paint included)'
+                                : unavailable ? 'No photo script on this key' : 'Sample the photo only'}
+                              disabled={disabled || unavailable}
+                              onClick={() => {
+                                setAquarelleAutoColorSource(value);
+                                persistAquarelleAutoColor();
+                              }}
+                            >
+                              {value === 'canvas' ? 'Canvas' : 'Photo'}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                    <SliderStepper
+                      label="Re-sample"
+                      value={resamplePx}
+                      min={0}
+                      max={AUTO_COLOR_RESAMPLE_PX_MAX}
+                      step={1}
+                      precision={0}
+                      ariaLabel="Auto-color re-sample distance"
+                      disabled={disabled}
+                      studioBar
+                      onChange={(value) => setAquarelleAutoColorResamplePx(value)}
+                      onCommit={() => persistAquarelleAutoColor()}
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div
+              class="physics-paint-auto-color-accordion"
+              data-accordion="reveal"
+              data-open={expandedAccordion === 'reveal' ? 'true' : 'false'}
+            >
+              <button
+                type="button"
+                class="physics-paint-auto-color-accordion-summary"
+                aria-expanded={expandedAccordion === 'reveal'}
+                disabled={disabled}
+                onClick={() => onAccordionSummaryClick('reveal')}
+              >
+                <span class="physics-paint-auto-color-accordion-heading">
+                  <ImagePlus size={14} color="#38bdf8" aria-hidden="true" />
+                  <span class="physics-paint-auto-color-accordion-label">Photo reveal</span>
+                </span>
+                <span class="physics-paint-auto-color-accordion-trailing">
+                  <ChevronDown size={12} class="physics-paint-auto-color-accordion-chevron" aria-hidden="true" />
+                </span>
+              </button>
+              <div class="physics-paint-auto-color-accordion-panel">
+                <div class="physics-paint-auto-color-accordion-body">
+                  <div class="physics-paint-auto-color-accordion-body-inner">
+                    <SliderStepper
+                      label="Photo opacity"
+                      value={photoRevealOpacity ?? photoRevealFollowOpacity ?? 0}
+                      min={0}
+                      max={100}
+                      step={1}
+                      precision={0}
+                      ariaLabel="Photo reveal opacity override"
+                      disabled={disabled}
+                      studioBar
+                      onChange={(value) => setAquarellePhotoRevealOpacity(value)}
+                      onCommit={() => persistAquarelleAutoColor()}
+                    />
                     <button
                       type="button"
-                      key={value}
-                      class={`physics-paint-segmented-button${effectiveSource === value ? ' active' : ''}`}
-                      aria-pressed={effectiveSource === value}
-                      title={value === 'canvas'
-                        ? 'Sample the visible canvas (paint included)'
-                        : unavailable ? 'No photo script on this key' : 'Sample the photo only'}
-                      disabled={disabled || unavailable}
+                      class="physics-paint-auto-color-photo-opacity-reset"
+                      disabled={disabled || photoRevealOpacity === null}
+                      title="Follow the compositing opacity"
                       onClick={() => {
-                        setAquarelleAutoColorSource(value);
+                        setAquarellePhotoRevealOpacity(null);
                         persistAquarelleAutoColor();
-                        setAquarelleAutoColorMenuOpen(false);
                       }}
                     >
-                      {value === 'canvas' ? 'Canvas' : 'Photo'}
+                      Default
                     </button>
-                  );
-                })}
+                  </div>
+                </div>
               </div>
-              <SliderStepper
-                label="Re-sample"
-                value={resamplePx}
-                min={0}
-                max={AUTO_COLOR_RESAMPLE_PX_MAX}
-                step={1}
-                precision={0}
-                ariaLabel="Auto-color re-sample distance"
-                disabled={disabled}
-                onChange={(value) => setAquarelleAutoColorResamplePx(value)}
-                onCommit={() => persistAquarelleAutoColor()}
-              />
             </div>
-          )}
+            <div
+              class="physics-paint-auto-color-accordion"
+              data-accordion="spray"
+              data-open={expandedAccordion === 'spray' ? 'true' : 'false'}
+            >
+              <button
+                type="button"
+                class="physics-paint-auto-color-accordion-summary"
+                aria-expanded={expandedAccordion === 'spray'}
+                disabled={sprayAccordionDisabled}
+                onClick={() => onAccordionSummaryClick('spray')}
+              >
+                <span class="physics-paint-auto-color-accordion-heading">
+                  <SprayCan size={14} color="#a78bfa" aria-hidden="true" />
+                  <span class="physics-paint-auto-color-accordion-label">Photo spray</span>
+                </span>
+                <span class="physics-paint-auto-color-accordion-trailing">
+                  <ChevronDown size={12} class="physics-paint-auto-color-accordion-chevron" aria-hidden="true" />
+                </span>
+              </button>
+              <div class="physics-paint-auto-color-accordion-panel">
+                <div class="physics-paint-auto-color-accordion-body">
+                  <div class="physics-paint-auto-color-accordion-body-inner">
+                    <SliderStepper
+                      label="Dabs"
+                      value={photoTips.count}
+                      min={PHOTO_TIPS_COUNT_MIN}
+                      max={PHOTO_TIPS_COUNT_MAX}
+                      step={1}
+                      precision={0}
+                      ariaLabel="Photo spray dabs"
+                      disabled={disabled || sprayAccordionDisabled}
+                      studioBar
+                      onChange={(value) => setAquarellePhotoTips({ count: value })}
+                    />
+                    <SliderStepper
+                      label="Spread"
+                      value={Math.round(photoTips.spread * 100)}
+                      min={0}
+                      max={100}
+                      step={1}
+                      precision={0}
+                      ariaLabel="Photo spray spread"
+                      disabled={disabled || sprayAccordionDisabled}
+                      studioBar
+                      onChange={(value) => setAquarellePhotoTips({ spread: value / 100 })}
+                    />
+                    <SliderStepper
+                      label="Size jitter"
+                      value={Math.round(photoTips.sizeJitter * 100)}
+                      min={0}
+                      max={100}
+                      step={1}
+                      precision={0}
+                      ariaLabel="Photo spray size jitter"
+                      disabled={disabled || sprayAccordionDisabled}
+                      studioBar
+                      onChange={(value) => setAquarellePhotoTips({ sizeJitter: value / 100 })}
+                    />
+                    <SliderStepper
+                      label="Rotation jitter"
+                      value={Math.round(photoTips.rotationJitter * 100)}
+                      min={0}
+                      max={100}
+                      step={1}
+                      precision={0}
+                      ariaLabel="Photo spray rotation jitter"
+                      disabled={disabled || sprayAccordionDisabled}
+                      studioBar
+                      onChange={(value) => setAquarellePhotoTips({ rotationJitter: value / 100 })}
+                    />
+                    <SliderStepper
+                      label="Opacity jitter"
+                      value={Math.round(photoTips.opacityJitter * 100)}
+                      min={0}
+                      max={100}
+                      step={1}
+                      precision={0}
+                      ariaLabel="Photo spray opacity jitter"
+                      disabled={disabled || sprayAccordionDisabled}
+                      studioBar
+                      onChange={(value) => setAquarellePhotoTips({ opacityJitter: value / 100 })}
+                    />
+                    {/* 2026-12-29 orb-2: Cmd + drag on the spray brush is a plain
+                        photo print — its Photo opacity is the SAME shared reveal
+                        override (aquarellePhotoRevealOpacity), so the row and the
+                        Default reset here read and write the Photo reveal value. */}
+                    <SliderStepper
+                      label="Photo opacity"
+                      value={photoRevealOpacity ?? photoRevealFollowOpacity ?? 0}
+                      min={0}
+                      max={100}
+                      step={1}
+                      precision={0}
+                      ariaLabel="Photo reveal opacity override"
+                      disabled={disabled}
+                      studioBar
+                      onChange={(value) => setAquarellePhotoRevealOpacity(value)}
+                      onCommit={() => persistAquarelleAutoColor()}
+                    />
+                    <button
+                      type="button"
+                      class="physics-paint-auto-color-photo-opacity-reset"
+                      disabled={disabled || photoRevealOpacity === null}
+                      title="Follow the compositing opacity"
+                      onClick={() => {
+                        setAquarellePhotoRevealOpacity(null);
+                        persistAquarelleAutoColor();
+                      }}
+                    >
+                      Default
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       ) : null}
     </div>

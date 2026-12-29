@@ -1460,8 +1460,8 @@ describe('261229-m9x Photo spray accordion and panel', () => {
     // 2026-12-29 orb-2: the spray accordion carries the shared Photo opacity row
     // (Cmd + drag is a plain photo print) beside the five spray rows.
     expect(scoped(spray, 'spray').some((node) => node.props?.ariaLabel === 'Photo reveal opacity override')).toBe(true);
-    expect(scoped(spray, 'spray').some((node) => node.props?.ariaLabel === 'Auto-color sample size')).toBe(false);
-    expect(scoped(spray, 'auto').some((node) => node.props?.ariaLabel === 'Auto-color sample size')).toBe(true);
+    expect(scoped(spray, 'spray').some((node) => node.props?.['aria-label'] === 'Auto-color sample size')).toBe(false);
+    expect(scoped(spray, 'auto').some((node) => node.props?.['aria-label'] === 'Auto-color sample size')).toBe(true);
 
     // Directly arranging reveal + spray (bypassing the setters' mutual clearing):
     // reveal wins the open accordion and the trigger cue.

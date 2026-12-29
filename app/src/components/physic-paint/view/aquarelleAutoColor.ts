@@ -13,6 +13,11 @@
 //  Quick 261228-qv5: `aquarellePhotoRevealOpacity` — the paint-only
 //  photo-reveal opacity override (0..100 or null = follow), hydrated and
 //  persisted with the other Auto-color prefs.
+//  Quick 261229-srh: `aquarelleAutoColorAccordionCollapsed` — the transient
+//  accordion collapse state (the popup shows four accordions; clicking the
+//  open one collapses it while its colour mode stays active). It is UI
+//  state, never persisted and never hydrated — `persistAquarelleAutoColor`
+//  keeps exactly its 5 keys.
 // ============================================================
 
 import { signal } from '@preact/signals';
@@ -134,6 +139,27 @@ export function aquarelleColorMode(): AquarelleColorMode {
   return aquarelleAutoColorEnabled.peek() ? 'auto' : 'normal';
 }
 
+/** 261229-srh — the four accordions of the Auto-color popup. */
+export type AutoColorAccordionId = 'color' | 'auto' | 'reveal' | 'spray';
+
+/**
+ * 261229-srh — the accordion id that mirrors the active colour mode:
+ * photo reveal -> 'reveal', Photo spray -> 'spray', Auto color -> 'auto',
+ * manual paint (normal) -> 'color'.
+ */
+export function aquarelleAccordionIdForColorMode(mode: AquarelleColorMode): AutoColorAccordionId {
+  switch (mode) {
+    case 'photo':
+      return 'reveal';
+    case 'spray':
+      return 'spray';
+    case 'auto':
+      return 'auto';
+    default:
+      return 'color';
+  }
+}
+
 /**
  * 261229-m9x — bare R cycles the four paint colour modes:
  * normal -> photo reveal -> Auto-color -> Photo spray -> normal.
@@ -221,7 +247,23 @@ export function lerpAutoColorHex(from: string, to: string, u: number): string {
 // transient UI signal, never persisted.
 export const aquarelleAutoColorMenuOpen = signal(false);
 
+/**
+ * 261229-srh — the collapsed accordion id (null = the active mode's accordion
+ * is expanded). Transient UI state: never persisted, never hydrated, and
+ * reset whenever the menu opens.
+ */
+export const aquarelleAutoColorAccordionCollapsed = signal<AutoColorAccordionId | null>(null);
+
+export function setAquarelleAutoColorAccordionCollapsed(next: AutoColorAccordionId | null): void {
+  if (aquarelleAutoColorAccordionCollapsed.peek() === next) return;
+  aquarelleAutoColorAccordionCollapsed.value = next;
+}
+
 export function setAquarelleAutoColorMenuOpen(next: boolean): void {
+  // 261229-srh: opening the menu — even when already open — clears the
+  // transient collapse BEFORE the compare-then-write early return, so the
+  // active mode's accordion renders expanded. Closing leaves it untouched.
+  if (next) setAquarelleAutoColorAccordionCollapsed(null);
   if (aquarelleAutoColorMenuOpen.peek() === next) return;
   aquarelleAutoColorMenuOpen.value = next;
 }
