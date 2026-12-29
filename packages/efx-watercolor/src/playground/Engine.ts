@@ -5579,9 +5579,13 @@ export class WatercolorEngine {
           // the draw's reference only and never shapes the scatter. Three
           // seeded draws per tip: angle, radius, radius-size — never bigger
           // than dr.
-          const tips: { x: number; y: number; r: number }[] = [];
+          // 261229-m9x: optional rotation/opacity jitter — the extra seeded
+          // values are drawn ONLY when the field is present (presence gate,
+          // fixed order rotation then opacity), so a 3-field bag keeps the
+          // exact fu7 draw order; a present 0 still consumes its draw.
+          const tips: { x: number; y: number; r: number; angle: number; bodyAlpha: number }[] = [];
           if (b.photoTips === undefined) {
-            tips.push({ x: dx, y: dy, r: dr });
+            tips.push({ x: dx, y: dy, r: dr, angle, bodyAlpha: bristleBodyAlpha });
           } else {
             const photoTips = b.photoTips;
             const frame = s.azimuth ?? this.tipStrokeAngle;
@@ -5590,14 +5594,19 @@ export class WatercolorEngine {
               const a = frame + this.rng() * Math.PI * 2;
               const m = Math.sqrt(this.rng()) * photoTips.spread * dr;
               const tr = dr * (1 - photoTips.sizeJitter * this.rng());
-              tips.push({ x: dx + (Math.cos(a) * m) / aspect, y: dy + Math.sin(a) * m, r: tr });
+              const rotU = photoTips.rotationJitter !== undefined ? this.rng() : 0;
+              const opU = photoTips.opacityJitter !== undefined ? this.rng() : 0;
+              const tipAngle = angle + (rotU - 0.5) * Math.PI * 2 * (photoTips.rotationJitter ?? 0);
+              const tipBodyAlpha = bristleBodyAlpha * (1 - (photoTips.opacityJitter ?? 0) * opU);
+              tips.push({ x: dx + (Math.cos(a) * m) / aspect, y: dy + Math.sin(a) * m, r: tr, angle: tipAngle, bodyAlpha: tipBodyAlpha });
             }
           }
-          // 261229-fu7: every tip runs the full Medium dab at its own
-          // (x, y, r) with the dab's angle. The tip pigment swaps around the
-          // tip's own carrierPass + bristleInk; the try/finally restores the
-          // stroke's base pigment (the stampScripted precedent). A null
-          // sample keeps the base pigment (never black).
+          // 261229-fu7 / 261229-m9x: every tip runs the full Medium dab at its
+          // own (x, y, r, angle, bodyAlpha) — rotation and opacity jitter
+          // ride the tip record, never the shared dab. The tip pigment swaps
+          // around the tip's own carrierPass + bristleInk; the try/finally
+          // restores the stroke's base pigment (the stampScripted precedent).
+          // A null sample keeps the base pigment (never black).
           const basePigment = this.pigment;
           try {
             for (const tip of tips) {
@@ -5613,14 +5622,14 @@ export class WatercolorEngine {
               // 64-21 (SPIKE 002): the carrier samples the canvas under this
               // tip and updates the reservoirs BEFORE the tip deposits, so it
               // never picks up its own output.
-              if (bristle) this.carrierPass(tip.x, tip.y, tip.r, angle, travel, travelPx, alongPx, contactPr);
+              if (bristle) this.carrierPass(tip.x, tip.y, tip.r, tip.angle, travel, travelPx, alongPx, contactPr);
               // spec 06: the cover pass draws here, before this dab's deposit.
               // Post-UAT (GAP-1): a bristle response has NO erode pass at all —
               // Body is the film's opacity inside the one deposit lerp (below), so
               // nothing may dim the underlayer outside the paint that replaces it.
               // Every other response keeps the shipped footprint mask, untouched.
               if (coverAmount > 0 && !bristle) {
-                this.coverPass(tip.x, tip.y, tip.r, angle, coverAmount, coverDensity, coverRelief, dryness, grainThr);
+                this.coverPass(tip.x, tip.y, tip.r, tip.angle, coverAmount, coverDensity, coverRelief, dryness, grainThr);
               }
               // 261222-fhh Law 2 (direct path): a direct Level stroke copies the
               // pre-dab relief and stroke film over the dab stamp rect BEFORE the
@@ -5644,14 +5653,14 @@ export class WatercolorEngine {
               // in coefficient space — and its layer alpha is the same lerp's
               // weight times Body's opacity, so the film and its paint can never
               // disagree. Every other response keeps the shipped chain, untouched.
-              if (bristle) this.bristleInk(tip.x, tip.y, tip.r, angle, bristleBodyAlpha, contactPr, this.dabPhotoPrint ? 0 : c1[3]!, alongPx, this.bristleEndCap, replace);
-              else if (coverAmount > 0) this.coverageDeposit(tip.x, tip.y, tip.r, angle, coverAmount, coverDensity, c, c1[3]!, dryness, grainThr);
-              else if (this.dabPhotoPrint) this.photoInk(tip.x, tip.y, tip.r, angle, amount, dryness, grainThr);
-              else this.brushInk(tip.x, tip.y, tip.r, angle, c0, c1, dryness, grainThr);
+              if (bristle) this.bristleInk(tip.x, tip.y, tip.r, tip.angle, tip.bodyAlpha, contactPr, this.dabPhotoPrint ? 0 : c1[3]!, alongPx, this.bristleEndCap, replace);
+              else if (coverAmount > 0) this.coverageDeposit(tip.x, tip.y, tip.r, tip.angle, coverAmount, coverDensity, c, c1[3]!, dryness, grainThr);
+              else if (this.dabPhotoPrint) this.photoInk(tip.x, tip.y, tip.r, tip.angle, amount, dryness, grainThr);
+              else this.brushInk(tip.x, tip.y, tip.r, tip.angle, c0, c1, dryness, grainThr);
               // 64-24 (D-24): the dab records its own touch AFTER depositing and
               // after its one coverage write — the next dab's carrier reads an
               // honest age of the paint it crosses.
-              if (bristle) this.bristleTouch(tip.x, tip.y, tip.r, angle);
+              if (bristle) this.bristleTouch(tip.x, tip.y, tip.r, tip.angle);
               // Post-UAT (2026-11-21): a bristle response's thickness follows the
               // gather's REAL coverage, never the solid base footprint — the
               // footprint's boundary lit as a dark/white seam inside the
@@ -5678,7 +5687,7 @@ export class WatercolorEngine {
                 const p = this.reliefUnifiedProgram();
                 p.bind();
                 gl.disable(gl.BLEND);
-                this.bindGather(p, tip.x, tip.y, tip.r, angle, contactPr, alongPx, this.bristleEndCap);
+                this.bindGather(p, tip.x, tip.y, tip.r, tip.angle, contactPr, alongPx, this.bristleEndCap);
                 // Rebind the three extra samplers AFTER bindGather on units 5/6/7 —
                 // this overwrites the gather's uSnapA/uSnapB/uTimes binds, safe
                 // because gatherBristle() samples none of them. Never 12 (uBaseB)
@@ -5698,7 +5707,7 @@ export class WatercolorEngine {
                 // stroke pressure (uPressure is the contact pressure — pinned at 1
                 // for Medium's pressureLink 0).
                 gl.uniform1f(p.u.uEdgePress!, clamp(pr, 0, 1));
-                gl.uniform1f(p.u.uCoverTarget!, bristleBodyAlpha);
+                gl.uniform1f(p.u.uCoverTarget!, tip.bodyAlpha);
                 gl.uniform1f(p.u.uLevelBase!, LEVEL_BASE);
                 gl.uniform1f(p.u.uKeepBase!, REPLACE_KEEP_BASE);
                 gl.uniform1f(p.u.uLevelRadiusPx!, s.levelRadiusPx);
@@ -5713,12 +5722,12 @@ export class WatercolorEngine {
                 // so undo needs no new protection site.
                 if (replace > 0) {
                   if (!(levelActive && this.layerOpen)) {
-                    if (bristle) this.bristleReliefErode(tip.x, tip.y, tip.r, angle, replace, contactPr, alongPx, this.bristleEndCap);
-                    else this.reliefErode(tip.x, tip.y, tip.r, angle, replace, dryness, grainThr);
+                    if (bristle) this.bristleReliefErode(tip.x, tip.y, tip.r, tip.angle, replace, contactPr, alongPx, this.bristleEndCap);
+                    else this.reliefErode(tip.x, tip.y, tip.r, tip.angle, replace, dryness, grainThr);
                   }
                 }
-                if (bristle) this.bristleReliefPass(tip.x, tip.y, tip.r, angle, reliefAmount, contactPr, alongPx, this.bristleEndCap, P.reliefEdge, clamp(pr, 0, 1), ridgeAmount);
-                else this.brushRelief(tip.x, tip.y, tip.r, angle, reliefAmount, dryness, grainThr);
+                if (bristle) this.bristleReliefPass(tip.x, tip.y, tip.r, tip.angle, reliefAmount, contactPr, alongPx, this.bristleEndCap, P.reliefEdge, clamp(pr, 0, 1), ridgeAmount);
+                else this.brushRelief(tip.x, tip.y, tip.r, tip.angle, reliefAmount, dryness, grainThr);
               } else if (reliefAmount < 0) {
                 // GAP-1: gated by the recorded emboss SIGN only — the paint's own
                 // coverage must never erode the relief under it.
@@ -5727,8 +5736,8 @@ export class WatercolorEngine {
                 // additive thickness only).
                 const erodeAmount = Math.min(1, -reliefAmount * RELIEF_ERODE_NEGATIVE);
                 if (!this.layerOpen) {
-                  if (bristle) this.bristleReliefErode(tip.x, tip.y, tip.r, angle, erodeAmount, contactPr, alongPx, this.bristleEndCap);
-                  else this.reliefErode(tip.x, tip.y, tip.r, angle, erodeAmount, dryness, grainThr);
+                  if (bristle) this.bristleReliefErode(tip.x, tip.y, tip.r, tip.angle, erodeAmount, contactPr, alongPx, this.bristleEndCap);
+                  else this.reliefErode(tip.x, tip.y, tip.r, tip.angle, erodeAmount, dryness, grainThr);
                 }
               }
               // soft brushes wet a little beyond the tip; textured ones keep their
@@ -5737,7 +5746,7 @@ export class WatercolorEngine {
               // 2026-12-28 UAT round 4: the Cmd-held watercolor print (photoFluid)
               // pushes wet like its brush so the sim advects the photo wash.
               if (!this.dabPhotoPrint || photoFluid) {
-                if (wet > 0) this.brushWet(tip.x, tip.y, tip.r * (1 + 0.12 * b.wetRound), angle, wet, b.wetRound, dryness, grainThr);
+                if (wet > 0) this.brushWet(tip.x, tip.y, tip.r * (1 + 0.12 * b.wetRound), tip.angle, wet, b.wetRound, dryness, grainThr);
               }
               // 261223-nih (water dilution law): a watercolor-group brush dilutes
               // the emboss thickness per dab on the wet stamp's own footprint —
@@ -5748,7 +5757,7 @@ export class WatercolorEngine {
               // the gate -> no draw, byte-identical.
               if (wet > 0 && (!this.dabPhotoPrint || photoFluid) && brushGroupOf(b) === 'watercolor') {
                 const dilute = reliefDilute(wet);
-                if (dilute > 0) this.reliefErode(tip.x, tip.y, tip.r * (1 + 0.12 * b.wetRound), angle, dilute, dryness, grainThr, b.wetRound);
+                if (dilute > 0) this.reliefErode(tip.x, tip.y, tip.r * (1 + 0.12 * b.wetRound), tip.angle, dilute, dryness, grainThr, b.wetRound);
               }
             }
           } finally {

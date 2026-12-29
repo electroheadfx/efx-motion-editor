@@ -43,6 +43,8 @@ import {
 } from './brushes'
 import { SOLID_PRESSURE_SIZE_MAX } from './bristles'
 import {
+  copyPhotoTips,
+  PHOTO_SPRAY_DEFAULT_TEXTURE_ID,
   PHOTO_TIPS_COUNT_MAX,
   PHOTO_TIPS_COUNT_MIN,
   type AquarellePhotoTips,
@@ -122,7 +124,7 @@ export interface BrushStrokeOptions {
    * full Medium tips. Honoured ONLY for the eight Medium surface responses;
    * absent/null = the shipped single-tip dab.
    */
-  photoTips?: { count: number; spread: number; sizeJitter: number } | null
+  photoTips?: AquarellePhotoTips | null
 }
 
 /**
@@ -159,19 +161,41 @@ export function normalizeSolidPressureSize(
  * PHOTO_TIPS_COUNT_MIN..PHOTO_TIPS_COUNT_MAX band, spread / sizeJitter
  * clamped 0..1. A null/undefined bag or a non-finite member means ABSENT
  * (the single-tip dab), never a partial bag.
+ * 261229-m9x: the optional rotationJitter / opacityJitter members are
+ * validated only when defined (a present non-finite member means the WHOLE
+ * bag is absent), clamped 0..1, and copied only when present — an absent
+ * optional never gets an invented key.
  */
 export function normalizePhotoTips(
-  v: { count: number; spread: number; sizeJitter: number } | null | undefined,
+  v: AquarellePhotoTips | null | undefined,
 ): AquarellePhotoTips | undefined {
   if (v === null || v === undefined) return undefined
-  const { count, spread, sizeJitter } = v
+  const { count, spread, sizeJitter, rotationJitter, opacityJitter } = v
   if (typeof count !== 'number' || !Number.isFinite(count)) return undefined
   if (typeof spread !== 'number' || !Number.isFinite(spread)) return undefined
   if (typeof sizeJitter !== 'number' || !Number.isFinite(sizeJitter)) return undefined
+  if (
+    rotationJitter !== undefined &&
+    (typeof rotationJitter !== 'number' || !Number.isFinite(rotationJitter))
+  ) {
+    return undefined
+  }
+  if (
+    opacityJitter !== undefined &&
+    (typeof opacityJitter !== 'number' || !Number.isFinite(opacityJitter))
+  ) {
+    return undefined
+  }
   return {
     count: Math.min(PHOTO_TIPS_COUNT_MAX, Math.max(PHOTO_TIPS_COUNT_MIN, Math.round(count))),
     spread: Math.min(1, Math.max(0, spread)),
     sizeJitter: Math.min(1, Math.max(0, sizeJitter)),
+    ...(rotationJitter !== undefined
+      ? { rotationJitter: Math.min(1, Math.max(0, rotationJitter)) }
+      : {}),
+    ...(opacityJitter !== undefined
+      ? { opacityJitter: Math.min(1, Math.max(0, opacityJitter)) }
+      : {}),
   }
 }
 
@@ -218,15 +242,32 @@ function resolveStrokeBrush(
   photoTips: AquarellePhotoTips | undefined = undefined,
 ): Brush {
   const base = presetFor(brushId)
+  // 261229-m9x: the surface-bristle predicate is read ONCE and reused by the
+  // three attach gates (Pressure size, Photo spray default dab image, photo
+  // tips) — the SAME predicate as the record gates (Pen 1B / watercolor
+  // excluded).
+  const photoSurface = isSurfaceBristleResponse(base)
   const resolved = resolveTextureMask(textureId)
-  const mask = resolved?.mask ?? null
+  // 261229-m9x: a chip-less Photo spray stroke (bag present, surface response,
+  // no texture selected) falls back to the internal oil-large Built-in mask as
+  // its dab image. An explicit chip wins; an unregistered default mask leaves
+  // the procedural tip (no crash).
+  const sprayDefaultMask =
+    photoTips !== undefined && photoSurface && (textureId === null || textureId === '')
+      ? resolveMask(PHOTO_SPRAY_DEFAULT_TEXTURE_ID)
+      : null
+  const mask = resolved?.mask ?? sprayDefaultMask ?? null
   // `textureId` rides the brush ONLY when the mask supplied the bytes: the
   // engine's GPU tip cache keys on (id, textureId), so an unknown texture must
   // resolve to the same key as no texture at all. A missing clone resolves to
   // its base id — the key of the bytes it actually stamps (quick 261212-p1x).
+  // For the Photo spray default the resolved id is the internal oil-large id so
+  // the GPU tip flip and uTipMix run exactly like a picked chip (261229-m9x).
   return {
     ...buildBrush({ ...base, tip: mask ?? base.tip }, seed),
-    textureId: resolved?.resolvedId ?? null,
+    textureId:
+      resolved?.resolvedId ??
+      (sprayDefaultMask !== null ? PHOTO_SPRAY_DEFAULT_TEXTURE_ID : null),
     // quick 261116-inu: same law for the rotation — it only means something
     // on a textured tip. A textured rotationless stroke carries 0 degrees
     // (the library default); an untextured/unknown one carries null.
@@ -245,20 +286,15 @@ function resolveStrokeBrush(
     // surface-bristle predicate as the record gate (`isSurfaceBristleResponse`,
     // Pen 1B / watercolor excluded); absent keeps the pre-change brush shape
     // and the engine's document-tuning fallback.
-    ...(solidPressureSize !== undefined && isSurfaceBristleResponse(base)
+    ...(solidPressureSize !== undefined && photoSurface
       ? { solidPressureSize }
       : {}),
-    // 261229-fu7: the Photo tips bag rides ONLY the eight Medium surface
-    // responses — the SAME surface-bristle predicate as the record gate
-    // (Pen 1B / watercolor excluded); absent keeps the pre-change brush shape.
-    ...(photoTips !== undefined && isSurfaceBristleResponse(base)
-      ? {
-          photoTips: {
-            count: photoTips.count,
-            spread: photoTips.spread,
-            sizeJitter: photoTips.sizeJitter,
-          },
-        }
+    // 261229-fu7 / 261229-m9x: the Photo tips bag rides ONLY the eight Medium
+    // surface responses — the SAME surface-bristle predicate as the record
+    // gate (Pen 1B / watercolor excluded); absent keeps the pre-change brush
+    // shape. Optional jitter members ride only when present (copyPhotoTips).
+    ...(photoTips !== undefined && photoSurface
+      ? { photoTips: copyPhotoTips(photoTips) }
       : {}),
   }
 }

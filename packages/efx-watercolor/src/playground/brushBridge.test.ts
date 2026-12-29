@@ -27,10 +27,12 @@ import {
   buildBrushForStroke,
   isSurfaceBristleResponseId,
   isTexturedBristleResponse,
+  normalizePhotoTips,
   normalizeTipOffset,
   strokeTipData,
   TIP_OFFSET_MAX,
 } from './brushBridge'
+import { PHOTO_SPRAY_DEFAULT_TEXTURE_ID } from '../payload/toStudioStroke'
 import {
   BRUSH_PRESETS,
   brushTipCacheKey,
@@ -475,8 +477,8 @@ describe('tipOffset (quick 261213-tpo)', () => {
     expect(source.includes('isSolidResponseId'), 'isSolidResponseId is retired').toBe(false)
     expect(
       (source.match(/isSurfaceBristleResponse\(base\)/g) ?? []).length,
-      'the attach gates read the surface-bristle predicate once each (Pressure size + photo tips, 261229-fu7)',
-    ).toBe(2)
+      'the hoisted surface-bristle predicate is read once for the three attach gates (Pressure size, Photo spray default dab image, photo tips — 261229-m9x)',
+    ).toBe(1)
   })
 })
 
@@ -572,5 +574,136 @@ describe('clone ids (quick 261212-p1x)', () => {
     expect(isStudyTipTexture('wc/default-bristle-solidish')).toBe(false)
     expect(isStudyTipTexture(null)).toBe(false)
     expect(isStudyTipTexture(undefined)).toBe(false)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 261229-m9x — Photo spray: optional rotation/opacity jitter fields and the
+// oil-large default dab image for chip-less Photo spray strokes.
+// ---------------------------------------------------------------------------
+
+describe('normalizePhotoTips (261229-m9x)', () => {
+  const BAG = { count: 5, spread: 0.5, sizeJitter: 0.4 }
+
+  it('returns exactly three keys for a 3-field bag (absent optionals stay absent)', () => {
+    const normalized = normalizePhotoTips(BAG)
+    expect(normalized).toEqual(BAG)
+    expect(Object.keys(normalized!).sort()).toEqual(['count', 'sizeJitter', 'spread'])
+    expect('rotationJitter' in normalized!).toBe(false)
+    expect('opacityJitter' in normalized!).toBe(false)
+  })
+
+  it('keeps present optional fields clamped 0..1', () => {
+    expect(normalizePhotoTips({ ...BAG, rotationJitter: 0.25 })!.rotationJitter).toBe(0.25)
+    expect(normalizePhotoTips({ ...BAG, rotationJitter: 0 })!.rotationJitter).toBe(0)
+    expect(normalizePhotoTips({ ...BAG, rotationJitter: 1 })!.rotationJitter).toBe(1)
+    expect(normalizePhotoTips({ ...BAG, rotationJitter: 1.5 })!.rotationJitter).toBe(1)
+    expect(normalizePhotoTips({ ...BAG, opacityJitter: -0.5 })!.opacityJitter).toBe(0)
+    expect(normalizePhotoTips({ ...BAG, opacityJitter: 0.75 })!.opacityJitter).toBe(0.75)
+    expect(normalizePhotoTips({ ...BAG, opacityJitter: 2 })!.opacityJitter).toBe(1)
+  })
+
+  it('a present non-finite optional member means the WHOLE bag is absent', () => {
+    expect(normalizePhotoTips({ ...BAG, rotationJitter: Number.NaN })).toBe(undefined)
+    expect(normalizePhotoTips({ ...BAG, rotationJitter: Number.POSITIVE_INFINITY })).toBe(undefined)
+    expect(normalizePhotoTips({ ...BAG, opacityJitter: Number.NaN })).toBe(undefined)
+    expect(normalizePhotoTips({ ...BAG, opacityJitter: Number.NEGATIVE_INFINITY })).toBe(undefined)
+    expect(normalizePhotoTips({ ...BAG, rotationJitter: '0.5' as unknown as number })).toBe(undefined)
+    expect(normalizePhotoTips({ ...BAG, opacityJitter: null as unknown as number })).toBe(undefined)
+  })
+
+  it('never invents the absent optional key beside a present one', () => {
+    const rotationOnly = normalizePhotoTips({ ...BAG, rotationJitter: 0.5 })
+    expect(Object.keys(rotationOnly!).sort()).toEqual([
+      'count',
+      'rotationJitter',
+      'sizeJitter',
+      'spread',
+    ])
+    expect('opacityJitter' in rotationOnly!).toBe(false)
+    const opacityOnly = normalizePhotoTips({ ...BAG, opacityJitter: 0.5 })
+    expect(Object.keys(opacityOnly!).sort()).toEqual([
+      'count',
+      'opacityJitter',
+      'sizeJitter',
+      'spread',
+    ])
+    expect('rotationJitter' in opacityOnly!).toBe(false)
+  })
+})
+
+describe('Photo spray default dab image (261229-m9x)', () => {
+  const BAG = { count: 5, spread: 0.5, sizeJitter: 0.4 }
+  const DEFAULT_MASK = solidMask(23)
+
+  it('stamps the registered oil-large mask when a bag-bearing surface stroke has no chip', () => {
+    expect(registerMask(PHOTO_SPRAY_DEFAULT_TEXTURE_ID, DEFAULT_MASK)).toBe(true)
+    const brush = buildBrushForStroke('bristle-round', { photoTips: BAG })
+    expect(brush.tipData === DEFAULT_MASK).toBe(true)
+    expect(brush.textureId).toBe(PHOTO_SPRAY_DEFAULT_TEXTURE_ID)
+    expect(brush.textureRotation).toBe(0)
+    expect(brush.photoTips).toEqual(BAG)
+    expect(Object.keys(brush.photoTips!).sort()).toEqual(['count', 'sizeJitter', 'spread'])
+    // The catalog path passes no photoTips, so strokeTipData stays procedural.
+    expect(strokeTipData('bristle-round') === DEFAULT_MASK).toBe(false)
+  })
+
+  it('treats an empty-string texture as no chip', () => {
+    expect(registerMask(PHOTO_SPRAY_DEFAULT_TEXTURE_ID, DEFAULT_MASK)).toBe(true)
+    const brush = buildBrushForStroke('bristle-round', { textureId: '', photoTips: BAG })
+    expect(brush.tipData === DEFAULT_MASK).toBe(true)
+    expect(brush.textureId).toBe(PHOTO_SPRAY_DEFAULT_TEXTURE_ID)
+  })
+
+  it('an explicit chip wins over the default', () => {
+    expect(registerMask(PHOTO_SPRAY_DEFAULT_TEXTURE_ID, DEFAULT_MASK)).toBe(true)
+    const chipMask = solidMask(180)
+    expect(registerMask('wc/custom-chip', chipMask)).toBe(true)
+    const brush = buildBrushForStroke('bristle-round', {
+      textureId: 'wc/custom-chip',
+      photoTips: BAG,
+    })
+    expect(brush.tipData === chipMask).toBe(true)
+    expect(brush.textureId).toBe('wc/custom-chip')
+    expect(brush.photoTips).toEqual(BAG)
+  })
+
+  it('no bag -> no default (neutral path byte-identical)', () => {
+    expect(registerMask(PHOTO_SPRAY_DEFAULT_TEXTURE_ID, DEFAULT_MASK)).toBe(true)
+    const plain = buildBrushForStroke('bristle-round')
+    const explicitNull = buildBrushForStroke('bristle-round', { textureId: null })
+    expect(plain.textureId).toBe(null)
+    expect(plain.tipData === DEFAULT_MASK).toBe(false)
+    expect(sameBytes(explicitNull.tipData, plain.tipData)).toBe(true)
+  })
+
+  it('non-surface response -> no default even with a bag', () => {
+    expect(registerMask(PHOTO_SPRAY_DEFAULT_TEXTURE_ID, DEFAULT_MASK)).toBe(true)
+    const round = buildBrushForStroke('round', { photoTips: BAG })
+    expect(round.textureId).toBe(null)
+    expect(round.tipData === DEFAULT_MASK).toBe(false)
+    expect('photoTips' in round).toBe(false)
+    const pen = buildBrushForStroke('pen', { photoTips: BAG })
+    expect(pen.textureId).toBe(null)
+    expect(pen.tipData === DEFAULT_MASK).toBe(false)
+    expect('photoTips' in pen).toBe(false)
+  })
+
+  it('unregistered default mask falls back to the procedural tip (no crash)', () => {
+    const procedural = buildBrushForStroke('bristle-round')
+    const brush = buildBrushForStroke('bristle-round', { photoTips: BAG })
+    expect(brush.textureId).toBe(null)
+    expect(sameBytes(brush.tipData, procedural.tipData)).toBe(true)
+    expect(brush.photoTips).toEqual(BAG)
+  })
+
+  it('a bag-bearing stroke with an unknown explicit chip gets no default either', () => {
+    expect(registerMask(PHOTO_SPRAY_DEFAULT_TEXTURE_ID, DEFAULT_MASK)).toBe(true)
+    const brush = buildBrushForStroke('bristle-round', {
+      textureId: 'wc/custom-missing',
+      photoTips: BAG,
+    })
+    expect(brush.textureId).toBe(null)
+    expect(brush.tipData === DEFAULT_MASK).toBe(false)
   })
 })

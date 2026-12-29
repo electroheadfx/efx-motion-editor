@@ -33,6 +33,7 @@ import {
 } from './photoEvent'
 import {
   AQUARELLE_TOOLS,
+  copyPhotoTips,
   DIFFUSION_CAP,
   PHOTO_TIPS_COUNT_MAX,
   PHOTO_TIPS_COUNT_MIN,
@@ -152,6 +153,15 @@ function isValidPhotoTips(value: unknown): value is AquarellePhotoTips {
     sizeJitter > 1
   ) {
     return false
+  }
+  // 261229-m9x: the optional jitter members — absent is valid, a present
+  // value must be a finite number in 0..1 (fail closed, the bag precedent).
+  for (const key of ['rotationJitter', 'opacityJitter'] as const) {
+    const member = value[key]
+    if (member === undefined) continue
+    if (typeof member !== 'number' || !Number.isFinite(member) || member < 0 || member > 1) {
+      return false
+    }
   }
   return true
 }
@@ -324,16 +334,11 @@ function cloneStrokeForWire(
             })),
           }
         : {}),
-      // 261229-fu7: canonical fresh copies of the Photo tips pair — never an
-      // alias to the untrusted wire object. Absent stays absent.
+      // 261229-fu7 / 261229-m9x: canonical fresh copies of the Photo tips pair
+      // — never an alias to the untrusted wire object. Absent stays absent;
+      // the optional jitter members ride only when defined (copyPhotoTips).
       ...(stroke.engine.photoTips !== undefined
-        ? {
-            photoTips: {
-              count: stroke.engine.photoTips.count,
-              spread: stroke.engine.photoTips.spread,
-              sizeJitter: stroke.engine.photoTips.sizeJitter,
-            },
-          }
+        ? { photoTips: copyPhotoTips(stroke.engine.photoTips) }
         : {}),
       ...(stroke.engine.tipColors !== undefined ? { tipColors: [...stroke.engine.tipColors] } : {}),
     },

@@ -107,9 +107,9 @@ describe('the dab branch (SPIKE 001)', () => {
     const callback = CALLBACK()
     expectContains(
       callback,
-      'if (coverAmount > 0) this.coverageDeposit(tip.x, tip.y, tip.r, angle, coverAmount, coverDensity, c, c1[3]!, dryness, grainThr);',
+      'if (coverAmount > 0) this.coverageDeposit(tip.x, tip.y, tip.r, tip.angle, coverAmount, coverDensity, c, c1[3]!, dryness, grainThr);',
     )
-    expectContains(callback, 'else this.brushInk(tip.x, tip.y, tip.r, angle, c0, c1, dryness, grainThr);')
+    expectContains(callback, 'else this.brushInk(tip.x, tip.y, tip.r, tip.angle, c0, c1, dryness, grainThr);')
     // brushInk is reachable ONLY through the else arm: no unguarded call and no
     // second cover-arm call in the callback.
     expect(countOf(callback, 'this.brushInk(')).toBe(1)

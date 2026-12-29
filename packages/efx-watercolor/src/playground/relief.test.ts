@@ -517,10 +517,10 @@ describe('relief deposit (MED-14)', () => {
     // Post-UAT 2026-11-21: a bristle response deposits through the gather's
     // real coverage; every other response keeps reliefFS's footprint.
     expect(brush).toContain(
-      'if (bristle) this.bristleReliefPass(tip.x, tip.y, tip.r, angle, reliefAmount, contactPr, alongPx, this.bristleEndCap, P.reliefEdge, clamp(pr, 0, 1), ridgeAmount);',
+      'if (bristle) this.bristleReliefPass(tip.x, tip.y, tip.r, tip.angle, reliefAmount, contactPr, alongPx, this.bristleEndCap, P.reliefEdge, clamp(pr, 0, 1), ridgeAmount);',
     )
     expect(brush).toContain(
-      'else this.brushRelief(tip.x, tip.y, tip.r, angle, reliefAmount, dryness, grainThr);',
+      'else this.brushRelief(tip.x, tip.y, tip.r, tip.angle, reliefAmount, dryness, grainThr);',
     )
   })
 
@@ -559,7 +559,7 @@ describe('relief deposit (MED-14)', () => {
     expect(brush).toContain("brushGroupOf(b) === 'watercolor'")
     const wetAt = brush.indexOf('if (wet > 0) this.brushWet(')
     const brushDiluteAt = brush.indexOf(
-      'this.reliefErode(tip.x, tip.y, tip.r * (1 + 0.12 * b.wetRound), angle, dilute, dryness, grainThr, b.wetRound);',
+      'this.reliefErode(tip.x, tip.y, tip.r * (1 + 0.12 * b.wetRound), tip.angle, dilute, dryness, grainThr, b.wetRound);',
     )
     expect(wetAt, 'the wet pass line is missing').toBeGreaterThanOrEqual(0)
     expect(brushDiluteAt, 'the watercolor dilute erode is missing').toBeGreaterThan(wetAt)
@@ -700,10 +700,10 @@ describe('signed emboss (quick 261123-hr5)', () => {
     const erodeBranch = brush.slice(erodeAt, wetAt)
     expect(erodeBranch).toContain('const erodeAmount = Math.min(1, -reliefAmount * RELIEF_ERODE_NEGATIVE);')
     expect(erodeBranch).toContain(
-      'if (bristle) this.bristleReliefErode(tip.x, tip.y, tip.r, angle, erodeAmount, contactPr, alongPx, this.bristleEndCap);',
+      'if (bristle) this.bristleReliefErode(tip.x, tip.y, tip.r, tip.angle, erodeAmount, contactPr, alongPx, this.bristleEndCap);',
     )
     expect(erodeBranch).toContain(
-      'else this.reliefErode(tip.x, tip.y, tip.r, angle, erodeAmount, dryness, grainThr);',
+      'else this.reliefErode(tip.x, tip.y, tip.r, tip.angle, erodeAmount, dryness, grainThr);',
     )
     // GAP-1: the erode is gated by the recorded sign only — no coverage, no
     // ink and no settled-pigment term may appear in the branch.
@@ -756,14 +756,14 @@ describe('progressive Replace (quick 261220-owk)', () => {
     expect(brush).toContain('const replace = P.reliefReplace * s.replaceDrive;')
     expect(brush).toContain('if (replace > 0) {')
     expect(brush).toContain(
-      'if (bristle) this.bristleReliefErode(tip.x, tip.y, tip.r, angle, replace, contactPr, alongPx, this.bristleEndCap);',
+      'if (bristle) this.bristleReliefErode(tip.x, tip.y, tip.r, tip.angle, replace, contactPr, alongPx, this.bristleEndCap);',
     )
     expect(brush).toContain(
-      'else this.reliefErode(tip.x, tip.y, tip.r, angle, replace, dryness, grainThr);',
+      'else this.reliefErode(tip.x, tip.y, tip.r, tip.angle, replace, dryness, grainThr);',
     )
     const positiveAt = brush.indexOf('} else if (reliefAmount > 0 || (bristle && ridgeAmount > 0)) {')
     const replaceGateAt = brush.indexOf('if (replace > 0) {')
-    const depositAt = brush.indexOf('this.bristleReliefPass(tip.x, tip.y, tip.r, angle, reliefAmount')
+    const depositAt = brush.indexOf('this.bristleReliefPass(tip.x, tip.y, tip.r, tip.angle, reliefAmount')
     expect(positiveAt, 'positive deposit gate missing').toBeGreaterThanOrEqual(0)
     expect(replaceGateAt, 'Replace gate missing').toBeGreaterThan(positiveAt)
     expect(replaceGateAt, 'Replace gate must precede the deposit').toBeLessThan(depositAt)
@@ -1155,8 +1155,8 @@ describe('relief grain leveling — Law 2 layer path (261222-fhh)', () => {
     expect(brush).toContain('const levelActive = reliefAmount >= 0 && this.burialOn();')
     expect(brush).toContain('if (!(levelActive && this.layerOpen)) {')
     const skipAt = brush.indexOf('if (!(levelActive && this.layerOpen)) {')
-    const erodeAt = brush.indexOf('if (bristle) this.bristleReliefErode(tip.x, tip.y, tip.r, angle, replace, contactPr, alongPx, this.bristleEndCap);')
-    const depositAt = brush.indexOf('if (bristle) this.bristleReliefPass(tip.x, tip.y, tip.r, angle, reliefAmount, contactPr, alongPx, this.bristleEndCap, P.reliefEdge, clamp(pr, 0, 1), ridgeAmount);')
+    const erodeAt = brush.indexOf('if (bristle) this.bristleReliefErode(tip.x, tip.y, tip.r, tip.angle, replace, contactPr, alongPx, this.bristleEndCap);')
+    const depositAt = brush.indexOf('if (bristle) this.bristleReliefPass(tip.x, tip.y, tip.r, tip.angle, reliefAmount, contactPr, alongPx, this.bristleEndCap, P.reliefEdge, clamp(pr, 0, 1), ridgeAmount);')
     expect(erodeAt).toBeGreaterThan(skipAt)
     expect(depositAt).toBeGreaterThan(erodeAt)
     expect(brush).toContain('if (replace > 0) {')
@@ -1340,14 +1340,14 @@ describe('relief grain leveling — Law 2 direct path (261222-fhh)', () => {
     expect(unified).toContain('const p = this.reliefUnifiedProgram();')
     expect(unified).toContain('p.bind();')
     expect(unified).toContain('gl.disable(gl.BLEND);')
-    expect(unified).toContain('this.bindGather(p, tip.x, tip.y, tip.r, angle, contactPr, alongPx, this.bristleEndCap);')
+    expect(unified).toContain('this.bindGather(p, tip.x, tip.y, tip.r, tip.angle, contactPr, alongPx, this.bristleEndCap);')
     expect(unified).toContain('gl.uniform1i(p.u.uStrokeFilmRead!, g.bindTex(5, this.strokeFilmRead.tex[0]!));')
     expect(unified).toContain('gl.uniform1i(p.u.uReliefStart!, g.bindTex(6, this.reliefStart.tex[0]!));')
     expect(unified).toContain('gl.uniform1i(p.u.uMarker!, g.bindTex(7, this.marker.read.tex[0]!));')
     expect(unified).toContain('gl.uniform2f(p.u.uDocSize!, this.dw, this.dh);')
     expect(unified).toContain('gl.uniform1f(p.u.uAmount!, reliefAmount);')
     expect(unified).toContain('gl.uniform1f(p.u.uReplace!, replace);')
-    expect(unified).toContain('gl.uniform1f(p.u.uCoverTarget!, bristleBodyAlpha);')
+    expect(unified).toContain('gl.uniform1f(p.u.uCoverTarget!, tip.bodyAlpha);')
     expect(unified).toContain('gl.uniform1f(p.u.uLevelBase!, LEVEL_BASE);')
     expect(unified).toContain('gl.uniform1f(p.u.uKeepBase!, REPLACE_KEEP_BASE);')
     expect(unified).toContain('gl.uniform1f(p.u.uLevelRadiusPx!, s.levelRadiusPx);')

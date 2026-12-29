@@ -22,6 +22,8 @@ import { describe, expect, it } from 'vitest'
 import { payloadCodec } from './codec'
 import { isAquarelleDryEvent } from './dryEvent'
 import {
+  copyPhotoTips,
+  PHOTO_SPRAY_DEFAULT_TEXTURE_ID,
   PHOTO_TIPS_COUNT_MAX,
   PHOTO_TIPS_COUNT_MIN,
   PHOTO_TIPS_MAX_COLORS,
@@ -75,6 +77,54 @@ describe('photoTips payload constants (261229-fu7)', () => {
     expect(PHOTO_TIPS_COUNT_MAX).toBe(8)
     expect(PHOTO_TIPS_MAX_COLORS).toBe(4096)
   })
+
+  it('names the Photo spray default dab image (261229-m9x)', () => {
+    expect(PHOTO_SPRAY_DEFAULT_TEXTURE_ID).toBe('wc/default-oil-large')
+  })
+})
+
+describe('copyPhotoTips (261229-m9x)', () => {
+  it('returns a fresh copy and keeps a 3-field bag exactly 3 fields (absent optional keys stay absent)', () => {
+    const source: AquarellePhotoTips = { count: 5, spread: 0.5, sizeJitter: 0.4 }
+    const copy = copyPhotoTips(source)
+    expect(copy).toEqual(source)
+    expect(copy).not.toBe(source)
+    expect(Object.keys(copy).sort()).toEqual(['count', 'sizeJitter', 'spread'])
+    expect('rotationJitter' in copy).toBe(false)
+    expect('opacityJitter' in copy).toBe(false)
+  })
+
+  it('copies rotationJitter and opacityJitter only when each is defined', () => {
+    const rotationOnly = copyPhotoTips({ count: 4, spread: 0.25, sizeJitter: 0.1, rotationJitter: 0 })
+    expect(rotationOnly.rotationJitter).toBe(0)
+    expect('opacityJitter' in rotationOnly).toBe(false)
+
+    const opacityOnly = copyPhotoTips({ count: 4, spread: 0.25, sizeJitter: 0.1, opacityJitter: 0.75 })
+    expect(opacityOnly.opacityJitter).toBe(0.75)
+    expect('rotationJitter' in opacityOnly).toBe(false)
+
+    const both = copyPhotoTips({
+      count: 6,
+      spread: 0.5,
+      sizeJitter: 0.4,
+      rotationJitter: 1,
+      opacityJitter: 1,
+    })
+    expect(Object.keys(both).sort()).toEqual([
+      'count',
+      'opacityJitter',
+      'rotationJitter',
+      'sizeJitter',
+      'spread',
+    ])
+  })
+
+  it('never coerces an absent optional member to 0', () => {
+    const copy = copyPhotoTips({ count: 2, spread: 0, sizeJitter: 0 })
+    expect('rotationJitter' in copy).toBe(false)
+    expect('opacityJitter' in copy).toBe(false)
+    expect(Object.keys(copy)).toHaveLength(3)
+  })
 })
 
 describe('toStudioStroke photoTips (261229-fu7)', () => {
@@ -121,6 +171,41 @@ describe('toStudioStroke photoTips (261229-fu7)', () => {
     expect('photoTips' in stroke.engine).toBe(false)
     expect('tipColors' in stroke.engine).toBe(false)
   })
+
+  it('keeps a 3-field bag exactly 3 fields (no optional key invented)', () => {
+    const stroke = toStudioStroke(
+      makeRuntimeStroke({ photoTips: BAG, tipColors: [...COLOURS] }),
+    )
+    expect(Object.keys(stroke.engine.photoTips!).sort()).toEqual([
+      'count',
+      'sizeJitter',
+      'spread',
+    ])
+    expect('rotationJitter' in stroke.engine.photoTips!).toBe(false)
+    expect('opacityJitter' in stroke.engine.photoTips!).toBe(false)
+  })
+
+  it('keeps a 5-field bag as 5 fields and copies it fresh', () => {
+    const sourceBag: AquarellePhotoTips = {
+      count: 6,
+      spread: 0.25,
+      sizeJitter: 0.75,
+      rotationJitter: 1,
+      opacityJitter: 0.5,
+    }
+    const stroke = toStudioStroke(
+      makeRuntimeStroke({ photoTips: sourceBag, tipColors: [...COLOURS] }),
+    )
+    expect(stroke.engine.photoTips).toEqual(sourceBag)
+    expect(stroke.engine.photoTips).not.toBe(sourceBag)
+    expect(Object.keys(stroke.engine.photoTips!).sort()).toEqual([
+      'count',
+      'opacityJitter',
+      'rotationJitter',
+      'sizeJitter',
+      'spread',
+    ])
+  })
 })
 
 describe('payload codec photoTips (261229-fu7)', () => {
@@ -141,6 +226,14 @@ describe('payload codec photoTips (261229-fu7)', () => {
     ['spread 1', { count: 5, spread: 1, sizeJitter: 0.4 }],
     ['sizeJitter 0', { count: 5, spread: 0.5, sizeJitter: 0 }],
     ['sizeJitter 1', { count: 5, spread: 0.5, sizeJitter: 1 }],
+    ['rotationJitter 0', { count: 5, spread: 0.5, sizeJitter: 0.4, rotationJitter: 0 }],
+    ['rotationJitter 1', { count: 5, spread: 0.5, sizeJitter: 0.4, rotationJitter: 1 }],
+    ['opacityJitter 0', { count: 5, spread: 0.5, sizeJitter: 0.4, opacityJitter: 0 }],
+    ['opacityJitter 1', { count: 5, spread: 0.5, sizeJitter: 0.4, opacityJitter: 1 }],
+    [
+      'both optional jitters 0.5',
+      { count: 5, spread: 0.5, sizeJitter: 0.4, rotationJitter: 0.5, opacityJitter: 0.5 },
+    ],
   ])('accepts a bag boundary: %s', (_label, bag) => {
     const raw = rawWithEngine({ photoTips: bag, tipColors: ['#ff0000'] })
     expect(payloadCodec.parse(raw)).not.toBeNull()
@@ -172,6 +265,60 @@ describe('payload codec photoTips (261229-fu7)', () => {
     expect('photoTips' in decoded.engine).toBe(false)
     expect('tipColors' in decoded.engine).toBe(false)
     expect(decoded).toEqual(stroke)
+  })
+
+  it('round-trips a 5-field bag (optional jitters survive, fresh copy)', () => {
+    const fiveField: AquarellePhotoTips = {
+      count: 6,
+      spread: 0.25,
+      sizeJitter: 0.75,
+      rotationJitter: 0.5,
+      opacityJitter: 1,
+    }
+    const stroke = toStudioStroke(
+      makeRuntimeStroke({ photoTips: fiveField, tipColors: [...COLOURS] }),
+    )
+    const decoded = decodeStroke(payloadCodec.serialize(stroke))
+    expect(decoded.engine.photoTips).toEqual(fiveField)
+    expect(decoded.engine.photoTips).not.toBe(stroke.engine.photoTips)
+    expect(decoded).toEqual(stroke)
+  })
+
+  it('round-trips a 3-field bag with optional keys still absent', () => {
+    const stroke = toStudioStroke(
+      makeRuntimeStroke({ photoTips: BAG, tipColors: [...COLOURS] }),
+    )
+    const decoded = decodeStroke(payloadCodec.serialize(stroke))
+    expect(decoded.engine.photoTips).toEqual(BAG)
+    expect(Object.keys(decoded.engine.photoTips!).sort()).toEqual([
+      'count',
+      'sizeJitter',
+      'spread',
+    ])
+    expect('rotationJitter' in decoded.engine.photoTips!).toBe(false)
+    expect('opacityJitter' in decoded.engine.photoTips!).toBe(false)
+  })
+
+  it.each([
+    ['NaN rotationJitter', { count: 5, spread: 0.5, sizeJitter: 0.4, rotationJitter: Number.NaN }],
+    [
+      'infinite rotationJitter',
+      { count: 5, spread: 0.5, sizeJitter: 0.4, rotationJitter: Number.POSITIVE_INFINITY },
+    ],
+    ['negative rotationJitter', { count: 5, spread: 0.5, sizeJitter: 0.4, rotationJitter: -0.1 }],
+    ['rotationJitter above 1', { count: 5, spread: 0.5, sizeJitter: 0.4, rotationJitter: 1.1 }],
+    ['string rotationJitter', { count: 5, spread: 0.5, sizeJitter: 0.4, rotationJitter: '0.5' }],
+    ['NaN opacityJitter', { count: 5, spread: 0.5, sizeJitter: 0.4, opacityJitter: Number.NaN }],
+    [
+      'infinite opacityJitter',
+      { count: 5, spread: 0.5, sizeJitter: 0.4, opacityJitter: Number.NEGATIVE_INFINITY },
+    ],
+    ['negative opacityJitter', { count: 5, spread: 0.5, sizeJitter: 0.4, opacityJitter: -0.1 }],
+    ['opacityJitter above 1', { count: 5, spread: 0.5, sizeJitter: 0.4, opacityJitter: 1.1 }],
+    ['string opacityJitter', { count: 5, spread: 0.5, sizeJitter: 0.4, opacityJitter: '0.5' }],
+  ])('refuses photoTips with %s', (_label, photoTips) => {
+    const raw = rawWithEngine({ photoTips, tipColors: ['#ff0000'] })
+    expect(payloadCodec.parse(raw)).toBeNull()
   })
 
   it.each([
@@ -262,5 +409,23 @@ describe('payload codec photoTips (261229-fu7)', () => {
     const second = decodeStroke(payloadCodec.serialize(stroke))
     expect(second.engine.photoTips).toEqual(BAG)
     expect(second.engine.tipColors).toEqual(COLOURS)
+
+    // The optional jitter members are fresh copies too.
+    const fiveField: AquarellePhotoTips = {
+      count: 5,
+      spread: 0.5,
+      sizeJitter: 0.4,
+      rotationJitter: 0.5,
+      opacityJitter: 0.5,
+    }
+    const withJitter = toStudioStroke(
+      makeRuntimeStroke({ photoTips: fiveField, tipColors: [...COLOURS] }),
+    )
+    const decodedJitter = decodeStroke(payloadCodec.serialize(withJitter))
+    expect(decodedJitter.engine.photoTips).not.toBe(withJitter.engine.photoTips)
+    decodedJitter.engine.photoTips!.rotationJitter = 1
+    decodedJitter.engine.photoTips!.opacityJitter = 1
+    expect(withJitter.engine.photoTips!.rotationJitter).toBe(0.5)
+    expect(withJitter.engine.photoTips!.opacityJitter).toBe(0.5)
   })
 })

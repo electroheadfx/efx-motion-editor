@@ -215,7 +215,7 @@ describe('Engine: reliefPressure, thicknessGain at both reliefAmount sites, ridg
     expect(unified).toContain('gl.uniform1f(p.u.uAmount!, reliefAmount);')
     expect(unified).toContain('gl.uniform1f(p.u.uRidgeAmount!, ridgeAmount);')
     expect(ENGINE_SOURCE).toContain(
-      'if (bristle) this.bristleReliefPass(tip.x, tip.y, tip.r, angle, reliefAmount, contactPr, alongPx, this.bristleEndCap, P.reliefEdge, clamp(pr, 0, 1), ridgeAmount);',
+      'if (bristle) this.bristleReliefPass(tip.x, tip.y, tip.r, tip.angle, reliefAmount, contactPr, alongPx, this.bristleEndCap, P.reliefEdge, clamp(pr, 0, 1), ridgeAmount);',
     )
     const pass = sliceBetween(ENGINE_SOURCE, 'private bristleReliefPass(', 'private reliefErode(')
     expect(pass).toContain('alongPx: number, endCap = false, reliefEdge = 0, edgePress = 0, ridgeAmount = 0): void {')

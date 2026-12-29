@@ -80,7 +80,15 @@ function preset(id: string): BrushPreset {
 
 const BASE_BRUSH = buildBrush(preset('bristle-round'))
 
-function photoBrush(photoTips: { count: number; spread: number; sizeJitter: number } = PHOTO_BAG): Brush {
+interface PhotoTipsBag {
+  count: number
+  spread: number
+  sizeJitter: number
+  rotationJitter?: number
+  opacityJitter?: number
+}
+
+function photoBrush(photoTips: PhotoTipsBag = PHOTO_BAG): Brush {
   return { ...BASE_BRUSH, photoTips: { ...photoTips } }
 }
 
@@ -122,6 +130,10 @@ interface SampleRecord {
   r: number
   pigment: Pigment
   coeffs: number[]
+  /** 261229-m9x: the per-tip angle handed to the dab call (tip.angle). */
+  angle?: number
+  /** 261229-m9x: the per-tip deposit opacity (tip.bodyAlpha, bristleInk only). */
+  bodyAlpha?: number
 }
 
 interface CarrierRecord extends SampleRecord {
@@ -280,17 +292,17 @@ function makeEngine(
   engine.beginBristles = (r: number) => {
     log.beginBristles.push(r)
   }
-  engine.carrierPass = (x, y, r, _angle, travel, travelPx, alongPx) => {
-    log.carrier.push({ ...record(x, y, r), travel, travelPx, alongPx })
+  engine.carrierPass = (x, y, r, angle, travel, travelPx, alongPx) => {
+    log.carrier.push({ ...record(x, y, r), angle, travel, travelPx, alongPx })
   }
-  engine.bristleInk = (x, y, r) => {
-    log.ink.push(record(x, y, r))
+  engine.bristleInk = (x, y, r, angle, bodyAlpha) => {
+    log.ink.push({ ...record(x, y, r), angle, bodyAlpha })
   }
-  engine.bristleTouch = (x, y, r) => {
-    log.touch.push(record(x, y, r))
+  engine.bristleTouch = (x, y, r, angle) => {
+    log.touch.push({ ...record(x, y, r), angle })
   }
-  engine.bristleReliefPass = (x, y, r) => {
-    log.relief.push(record(x, y, r))
+  engine.bristleReliefPass = (x, y, r, angle) => {
+    log.relief.push({ ...record(x, y, r), angle })
   }
   engine.bristleReliefErode = () => undefined
   engine.reliefErode = () => undefined
@@ -350,7 +362,14 @@ function stampOnce(
 const round6 = (n: number): number => Math.round(n * 1e6) / 1e6
 
 function recordDigest(r: SampleRecord): unknown[] {
-  return [round6(r.x), round6(r.y), round6(r.r), r.coeffs.map(round6)]
+  return [
+    round6(r.x),
+    round6(r.y),
+    round6(r.r),
+    r.coeffs.map(round6),
+    r.angle === undefined ? null : round6(r.angle),
+    r.bodyAlpha === undefined ? null : round6(r.bodyAlpha),
+  ]
 }
 
 /** Stable digest of every recorded call + source coordinate. */
@@ -556,6 +575,103 @@ describe('medium photo tips — the projected dab (261229-fu7)', () => {
     stampOnce(untilted.engine, makeStroke({ azimuth: 0 }))
     expect(untilted.log.ink.map((r) => r.r)).toEqual(tilted.log.ink.map((r) => r.r))
     expect(digest(untilted.log)).not.toBe(digest(tilted.log))
+  })
+})
+
+// --- rotation + opacity jitter (261229-m9x) ---------------------------------
+
+describe('medium photo spray — rotation + opacity jitter (261229-m9x)', () => {
+  const runBag = (bag: PhotoTipsBag) => {
+    const { engine, log, rngCalls } = makeEngine(photoBrush(bag))
+    stampOnce(engine, makeStroke())
+    return { log, rngCalls: rngCalls() }
+  }
+
+  it('a 3-field bag consumes exactly three seeded draws per tip (the fu7 draw order is untouched)', () => {
+    expect(runBag(PHOTO_BAG).rngCalls).toBe(3 * PHOTO_BAG.count)
+  })
+
+  it('draws one extra value per tip per present jitter field, two when both are present', () => {
+    expect(runBag({ ...PHOTO_BAG, rotationJitter: 1 }).rngCalls).toBe(4 * PHOTO_BAG.count)
+    expect(runBag({ ...PHOTO_BAG, opacityJitter: 1 }).rngCalls).toBe(4 * PHOTO_BAG.count)
+    expect(runBag({ ...PHOTO_BAG, rotationJitter: 1, opacityJitter: 1 }).rngCalls).toBe(5 * PHOTO_BAG.count)
+    // A present 0 still draws (differs from absent).
+    expect(runBag({ ...PHOTO_BAG, rotationJitter: 0 }).rngCalls).toBe(4 * PHOTO_BAG.count)
+    expect(runBag({ ...PHOTO_BAG, opacityJitter: 0 }).rngCalls).toBe(4 * PHOTO_BAG.count)
+  })
+
+  it('rotation jitter: the digest differs from the bag without it, and two runs are equal', () => {
+    const base = runBag(PHOTO_BAG)
+    const first = runBag({ ...PHOTO_BAG, rotationJitter: 1 })
+    const second = runBag({ ...PHOTO_BAG, rotationJitter: 1 })
+    expect(digest(second.log)).toBe(digest(first.log))
+    expect(digest(first.log)).not.toBe(digest(base.log))
+  })
+
+  it('opacity jitter: the digest differs from the bag without it, and two runs are equal', () => {
+    const base = runBag(PHOTO_BAG)
+    const first = runBag({ ...PHOTO_BAG, opacityJitter: 1 })
+    const second = runBag({ ...PHOTO_BAG, opacityJitter: 1 })
+    expect(digest(second.log)).toBe(digest(first.log))
+    expect(digest(first.log)).not.toBe(digest(base.log))
+  })
+
+  it('both fields together differ from either alone and replay identically', () => {
+    const rotation = runBag({ ...PHOTO_BAG, rotationJitter: 1 })
+    const opacity = runBag({ ...PHOTO_BAG, opacityJitter: 1 })
+    const both = runBag({ ...PHOTO_BAG, rotationJitter: 1, opacityJitter: 1 })
+    const bothAgain = runBag({ ...PHOTO_BAG, rotationJitter: 1, opacityJitter: 1 })
+    const bothDigest = digest(both.log)
+    expect(digest(bothAgain.log)).toBe(bothDigest)
+    expect(bothDigest).not.toBe(digest(rotation.log))
+    expect(bothDigest).not.toBe(digest(opacity.log))
+  })
+
+  it('a present 0 still consumes the draw and differs from absent (the stream is shifted)', () => {
+    const base = runBag(PHOTO_BAG)
+    expect(digest(runBag({ ...PHOTO_BAG, rotationJitter: 0 }).log)).not.toBe(digest(base.log))
+    expect(digest(runBag({ ...PHOTO_BAG, opacityJitter: 0 }).log)).not.toBe(digest(base.log))
+  })
+
+  it('rotation adds (u - 0.5) * 2pi * rotationJitter to each tip angle; absent shares the dab angle', () => {
+    const base = runBag(PHOTO_BAG)
+    const dabAngle = base.log.ink[0]!.angle!
+    for (const tip of base.log.ink) expect(tip.angle).toBe(dabAngle)
+
+    const rotated = runBag({ ...PHOTO_BAG, rotationJitter: 1 })
+    const angles = rotated.log.ink.map((tip) => tip.angle!)
+    expect(new Set(angles.map((a) => Math.round(a * 1e6))).size).toBeGreaterThan(1)
+    for (const angle of angles) {
+      expect(Math.abs(angle - dabAngle)).toBeLessThanOrEqual(Math.PI + 1e-9)
+    }
+  })
+
+  it('opacity scales the deposit per tip: 1 - opacityJitter * u stays within [0, dab body alpha]', () => {
+    const base = runBag(PHOTO_BAG)
+    const dabAlpha = base.log.ink[0]!.bodyAlpha!
+    expect(dabAlpha).toBeGreaterThan(0)
+    for (const tip of base.log.ink) expect(tip.bodyAlpha).toBe(dabAlpha)
+
+    const jittered = runBag({ ...PHOTO_BAG, opacityJitter: 1 })
+    let differs = 0
+    for (const tip of jittered.log.ink) {
+      expect(tip.bodyAlpha!).toBeLessThanOrEqual(dabAlpha + 1e-12)
+      expect(tip.bodyAlpha!).toBeGreaterThanOrEqual(0)
+      if (Math.abs(tip.bodyAlpha! - dabAlpha) > 1e-12) differs += 1
+    }
+    expect(differs).toBeGreaterThan(0)
+  })
+
+  it('opacity jitter leaves the tip angles untouched and rotation jitter leaves the body alpha untouched', () => {
+    const base = runBag(PHOTO_BAG)
+    const dabAngle = base.log.ink[0]!.angle!
+    const dabAlpha = base.log.ink[0]!.bodyAlpha!
+
+    const opacity = runBag({ ...PHOTO_BAG, opacityJitter: 1 })
+    for (const tip of opacity.log.ink) expect(tip.angle).toBe(dabAngle)
+
+    const rotation = runBag({ ...PHOTO_BAG, rotationJitter: 1 })
+    for (const tip of rotation.log.ink) expect(tip.bodyAlpha).toBe(dabAlpha)
   })
 })
 
@@ -795,9 +911,18 @@ describe('medium photo tips — the engine source law (261229-fu7)', () => {
     expectContains(ENGINE, 'this.pigment = basePigment;')
     expectContains(ENGINE, 'this.tipColorSource(tip.x, tip.y)')
     expectContains(ENGINE, 'this.pigment = this.tipPigmentFor(hex);')
-    expectContains(ENGINE, 'this.carrierPass(tip.x, tip.y, tip.r, angle, travel, travelPx, alongPx, contactPr)')
-    expectContains(ENGINE, 'this.bristleInk(tip.x, tip.y, tip.r, angle,')
-    expectContains(ENGINE, 'this.bristleTouch(tip.x, tip.y, tip.r, angle)')
+    expectContains(ENGINE, 'this.carrierPass(tip.x, tip.y, tip.r, tip.angle, travel, travelPx, alongPx, contactPr)')
+    expectContains(ENGINE, 'this.bristleInk(tip.x, tip.y, tip.r, tip.angle,')
+    expectContains(ENGINE, 'this.bristleTouch(tip.x, tip.y, tip.r, tip.angle)')
+  })
+
+  it('pins the presence-gated jitter draws (rotation then opacity, only when present)', () => {
+    expectContains(ENGINE, 'const rotU = photoTips.rotationJitter !== undefined ? this.rng() : 0;')
+    expectContains(ENGINE, 'const opU = photoTips.opacityJitter !== undefined ? this.rng() : 0;')
+    expectContains(ENGINE, 'const tipAngle = angle + (rotU - 0.5) * Math.PI * 2 * (photoTips.rotationJitter ?? 0);')
+    expectContains(ENGINE, 'const tipBodyAlpha = bristleBodyAlpha * (1 - (photoTips.opacityJitter ?? 0) * opU);')
+    expectContains(ENGINE, 'this.bristleInk(tip.x, tip.y, tip.r, tip.angle, tip.bodyAlpha,')
+    expectContains(ENGINE, 'gl.uniform1f(p.u.uCoverTarget!, tip.bodyAlpha);')
   })
 
   it('grows the coverRect by the photo-tips spread reach (zero when the bag is absent)', () => {
@@ -809,9 +934,9 @@ describe('medium photo tips — the engine source law (261229-fu7)', () => {
 
   it('hoists the bristle travel prelude once per dab and builds a single-tip list with zero rng when the bag is absent', () => {
     expectContains(ENGINE, 'if (b.photoTips === undefined) {')
-    expectContains(ENGINE, 'tips.push({ x: dx, y: dy, r: dr });')
+    expectContains(ENGINE, 'tips.push({ x: dx, y: dy, r: dr, angle, bodyAlpha: bristleBodyAlpha });')
     expectContains(ENGINE, 'for (let k = 0; k < photoTips.count; k++) {')
-    expectContains(ENGINE, 'tips.push({ x: dx + (Math.cos(a) * m) / aspect, y: dy + Math.sin(a) * m, r: tr });')
+    expectContains(ENGINE, 'tips.push({ x: dx + (Math.cos(a) * m) / aspect, y: dy + Math.sin(a) * m, r: tr, angle: tipAngle, bodyAlpha: tipBodyAlpha });')
     // bristleTravel + the tipOffset gate run before the tip loop.
     const prelude = ENGINE.indexOf('if (!this.tipOffsetDabAllowed(s, t.travelPx)) return;')
     const loop = ENGINE.indexOf('for (let k = 0; k < photoTips.count; k++) {')

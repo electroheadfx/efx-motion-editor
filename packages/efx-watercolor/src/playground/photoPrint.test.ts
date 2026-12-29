@@ -378,7 +378,7 @@ const BLEND_GUARD =
 const PRINT_BRANCH =
   "if (this.dabPhotoPrint && (which === 'bristleDeposit' || which === 'bristleCover' || which === 'bristleCoverLayer' || which === 'bristleMarker')) return this.printGatherProgram(which);"
 const WET_LINE =
-  'if (wet > 0) this.brushWet(tip.x, tip.y, tip.r * (1 + 0.12 * b.wetRound), angle, wet, b.wetRound, dryness, grainThr);'
+  'if (wet > 0) this.brushWet(tip.x, tip.y, tip.r * (1 + 0.12 * b.wetRound), tip.angle, wet, b.wetRound, dryness, grainThr);'
 const SPLAT_LINE =
   'if (moving && b.water > 0 && !blend) this.splatVelocity(x, y, r * 1.2, vx, vy, (15 + P.flow * 95) * 0.25 * b.flow);'
 const SNAPSHOT_LINE =
@@ -478,7 +478,7 @@ describe('photo-print Engine wiring', () => {
     expect(snapAt).toBeGreaterThanOrEqual(0)
     expect(ink.slice(Math.max(0, snapAt - 80), snapAt)).toContain('if (!this.dabPhotoPrint) {')
     expect(ENGINE_SOURCE).toContain(
-      'if (bristle) this.bristleInk(tip.x, tip.y, tip.r, angle, bristleBodyAlpha, contactPr, this.dabPhotoPrint ? 0 : c1[3]!, alongPx, this.bristleEndCap, replace);',
+      'if (bristle) this.bristleInk(tip.x, tip.y, tip.r, tip.angle, tip.bodyAlpha, contactPr, this.dabPhotoPrint ? 0 : c1[3]!, alongPx, this.bristleEndCap, replace);',
     )
   })
 
@@ -698,13 +698,13 @@ describe('photo-print watercolor reveal Engine wiring (quick 261228-moi)', () =>
 describe('photo-print watercolor source-over photo deposit (quick 261228-obg)', () => {
   it('dispatches dabPhotoPrint strokes to photoInk after the coverAmount arm and ahead of brushInk', () => {
     const brushCase = sliceBetween(ENGINE_SOURCE, "case 'brush': {", "case 'water': {")
-    expect(brushCase).toContain('else if (this.dabPhotoPrint) this.photoInk(tip.x, tip.y, tip.r, angle, amount, dryness, grainThr);')
+    expect(brushCase).toContain('else if (this.dabPhotoPrint) this.photoInk(tip.x, tip.y, tip.r, tip.angle, amount, dryness, grainThr);')
     expect(brushCase).toContain(
-      'else if (coverAmount > 0) this.coverageDeposit(tip.x, tip.y, tip.r, angle, coverAmount, coverDensity, c, c1[3]!, dryness, grainThr);',
+      'else if (coverAmount > 0) this.coverageDeposit(tip.x, tip.y, tip.r, tip.angle, coverAmount, coverDensity, c, c1[3]!, dryness, grainThr);',
     )
     const coverAt = brushCase.indexOf('if (coverAmount > 0) this.coverageDeposit(')
-    const photoAt = brushCase.indexOf('this.photoInk(tip.x, tip.y, tip.r, angle, amount, dryness, grainThr);')
-    const inkAt = brushCase.indexOf('else this.brushInk(tip.x, tip.y, tip.r, angle, c0, c1, dryness, grainThr);')
+    const photoAt = brushCase.indexOf('this.photoInk(tip.x, tip.y, tip.r, tip.angle, amount, dryness, grainThr);')
+    const inkAt = brushCase.indexOf('else this.brushInk(tip.x, tip.y, tip.r, tip.angle, c0, c1, dryness, grainThr);')
     expect(coverAt).toBeGreaterThanOrEqual(0)
     expect(photoAt).toBeGreaterThan(coverAt)
     expect(inkAt).toBeGreaterThan(photoAt)

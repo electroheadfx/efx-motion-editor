@@ -117,12 +117,47 @@ export interface AquarellePhotoTips {
   count: number
   spread: number
   sizeJitter: number
+  /**
+   * 261229-m9x: optional per-tip rotation jitter (0..1) — each tip's angle is
+   * the dab angle ± `rotationJitter` full turns. ABSENT = no rotation jitter;
+   * present 0 still consumes the seeded draw (the fu7 draw order stays
+   * byte-identical for a 3-field bag).
+   */
+  rotationJitter?: number
+  /**
+   * 261229-m9x: optional per-tip opacity jitter (0..1) — each tip's body
+   * alpha is scaled by `1 - opacityJitter x u`. ABSENT = no opacity jitter.
+   */
+  opacityJitter?: number
 }
 
 /** The recorded Photo tips count band (integer, tips per dab) and series cap. */
 export const PHOTO_TIPS_COUNT_MIN = 2
 export const PHOTO_TIPS_COUNT_MAX = 8
 export const PHOTO_TIPS_MAX_COLORS = 4096
+
+/**
+ * 261229-m9x: the internal Built-in tip mask a chip-less Photo spray stroke
+ * stamps as its default dab image (the Oil Large 1_LARGE bundle). Resolved
+ * through `resolveMask` by brushBridge; an unregistered mask falls back to
+ * the procedural tip (no crash).
+ */
+export const PHOTO_SPRAY_DEFAULT_TEXTURE_ID = 'wc/default-oil-large'
+
+/**
+ * 261229-m9x: fresh copy of a Photo tips bag — never an alias. The optional
+ * jitter members are copied ONLY when defined, so a 3-field bag stays exactly
+ * three keys (never an undefined-valued key, never an absent coerced to 0).
+ */
+export function copyPhotoTips(bag: AquarellePhotoTips): AquarellePhotoTips {
+  return {
+    count: bag.count,
+    spread: bag.spread,
+    sizeJitter: bag.sizeJitter,
+    ...(bag.rotationJitter !== undefined ? { rotationJitter: bag.rotationJitter } : {}),
+    ...(bag.opacityJitter !== undefined ? { opacityJitter: bag.opacityJitter } : {}),
+  }
+}
 
 /** Engine-2 private fields carried in the opaque `engine: P` slot. */
 export interface AquarelleStrokePayload {
@@ -390,7 +425,7 @@ export function toStudioStroke(
     s.tipColors !== undefined &&
     s.tipColors.length > 0 &&
     s.tool !== 'lift'
-      ? { count: s.photoTips.count, spread: s.photoTips.spread, sizeJitter: s.photoTips.sizeJitter }
+      ? copyPhotoTips(s.photoTips)
       : undefined
   const tipColours =
     photoTipsBag !== undefined && s.tipColors !== undefined ? [...s.tipColors] : undefined

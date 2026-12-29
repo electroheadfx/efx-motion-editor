@@ -206,8 +206,16 @@ export interface Brush extends Omit<BrushPreset, 'tip'> {
    * around the dab centre, each with radius `r x (1 - sizeJitter x u)`.
    * Attached only for the eight Medium surface responses by
    * `buildBrushForStroke`; ABSENT = the shipped single-tip dab.
+   * 261229-m9x: optional per-tip rotation/opacity jitter — absent stays
+   * absent (the engine's presence gate reads undefined).
    */
-  photoTips?: { count: number; spread: number; sizeJitter: number };
+  photoTips?: {
+    count: number;
+    spread: number;
+    sizeJitter: number;
+    rotationJitter?: number;
+    opacityJitter?: number;
+  };
 }
 
 /**
