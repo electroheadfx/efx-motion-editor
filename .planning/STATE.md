@@ -6,8 +6,8 @@ current_phase_name: Relief, Grain & Light Response
 status: verifying
 stopped_at: Completed quick task 261220-egc — Studio stroke settings filter; UAT APPROVED (artist) 2026-12-20
 last_updated: "2026-12-29T13:23:59.176Z"
-last_activity: 2026-12-28
-last_activity_desc: "Photo reveal opacity override + two-tab Auto-color dropdown UAT APPROVED (artist) 2026-12-28 — quick 261228-qv5 (12/12 rows); post-qv5 fixes approved: Auto-color trigger opens/closes the menu only (a14073bca), script save accepts photo placement markers (dd8007e8d). Previous: Photo reveal UAT APPROVED (artist) 2026-12-28 — quick 261227-qi8 (10/10), 261228-fmr (10/10), 261228-jgk (12/12), 261228-moi (11/11), 261228-obg (9/9)"
+last_activity: 2026-12-29
+last_activity_desc: "Medium photo tips UAT APPROVED (artist) 2026-12-29 — quick 261229-fu7 (7/7 rows); follow-up requested: rotation + opacity jitter on the photoTips bag, Photo tips on the reference photo, roto save refused engine.textureRotation (capture guard parity). Previous: Photo reveal opacity override + two-tab Auto-color dropdown UAT APPROVED (artist) 2026-12-28 — quick 261228-qv5 (12/12 rows); post-qv5 fixes approved: Auto-color trigger opens/closes the menu only (a14073bca), script save accepts photo placement markers (dd8007e8d)"
 state_head: 34679dfb1974015794d07f47778e825c63835e43
 progress:
   total_phases: 3
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-12-17 after Phase 66 completed)
 Phase: 67 (Relief, Grain & Light Response) — EXECUTING
 Plan: 11 of 11
 Status: Phase complete — ready for verification
-Last activity: 2026-12-29 - Completed quick task 261229-fu7: Medium photo tips — per-stroke photoTips bag (count, spread, sizeJitter) on the 8 Medium surface responses; projected dab, per-tip photo colour, tipColors record + replay, Paint-tab Photo tips group, probe photo-tips; UAT PENDING (7 rows)
+Last activity: 2026-12-29 - Quick task 261229-fu7 UAT APPROVED (artist) (7/7 rows) — Medium photo tips; follow-up requested: rotation + opacity jitter, Photo tips on the reference photo, roto save refused engine.textureRotation
 
 
 ## Performance Metrics
@@ -905,7 +905,7 @@ Items acknowledged and carried forward from previous milestone close:
 | 261228-moi | Photo reveal round 2 — one Auto-color/Photo reveal mode switch, full-reach print pressure (PRINT_PRESS_FULL), Opacity ceiling via the stroke layer, Watercolor reveal through the dab alpha; UAT APPROVED (artist) 2026-12-28 (11/11 rows) | 2026-12-28 | db59cddc5 | [261228-moi-read-specs-v2-2-1-gsd-quick-prompt-17-ph](./quick/261228-moi-read-specs-v2-2-1-gsd-quick-prompt-17-ph/) |
 | 261228-obg | Watercolor reveal round 3 — source-over photoInk deposit through the wash's own alpha (additive stamp removed) + photoPrint script save (Rust script-library guard); UAT APPROVED (artist) 2026-12-28 (9/9 rows) | 2026-12-28 | fd0731b89 | [261228-obg-read-specs-v2-2-1-gsd-quick-prompt-18-ph](./quick/261228-obg-read-specs-v2-2-1-gsd-quick-prompt-18-ph/) |
 | 261228-qv5 | Photo reveal paint-only opacity override (photoRevealOpacity + Photo reveal tab) + two-tab Auto-color dropdown (Auto color \| Photo reveal); UAT APPROVED (artist) 2026-12-28 (12/12 rows) | 2026-12-28 | 304726a3e | [261228-qv5-read-specs-v2-2-1-gsd-quick-prompt-19-ph](./quick/261228-qv5-read-specs-v2-2-1-gsd-quick-prompt-19-ph/) |
-| 261229-fu7 | Medium photo tips — per-stroke photoTips bag (count, spread, sizeJitter) on the 8 Medium surface responses; projected dab, per-tip photo colour, tipColors record + replay, Paint-tab Photo tips group, probe photo-tips; UAT PENDING (7 rows) | 2026-12-29 | 34679dfb1 | [261229-fu7-medium-photo-tips-per-stroke-phototips-b](./quick/261229-fu7-medium-photo-tips-per-stroke-phototips-b/) |
+| 261229-fu7 | Medium photo tips — per-stroke photoTips bag (count, spread, sizeJitter) on the 8 Medium surface responses; projected dab, per-tip photo colour, tipColors record + replay, Paint-tab Photo tips group, probe photo-tips; UAT APPROVED (artist) 2026-12-29 (7/7 rows) | 2026-12-29 | 34679dfb1 | [261229-fu7-medium-photo-tips-per-stroke-phototips-b](./quick/261229-fu7-medium-photo-tips-per-stroke-phototips-b/) |
 
 ## Roadmap Evolution
 

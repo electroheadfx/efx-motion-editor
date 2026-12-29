@@ -129,7 +129,7 @@ coverage:
         ref: "app/src/components/physic-paint/view/aquarelleRecordState.photoTipsRecord.test.ts (349 lines); PhysicsPaintStudio.test.ts (press seam); AquarelleCanvasLayer pins in the layer contract"
         status: pass
     human_judgment: true
-    rationale: "That the painted tips actually track the photo colours live and differ in size (SPEC rows 1-4) is the artist's live UAT — rows PENDING."
+    rationale: "That the painted tips actually track the photo colours live and differ in size (SPEC rows 1-4) is the artist's live UAT — APPROVED (artist) 2026-12-29."
   - id: D4
     description: "Paint-tab Photo tips group + isPhotoTipsGroupVisible + photoTipsPhotoAvailable threading (toggle greyed without a photo)"
     requirement: fu7-07
@@ -138,7 +138,7 @@ coverage:
         ref: "app/src/components/physic-paint/view/aquarelleParamVisibility.test.ts; AquarelleGlobalsPanel.test.ts; PhysicsPaintRightPanel.test.ts"
         status: pass
     human_judgment: true
-    rationale: "The group look, the greyed toggle without a photo and the slider disables (SPEC row 7) are the artist's live UAT — rows PENDING."
+    rationale: "The group look, the greyed toggle without a photo and the slider disables (SPEC row 7) are the artist's live UAT — APPROVED (artist) 2026-12-29."
   - id: D5
     description: "Carriers (stroke selection, Roto duplicate, Play Script controller) + Roto schema guards + AQTL v17"
     requirement: fu7-08
@@ -339,36 +339,41 @@ None — no stub, placeholder or TODO introduced.
 
 No new security-relevant surface beyond the plan's threat_model (T-261229-fu7-01…07): validation fail-closed at codec / Roto / AQTL, the layer flips v and records fallback colours, the toggle gating and the probe baseline checks are all in the threat register.
 
-## Live UAT — SPEC acceptance rows (all PENDING, live UAT)
+## Live UAT — SPEC acceptance rows (all APPROVED, artist live UAT 2026-12-29)
 
-Automated verification is not live UAT. Every SPEC acceptance row below is **PENDING** — awaiting the artist's live app check.
+Automated verification is not live UAT. Every SPEC acceptance row below is **APPROVED** — confirmed by the artist in the live app on 2026-12-29.
 
 | # | Scenario | Expected | Status |
 |---|---|---|---|
-| 1 | Photo tips ON, a portrait photo, a Medium response, paint strokes over the face | each stroke is made of several scattered tips; their colours follow the photo where they land | PENDING |
-| 2 | Size jitter > 0 | the tips of one stroke differ in size ("plus ou moins petites") | PENDING |
-| 3 | Brush size / Max size / pressure | the hand keeps the detail control — small sizes paint eyes / mouth / highlights | PENDING |
-| 4 | Sweep across a colour edge (dark / light) | tips on both sides carry their side's colour; pickup blends them — no flat mosaic | PENDING |
-| 5 | Undo / redo, forced re-render, bake, Play Script | the same tips, the same colours — live = committed | PENDING |
-| 6 | Photo tips OFF | the Medium paints exactly as today (byte-identical) | PENDING |
-| 7 | No photo on the frame | the toggle is greyed; no silent single-colour strokes | PENDING |
+| 1 | Photo tips ON, a portrait photo, a Medium response, paint strokes over the face | each stroke is made of several scattered tips; their colours follow the photo where they land | APPROVED |
+| 2 | Size jitter > 0 | the tips of one stroke differ in size ("plus ou moins petites") | APPROVED |
+| 3 | Brush size / Max size / pressure | the hand keeps the detail control — small sizes paint eyes / mouth / highlights | APPROVED |
+| 4 | Sweep across a colour edge (dark / light) | tips on both sides carry their side's colour; pickup blends them — no flat mosaic | APPROVED |
+| 5 | Undo / redo, forced re-render, bake, Play Script | the same tips, the same colours — live = committed | APPROVED |
+| 6 | Photo tips OFF | the Medium paints exactly as today (byte-identical) | APPROVED |
+| 7 | No photo on the frame | the toggle is greyed; no silent single-colour strokes | APPROVED |
 
-- Live UAT status: **PENDING** (0/7 rows).
-- Automated-ready: all deterministic gates green (see Gate results), probe photo-tips passes all four rows, blender / neutral-identity / watercolor-50 baselines byte-identical.
+- Live UAT status: **APPROVED** (7/7 rows) — artist live UAT 2026-12-29.
+- Pre-UAT automated state: all deterministic gates green (see Gate results), probe photo-tips passes all four rows, blender / neutral-identity / watercolor-50 baselines byte-identical.
+
+## Live UAT — artist APPROVED (2026-12-29)
+
+- Artist verdict: "Work great, congrats!" — 7/7 SPEC rows accepted as shipped, no retune.
+- Follow-up requested in the same session (separate quick tasks): rotation jitter + opacity jitter on the photoTips bag; Photo tips on the reference photo (not only a painted placement); roto script save refused `engine.textureRotation` (capture guard parity with the parse guard); labelling / colour-mode organisation discussion.
 
 ## Next Phase Readiness
 
 - Photo tips end-to-end: payload bag + codec + brush gating + projected dab + per-tip pigment + replay feed + app state + Paint-tab group + press seam + layer recording + carriers + Roto guards + AQTL v17.
 - Probe: `photo-tips` scenario baseline recorded from run.mjs only; thresholds echoed in harness.test.ts; every other baseline untouched (neutral identity: bag absent = zero extra draws).
-- Open: the 7 SPEC live UAT rows (PENDING); the two pre-existing app test files.
+- Open: the two pre-existing app test files.
 
 ---
 *Phase: 261229-fu7-medium-photo-tips-per-stroke-phototips-b*
-*Completed: 2026-12-29*
+*Completed: 2026-12-29 — artist UAT APPROVED 2026-12-29 (7/7 rows)*
 
 ## Self-Check: PASSED
 
 - Created files exist: `packages/efx-watercolor/probe/medium-engine/baselines/photo-tips.json`, `.claude/skills/efx-paint-solid-bristle/references/photo-tips.md` — FOUND; Task 4 probe files — FOUND.
 - Commits exist (ancestors of HEAD): `bd802ec28`, `81d231cbf`, `93d80470e`, `7ba6af74f` — FOUND (4/4).
 - `git rev-list --count a8da9e96cd9b88112699fceb2cf2fb0abaeaba11..HEAD` = 4 — matches `commits: 4`.
-- 7 SPEC UAT rows remain PENDING (live UAT — the artist's).
+- 7 SPEC UAT rows APPROVED (artist) 2026-12-29.
