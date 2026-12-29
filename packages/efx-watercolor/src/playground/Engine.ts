@@ -5572,10 +5572,13 @@ export class WatercolorEngine {
           // 261229-fu7: the projected dab — the tip list. A bag-absent brush
           // emits the shipped single tip with ZERO rng draws (the neutral
           // path stays byte-identical); a photo-tips brush scatters `count`
-          // full Medium tips inside the isotropic spread x dr disc around the
-          // dab centre, framed on the pen-tilt azimuth when reported and the
-          // stable stroke heading otherwise (three seeded draws per tip:
-          // angle, radius, radius-size — never bigger than dr).
+          // full Medium tips inside the ISOTROPIC spread x dr disc around the
+          // dab centre (artist ruling 2026-12-29: disc, no fan bias). The
+          // full-circle draw is rotation-invariant, so `frame` (pen-tilt
+          // azimuth when reported, the stable stroke heading otherwise) is
+          // the draw's reference only and never shapes the scatter. Three
+          // seeded draws per tip: angle, radius, radius-size — never bigger
+          // than dr.
           const tips: { x: number; y: number; r: number }[] = [];
           if (b.photoTips === undefined) {
             tips.push({ x: dx, y: dy, r: dr });

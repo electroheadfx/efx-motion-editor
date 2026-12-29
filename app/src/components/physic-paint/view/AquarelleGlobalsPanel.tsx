@@ -629,14 +629,16 @@ export function AquarelleGlobalsPanel(
       {/* 261229-fu7: the Photo tips group — a session-only paint control on
           the 8 Medium surface responses (never a medium-record row). The
           toggle is greyed without a photo reference; the three sliders are
-          disabled when the toggle is off or no photo is available. */}
+          disabled when the toggle is off or no photo is available. A stale
+          enabled state never shows checked while the key has no photo (the
+          effective gate is enabled AND available). */}
       {photoTipsVisible ? (
         <div data-testid="aquarelle-param-group-photoTips">
           <RuleSectionHeader text="Photo tips" />
           <GlobalSwitch
             label="Photo tips"
             testId="aquarelle-photo-tips-toggle"
-            checked={photoTips.enabled}
+            checked={photoTips.enabled && photoTipsPhotoAvailable}
             disabled={!photoTipsPhotoAvailable}
             onChange={(next) => setAquarellePhotoTips({ enabled: next })}
           />

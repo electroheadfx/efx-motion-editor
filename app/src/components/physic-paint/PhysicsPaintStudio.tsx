@@ -277,6 +277,7 @@ import {
   applyAquarelleBrushDefaults,
   aquarelleScriptRecordingEnabled,
   aquarellePhotoTips,
+  aquarellePhotoTipsAvailable,
   aquarelleSelectedTipId,
   aquarelleStrokesRevision,
   bumpAquarelleStrokesRevision,
@@ -3193,13 +3194,16 @@ export function PhysicsPaintStudio() {
   }, []);
   // 261229-fu7: Photo tips — install the per-tip photo colour source at the
   // press (the engine calls it once per emitted tip). Peek reads only: with the
-  // toggle off (or under Lift) the seam pushes null and does zero DOM work, so
-  // the default path stays byte-identical. Non-consuming — never preventDefault
-  // / stopPropagation / setPointerCapture. A photo-less frame installs a
-  // null-returning source so a raced stroke still records a valid base-pigment
-  // series (the greyed toggle is the prevention; live = replay).
+  // toggle off, a photo-less key, or under Lift the seam pushes null and does
+  // zero DOM work, so the default path stays byte-identical (no silent
+  // single-colour tips — the bag and the record drop with it). Non-consuming —
+  // never preventDefault / stopPropagation / setPointerCapture.
   const handleAquarellePhotoTipsPress = useCallback((_event: PointerEvent, _stack: HTMLElement): void => {
-    if (!aquarellePhotoTips.peek().enabled || aquarelleActiveTool.peek() === 'lift') {
+    if (
+      !aquarellePhotoTips.peek().enabled ||
+      !aquarellePhotoTipsAvailable.peek() ||
+      aquarelleActiveTool.peek() === 'lift'
+    ) {
       pushAquarellePhotoTipSource(null);
       return;
     }
@@ -8475,6 +8479,16 @@ export function PhysicsPaintStudio() {
     // panel re-renders to the new track's name/opacity/blend.
     const document = launchContext?.layerId ? getEfxPaintDocument(launchContext.layerId) : undefined;
     const activeTrack = document?.tracks.find((track) => track.id === document.activeTrackId);
+    // 261229-fu7: the ONE Photo tips availability read — echoed into the
+    // shared gate signal (guarded compare-then-write, the sanctioned
+    // render-body echo) so the live config, the record snapshot and the press
+    // seam all drop Photo tips to the neutral single-tip path when the key
+    // has no photo. aquarelleStrokesRevision.value is a memo dep, so
+    // adding/removing a photo re-resolves this factory and the echo follows.
+    const photoTipsPhotoAvailable = listPhotoObjectRows(currentFrame).length > 0;
+    if (aquarellePhotoTipsAvailable.peek() !== photoTipsPhotoAvailable) {
+      aquarellePhotoTipsAvailable.value = photoTipsPhotoAvailable;
+    }
     const commitTrackDisplay = (mutate: (layerId: string, trackId: string) => TrackMutationResult) => {
       const layerId = launchContext?.layerId;
       const trackId = layerId ? getEfxPaintDocument(layerId)?.activeTrackId : undefined;
@@ -8540,10 +8554,8 @@ export function PhysicsPaintStudio() {
     onSolidTuningChange: handleDocumentSolidTuningChange,
     onSolidTuningCommit: handleDocumentSolidTuningCommit,
     // 261229-fu7: a photo reference on the current key turns the Paint tab's
-    // Photo tips toggle on (the same gate as the Auto-color Photo source);
-    // aquarelleStrokesRevision.value is a memo dep so adding/removing a photo
-    // re-renders the slot.
-    photoTipsPhotoAvailable: listPhotoObjectRows(currentFrame).length > 0,
+    // Photo tips toggle on (the same gate as the Auto-color Photo source).
+    photoTipsPhotoAvailable,
     onColorChange: (color: string) => {
       handleManualColorChanged(color);
       paintStore.setForeground(color);

@@ -1813,6 +1813,11 @@ describe('quick 261229-fu7 — the Photo tips group', () => {
     expect(aquarellePhotoTips.value.enabled, 'click writes enabled').toBe(true);
     const flipped = switchWith(true);
     expect(flipped!.props['aria-checked'], 'ON after the click').toBe('true');
+    // 261229-fu7 review WR-01: a stale enabled state never reads checked on a
+    // photo-less key (the effective gate is enabled AND available).
+    const greyedWhileEnabled = switchWith(false);
+    expect(greyedWhileEnabled!.props['aria-checked'], 'enabled but no photo reads unchecked').toBe('false');
+    expect(greyedWhileEnabled!.props['disabled'], 'enabled but no photo stays disabled').toBe(true);
     (flipped!.props['onClick'] as () => void)();
     expect(aquarellePhotoTips.value.enabled, 'second click writes OFF').toBe(false);
   });

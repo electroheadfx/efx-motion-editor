@@ -29,6 +29,7 @@ import {
   aquarelleBrushResponseMemory,
   aquarelleParams,
   aquarellePhotoTips,
+  aquarellePhotoTipsAvailable,
   aquarelleSelectedTextureId,
   aquarelleSelectedTipId,
   aquarelleToolSessionMemory,
@@ -121,6 +122,9 @@ function findStrokeEntry(
 beforeEach(() => {
   resetAquarelleRecordState();
   aquarellePhotoTips.value = { ...DEFAULT_PHOTO_TIPS };
+  // 261229-fu7 review WR-01: the effective gate is enabled AND photo
+  // availability — the Studio echoes it from the key's photo rows.
+  aquarellePhotoTipsAvailable.value = true;
   aquarelleActiveTool.value = 'brush';
   aquarelleSelectedTextureId.value = null;
   aquarelleSelectedTipId.value = 'bristle-round';
@@ -209,6 +213,23 @@ describe('quick 261229-fu7 snapshot gate + payload', () => {
 
     setAquarellePhotoTips({ count: 7, spread: 0.25, sizeJitter: 0.9 });
     expect(recordedPhotoTips()).toEqual({ count: 7, spread: 0.25, sizeJitter: 0.9 });
+  });
+
+  it('records nothing on a photo-less key: availability false drops the bag despite a stale enabled toggle', () => {
+    // 261229-fu7 review WR-01 / SPEC §3 + acceptance row 7: no photo on the
+    // frame -> the bag is absent (the stroke records as a plain Medium
+    // stroke, never silent single-colour tips).
+    aquarelleSelectedTipId.value = 'bristle-round';
+    setAquarellePhotoTips({ enabled: true });
+    expect(recordedPhotoTips()).toEqual({ count: 5, spread: 0.5, sizeJitter: 0.4 });
+
+    aquarellePhotoTipsAvailable.value = false;
+    expect('photoTips' in snapshotAquarelleRecord()).toBe(false);
+    const payload = buildAquarelleStrokePayload() as unknown as Record<string, unknown>;
+    expect('photoTips' in payload).toBe(false);
+
+    aquarellePhotoTipsAvailable.value = true;
+    expect(recordedPhotoTips()).toEqual({ count: 5, spread: 0.5, sizeJitter: 0.4 });
   });
 
   it('records the same gate for all eight Medium surface responses', () => {

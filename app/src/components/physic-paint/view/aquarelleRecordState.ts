@@ -423,6 +423,16 @@ export const aquarellePhotoTips = signal<AquarellePhotoTipsState>({
 });
 
 /**
+ * 261229-fu7: whether the current key carries a photo object. Set by
+ * PhysicsPaintStudio's rightPanel memo from
+ * `listPhotoObjectRows(currentFrame).length > 0` (guarded echo). The
+ * EFFECTIVE Photo tips gate beside the toggle: without a photo the bag, the
+ * live brush binding and the tip source all drop to the neutral single-tip
+ * path — no silent single-colour tips (spec §3, acceptance row 7).
+ */
+export const aquarellePhotoTipsAvailable = signal(false);
+
+/**
  * The ONE Photo tips setter: count rounds and clamps to PHOTO_TIPS_COUNT_MIN..
  * PHOTO_TIPS_COUNT_MAX, spread / sizeJitter are finite-guarded and clamped
  * 0..1 (non-finite keeps the current value), `enabled` is a plain boolean.
@@ -1987,11 +1997,12 @@ export function snapshotAquarelleRecord(): {
       : undefined;
   // 261229-fu7: the Photo tips bag is recorded on the SAME gate as the
   // Pressure size (the eight Medium surface responses, never under Lift) plus
-  // the toggle — evaluated inside the snapshot so the record is the value the
-  // stroke is painted with.
+  // the toggle AND the key's photo availability — a photo-less key records
+  // the plain stroke (no silent single-colour tips, spec §3 / row 7).
   const photoTips =
     aquarelleActiveTool.value !== 'lift' &&
     isSurfaceBristleResponseId(selection.brushId) &&
+    aquarellePhotoTipsAvailable.value &&
     aquarellePhotoTips.value.enabled
       ? {
           count: aquarellePhotoTips.value.count,

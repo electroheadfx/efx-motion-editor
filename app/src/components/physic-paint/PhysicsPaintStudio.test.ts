@@ -10771,16 +10771,25 @@ describe('quick 261217-s2u — Studio photo placement wiring', () => {
 // stack's pointerdown capture (non-consuming); the rightPanel memo rebuilds
 // when the stroke revision moves so adding/removing a photo re-renders it.
 describe('quick 261229-fu7 — Photo tips wiring (source pins)', () => {
-  it('computes photoTipsPhotoAvailable from listPhotoObjectRows(currentFrame) inside the rightPanel memo', () => {
+  it('computes photoTipsPhotoAvailable from listPhotoObjectRows(currentFrame) inside the rightPanel memo and echoes it into the shared gate signal', () => {
     expect(
-      countOccurrences(studio, 'photoTipsPhotoAvailable: listPhotoObjectRows(currentFrame).length > 0,'),
+      countOccurrences(studio, 'const photoTipsPhotoAvailable = listPhotoObjectRows(currentFrame).length > 0;'),
     ).toBe(1);
     const memoStart = studio.indexOf('const rightPanel = rightPanelPropsMemo.resolve([');
     const memoEnd = studio.indexOf('const viewModel = usePhysicsPaintStudioViewModel', memoStart);
     expect(memoStart).toBeGreaterThan(-1);
     expect(memoEnd).toBeGreaterThan(memoStart);
     const memoBlock = studio.slice(memoStart, memoEnd);
-    expect(memoBlock).toContain('photoTipsPhotoAvailable: listPhotoObjectRows(currentFrame).length > 0,');
+    expect(memoBlock).toContain('const photoTipsPhotoAvailable = listPhotoObjectRows(currentFrame).length > 0;');
+    // 261229-fu7 review WR-01: the guarded compare-then-write echo (the
+    // sanctioned render-body echo) feeds the shared availability gate read by
+    // the live config, the record snapshot and the press seam.
+    expect(memoBlock).toContain('if (aquarellePhotoTipsAvailable.peek() !== photoTipsPhotoAvailable) {');
+    expect(memoBlock).toContain('aquarellePhotoTipsAvailable.value = photoTipsPhotoAvailable;');
+    expect(memoBlock).toContain('photoTipsPhotoAvailable,');
+    expect(
+      countOccurrences(studio, 'photoTipsPhotoAvailable: listPhotoObjectRows(currentFrame).length > 0,'),
+    ).toBe(0);
     // aquarelleStrokesRevision.value is a memo dep so adding/removing a photo
     // re-resolves the slot.
     const depsEnd = studio.indexOf('], () => {', memoStart);
@@ -10833,9 +10842,11 @@ describe('quick 261229-fu7 — Photo tips wiring (source pins)', () => {
     const handlerEnd = studio.indexOf('const handleToggleAquarelleSelect = useCallback(', handlerStart);
     expect(handlerEnd).toBeGreaterThan(handlerStart);
     const handler = studio.slice(handlerStart, handlerEnd);
-    expect(handler).toContain(
-      "if (!aquarellePhotoTips.peek().enabled || aquarelleActiveTool.peek() === 'lift') {",
-    );
+    // 261229-fu7 review WR-01: a photo-less key pushes the null source too —
+    // no silent single-colour tips (SPEC §3 / acceptance row 7).
+    expect(handler).toContain('!aquarellePhotoTips.peek().enabled ||');
+    expect(handler).toContain('!aquarellePhotoTipsAvailable.peek() ||');
+    expect(handler).toContain("aquarelleActiveTool.peek() === 'lift'");
     expect(handler).toContain('pushAquarellePhotoTipSource(null);');
     expect(handler).toContain('const { photoSourceSampler } = buildAquarellePickSource();');
     expect(handler).toContain('pushAquarellePhotoTipSource(photoSourceSampler ?? (() => null));');

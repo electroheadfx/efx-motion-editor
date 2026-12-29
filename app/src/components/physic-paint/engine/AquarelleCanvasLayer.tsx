@@ -64,6 +64,7 @@ import {
   aquarelleBrushForActiveTool,
   aquarelleParams,
   aquarellePhotoTips,
+  aquarellePhotoTipsAvailable,
   aquarelleSelectedTipId,
   aquarelleSolidTuning,
   aquarelleStrokeParams,
@@ -467,7 +468,9 @@ function applyLiveConfig(
     // 261229-fu7: Photo tips — the live brush binds the SAME bag the record
     // snapshot gates (the bridge gates to the 8 Medium surface responses and
     // normalises; enabled off → undefined keeps the default path identical).
-    photoTips: aquarellePhotoTips.value.enabled
+    // The availability gate mirrors the snapshot: a photo-less key binds no
+    // bag, so the engine takes the neutral single-tip path.
+    photoTips: aquarellePhotoTips.value.enabled && aquarellePhotoTipsAvailable.value
       ? {
         count: aquarellePhotoTips.value.count,
         spread: aquarellePhotoTips.value.spread,
@@ -1106,10 +1109,12 @@ export function AquarelleCanvasLayer(props: {
       strokeColorStops.push({ i: stopIndex, color: hex });
     });
     // 261229-fu7: Photo tips — the press seam pushes the photo sampler here;
-    // the wrapper flips v to the app sampler's y-down uv, records one strict
-    // lowercase #rrggbb per emitted tip in emission order (the fallback covers
-    // a null sample so replay reproduces the base-pigment tip), and returns
-    // hex (null keeps the engine's base pigment, never black).
+    // the wrapper flips v to the app sampler's y-down uv and records one
+    // strict lowercase #rrggbb per emitted tip in emission order. The
+    // recorded colour is returned to the engine too (the null-sample fallback
+    // included): live paints exactly the recorded series, so live = replay
+    // (a bare null would let the engine keep the running per-sample pigment —
+    // continuous Auto-color — while the replay feeds the recorded press base).
     const unregisterPhotoTipSourceSink = registerAquarellePhotoTipSourceSink((source) => {
       if (source === null) {
         engine.setTipColorSource(null);
@@ -1119,7 +1124,7 @@ export function AquarelleCanvasLayer(props: {
         const hex = source(u, 1 - v);
         const resolved = (hex ?? (strokeBaseColor ?? colorRef.current)).toLowerCase();
         strokeTipColors.push(resolved);
-        return hex;
+        return resolved;
       });
     });
     // F3: deposit grain follows the Studio paper (R2.3) — never the vendor
