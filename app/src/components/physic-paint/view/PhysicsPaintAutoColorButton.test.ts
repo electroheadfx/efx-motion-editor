@@ -11,6 +11,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { Image, ImagePlus, SprayCan } from 'lucide-preact';
 
 const prefsBridge = vi.hoisted(() => ({
   load: vi.fn(),
@@ -131,6 +132,14 @@ function tabByText(nodes: TestVNode[], label: string): TestVNode {
   return node!;
 }
 
+function leadingIcon(tab: TestVNode): TestVNode {
+  const children = tab.props?.children;
+  expect(Array.isArray(children), 'tab children are an icon + label array').toBe(true);
+  const first = (children as unknown[])[0] as TestVNode;
+  expect(typeof first === 'object' && first !== null, 'leading child is a vnode').toBe(true);
+  return first;
+}
+
 function tabPanels(nodes: TestVNode[]): TestVNode[] {
   return nodes.filter((node) => node.props?.role === 'tabpanel');
 }
@@ -249,6 +258,22 @@ describe('quick 261218-qrc PhysicsPaintAutoColorButton', () => {
     expect(String(sprayTab.props?.class)).toBe(
       'physics-paint-options-tab physics-paint-auto-color-tab',
     );
+    // 261229-orb: each tab leads with its 14 px aria-hidden mode icon.
+    const autoIcon = leadingIcon(autoTab);
+    expect(autoIcon.type).toBe(Image);
+    expect(autoIcon.props?.size).toBe(14);
+    expect(autoIcon.props?.color).toBe('#f59e0b');
+    expect(autoIcon.props?.['aria-hidden']).toBe('true');
+    const revealIcon = leadingIcon(revealTab);
+    expect(revealIcon.type).toBe(ImagePlus);
+    expect(revealIcon.props?.size).toBe(14);
+    expect(revealIcon.props?.color).toBe('#38bdf8');
+    expect(revealIcon.props?.['aria-hidden']).toBe('true');
+    const sprayIcon = leadingIcon(sprayTab);
+    expect(sprayIcon.type).toBe(SprayCan);
+    expect(sprayIcon.props?.size).toBe(14);
+    expect(sprayIcon.props?.color).toBe('#a78bfa');
+    expect(sprayIcon.props?.['aria-hidden']).toBe('true');
     // Reveal is OFF -> exactly one rendered panel: the Auto color options.
     const panels = tabPanels(nodes);
     expect(panels).toHaveLength(1);
@@ -460,7 +485,7 @@ describe('quick 261218-qrc PhysicsPaintAutoColorButton', () => {
     expect(menuRule).toContain('top: 50%');
     expect(menuRule).toContain('transform: translateY(-50%)');
     expect(menuRule).toContain('z-index: 80');
-    expect(menuRule).toContain('width: 184px');
+    expect(menuRule).toContain('width: 260px');
   });
 
   it('quick 261227-qi8: the trigger carries the is-photo-reveal cue and the reveal title while photo reveal is ON', () => {
@@ -838,6 +863,8 @@ describe('quick 261228-qv5 two-tab Auto-color dropdown + Photo opacity row', () 
     const tab = cssBlock('.physics-paint-auto-color-tabs .physics-paint-options-tab {');
     expect(tab).toContain('flex: 1 1 0');
     expect(tab).toContain('height: 28px');
+    expect(tab).toContain('gap: 3px');
+    expect(tab).toContain('padding: 0 2px');
     expect(tab).toContain('font-size: 11px');
     const active = cssBlock('.physics-paint-auto-color-tabs .physics-paint-options-tab.active {');
     expect(active).toContain('border-bottom-color: #181a1e !important');

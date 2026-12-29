@@ -23,10 +23,12 @@
 //  no longer turns Auto-color ON / clears the reveal (the Auto color tab and
 //  bare R do).
 //
-//  quick 261228-qv5: the dropdown is a tab strip (Auto color | Photo
-//  reveal) using the sidebar tab idiom scoped to the 184 px menu — one
-//  role=tablist row of role=tab buttons (aria-selected, .active), one
-//  rendered role=tabpanel body per tab. Selecting a tab activates its mode:
+//  quick 261228-qv5 + 261229-orb: the dropdown is a tab strip (Auto color |
+//  Photo reveal | Photo spray) using the sidebar tab idiom scoped to the
+//  260 px menu — one role=tablist row of role=tab buttons (aria-selected,
+//  .active), one rendered role=tabpanel body per tab. 261229-orb: each tab
+//  leads with its 14 px aria-hidden mode icon (Image #f59e0b / ImagePlus
+//  #38bdf8 / SprayCan #a78bfa). Selecting a tab activates its mode:
 //  Auto color -> `setAquarelleAutoColorEnabled(true)` + `persistAquarelleAutoColor()`;
 //  Photo reveal -> `setAquarellePhotoRevealEnabled(true)` only (session-only,
 //  never persists, the stored Auto-color state untouched). The menu stays open
@@ -50,7 +52,7 @@
 // ============================================================
 
 import { useEffect, useRef } from 'preact/hooks';
-import { Palette } from 'lucide-preact';
+import { Image, ImagePlus, Palette, SprayCan } from 'lucide-preact';
 import { isSurfaceBristleResponseId, PHOTO_TIPS_COUNT_MAX, PHOTO_TIPS_COUNT_MIN } from '@efxlab/efx-watercolor';
 import { SliderStepper } from '../../shared/SliderStepper';
 import {
@@ -195,6 +197,7 @@ export function PhysicsPaintAutoColorButton({
                 persistAquarelleAutoColor();
               }}
             >
+              <Image size={14} color="#f59e0b" aria-hidden="true" />
               Auto color
             </button>
             <button
@@ -205,6 +208,7 @@ export function PhysicsPaintAutoColorButton({
               disabled={disabled}
               onClick={() => setAquarellePhotoRevealEnabled(true)}
             >
+              <ImagePlus size={14} color="#38bdf8" aria-hidden="true" />
               Photo reveal
             </button>
             <button
@@ -215,6 +219,7 @@ export function PhysicsPaintAutoColorButton({
               disabled={sprayTabDisabled}
               onClick={() => setAquarellePhotoSprayEnabled(true)}
             >
+              <SprayCan size={14} color="#a78bfa" aria-hidden="true" />
               Photo spray
             </button>
           </div>

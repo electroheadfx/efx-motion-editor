@@ -11,7 +11,7 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { signal } from '@preact/signals';
-import { Image, ImagePlus, Pipette } from 'lucide-preact';
+import { Image, ImagePlus, SprayCan } from 'lucide-preact';
 
 const harness = vi.hoisted(() => ({
   pickerTarget: null as null | { value: unknown; peek: () => unknown },
@@ -50,6 +50,7 @@ import {
   setAquarelleAutoColorEnabled,
   setAquarelleAutoColorSource,
   setAquarellePhotoRevealEnabled,
+  setAquarellePhotoSprayEnabled,
 } from '../physic-paint/view/aquarelleAutoColor';
 
 interface TestVNode {
@@ -78,6 +79,7 @@ const FG_TITLE_CANVAS =
 const FG_TITLE_PHOTO =
   'Auto-color (photo) — click to open the mini color picker; pick a color to return to manual color';
 const FG_TITLE_REVEAL = 'Photo reveal — press R to return to paint';
+const FG_TITLE_SPRAY = 'Photo spray — press R to return to paint';
 const BG_TITLE =
   'Background color — click to open the mini color picker; press X to swap, D to reset';
 
@@ -126,6 +128,7 @@ beforeEach(() => {
   setAquarelleAutoColorEnabled(false);
   setAquarelleAutoColorSource('canvas');
   setAquarellePhotoRevealEnabled(false);
+  setAquarellePhotoSprayEnabled(false);
 });
 
 describe('quick 261228-fmr ForegroundBackgroundSwatch colour-source thumb', () => {
@@ -146,7 +149,7 @@ describe('quick 261228-fmr ForegroundBackgroundSwatch colour-source thumb', () =
     expect(fg.props?.onClick).toBeTypeOf('function');
   });
 
-  it('Auto-color canvas: Pipette #f59e0b on the #1f2937 chip with the canvas title', () => {
+  it('Auto-color canvas: Image #f59e0b on the #1f2937 chip with the canvas title', () => {
     setAquarelleAutoColorEnabled(true);
     const fg = fgButton(render());
     expect(fg.props?.['data-color-source']).toBe('canvas');
@@ -160,7 +163,7 @@ describe('quick 261228-fmr ForegroundBackgroundSwatch colour-source thumb', () =
     expect(style.border).toBe('2px solid #fff');
     expect(style.zIndex).toBe(2);
     const icon = iconOf(fg);
-    expect(icon?.type).toBe(Pipette);
+    expect(icon?.type).toBe(Image);
     expect(icon?.props?.size).toBe(16);
     expect(icon?.props?.color).toBe('#f59e0b');
     expect(icon?.props?.['aria-hidden']).toBe('true');
@@ -196,6 +199,39 @@ describe('quick 261228-fmr ForegroundBackgroundSwatch colour-source thumb', () =
     expect(fg.props?.title).toBe(FG_TITLE_REVEAL);
   });
 
+  it('Photo spray: SprayCan #a78bfa replaces the FG square with the spray title', () => {
+    setAquarellePhotoSprayEnabled(true);
+    const fg = fgButton(render());
+    expect(fg.props?.['data-color-source']).toBe('spray');
+    const style = fg.props?.style as Record<string, unknown>;
+    expect(style.backgroundColor).toBe('#1f2937');
+    expect(style.display).toBe('flex');
+    const icon = iconOf(fg);
+    expect(icon?.type).toBe(SprayCan);
+    expect(icon?.props?.size).toBe(16);
+    expect(icon?.props?.color).toBe('#a78bfa');
+    expect(icon?.props?.['aria-hidden']).toBe('true');
+    expect(fg.props?.title).toBe(FG_TITLE_SPRAY);
+  });
+
+  it('colour-source transitions: spray -> reveal -> manual -> spray -> manual -> canvas with Auto-color OFF', () => {
+    const sourceAfter = (step: () => void) => {
+      step();
+      return fgButton(render()).props?.['data-color-source'];
+    };
+    // Auto-color OFF, autoColorSource at its default canvas.
+    expect(sourceAfter(() => setAquarellePhotoSprayEnabled(true))).toBe('spray');
+    // Reveal wins over spray — the reveal setter clears spray on entry.
+    expect(sourceAfter(() => setAquarellePhotoRevealEnabled(true))).toBe('reveal');
+    // Reveal OFF leaves manual: the reveal setter never restores the cleared spray.
+    expect(sourceAfter(() => setAquarellePhotoRevealEnabled(false))).toBe('manual');
+    expect(sourceAfter(() => setAquarellePhotoSprayEnabled(true))).toBe('spray');
+    expect(sourceAfter(() => setAquarellePhotoSprayEnabled(false))).toBe('manual');
+    // Auto-color ON clears spray (the exclusive setter) -> canvas.
+    setAquarellePhotoSprayEnabled(true);
+    expect(sourceAfter(() => setAquarelleAutoColorEnabled(true))).toBe('canvas');
+  });
+
   it('precedence: Auto-color ON + reveal ON renders the reveal state and reveal OFF returns to the source', () => {
     setAquarelleAutoColorEnabled(true);
     setAquarelleAutoColorSource('photo');
@@ -221,11 +257,13 @@ describe('quick 261228-fmr ForegroundBackgroundSwatch colour-source thumb', () =
         setAquarelleAutoColorSource('photo');
       },
       () => setAquarellePhotoRevealEnabled(true),
+      () => setAquarellePhotoSprayEnabled(true),
     ];
     for (const setup of setups) {
       setAquarelleAutoColorEnabled(false);
       setAquarelleAutoColorSource('canvas');
       setAquarellePhotoRevealEnabled(false);
+      setAquarellePhotoSprayEnabled(false);
       setup();
       const bg = bgButton(render());
       const style = bg.props?.style as Record<string, unknown>;
