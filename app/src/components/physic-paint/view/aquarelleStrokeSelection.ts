@@ -1189,6 +1189,18 @@ export function cloneAquarelleStrokeForDuplicate(
   stroke: Readonly<AquarelleStroke>,
   timestamp: number,
 ): AquarelleStroke {
+  // 261229-fu7: the Photo tips pair is all-or-nothing — a duplicate keeps the
+  // bag + colours as fresh copies only when both are present, non-empty, and
+  // the stroke is not a lift; absent stays absent.
+  const photoTipsBag =
+    stroke.photoTips !== undefined &&
+    stroke.tipColors !== undefined &&
+    stroke.tipColors.length > 0 &&
+    stroke.tool !== 'lift'
+      ? { count: stroke.photoTips.count, spread: stroke.photoTips.spread, sizeJitter: stroke.photoTips.sizeJitter }
+      : undefined;
+  const tipColours =
+    photoTipsBag !== undefined && stroke.tipColors !== undefined ? [...stroke.tipColors] : undefined;
   return {
     tool: stroke.tool,
     color: stroke.color,
@@ -1250,6 +1262,10 @@ export function cloneAquarelleStrokeForDuplicate(
     // quick 261227-ikj: a duplicated auto-color continuous stroke keeps its
     // recorded colour stops as a fresh copy; absent stays absent.
     ...(stroke.colorStops !== undefined && stroke.colorStops.length > 0 ? { colorStops: stroke.colorStops.map((stop) => ({ i: stop.i, color: stop.color })) } : {}),
+    // 261229-fu7: the Photo tips pair follows the same conditional law —
+    // fresh copies, only when both halves are present; absent stays absent.
+    ...(photoTipsBag !== undefined ? { photoTips: photoTipsBag } : {}),
+    ...(tipColours !== undefined ? { tipColors: tipColours } : {}),
   };
 }
 

@@ -8,7 +8,7 @@ import type {
   AquarelleStrokePayload,
 } from '@efxlab/efx-watercolor/payload';
 import { AQUARELLE_TOOLS, isAquarelleDryEvent, isAquarellePhotoEvent } from '@efxlab/efx-watercolor/payload';
-import { buildBrushPackSnapshot, parseBrushPackSnapshot, SOLID_PRESSURE_SIZE_MAX, TIP_OFFSET_MAX, type AquarelleTip } from '@efxlab/efx-watercolor';
+import { buildBrushPackSnapshot, parseBrushPackSnapshot, PHOTO_TIPS_COUNT_MAX, PHOTO_TIPS_COUNT_MIN, PHOTO_TIPS_MAX_COLORS, SOLID_PRESSURE_SIZE_MAX, TIP_OFFSET_MAX, type AquarelleTip } from '@efxlab/efx-watercolor';
 import type { PhysicPaintRotoBackgroundMetadata } from '../../../types/physicPaint';
 import { isGrainScaleValue, isPaperEmbossValue } from '../../../efx-paint/document/efxPaintDocument';
 import { aquarelleUvToEnginePixel } from '../engine/aquarelleStrokeBridge';
@@ -633,6 +633,13 @@ function describeEngineRefusal(value: unknown): string {
   // quick 261227-ikj: the colour-stops present-rule — a non-empty array of
   // strictly ascending { i, color } stops; absent is valid.
   if (value.colorStops !== undefined && !isValidColorStops(value.colorStops)) return 'engine.colorStops';
+  // 261229-fu7: the Photo tips pair present-rule — photoTips must be a valid
+  // bag { count integer 2..8, spread/sizeJitter finite 0..1 }, tipColors a
+  // non-empty array of strict #rrggbb up to PHOTO_TIPS_MAX_COLORS, and the
+  // pair is present-iff; absent is valid.
+  if (value.photoTips !== undefined && !isValidPhotoTips(value.photoTips)) return 'engine.photoTips';
+  if (value.tipColors !== undefined && !isValidTipColors(value.tipColors)) return 'engine.tipColors';
+  if ((value.photoTips !== undefined) !== (value.tipColors !== undefined)) return 'engine.tipColors';
   return 'engine';
 }
 
@@ -786,6 +793,13 @@ function isEnginePayloadAquarelleStroke(value: unknown): value is AquarelleStrok
   // strictly ascending { i, color } stops. Duplicated deliberately: a saved
   // Roto script can reach this guard without ever calling the codec.
   if (value.colorStops !== undefined && !isValidColorStops(value.colorStops)) return false;
+  // 261229-fu7: the Photo tips pair rule, same as the payload codec's
+  // `isStrokeShape` — absent is valid, present must be a valid bag + colours
+  // with the pair present-iff. Duplicated deliberately: a saved Roto script
+  // can reach this guard without ever calling the codec.
+  if (value.photoTips !== undefined && !isValidPhotoTips(value.photoTips)) return false;
+  if (value.tipColors !== undefined && !isValidTipColors(value.tipColors)) return false;
+  if ((value.photoTips !== undefined) !== (value.tipColors !== undefined)) return false;
   return true;
 }
 
@@ -978,6 +992,29 @@ function isValidColorStops(value: unknown): boolean {
     if (typeof color !== 'string' || !COLOR_STOP_HEX.test(color)) return false;
     if (i <= previous) return false;
     previous = i;
+  }
+  return true;
+}
+// 261229-fu7: the Photo tips pair rules — photoTips is a record with a
+// safe-integer count in PHOTO_TIPS_COUNT_MIN..PHOTO_TIPS_COUNT_MAX and finite
+// spread / sizeJitter in 0..1; tipColors is a non-empty array of
+// 1..PHOTO_TIPS_MAX_COLORS strict #rrggbb strings. Mirrors the payload codec.
+function isValidPhotoTips(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  const count = value.count;
+  const spread = value.spread;
+  const sizeJitter = value.sizeJitter;
+  if (typeof count !== 'number' || !Number.isSafeInteger(count)) return false;
+  if (count < PHOTO_TIPS_COUNT_MIN || count > PHOTO_TIPS_COUNT_MAX) return false;
+  if (typeof spread !== 'number' || !Number.isFinite(spread) || spread < 0 || spread > 1) return false;
+  if (typeof sizeJitter !== 'number' || !Number.isFinite(sizeJitter) || sizeJitter < 0 || sizeJitter > 1) return false;
+  return true;
+}
+function isValidTipColors(value: unknown): boolean {
+  if (!Array.isArray(value)) return false;
+  if (value.length < 1 || value.length > PHOTO_TIPS_MAX_COLORS) return false;
+  for (const color of value) {
+    if (typeof color !== 'string' || !COLOR_STOP_HEX.test(color)) return false;
   }
   return true;
 }

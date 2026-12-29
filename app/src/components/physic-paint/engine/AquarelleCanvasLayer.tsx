@@ -63,6 +63,7 @@ import {
   aquarelleActiveTool,
   aquarelleBrushForActiveTool,
   aquarelleParams,
+  aquarellePhotoTips,
   aquarelleSelectedTipId,
   aquarelleSolidTuning,
   aquarelleStrokeParams,
@@ -79,6 +80,7 @@ import {
   onAquarelleDry,
   registerAquarelleColorStopSink,
   registerAquarelleLivePigmentSink,
+  registerAquarellePhotoTipSourceSink,
   snapshotAquarelleRecord,
 } from '../view/aquarelleRecordState';
 import { libraryRowFor } from '../../../stores/aquarelleBrushCatalog';
@@ -462,6 +464,16 @@ function applyLiveConfig(
     // engine reads a stroke's recorded value first, so already-painted strokes
     // keep their footprint and never need a re-bake.
     solidPressureSize: aquarelleSolidTuning.value.pressureSize,
+    // 261229-fu7: Photo tips — the live brush binds the SAME bag the record
+    // snapshot gates (the bridge gates to the 8 Medium surface responses and
+    // normalises; enabled off → undefined keeps the default path identical).
+    photoTips: aquarellePhotoTips.value.enabled
+      ? {
+        count: aquarellePhotoTips.value.count,
+        spread: aquarellePhotoTips.value.spread,
+        sizeJitter: aquarellePhotoTips.value.sizeJitter,
+      }
+      : undefined,
   }));
   // quick-261115-oh9: a pen's ERASER END lifts while the Brush tool — and its
   // textured brush — is bound. Bind the response's own untextured tip too, so
@@ -866,6 +878,9 @@ export function AquarelleCanvasLayer(props: {
     let pendingPressColor: string | null = null;
     let strokeBaseColor: string | null = null;
     let strokeColorStops: { i: number; color: string }[] = [];
+    // 261229-fu7: the per-tip photo colours recorded for the stroke in flight
+    // (one strict lowercase #rrggbb per emitted tip, in emission order).
+    let strokeTipColors: string[] = [];
 
     let engine: WatercolorEngine;
     try {
@@ -903,6 +918,9 @@ export function AquarelleCanvasLayer(props: {
             carrier.__samples = [];
             const stops = strokeColorStops;
             strokeColorStops = [];
+            const tipColors = strokeTipColors;
+            strokeTipColors = [];
+            engine.setTipColorSource(null);
             const baseColor = strokeBaseColor;
             strokeBaseColor = null;
             pendingPressColor = null;
@@ -977,6 +995,12 @@ export function AquarelleCanvasLayer(props: {
               // quick 261227-ikj: the recorded colour stops of an auto-color
               // continuous stroke — no stops → no key (byte-identical record).
               ...(stops.length > 0 ? { colorStops: stops } : {}),
+              // 261229-fu7: the recorded photo-tips pair — all-or-nothing, so
+              // photoTips is never written without tipColors and the codec /
+              // Roto present-iff rule can never refuse the record.
+              ...(snap.photoTips !== undefined && tipColors.length > 0
+                ? { photoTips: snap.photoTips, tipColors }
+                : {}),
               toolOverrides: { ...snap.toolOverrides },
               // Visible settle window (D-19, cap 600) — the SAME cap the live
               // sheet force-dries at and the bake replays.
@@ -1080,6 +1104,23 @@ export function AquarelleCanvasLayer(props: {
       if (currentColour === hex.toLowerCase()) return;
       if (strokeColorStops.length > 0 && strokeColorStops[strokeColorStops.length - 1]!.i === stopIndex) strokeColorStops.pop();
       strokeColorStops.push({ i: stopIndex, color: hex });
+    });
+    // 261229-fu7: Photo tips — the press seam pushes the photo sampler here;
+    // the wrapper flips v to the app sampler's y-down uv, records one strict
+    // lowercase #rrggbb per emitted tip in emission order (the fallback covers
+    // a null sample so replay reproduces the base-pigment tip), and returns
+    // hex (null keeps the engine's base pigment, never black).
+    const unregisterPhotoTipSourceSink = registerAquarellePhotoTipSourceSink((source) => {
+      if (source === null) {
+        engine.setTipColorSource(null);
+        return;
+      }
+      engine.setTipColorSource((u, v) => {
+        const hex = source(u, 1 - v);
+        const resolved = (hex ?? (strokeBaseColor ?? colorRef.current)).toLowerCase();
+        strokeTipColors.push(resolved);
+        return hex;
+      });
     });
     // F3: deposit grain follows the Studio paper (R2.3) — never the vendor
     // default. 261027 UAT round 9: the STRENGTH is half of that law; the bake
@@ -1695,6 +1736,7 @@ export function AquarelleCanvasLayer(props: {
       // AUTO-COLOR (261217-lze): drop the live-pigment sink with the engine.
       unregisterLivePigmentSink();
       unregisterColorStopSink();
+      unregisterPhotoTipSourceSink();
       // Unregister the flush seam: the engine is about to die, and a stale
       // closure accessing it would fail the save/close flush.
       onFlushCaptureReadyRef.current?.(null);

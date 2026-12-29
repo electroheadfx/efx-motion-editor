@@ -4665,6 +4665,18 @@ function aquarelleEventsFromScript(script: RotoPaintScript): AquarellePayloadEve
     const stored = stroke.mutationId !== undefined
       ? getRecordedAquarellePayload(stroke.mutationId)
       : undefined;
+    // 261229-fu7: the Photo tips pair is all-or-nothing — the fallback bake
+    // replays the bag + colours as fresh copies only when both are present,
+    // non-empty, and the stroke is not a lift; absent stays absent.
+    const photoTipsBag =
+      stored?.photoTips !== undefined &&
+      stored.tipColors !== undefined &&
+      stored.tipColors.length > 0 &&
+      stored.tool !== 'lift'
+        ? { count: stored.photoTips.count, spread: stored.photoTips.spread, sizeJitter: stored.photoTips.sizeJitter }
+        : undefined;
+    const tipColours =
+      photoTipsBag !== undefined && stored?.tipColors !== undefined ? [...stored.tipColors] : undefined;
     const raw: AquarelleStroke = {
       tool: stored?.tool ?? 'brush',
       color: stroke.color,
@@ -4705,6 +4717,10 @@ function aquarelleEventsFromScript(script: RotoPaintScript): AquarellePayloadEve
       // quick 261227-ikj: the recorded colour stops ride the same conditional
       // spread — the fallback bake replays the recorded colour segments.
       ...(stored?.colorStops !== undefined && stored.colorStops.length > 0 ? { colorStops: stored.colorStops.map((stop) => ({ i: stop.i, color: stop.color })) } : {}),
+      // 261229-fu7: the recorded Photo tips pair rides the same conditional
+      // spread — the fallback bake replays the per-tip colours.
+      ...(photoTipsBag !== undefined ? { photoTips: photoTipsBag } : {}),
+      ...(tipColours !== undefined ? { tipColors: tipColours } : {}),
       // 56-11: prefer the recorded aquarelle stroke's own points (the live
       // surface is the record source of truth). Fall back to the script's
       // points only when no aquarelle stroke was recorded for this id.

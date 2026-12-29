@@ -1054,6 +1054,159 @@ describe('colorStops on the script engine slot (quick 261227-ikj)', () => {
 });
 
 // ---------------------------------------------------------------------------
+// 261229-fu7: the Photo tips bag + its paired tipColors series on the script
+// engine slot. The pair is present-iff: photoTips is a { count, spread,
+// sizeJitter } bag with count integer 2..8 and spread/sizeJitter within 0..1;
+// tipColors is a non-empty list of at most 4096 strict #rrggbb strings — the
+// payload codec's rule duplicated deliberately, because a saved Roto script
+// can reach this guard without ever calling the codec.
+// ---------------------------------------------------------------------------
+
+describe('photoTips + tipColors on the script engine slot (261229-fu7)', () => {
+  const GOOD_TIPS = { count: 5, spread: 0.5, sizeJitter: 0.4 };
+  const GOOD_COLORS = ['#ff0000', '#0000ff'];
+
+  function tippedEvent(photoTips: unknown, tipColors: unknown): any {
+    const event = aquarelleStrokeEvent();
+    event.engine = {
+      ...event.engine,
+      ...(photoTips === undefined ? {} : { photoTips }),
+      ...(tipColors === undefined ? {} : { tipColors }),
+    };
+    return event;
+  }
+
+  function tamperPair(
+    good: any,
+    photoTips: unknown,
+    tipColors: unknown,
+  ): any {
+    const tampered = structuredClone(good);
+    delete tampered.strokes[0].engine.photoTips;
+    delete tampered.strokes[0].engine.tipColors;
+    if (photoTips !== undefined) tampered.strokes[0].engine.photoTips = photoTips;
+    if (tipColors !== undefined) tampered.strokes[0].engine.tipColors = tipColors;
+    return tampered;
+  }
+
+  it('accepts a valid pair and round-trips it', async () => {
+    const schema = await loadSchema();
+    const value = schema.serializeAquarelleRotoScript!(aquarelleInput({
+      events: [tippedEvent(GOOD_TIPS, GOOD_COLORS)],
+    }));
+    const parsed = schema.parseRotoScript!(value);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    const runtime = schema.persistedRotoScriptToRuntime!(parsed.document);
+    expect(runtime.aquarelleEvents![0].engine.photoTips).toEqual(GOOD_TIPS);
+    expect(runtime.aquarelleEvents![0].engine.tipColors).toEqual(GOOD_COLORS);
+    expect(schema.isPersistedRotoScriptAquarelleV1!(value)).toBe(true);
+    expect(schema.describePersistedRotoScriptRefusal!(value)).toBeNull();
+  });
+
+  it('absence still parses and stays absent', async () => {
+    const schema = await loadSchema();
+    const value = schema.serializeAquarelleRotoScript!(aquarelleInput({
+      events: [aquarelleStrokeEvent()],
+    }));
+    const parsed = schema.parseRotoScript!(value);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    const runtime = schema.persistedRotoScriptToRuntime!(parsed.document);
+    expect('photoTips' in runtime.aquarelleEvents![0].engine).toBe(false);
+    expect('tipColors' in runtime.aquarelleEvents![0].engine).toBe(false);
+  });
+
+  it('refuses one-sided pairs and invalid bags or colour lists at the parse boundary', async () => {
+    const schema = await loadSchema();
+    const good = schema.serializeAquarelleRotoScript!(aquarelleInput({
+      events: [tippedEvent(GOOD_TIPS, GOOD_COLORS)],
+    }));
+    const tooManyColors = Array.from({ length: 4097 }, () => '#ff0000');
+    const badCases: Array<{ label: string; photoTips?: unknown; tipColors?: unknown }> = [
+      { label: 'photoTips without tipColors', photoTips: GOOD_TIPS },
+      { label: 'tipColors without photoTips', tipColors: GOOD_COLORS },
+      { label: 'count 1', photoTips: { count: 1, spread: 0.5, sizeJitter: 0.4 } },
+      { label: 'count 9', photoTips: { count: 9, spread: 0.5, sizeJitter: 0.4 } },
+      { label: 'count 2.5', photoTips: { count: 2.5, spread: 0.5, sizeJitter: 0.4 } },
+      { label: 'spread NaN', photoTips: { count: 5, spread: Number.NaN, sizeJitter: 0.4 } },
+      { label: 'spread 1.1', photoTips: { count: 5, spread: 1.1, sizeJitter: 0.4 } },
+      { label: 'spread -0.1', photoTips: { count: 5, spread: -0.1, sizeJitter: 0.4 } },
+      { label: 'sizeJitter -0.1', photoTips: { count: 5, spread: 0.5, sizeJitter: -0.1 } },
+      { label: 'sizeJitter 1.1', photoTips: { count: 5, spread: 0.5, sizeJitter: 1.1 } },
+      { label: 'null bag', photoTips: null },
+      { label: 'array bag', photoTips: [] },
+      { label: 'empty tipColors', tipColors: [] },
+      { label: 'tipColors not an array', tipColors: '#ff0000' },
+      { label: 'malformed colour red', tipColors: ['red'] },
+      { label: 'malformed colour short hex', tipColors: ['#ff000'] },
+      { label: 'malformed colour non-hex', tipColors: ['#12345g'] },
+      { label: 'non-string colour', tipColors: [123] },
+      { label: '4097 colours', tipColors: tooManyColors },
+    ];
+    for (const bad of badCases) {
+      const tampered = tamperPair(good, bad.photoTips, bad.tipColors);
+      const parsed = schema.parseRotoScript!(tampered);
+      expect(parsed.ok, bad.label).toBe(false);
+      if (!parsed.ok) expect(parsed.refusal.code, bad.label).toBe('malformed-engine-payload');
+    }
+  });
+
+  it('refuses invalid pairs at the capture boundary and names the offending member', async () => {
+    const schema = await loadSchema();
+    const refused = schema.describePersistedRotoScriptRefusal!;
+    const good = schema.serializeAquarelleRotoScript!(aquarelleInput({
+      events: [tippedEvent(GOOD_TIPS, GOOD_COLORS)],
+    }));
+    const tooManyColors = Array.from({ length: 4097 }, () => '#ff0000');
+    const badCases: Array<{
+      label: string;
+      photoTips?: unknown;
+      tipColors?: unknown;
+      expected: string;
+    }> = [
+      {
+        label: 'count out of range',
+        photoTips: { count: 9, spread: 0.5, sizeJitter: 0.4 },
+        expected: 'stroke 0: engine.photoTips',
+      },
+      {
+        label: 'spread out of range',
+        photoTips: { count: 5, spread: 1.1, sizeJitter: 0.4 },
+        expected: 'stroke 0: engine.photoTips',
+      },
+      {
+        label: 'sizeJitter out of range',
+        photoTips: { count: 5, spread: 0.5, sizeJitter: -0.1 },
+        expected: 'stroke 0: engine.photoTips',
+      },
+      { label: 'bad colour', tipColors: ['red'], expected: 'stroke 0: engine.tipColors' },
+      { label: 'empty colours', tipColors: [], expected: 'stroke 0: engine.tipColors' },
+      {
+        label: '4097 colours',
+        tipColors: tooManyColors,
+        expected: 'stroke 0: engine.tipColors',
+      },
+      {
+        label: 'photoTips without tipColors',
+        photoTips: GOOD_TIPS,
+        expected: 'stroke 0: engine.tipColors',
+      },
+      {
+        label: 'tipColors without photoTips',
+        tipColors: GOOD_COLORS,
+        expected: 'stroke 0: engine.tipColors',
+      },
+    ];
+    for (const bad of badCases) {
+      const tampered = tamperPair(good, bad.photoTips, bad.tipColors);
+      expect(refused(tampered), bad.label).toBe(bad.expected);
+      expect(schema.isPersistedRotoScriptAquarelleV1!(tampered), bad.label).toBe(false);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
 // 63-08 / TIP-14: the inline script carrier. A script cannot point into
 // another project's package, so each custom tip travels with its mask inline
 // as a WebP data URL (D-14) — never an `asset` ref.

@@ -488,18 +488,19 @@ describe('studioScriptSnapshotCodec', () => {
       'version 3',
     ).toBe('watercolor');
 
-    // The CURRENT v16 body is not retired: the unpatched fixture decodes
-    // normally, and patching it to its own version 16 is a no-op.
+    // The CURRENT v17 body is not retired: the unpatched fixture decodes
+    // normally, and patching it to its own version 17 is a no-op.
     const current = decodeStudioScriptSnapshot(bytes, IDENTITY);
     expect(current.watercolorEvents).toHaveLength(2);
     expect(
-      decodeStudioScriptSnapshot(writeVersion(16), IDENTITY).watercolorEvents,
-      'version 16',
+      decodeStudioScriptSnapshot(writeVersion(17), IDENTITY).watercolorEvents,
+      'version 17',
     ).toHaveLength(2);
-    // The v15 predecessor is the photoFluid-less body: the v16 change appends
-    // one photoFluid presence byte per stroke BEFORE pointCount, so drop it
-    // from the inner body and relabel. v14 shares the same wire layout (its
-    // own change was tool code 5 only).
+    // The v15 predecessor is the photoFluid-less body: v16 appends one
+    // photoFluid presence byte per stroke BEFORE pointCount and v17 appends
+    // the photoTips pair presence byte right after it, so drop both from the
+    // inner body and relabel. v14 shares the same wire layout as v15 (its own
+    // change was tool code 5 only).
     const plainInner = encodeScriptTimelineBinary([fixtureStroke()]);
     const sizedStroke = fixtureStroke();
     sizedStroke.engine.solidPressureSize = 200;
@@ -515,8 +516,8 @@ describe('studioScriptSnapshotCodec', () => {
       plainInner.length,
     );
     // The engine block reads solidPressureSize (solidPresenceAt), then
-    // colorStops (+1) and photoFluid (+2); the fixture sets no colorStops and
-    // no photoFluid, so both presence bytes are 0.
+    // colorStops (+1), photoFluid (+2) and photoTips (+3); the fixture sets no
+    // colorStops, no photoFluid and no photoTips, so all presence bytes are 0.
     const innerBody = encodeScriptTimelineBinary(fixtureEvents());
     const photoFluidAt = solidPresenceAt + 2;
     const dropBytes = (source: Uint8Array, at: number, count: number, version: number): Uint8Array => {
@@ -529,9 +530,10 @@ describe('studioScriptSnapshotCodec', () => {
       return body;
     };
     const watercolorBodyOffset = sectionsOffset(bytes) + 4;
-    // v15 and the same-layout v14: drop the photoFluid presence byte alone.
+    // v15 and the same-layout v14: drop the photoFluid and photoTips presence
+    // bytes together.
     for (const version of [14, 15]) {
-      const body = dropBytes(innerBody, photoFluidAt, 1, version);
+      const body = dropBytes(innerBody, photoFluidAt, 2, version);
       expect(
         decodeStudioScriptSnapshot(replaceSectionBody(bytes, watercolorBodyOffset, body), IDENTITY)
           .watercolorEvents,
@@ -540,21 +542,21 @@ describe('studioScriptSnapshotCodec', () => {
     }
     // v7..v12 are still read (the older readable predecessors — the fixture
     // has no photo events). Their stroke bodies predate the v13
-    // solidPressureSize presence byte, the v14 colorStops presence byte AND
-    // the v16 photoFluid presence byte, so drop all three from the inner AQTL
-    // body before relabelling it.
+    // solidPressureSize presence byte, the v14 colorStops presence byte, the
+    // v16 photoFluid presence byte AND the v17 photoTips pair presence byte,
+    // so drop all four from the inner AQTL body before relabelling it.
     for (const version of [7, 8, 9, 10, 11, 12]) {
-      const body = dropBytes(innerBody, solidPresenceAt, 3, version);
+      const body = dropBytes(innerBody, solidPresenceAt, 4, version);
       expect(
         decodeStudioScriptSnapshot(replaceSectionBody(bytes, watercolorBodyOffset, body), IDENTITY)
           .watercolorEvents,
         `version ${version}`,
       ).toHaveLength(2);
     }
-    // A genuine v13 body (the v14 colorStops and v16 photoFluid presence bytes
-    // dropped) is still read.
+    // A genuine v13 body (the v14 colorStops, v16 photoFluid and v17 photoTips
+    // presence bytes dropped) is still read.
     {
-      const v13Body = dropBytes(innerBody, solidPresenceAt + 1, 2, 13);
+      const v13Body = dropBytes(innerBody, solidPresenceAt + 1, 3, 13);
       expect(
         decodeStudioScriptSnapshot(replaceSectionBody(bytes, watercolorBodyOffset, v13Body), IDENTITY)
           .watercolorEvents,
@@ -564,13 +566,13 @@ describe('studioScriptSnapshotCodec', () => {
 
     // WR-01: retirement is versions 1 and 2 ONLY. The inner codec raises
     // `unsupported-version` for every version it does not read (v1, v2 and
-    // anything above v16), so a wholesale mapping would mislabel a future body,
+    // anything above v17), so a wholesale mapping would mislabel a future body,
     // a pre-format body and a bit-flipped version word as a deliberate
     // retirement — and "predates the texture format" is factually backwards for
-    // a v16 body, while "the frame pixels are unchanged" steers the user away
+    // a v17 body, while "the frame pixels are unchanged" steers the user away
     // from genuine corruption.
     expect(codeOf(() => decodeStudioScriptSnapshot(writeVersion(0), IDENTITY))).toBe('watercolor');
-    // Reading the v16 body as an older READABLE version is corruption, not a
+    // Reading the v17 body as an older READABLE version is corruption, not a
     // retirement: v5/v6 stop before the v7 tipOffset marker, v12 stops before
     // the v13 solidPressureSize marker, and v13 stops before the v14
     // colorStops marker, so each misreads the point header.
@@ -578,7 +580,7 @@ describe('studioScriptSnapshotCodec', () => {
     expect(codeOf(() => decodeStudioScriptSnapshot(writeVersion(6), IDENTITY))).toBe('watercolor');
     expect(codeOf(() => decodeStudioScriptSnapshot(writeVersion(12), IDENTITY))).toBe('watercolor');
     expect(codeOf(() => decodeStudioScriptSnapshot(writeVersion(13), IDENTITY))).toBe('watercolor');
-    expect(codeOf(() => decodeStudioScriptSnapshot(writeVersion(17), IDENTITY))).toBe('watercolor');
+    expect(codeOf(() => decodeStudioScriptSnapshot(writeVersion(18), IDENTITY))).toBe('watercolor');
 
     // A genuinely corrupt body keeps the watercolor tag, and the container
     // retirement stays distinct from the body retirement.

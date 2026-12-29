@@ -9,7 +9,7 @@
 //  1. JSON baseline — JSON.stringify / JSON.parse, UTF-8.
 //     Exact and simple; repeats keys and writes decimal numbers.
 //
-//  2. AQTL v16 packed binary (61-05; textureId in 63-15; textureRotation in
+//  2. AQTL v17 packed binary (61-05; textureId in 63-15; textureRotation in
 //     quick 261116-inu; the hidden-stroke marker in quick 261130-rvr; the
 //     stroke-anchored tip marker in quick 261203-h8x; the photo placement
 //     event kind in quick 261217-s2u; the photo blend byte in quick
@@ -17,7 +17,8 @@
 //     grade (hue, contrast, exposure f64s) in 67-UAT-2; the photo saturation
 //     f64 in 67-UAT-2; the per-stroke solid Pressure size in
 //     pressure-size-rerender; the per-stroke colorStops in quick 261227-ikj;
-//     the per-stroke photoFluid marker in 2026-12-28 UAT round 4) —
+//     the per-stroke photoFluid marker in 2026-12-28 UAT round 4; the
+//     per-stroke photoTips + tipColors pair in quick 261229-fu7) —
 //     little-endian, 24-byte fixed header, packed stroke metadata, quantized
 //     point records, the vector path block, the texture axis, the
 //     visibility marker and the tip-law marker.
@@ -71,7 +72,12 @@
 //      colorStops presence + u16 count + per stop u32 i + u8 r, u8 g, u8 b
 //      when present (quick 261227-ikj; non-empty, strictly ascending i,
 //      lowercase-hex round-trip), then u8 photoFluid presence (2026-12-28
-//      UAT round 4; present must be `true`, absent means the flat reveal).
+//      UAT round 4; present must be `true`, absent means the flat reveal),
+//      then the photoTips pair marker (quick 261229-fu7; ONE presence byte
+//      for the pair — 1 = photoTips + tipColors present together, 0 =
+//      neither; absent writes one 0 byte and nothing else): u8 count, f64
+//      spread, f64 sizeJitter, u16 colour count, then per colour u8 r, u8 g,
+//      u8 b. A v16 body decodes with both fields absent.
 //      The AQTL body
 //      is the ONE hundredths boundary in the feature: `Math.round(degrees*100)`
 //      here, `value/100` on read; every JSON carrier stays in integer DEGREES.
@@ -125,6 +131,8 @@
 //      bumped the format to v14 and sits right after solidPressureSize. The
 //      fourteenth marker (the photoFluid presence byte, 2026-12-28 UAT
 //      round 4) bumped the format to v16 and sits right after colorStops.
+//      The fifteenth marker (the photoTips + tipColors pair, quick
+//      261229-fu7) bumped the format to v17 and sits right after photoFluid.
 //    Point record (16 bytes): u16 x, u16 y, u16 p, i16 tx, i16 ty,
 //      i16 tw, u32 tick.
 //
@@ -145,13 +153,17 @@
 //  BEFORE allocating or reading. Every failure is a typed
 //  ScriptTimelineCodecError — never a raw RangeError.
 //
-//  VERSION LAW: v16 is the ONE encoded version (2026-12-28 UAT round 4: the
+//  VERSION LAW: v17 is the ONE encoded version (quick 261229-fu7: the
+//  engine block appends the per-stroke photoTips + tipColors pair marker
+//  after `photoFluid`; vice versa v16 was 2026-12-28 UAT round 4: the
 //  engine block appends the per-stroke `engine.photoFluid` presence byte
-//  after `colorStops`; vice versa v15 was quick 261228-fmr: tool code 5 for
+//  after `colorStops`; v15 was quick 261228-fmr: tool code 5 for
 //  photoPrint, no wire-layout change — the body is v14's; v14 was quick
 //  261227-ikj: the engine block appends the per-stroke `colorStops` marker
-//  after solidPressureSize). The decoder reads v3..v16:
-//  v15 is the photo-fluid-less predecessor whose only wire difference is the
+//  after solidPressureSize). The decoder reads v3..v17:
+//  v16 is the photo-tips-less predecessor whose only wire difference is the
+//  absent `engine.photoTips` + `engine.tipColors` pair marker; v15 is the
+//  photo-fluid-less predecessor whose only wire difference is the
 //  absent `engine.photoFluid` presence byte; v14 is the tool-code-5-less
 //  predecessor whose only difference is the
 //  tool-code table (photoPrint code 5 never present — same wire layout);
@@ -179,7 +191,7 @@
 //  `engine.hidden` presence byte (quick 261130-rvr); v3 lacks both that byte
 //  and the `engine.textureRotation` presence byte (quick 261116-inu).
 //  Snapshots saved before those quicks still carry the older bodies. Reading
-//  v3..v15 is not a migration — the next save re-encodes as v16.
+//  v3..v16 is not a migration — the next save re-encodes as v17.
 //  Versions 1 and 2 remain refused with `unsupported-version`: they predate
 //  the texture format and have no reader (project law: no backward
 //  compatibility for retired payloads).
@@ -197,21 +209,31 @@ import type {
   AquarellePayloadEvent,
   AquarellePhotoBlendMode,
   AquarellePhotoEvent,
+  AquarellePhotoTips,
   AquarelleStrokePayload,
 } from '@efxlab/efx-watercolor/payload';
 import type { StudioPoint, StudioStroke } from '@efxlab/efx-paint-host/animation';
 // quick 261213-tpo (UAT follow-up): the ONE recorded tip-offset domain (u16).
 // pressure-size-rerender: the ONE recorded per-stroke Pressure size domain.
-import { SOLID_PRESSURE_SIZE_MAX, TIP_OFFSET_MAX } from '@efxlab/efx-watercolor';
+// quick 261229-fu7: the recorded photoTips bag domain and tipColors cap.
+import {
+  PHOTO_TIPS_COUNT_MAX,
+  PHOTO_TIPS_COUNT_MIN,
+  PHOTO_TIPS_MAX_COLORS,
+  SOLID_PRESSURE_SIZE_MAX,
+  TIP_OFFSET_MAX,
+} from '@efxlab/efx-watercolor';
 
 /** ASCII magic carried by every AQTL buffer. */
 export const SCRIPT_TIMELINE_BINARY_MAGIC = 'AQTL';
 
-/** The binary version this module always encodes (2026-12-28 UAT round 4: v16). */
-export const SCRIPT_TIMELINE_BINARY_VERSION = 16;
+/** The binary version this module always encodes (quick 261229-fu7: v17). */
+export const SCRIPT_TIMELINE_BINARY_VERSION = 17;
 
 /**
- * Versions this decoder reads. v15 differs from v16 by the absent per-stroke
+ * Versions this decoder reads. v16 differs from v17 by the absent per-stroke
+ * photoTips + tipColors pair marker (a v16 stroke has no `photoTips` /
+ * `tipColors` and stays absent), v15 differs from v16 by the absent per-stroke
  * `engine.photoFluid` presence byte (a v15 stroke has no `photoFluid` and
  * stays absent), v14 differs from v15 by the tool-code table
  * only (same wire layout — a v14 stroke never carries the photoPrint code 5),
@@ -230,9 +252,9 @@ export const SCRIPT_TIMELINE_BINARY_VERSION = 16;
  * 3), v6 by the absent tip-offset marker, v5 by the absent tip-anchored
  * presence byte too, v4 by the absent hidden presence byte and v3 by the
  * absent rotation byte as well, so version-aware branches read them; the
- * encoder still writes v16, upgrading the body on the next save.
+ * encoder still writes v17, upgrading the body on the next save.
  */
-const SCRIPT_TIMELINE_BINARY_READ_VERSIONS = new Set([3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
+const SCRIPT_TIMELINE_BINARY_READ_VERSIONS = new Set([3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]);
 
 /** Photo blend mode wire codes (v9+ trailing u8, before the v10 reliefDepth f64): 0 normal .. 4 add. */
 const PHOTO_BLEND_CODES: Record<AquarellePhotoBlendMode, number> = {
@@ -1096,6 +1118,64 @@ function encodeStroke(writer: BinaryWriter, stroke: StudioStroke<AquarelleStroke
     writer.u8(1);
   }
 
+  // 261229-fu7: the fifteenth marker — ONE u8 presence byte for the Photo
+  // tips pair (photoTips + tipColors are present-iff): 1 = both follow (u8
+  // count, f64 spread, f64 sizeJitter, u16 colour count, then per colour u8
+  // r, u8 g, u8 b), 0 = neither. The whole pair is validated fail-closed
+  // BEFORE any byte is written.
+  const photoTips = engine.photoTips;
+  const tipColors = engine.tipColors;
+  if (photoTips === undefined && tipColors === undefined) {
+    writer.u8(0);
+  } else if (photoTips === undefined || tipColors === undefined) {
+    fail('invalid-value', 'engine.photoTips and engine.tipColors must be present together');
+  } else {
+    if (photoTips === null || typeof photoTips !== 'object' || Array.isArray(photoTips)) {
+      fail('invalid-value', 'engine.photoTips must be a { count, spread, sizeJitter } record');
+    }
+    const count = photoTips.count;
+    const spread = photoTips.spread;
+    const sizeJitter = photoTips.sizeJitter;
+    if (
+      typeof count !== 'number' ||
+      !Number.isSafeInteger(count) ||
+      count < PHOTO_TIPS_COUNT_MIN ||
+      count > PHOTO_TIPS_COUNT_MAX
+    ) {
+      fail(
+        'invalid-value',
+        `engine.photoTips.count must be an integer in ${PHOTO_TIPS_COUNT_MIN}..${PHOTO_TIPS_COUNT_MAX}`,
+      );
+    }
+    if (typeof spread !== 'number' || !Number.isFinite(spread) || spread < 0 || spread > 1) {
+      fail('invalid-value', 'engine.photoTips.spread must be a finite number within 0..1');
+    }
+    if (typeof sizeJitter !== 'number' || !Number.isFinite(sizeJitter) || sizeJitter < 0 || sizeJitter > 1) {
+      fail('invalid-value', 'engine.photoTips.sizeJitter must be a finite number within 0..1');
+    }
+    if (!Array.isArray(tipColors) || tipColors.length < 1 || tipColors.length > PHOTO_TIPS_MAX_COLORS) {
+      fail(
+        'invalid-value',
+        `engine.tipColors must be a non-empty array of at most ${PHOTO_TIPS_MAX_COLORS} colours`,
+      );
+    }
+    for (const colour of tipColors) {
+      if (typeof colour !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(colour)) {
+        fail('invalid-value', 'engine.tipColors entries must be #rrggbb');
+      }
+    }
+    writer.u8(1);
+    writer.u8(count);
+    writer.f64(spread);
+    writer.f64(sizeJitter);
+    writer.u16(tipColors.length);
+    for (const colour of tipColors) {
+      writer.u8(parseInt(colour.slice(1, 3), 16));
+      writer.u8(parseInt(colour.slice(3, 5), 16));
+      writer.u8(parseInt(colour.slice(5, 7), 16));
+    }
+  }
+
   const pts = stroke.pts;
   if (!Array.isArray(pts)) fail('invalid-value', 'stroke.pts must be an array');
   writer.u32(assertUint(pts.length, 'stroke.pts length'));
@@ -1579,6 +1659,50 @@ function decodeStroke(reader: BinaryReader, version: number): {
     photoFluid = reader.presence('engine.photoFluid');
   }
 
+  // 261229-fu7: the Photo tips pair marker (v17+). v16 bodies predate the
+  // field — no presence byte; absence stays absent so a plain stroke never
+  // gains a `photoTips: undefined` residue. ONE presence byte covers the
+  // present-iff pair.
+  let photoTips: AquarellePhotoTips | undefined;
+  let tipColors: string[] | undefined;
+  if (version >= 17) {
+    const present = reader.presence('engine.photoTips');
+    if (present) {
+      const count = reader.u8();
+      const spread = reader.f64();
+      const sizeJitter = reader.f64();
+      if (
+        count < PHOTO_TIPS_COUNT_MIN ||
+        count > PHOTO_TIPS_COUNT_MAX ||
+        !Number.isFinite(spread) ||
+        spread < 0 ||
+        spread > 1 ||
+        !Number.isFinite(sizeJitter) ||
+        sizeJitter < 0 ||
+        sizeJitter > 1
+      ) {
+        fail('invalid-value', 'engine.photoTips out of range', reader.offset);
+      }
+      const colourCount = reader.u16();
+      if (colourCount < 1 || colourCount > PHOTO_TIPS_MAX_COLORS) {
+        fail('invalid-count', 'engine.tipColors count out of range', reader.offset);
+      }
+      if (colourCount * 3 > reader.remaining) {
+        fail('invalid-count', 'engine.tipColors exceeds the remaining body bytes', reader.offset);
+      }
+      tipColors = [];
+      for (let index = 0; index < colourCount; index += 1) {
+        const r = reader.u8();
+        const g = reader.u8();
+        const b = reader.u8();
+        tipColors.push(
+          `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`,
+        );
+      }
+      photoTips = { count, spread, sizeJitter };
+    }
+  }
+
   const pointCount = reader.u32();
   if (pointCount * POINT_RECORD_BYTE_LENGTH > reader.remaining) {
     fail('invalid-count', 'point count exceeds the remaining body bytes', reader.offset);
@@ -1613,6 +1737,8 @@ function decodeStroke(reader: BinaryReader, version: number): {
     ...(solidPressureSize !== undefined ? { solidPressureSize } : {}),
     ...(colorStops !== undefined ? { colorStops } : {}),
     ...(photoFluid ? { photoFluid: true as const } : {}),
+    ...(photoTips !== undefined ? { photoTips } : {}),
+    ...(tipColors !== undefined ? { tipColors } : {}),
   };
 
   return {

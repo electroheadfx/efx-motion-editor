@@ -185,6 +185,18 @@ export function aquarelleStrokeFromScriptEvent(
   destinationFrame: number,
 ): AquarelleStroke {
   const engine = event.engine;
+  // 261229-fu7: the Photo tips pair is all-or-nothing — a copied stroke keeps
+  // the bag + colours as fresh copies only when both are present, non-empty,
+  // and the stroke is not a lift; absent stays absent.
+  const photoTipsBag =
+    engine.photoTips !== undefined &&
+    engine.tipColors !== undefined &&
+    engine.tipColors.length > 0 &&
+    engine.tool !== 'lift'
+      ? { count: engine.photoTips.count, spread: engine.photoTips.spread, sizeJitter: engine.photoTips.sizeJitter }
+      : undefined;
+  const tipColours =
+    photoTipsBag !== undefined && engine.tipColors !== undefined ? [...engine.tipColors] : undefined;
   return {
     tool: engine.tool,
     color: engine.color,
@@ -242,6 +254,10 @@ export function aquarelleStrokeFromScriptEvent(
     // quick 261227-ikj: a copied auto-color continuous stroke keeps its
     // recorded colour stops as a fresh copy; absent stays absent.
     ...(engine.colorStops !== undefined && engine.colorStops.length > 0 ? { colorStops: engine.colorStops.map((stop) => ({ i: stop.i, color: stop.color })) } : {}),
+    // 261229-fu7: the Photo tips pair follows the same conditional law —
+    // fresh copies, only when both halves are present; absent stays absent.
+    ...(photoTipsBag !== undefined ? { photoTips: photoTipsBag } : {}),
+    ...(tipColours !== undefined ? { tipColors: tipColours } : {}),
   };
 }
 
