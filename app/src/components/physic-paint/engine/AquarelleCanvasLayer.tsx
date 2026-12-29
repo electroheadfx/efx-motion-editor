@@ -88,7 +88,7 @@ import { libraryRowFor } from '../../../stores/aquarelleBrushCatalog';
 import { physicPaintStore, physicPaintVersion } from '../../../stores/physicPaintStore';
 import { efxPaintVersion } from '../../../stores/efxPaintStore';
 import { aquarelleColorMode, aquarellePhotoRevealEnabled, aquarellePhotoRevealOpacity, aquarellePhotoSprayEnabled } from '../view/aquarelleAutoColor';
-import { applyPhotoRevealOpacity, resolvePhotoReferencePlacementAt } from '../view/aquarellePhotoSource';
+import { photoPrintBasePlacements, photoRevealFollowOpacityPercent, resolvePhotoReferencePlacementAt } from '../view/aquarellePhotoSource';
 import { createAquarellePhotoBaseRaster } from '../roto/physicsPaintPhotoPlacementBake';
 import { aquarelleSelectMode } from '../view/aquarelleStrokeSelection';
 import { aquarellePickerActive } from '../view/aquarelleColorPicker';
@@ -1353,7 +1353,13 @@ export function AquarelleCanvasLayer(props: {
         },
         { width, height },
       );
-      engine.setPhotoBase(builder(applyPhotoRevealOpacity(placements, photoOpacity)));
+      // 2026-12-29 (photo opacity = brush opacity): the print source is the
+      // FULL-opacity photo (no white matte) and the Photo opacity — the
+      // override, else the follow value the Photo opacity row shows — is the
+      // print alpha (setPhotoBase's second argument), so the print composites
+      // over the paint like a brush at that opacity.
+      const photoPercent = photoOpacity ?? photoRevealFollowOpacityPercent(reference, getRecordedAquarellePhotoEvents()) ?? 0;
+      engine.setPhotoBase(builder(photoPrintBasePlacements(placements)), photoPercent / 100);
     };
     syncPhotoBase();
 

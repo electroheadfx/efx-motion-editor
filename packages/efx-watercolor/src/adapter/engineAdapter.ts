@@ -405,8 +405,11 @@ export function createAquarelleEngineAdapter(
    * binds it at the placement's script position and clears it explicitly —
    * `resetSheet` does NOT clear it. Optional EXTENSION seam — the host
    * EngineAdapter interface is unchanged.
+   * 2026-12-29 (photo opacity = brush opacity): `opacity` (0..1, default 1)
+   * is the Photo opacity the print alpha carries (the raster is the
+   * full-opacity photo).
    */
-  setPhotoBase(source: HTMLCanvasElement | HTMLImageElement | null): void
+  setPhotoBase(source: HTMLCanvasElement | HTMLImageElement | null, opacity?: number): void
   /**
    * 64-24 (D-24): clock-only advance — adds `ms` to the virtual clock with NO
    * simulation tick and no render, so a bake can age one region of its sheet
@@ -832,9 +835,10 @@ export function createAquarelleEngineAdapter(
     // quick 261228-fmr: the photo-print source seam — the bake binds the
     // app-supplied photo base raster at the placement's script position.
     // Extension seam: the host EngineAdapter interface is unchanged.
-    setPhotoBase(source: HTMLCanvasElement | HTMLImageElement | null): void {
+    // 2026-12-29: forwards the Photo opacity the print alpha carries.
+    setPhotoBase(source: HTMLCanvasElement | HTMLImageElement | null, opacity?: number): void {
       if (disposed || !engine) return
-      engine.setPhotoBase(source)
+      engine.setPhotoBase(source, opacity)
     },
     // Phase 67 (PROJ-13): the GPU decal relief deposit seam — 67-06's bake
     // forwards the 67-04 placement raster before capture. Extension seam: the

@@ -1012,6 +1012,16 @@ export class WatercolorEngine {
    */
   private photoBaseTex: WebGLTexture | null = null;
   private photoBaseTarget: Target | null = null;
+  /**
+   * 2026-12-29 (photo opacity = brush opacity): the Photo opacity the print
+   * alpha carries — setPhotoBase's second argument, 0..1, default 1 (the
+   * shipped full print). The print source pair is the full-opacity photo
+   * (no white matte): this is the Medium print gather's uPrintOpacity and
+   * the watercolor photoInk / coverageDeposit photo alpha weight, so the
+   * print composites like a brush at that opacity:
+   * canvas <- canvas * (1 - o*a) + photo * (o*a).
+   */
+  private photoBaseOpacity = 1;
   private baseCanvasProg: Program | null = null;
   private bristleCarrierBase: Program | null = null;
   private fitPadding = FIT_PADDING;             // CSS px around the sheet when fitted
@@ -2768,14 +2778,19 @@ export class WatercolorEngine {
    * quick 261228-fmr: the frame's photo base (placement-only raster) for the
    * reveal stroke's photo-print law. Same texture upload as setUnderlay, no
    * basePickup flag: the print never reads the underlay channel.
+   * 2026-12-29 (photo opacity = brush opacity): `opacity` (0..1, default 1)
+   * is the Photo opacity the print alpha carries — the raster is the
+   * full-opacity photo (no white matte) and this scalar is the print's
+   * source-over weight (uPrintOpacity / the watercolor photo alpha).
    */
-  setPhotoBase(source: HTMLCanvasElement | HTMLImageElement | null): void {
+  setPhotoBase(source: HTMLCanvasElement | HTMLImageElement | null, opacity = 1): void {
     const { gl } = this;
     if (!source) {
       if (this.photoBaseTex === null) return;
       this.releasePhotoBasePair();
       gl.deleteTexture(this.photoBaseTex);
       this.photoBaseTex = null;
+      this.photoBaseOpacity = 1;
       this.redraw();
       return;
     }
@@ -2790,6 +2805,7 @@ export class WatercolorEngine {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     this.photoBaseTex = tex;
+    this.photoBaseOpacity = Number.isFinite(opacity) ? Math.min(1, Math.max(0, opacity)) : 1;
     this.convertPhotoBase();
     this.redraw();
   }
@@ -6050,25 +6066,29 @@ export class WatercolorEngine {
    * additive stamp. The per-dab alpha is the wash's own a = 1 − exp(−amount·m)
    * (amount = this dab's ink amount, m = the footprint mask), drawn in the
    * same two-draw shape coverageDeposit uses:
-   *   1) attenuate ink by (1 − a) via bodyCoverFS (uShape 1, uAmount 1,
+   *   1) attenuate ink by (1 − a) via bodyCoverFS (uShape 1, uAmount o,
    *      uDensity amount, blend ZERO / ONE_MINUS_SRC_COLOR), then
-   *   2) add the photo pair × a via coverDepositPhotoFS (uAmount 1,
+   *   2) add the photo pair × a via coverDepositPhotoFS (uAmount o,
    *      uDensity amount, blend ONE / ONE, uPrintA / uPrintB on units 14/15,
    *      sampled at vUv behind the presence gate).
    * Across overlapping dabs the accumulated alpha 1 − exp(−Σ amount·m) is
    * bounded at 1 — repeated passes converge to the photo colour and never
    * overshoot to black. No print factor on the watercolor path.
+   * 2026-12-29 (photo opacity = brush opacity): uAmount is the Photo opacity
+   * o (this.photoBaseOpacity) — the base pair is the full-opacity photo, so
+   * a = o · (1 − exp(−amount·m)) and a 33 % Photo opacity leaves the paint
+   * beneath at 67 %, exactly a brush at 33 % opacity.
    */
   private photoInk(x: number, y: number, r: number, angle: number, amount: number, grain: number, grainThr: number) {
     const { gl, g } = this;
     this.touch(this.stampRect(x, y, r, this.dw, this.dh, 1.5));
     const rect = this.stampRect(x, y, r, this.dw, this.dh, 2);
     // 1) attenuate the ink by (1 - a): bodyCoverFS at uShape 1 gives
-    // f = 1 * (1 - exp(-amount * m)) = the per-dab alpha a.
+    // f = o * (1 - exp(-amount * m)) = the per-dab alpha a.
     const c = this.programs.bodyCover;
     c.bind();
     this.bindFootprint(c, x, y, r, angle, 0, grain, grainThr);
-    gl.uniform1f(c.u.uAmount, 1);
+    gl.uniform1f(c.u.uAmount, this.photoBaseOpacity);
     gl.uniform1f(c.u.uDensity, amount);
     gl.uniform1f(c.u.uShape, 1);
     gl.enable(gl.BLEND);
@@ -6083,7 +6103,7 @@ export class WatercolorEngine {
     this.bindFootprint(d, x, y, r, angle, 0, grain, grainThr);
     gl.uniform1i(d.u.uPrintA!, g.bindTex(14, this.photoBaseTarget!.tex[0]!));
     gl.uniform1i(d.u.uPrintB!, g.bindTex(15, this.photoBaseTarget!.tex[1]!));
-    gl.uniform1f(d.u.uAmount, 1);
+    gl.uniform1f(d.u.uAmount, this.photoBaseOpacity);
     gl.uniform1f(d.u.uDensity, amount);
     gl.enable(gl.BLEND);
     gl.blendEquation(gl.FUNC_ADD);
@@ -6160,11 +6180,15 @@ export class WatercolorEngine {
     // Same active/undo/dirty bookkeeping as brushInk: this draw IS the deposit.
     this.touch(this.stampRect(x, y, r, this.dw, this.dh, 1.5));
     const rect = this.stampRect(x, y, r, this.dw, this.dh, 2);
+    // 2026-12-29 (photo opacity = brush opacity): a photo-print dab's coverage
+    // alpha carries the Photo opacity — the base pair is the full-opacity
+    // photo, so canvas <- canvas * (1 - o*a) + photo * (o*a), a brush at o.
+    const dabAmount = this.dabPhotoPrint && this.photoBaseTarget !== null ? amount * this.photoBaseOpacity : amount;
     // 1) mobile ink *= (1 - a) — all seven coefficients and S.
     const c = this.programs.bodyCover;
     c.bind();
     this.bindFootprint(c, x, y, r, angle, 0, grain, grainThr);
-    gl.uniform1f(c.u.uAmount, amount);
+    gl.uniform1f(c.u.uAmount, dabAmount);
     gl.uniform1f(c.u.uDensity, density);
     gl.uniform1f(c.u.uShape, 1);
     gl.enable(gl.BLEND);
@@ -6184,7 +6208,7 @@ export class WatercolorEngine {
     }
     gl.uniform4f(d.u.uColor0, coeffs[0]!, coeffs[1]!, coeffs[2]!, coeffs[3]!);
     gl.uniform4f(d.u.uColor1, coeffs[4]!, coeffs[5]!, coeffs[6]!, scatter);
-    gl.uniform1f(d.u.uAmount, amount);
+    gl.uniform1f(d.u.uAmount, dabAmount);
     gl.uniform1f(d.u.uDensity, density);
     gl.enable(gl.BLEND);
     gl.blendEquation(gl.FUNC_ADD);
@@ -6201,7 +6225,7 @@ export class WatercolorEngine {
     const m = this.programs.coverMask;
     m.bind();
     this.bindFootprint(m, x, y, r, angle, 0, grain, grainThr);
-    gl.uniform1f(m.u.uAmount, amount);
+    gl.uniform1f(m.u.uAmount, dabAmount);
     gl.uniform1f(m.u.uDensity, density);
     gl.enable(gl.BLEND);
     gl.blendEquation(gl.FUNC_ADD);
@@ -7010,7 +7034,13 @@ export class WatercolorEngine {
     // uPressure (pinned at 1 by Medium's pressureLink 0). Bound only on the
     // print-dab branch; programs that do not declare it ignore the null
     // location (the relief pass re-binds its own uEdgePress afterwards).
-    if (this.dabPhotoPrint) gl.uniform1f(p.u.uEdgePress!, this.dabPhotoPrintPress);
+    // 2026-12-29 (photo opacity = brush opacity): the print alpha also carries
+    // the Photo opacity (this.photoBaseOpacity) — the base pair is the
+    // full-opacity photo, so the print composites like a brush at that opacity.
+    if (this.dabPhotoPrint) {
+      gl.uniform1f(p.u.uEdgePress!, this.dabPhotoPrintPress);
+      gl.uniform1f(p.u.uPrintOpacity!, this.photoBaseOpacity);
+    }
     gl.uniform1f(p.u.uSmearPeriodPx!, BRISTLE_SMEAR_PERIOD_PX);
     gl.uniform1f(p.u.uSmearCap!, BRISTLE_SMEAR_CAP);
     // 261126 (edge-leg): the hash arm is the law that shipped; the stroke

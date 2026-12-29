@@ -442,7 +442,9 @@ describe('the film gate keeps ONE reconstruction (64-20 decision A)', () => {
     const deposit = DEPOSIT()
     const block = sliceBetween(deposit, 'const m = this.programs.coverMask;', 'g.draw(this.cover.read, rect);')
     expectContains(block, 'gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);')
-    expectContains(block, 'gl.uniform1f(m.u.uAmount, amount);')
+    // 2026-12-29 (photo opacity = brush opacity): the union alpha is dabAmount
+    // — the dab's amount times the Photo opacity on the photo-print arm.
+    expectContains(block, 'gl.uniform1f(m.u.uAmount, dabAmount);')
     expectContains(block, 'gl.uniform1f(m.u.uDensity, density);')
     // No film, no granulation: an ungated union draw reads only its own
     // footprint and the two paint amounts.

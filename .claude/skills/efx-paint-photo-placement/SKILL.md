@@ -1,6 +1,6 @@
 ---
 name: efx-paint-photo-placement
-description: EFX paint photo placement as a script event — the AquarellePhotoEvent payload event (kind 'photo', AQTL tag 3 / binary v12; fields blendMode, reliefDepth, colour grade), the Reference Paint handler (record placement → bake re-render, no purge), the look pipeline (stamp → colour grade → relief-shade fold shadeStampBytes with AO + presence mask → combine by coverage with blendMode), the bake photo compositor (engine dab law t_sheet x t_stamp^(1 - cover), captureCoverageFrame / combinePhotoByCoveragePixels), the commit law (plain coverage-composite — never the retired photo-under-sheet blend), per-key designation (DOCUMENT_PHOTO_DESIGNATION sentinel 0), the wireframe placeholder, delete → re-render. Keywords: photo placement, AquarellePhotoEvent, Reference Paint, photo under sheet, combinePhotoByCoveragePixels, captureCoverageFrame, reliefShade, shadeStampBytes, blendMode, reliefDepth, colour grade, applyReferenceColorGrade, AQTL v12, photoId, designation, zero-base floor, black photo holes, pow(0,0), photo reveal, photo reveal mode, aquarellePhotoRevealEnabled, hold to show photo, aquarellePhotoPeekHeld, PhysicsPaintPhotoPeekLayer, photo peek overlay, photoPrint, setPhotoBase, syncPhotoBase, resolvePhotoReferencePlacementAt, photoReferencePlacement, photoBaseReference, AquarellePhotoSourcePlacement, photoSourcePlacementSignature, printPress, uEdgePress, PRINT_PRESS_POW, PRINT_PRESS_FULL, layerStrokeActive, aEff, photoInk, photoFluid, watercolor fluid reveal, Cmd plain print, spray Cmd print, Medium print over paint, 280 px menu, AQTL v16, coverDepositPhotoFS, brushGroupOf, watercolor reveal, ForegroundBackgroundSwatch, ImagePlus, SprayCan, Image, full-opacity peek, photoRevealOpacity, applyPhotoRevealOpacity, photoRevealFollowOpacityPercent, photoBasePickupRaster, Photo opacity, three-tab dropdown, tablist, role=tab, role=tabpanel, Photo reveal tab. Detail: references/photo-placement.md (seams, files, tests, UAT). Load before touching photo placements in the script, the bake photo compositor, the colour-grade / relief look, the capture of a photo frame, or the photo-object UI. Auto-color: efx-paint-auto-color; cache → editor display: efx-paint-editor-composite.
+description: EFX paint photo placement as a script event — the AquarellePhotoEvent payload event (kind 'photo', AQTL tag 3 / binary v12; fields blendMode, reliefDepth, colour grade), the Reference Paint handler (record placement → bake re-render, no purge), the look pipeline (stamp → colour grade → relief-shade fold shadeStampBytes with AO + presence mask → combine by coverage with blendMode), the bake photo compositor (engine dab law t_sheet x t_stamp^(1 - cover), captureCoverageFrame / combinePhotoByCoveragePixels), the commit law (plain coverage-composite — never the retired photo-under-sheet blend), per-key designation (DOCUMENT_PHOTO_DESIGNATION sentinel 0), the wireframe placeholder, delete → re-render. Keywords: photo placement, AquarellePhotoEvent, Reference Paint, photo under sheet, combinePhotoByCoveragePixels, captureCoverageFrame, reliefShade, shadeStampBytes, blendMode, reliefDepth, colour grade, applyReferenceColorGrade, AQTL v12, photoId, designation, zero-base floor, black photo holes, pow(0,0), photo reveal, photo reveal mode, aquarellePhotoRevealEnabled, hold to show photo, aquarellePhotoPeekHeld, PhysicsPaintPhotoPeekLayer, photo peek overlay, photoPrint, setPhotoBase, syncPhotoBase, resolvePhotoReferencePlacementAt, photoReferencePlacement, photoBaseReference, AquarellePhotoSourcePlacement, photoSourcePlacementSignature, printPress, uEdgePress, PRINT_PRESS_POW, PRINT_PRESS_FULL, layerStrokeActive, aEff, photoInk, photoFluid, watercolor fluid reveal, Cmd plain print, spray Cmd print, Medium print over paint, 280 px menu, AQTL v16, coverDepositPhotoFS, brushGroupOf, watercolor reveal, ForegroundBackgroundSwatch, ImagePlus, SprayCan, Image, full-opacity peek, photoRevealOpacity, photoPrintBasePlacements, photoRevealFollowOpacityPercent, photoBasePickupRaster, photoBaseOpacity, uPrintOpacity, photo opacity = brush opacity, Photo opacity, three-tab dropdown, tablist, role=tab, role=tabpanel, Photo reveal tab. Detail: references/photo-placement.md (seams, files, tests, UAT). Load before touching photo placements in the script, the bake photo compositor, the colour-grade / relief look, the capture of a photo frame, or the photo-object UI. Auto-color: efx-paint-auto-color; cache → editor display: efx-paint-editor-composite.
 ---
 
 # EFX Paint — photo placement as a script event
@@ -193,9 +193,10 @@ preview). Decal relief depth / normal / AO / the shade fold:
   photo-print press WITHOUT Cmd latches `photoFluid` (Engine pointerdown:
   `!e.metaKey && tool === 'photoPrint' && brushGroupOf(this.brush) ===
   'watercolor'`). Cmd held at the press makes it a PLAIN print — photo pixels
-  without watercolor effects, transparency per the Photo opacity max value
-  and pen pressure (the existing plain-print law `printPress(uEdgePress)` +
-  `applyPhotoRevealOpacity`). The Medium group is always plain (Cmd = same as
+  without watercolor effects, transparency per the Photo opacity and pen
+  pressure (the plain-print law: the FULL-opacity photo source ×
+  `printPress(uEdgePress)` × `uPrintOpacity` = the Photo opacity — see the
+  2026-12-29 photo-opacity bullet). The Medium group is always plain (Cmd = same as
   normal), and Medium's Shift is the `smoothRelief` dig (Shift replaced Cmd
   for the relief dig). In `stamp` the `photoFluid` local
   (`s.photoFluid && this.dabPhotoPrint && brushGroupOf(b) === 'watercolor'`)
@@ -218,9 +219,10 @@ preview). Decal relief depth / normal / AO / the shade fold:
   photo pair (`ink ← ink·(1 − a) + photo·a` through the print gather), never
   the settled pool (`if (!this.dabPhotoPrint) g.draw(this.fixed, rect)`) and
   never the coverage channel (`if (!this.dabPhotoPrint)` around the
-  `bristleCover` write) — the print's ink multiplies the paint beneath at
-  Photo opacity (the live display's underlay branch `pow(tBase, 1 − cover)`
-  keeps the base share) instead of replacing it with the white-matted photo.
+  `bristleCover` write) — the print's ink multiplies the paint beneath
+  instead of replacing it with a white-matted photo (2026-12-29: the print
+  source is the FULL-opacity photo and the Photo opacity is the print alpha
+  `uPrintOpacity` — see the photo-opacity = brush-opacity bullet).
   Cmd held at the press on the Photo spray brush (`this.brush.photoTips !==
   undefined` — the bag is the spray-mode marker, Medium only) latches `tool =
   'photoPrint'` in Engine pointerdown — a PLAIN photo print at Photo opacity ×
@@ -252,43 +254,54 @@ preview). Decal relief depth / normal / AO / the shade fold:
   Photo opacity row + Default reset; Photo spray: the 261229-fu7 spray
   sliders — dabs, spread, size / rotation / opacity jitter). The old moi mode
   switch is gone (no `role="switch"`, no checkbox input).
-- **Photo reveal opacity override (quick 261228-qv5)** — the persisted
-  Auto-color pref `photoRevealOpacity` (`lib/paintPreferences.ts`: 0..100
-  integer percent or null = follow the compositing setup, the default;
+- **Photo opacity = brush opacity (quick 261228-qv5; 2026-12-29 law)** — the
+  persisted Auto-color pref `photoRevealOpacity` (`lib/paintPreferences.ts`:
+  0..100 integer percent or null = follow the compositing setup, the default;
   `normalizeAutoColorPhotoRevealOpacity` maps non-number / non-finite → null,
   else clamps 0..100 rounded); signal `aquarellePhotoRevealOpacity` +
   compare-then-write `setAquarellePhotoRevealOpacity`
   (`view/aquarelleAutoColor.ts`), hydrated by `hydrateAquarelleAutoColorOnce`
-  and persisted by `persistAquarelleAutoColor`. ONE shared pure rule
-  `applyPhotoRevealOpacity(placements, overridePercent)`
-  (`view/aquarellePhotoSource.ts`): null returns the placements array
-  identity (the shipped law byte-identical); set copies each placement with
-  `opacity = clamp(percent / 100, 0, 1)`, originals never mutated. It applies
-  to the reveal photo base ONLY: live `syncPhotoBase` (reads
-  `aquarellePhotoRevealOpacity.value`; the key embeds `(photoOpacity ??
-  'follow')` after height; `engine.setPhotoBase` receives
-  `builder(applyPhotoRevealOpacity(placements, photoOpacity))`) and every
-  bake path (`photoBaseRaster` wrapped with `applyPhotoRevealOpacity(placements,
-  aquarellePhotoRevealOpacity.peek())` read at build time — covers
-  `photoBaseReference`, Play, Apply and the recovery re-render). The
-  261227-e2b Blend-over-photo pickup keeps the compositing-opacity raster:
-  `aquarelleBake` option `photoBasePickupRaster`, when supplied, binds
-  `setUnderlay(pickup, false)` with the un-overridden raster while
-  `setPhotoBase` receives the overridden `photoBaseRaster` result (timed
-  `bindPhotoBase` + legacy bind); `photoBasePickupRaster` without
-  `photoBaseRaster` fails closed at both preconditions; absent option → the
-  shipped single-raster bind. NOT changed: ghost (`drawReferenceGhost`),
-  placement compositor/bake (`combinePhotoByCoveragePixels`), H peek
-  (`planPhotoPeekDraws`), the Photo Reference dialog Opacity slider, payload
-  / AQTL (stays v16); no per-stroke record of the override. The Photo reveal
-  tab hosts the Photo opacity row (`SliderStepper` label "Photo opacity",
-  ariaLabel "Photo reveal opacity override", 0..100 step 1 precision 0,
-  persists on commit) + the Default reset (returns to follow, persists,
-  disabled while following); while following the slider shows the Studio's
-  `photoRevealFollowOpacity` — `photoRevealFollowOpacityPercent`
-  (`view/aquarellePhotoSource.ts`): the resolved reference placement opacity
-  percent rounded first, else the last recorded placement percent rounded,
-  else null (shown as 0).
+  and persisted by `persistAquarelleAutoColor`. The Photo opacity is the
+  print's SOURCE-OVER WEIGHT — like the brush Opacity row — so the print
+  composites over the paint: `canvas ← canvas·(1 − o·a) + photo·(o·a)`
+  (`o` = the Photo opacity fraction, `a` = the print alpha). The print source
+  is therefore the FULL-opacity photo, never a white-matted one: ONE shared
+  pure mapping `photoPrintBasePlacements(placements)`
+  (`view/aquarellePhotoSource.ts`) copies every placement (reference OR
+  recorded) with `opacity = 1` (originals never mutated; the compositing
+  keeps its own opacity). Engine: `setPhotoBase(source, opacity = 1)` stores
+  the clamped Photo opacity (`photoBaseOpacity`) — the Medium print gather
+  binds it as `uPrintOpacity` (declared in `BRISTLE_PRINT_UNIFORMS`, a factor
+  in `PRINT_ALPHA`: `clamp(g.shape) * printPress(uEdgePress) * uPrintOpacity *
+  presence`) and the watercolor `photoInk` / `coverageDeposit` photo arm
+  weight `uAmount` by it (`a = o·(1 − exp(−amount·m))`; coverage
+  `dabAmount = amount * this.photoBaseOpacity`); `setPhotoBase(null)` resets
+  it to 1. Live `syncPhotoBase` (reads `aquarellePhotoRevealOpacity.value`;
+  the key embeds `(photoOpacity ?? 'follow')` after height) computes
+  `photoPercent = photoOpacity ?? photoRevealFollowOpacityPercent(reference,
+  getRecordedAquarellePhotoEvents()) ?? 0` and calls
+  `engine.setPhotoBase(builder(photoPrintBasePlacements(placements)),
+  photoPercent / 100)`. Every bake path builds the full-opacity raster
+  (`photoBaseRaster` → `photoBaseRasterBuilder(photoPrintBasePlacements(placements))`)
+  and supplies `photoBaseOpacity(placements)` = `(override ?? follow percent)
+  / 100` (read at build time — covers `photoBaseReference`, Play, Apply and
+  the recovery re-render); `aquarelleBake` forwards it as `setPhotoBase`'s
+  second argument at both bind sites; `photoBaseOpacity` without
+  `photoBaseRaster` fails closed. The 261227-e2b Blend-over-photo pickup
+  ALWAYS keeps the compositing-opacity raster through `photoBasePickupRaster`
+  (`setUnderlay(pickup, false)` with the un-overridden raster while
+  `setPhotoBase` gets the full-opacity print raster + opacity). NOT changed:
+  ghost (`drawReferenceGhost`), placement compositor/bake
+  (`combinePhotoByCoveragePixels`), H peek (`planPhotoPeekDraws`), the Photo
+  Reference dialog Opacity slider, payload / AQTL (stays v16); no per-stroke
+  record of the override. The Photo reveal tab hosts the Photo opacity row
+  (`SliderStepper` label "Photo opacity", ariaLabel "Photo reveal opacity
+  override", 0..100 step 1 precision 0, persists on commit) + the Default
+  reset (returns to follow, persists, disabled while following); while
+  following the slider shows the Studio's `photoRevealFollowOpacity` —
+  `photoRevealFollowOpacityPercent` (`view/aquarellePhotoSource.ts`): the
+  resolved reference placement opacity percent rounded first, else the last
+  recorded placement percent rounded, else null (shown as 0).
 - **Reveal photo source — the photo reference first (quick 261228-jgk)** —
   a `photoPrint` stroke's photo base is the document `photoReference` track
   first: `resolvePhotoReferencePlacementAt(layerId, frame, projectWidth)`

@@ -39,7 +39,7 @@ type UnderlaySeam = {
     source: HTMLCanvasElement | HTMLImageElement | null,
     basePickup?: boolean,
   ) => void
-  setPhotoBase?: (source: HTMLCanvasElement | HTMLImageElement | null) => void
+  setPhotoBase?: (source: HTMLCanvasElement | HTMLImageElement | null, opacity?: number) => void
 }
 
 function makeStroke(overrides: Partial<AquarelleStroke> = {}): StudioStroke<AquarelleStrokePayload> {
@@ -121,6 +121,7 @@ function withUnderlaySeam(
   timeline: string[],
   underlayCalls: UnderlayCall[],
   photoBaseCalls: unknown[] = [],
+  photoBaseOpacityCalls: unknown[] = [],
 ): void {
   ;(adapter as unknown as UnderlaySeam).setUnderlay = (source, basePickup) => {
     underlayCalls.push({ source, basePickup })
@@ -131,8 +132,9 @@ function withUnderlaySeam(
     const tag = source === SENTINEL ? 'sentinel' : 'other'
     timeline.push(`underlay:${tag}:${basePickup === false ? 'false' : 'true'}`)
   }
-  ;(adapter as unknown as UnderlaySeam).setPhotoBase = (source) => {
+  ;(adapter as unknown as UnderlaySeam).setPhotoBase = (source, opacity) => {
     photoBaseCalls.push(source)
+    photoBaseOpacityCalls.push(opacity)
     if (source === null) {
       timeline.push('photoBase:null')
       return
@@ -1074,6 +1076,79 @@ describe('aquarelleBake photoBasePickupRaster split (quick 261228-qv5)', () => {
       const message = String(result.cause instanceof Error ? result.cause.message : result.cause)
       expect(message, String(frameCount)).toContain('precondition')
       expect(message, String(frameCount)).toContain('photoBasePickupRaster needs the photoBaseRaster option')
+    }
+  })
+})
+
+describe('aquarelleBake photoBaseOpacity (2026-12-29 — photo opacity = brush opacity)', () => {
+  it('forwards the option value to setPhotoBase beside the raster on both paths', async () => {
+    for (const frameCount of [undefined, 1] as const) {
+      const { adapter, timeline, underlayCalls } = makeFakeAdapter()
+      const photoBaseCalls: unknown[] = []
+      const photoBaseOpacityCalls: unknown[] = []
+      withUnderlaySeam(adapter, timeline, underlayCalls, photoBaseCalls, photoBaseOpacityCalls)
+      const photo = makePhoto({ recordedOrder: 100 })
+      const stroke = makeStroke({ mutationId: 1, timestamp: frameCount === 1 ? 0 : 1000 })
+      const opacityCalls: Array<readonly AquarellePhotoSourcePlacement[]> = []
+      const bake = createAquarelleBake(adapter, {
+        encodeWebp: async () => new Uint8Array([1]),
+        width: 8,
+        height: 8,
+        ...(frameCount === undefined ? {} : { frameCount }),
+        photoBaseRaster: makeRasterSpy(SENTINEL).fn,
+        photoBaseOpacity: (placements) => {
+          opacityCalls.push(placements)
+          return 0.33
+        },
+      })
+      const result = await bake.bake([photo, stroke])
+      expect(result.ok, String(frameCount)).toBe(true)
+      expect(opacityCalls, String(frameCount)).toEqual([[photo]])
+      // The bake-start clear passes no opacity; the bind carries 0.33.
+      expect(photoBaseOpacityCalls, String(frameCount)).toEqual([undefined, 0.33])
+      expect(photoBaseCalls, String(frameCount)).toEqual([null, SENTINEL])
+    }
+  })
+
+  it('absent option forwards 1 (the shipped full print) at each bind', async () => {
+    for (const frameCount of [undefined, 1] as const) {
+      const { adapter, timeline, underlayCalls } = makeFakeAdapter()
+      const photoBaseCalls: unknown[] = []
+      const photoBaseOpacityCalls: unknown[] = []
+      withUnderlaySeam(adapter, timeline, underlayCalls, photoBaseCalls, photoBaseOpacityCalls)
+      const photo = makePhoto({ recordedOrder: 100 })
+      const stroke = makeStroke({ mutationId: 1, timestamp: frameCount === 1 ? 0 : 1000 })
+      const bake = createAquarelleBake(adapter, {
+        encodeWebp: async () => new Uint8Array([1]),
+        width: 8,
+        height: 8,
+        ...(frameCount === undefined ? {} : { frameCount }),
+        photoBaseRaster: makeRasterSpy(SENTINEL).fn,
+      })
+      const result = await bake.bake([photo, stroke])
+      expect(result.ok, String(frameCount)).toBe(true)
+      expect(photoBaseOpacityCalls, String(frameCount)).toEqual([undefined, 1])
+    }
+  })
+
+  it('photoBaseOpacity without photoBaseRaster fails closed on both paths', async () => {
+    for (const frameCount of [undefined, 1] as const) {
+      const { adapter, timeline, underlayCalls } = makeFakeAdapter()
+      withUnderlaySeam(adapter, timeline, underlayCalls)
+      const bake = createAquarelleBake(adapter, {
+        encodeWebp: async () => new Uint8Array([1]),
+        width: 8,
+        height: 8,
+        ...(frameCount === undefined ? {} : { frameCount }),
+        photoBaseOpacity: () => 0.33,
+      })
+      const result = await bake.bake([makePhoto({ recordedOrder: 100 }), makeStroke({ mutationId: 1, timestamp: 1000 })])
+      expect(result.ok, String(frameCount)).toBe(false)
+      if (result.ok) continue
+      expect(result.reason, String(frameCount)).toBe('failed')
+      const message = String(result.cause instanceof Error ? result.cause.message : result.cause)
+      expect(message, String(frameCount)).toContain('precondition')
+      expect(message, String(frameCount)).toContain('photoBaseOpacity needs the photoBaseRaster option')
     }
   })
 })

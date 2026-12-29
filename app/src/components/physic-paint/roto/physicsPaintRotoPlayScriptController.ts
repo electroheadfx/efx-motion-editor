@@ -41,7 +41,7 @@ import type { AquarelleStrokePayload } from '@efxlab/efx-watercolor/payload';
 import { copyPhotoTips, isAquarelleDryEvent, toStudioStroke, type AquarelleDryEvent, type AquarellePayloadEvent, type AquarellePhotoEvent, type AquarellePhotoSourcePlacement, type AquarelleStroke } from '@efxlab/efx-watercolor/payload';
 import { getRecordedAquarelleDryEvents, getRecordedAquarellePayload, getRecordedAquarellePhotoEvents, getRecordedAquarelleStroke, isAquarelleStrokeDeleted } from '../view/aquarelleRecordState';
 import { aquarellePhotoRevealOpacity } from '../view/aquarelleAutoColor';
-import { applyPhotoRevealOpacity, resolvePhotoReferencePlacementAt } from '../view/aquarellePhotoSource';
+import { photoPrintBasePlacements, photoRevealFollowOpacityPercent, resolvePhotoReferencePlacementAt } from '../view/aquarellePhotoSource';
 import { DEFAULT_PHYSICS_PAINT_CANVAS_WIDTH } from '../engine/physicsPaintCanvasSizing';
 import {
   createAquarelleBake as defaultCreateAquarelleBake,
@@ -2738,12 +2738,19 @@ export function createRotoPlayScriptController(ports: RotoPlayScriptControllerPo
     // output frame it actually started each stroke on. Nothing below re-derives
     // a schedule.
     let anchors: readonly AquarelleStrokeFrameAnchor[] = [];
-    // quick 261228-qv5: the reveal photo base takes the paint-only opacity
-    // override (read at build time); the 261227-e2b Blend pickup keeps the
-    // compositing-opacity raster through photoBasePickupRaster.
+    // 2026-12-29 (photo opacity = brush opacity): the print source is the
+    // FULL-opacity photo; the Photo opacity — the override (read at build
+    // time), else the placement's own follow value — rides setPhotoBase's
+    // opacity argument alongside the raster. The 261227-e2b Blend pickup
+    // keeps the compositing-opacity raster through photoBasePickupRaster.
     const photoBaseRasterBuilder = createAquarellePhotoBaseRaster({ resolveImage: resolvePhotoImage }, size);
     const photoBaseRaster = (placements: readonly AquarellePhotoSourcePlacement[]) =>
-      photoBaseRasterBuilder(applyPhotoRevealOpacity(placements, aquarellePhotoRevealOpacity.peek()));
+      photoBaseRasterBuilder(photoPrintBasePlacements(placements));
+    const photoBaseOpacity = (placements: readonly AquarellePhotoSourcePlacement[]) => {
+      const override = aquarellePhotoRevealOpacity.peek();
+      const percent = override ?? photoRevealFollowOpacityPercent(null, placements) ?? 0;
+      return percent / 100;
+    };
     const bake = createBake(adapter, {
       width: size.width,
       height: size.height,
@@ -2757,7 +2764,8 @@ export function createRotoPlayScriptController(ports: RotoPlayScriptControllerPo
       // quick 261227-e2b: the photo base raster binds through the adapter's
       // setUnderlay seam at the placement's script position.
       photoBaseRaster,
-      ...(aquarellePhotoRevealOpacity.peek() !== null ? { photoBasePickupRaster: (placements: readonly AquarellePhotoSourcePlacement[]) => photoBaseRasterBuilder(placements) } : {}),
+      photoBaseOpacity,
+      photoBasePickupRaster: (placements: readonly AquarellePhotoSourcePlacement[]) => photoBaseRasterBuilder(placements),
       ...(photoBaseReference ? { photoBaseReference } : {}),
       depositPhotoRelief: createDecalReliefDepositSeam(adapter, size, imageStore.decalSets.value),
       // 261018 progressive Play: emit `count` frames with stroke growth across
@@ -4396,12 +4404,19 @@ export async function bakeAquarelleEventsToFrame(input: {
     const bytes = physicPaintStore.getReferenceSourceBytes(sourceRef);
     return bytes ? physicPaintStore.getDecodedImage(bytes) : null;
   };
-  // quick 261228-qv5: the reveal photo base takes the paint-only opacity
-  // override (read at build time); the 261227-e2b Blend pickup keeps the
-  // compositing-opacity raster through photoBasePickupRaster.
+  // 2026-12-29 (photo opacity = brush opacity): the print source is the
+  // FULL-opacity photo; the Photo opacity — the override (read at build
+  // time), else the placement's own follow value — rides setPhotoBase's
+  // opacity argument alongside the raster. The 261227-e2b Blend pickup keeps
+  // the compositing-opacity raster through photoBasePickupRaster.
   const photoBaseRasterBuilder = createAquarellePhotoBaseRaster({ resolveImage: resolvePhotoImage }, input.size);
   const photoBaseRaster = (placements: readonly AquarellePhotoSourcePlacement[]) =>
-    photoBaseRasterBuilder(applyPhotoRevealOpacity(placements, aquarellePhotoRevealOpacity.peek()));
+    photoBaseRasterBuilder(photoPrintBasePlacements(placements));
+  const photoBaseOpacity = (placements: readonly AquarellePhotoSourcePlacement[]) => {
+    const override = aquarellePhotoRevealOpacity.peek();
+    const percent = override ?? photoRevealFollowOpacityPercent(null, placements) ?? 0;
+    return percent / 100;
+  };
   const bake = defaultCreateAquarelleBake(adapter, {
     width: input.size.width,
     height: input.size.height,
@@ -4415,7 +4430,8 @@ export async function bakeAquarelleEventsToFrame(input: {
     // quick 261227-e2b: the photo base raster binds through the adapter's
     // setUnderlay seam at the placement's script position.
     photoBaseRaster,
-    ...(aquarellePhotoRevealOpacity.peek() !== null ? { photoBasePickupRaster: (placements: readonly AquarellePhotoSourcePlacement[]) => photoBaseRasterBuilder(placements) } : {}),
+    photoBaseOpacity,
+    photoBasePickupRaster: (placements: readonly AquarellePhotoSourcePlacement[]) => photoBaseRasterBuilder(placements),
     ...(input.photoBaseReference ? { photoBaseReference: input.photoBaseReference } : {}),
     depositPhotoRelief: createDecalReliefDepositSeam(adapter, input.size, imageStore.decalSets.value),
     // 261019: Apply is Play's end frame. The single-frame timed bake replays

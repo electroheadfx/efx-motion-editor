@@ -20,12 +20,13 @@
 //  shipped recorded-placement law stands.
 //
 //  quick 261228-qv5 — the paint-only photo-reveal opacity override:
-//  `applyPhotoRevealOpacity` maps the reveal photo-base placements'
-//  opacity (reference AND recorded) to the override percent; the
-//  compositing keeps its own opacity (ghost, placement compositor/bake,
-//  H peek, Photo Reference dialog Opacity stay untouched).
-//  `photoRevealFollowOpacityPercent` resolves the compositing value the
-//  Photo opacity row shows while following.
+//  the override percent (else the follow value) is the print alpha the
+//  engine carries (2026-12-29, photo opacity = brush opacity): the print
+//  source placements are the FULL-opacity photo (`photoPrintBasePlacements`,
+//  no white matte); the compositing keeps its own opacity (ghost,
+//  placement compositor/bake, H peek, Photo Reference dialog Opacity stay
+//  untouched). `photoRevealFollowOpacityPercent` resolves the compositing
+//  value the Photo opacity row shows while following.
 // ============================================================
 
 import type { AquarellePhotoSourcePlacement } from '@efxlab/efx-watercolor/payload';
@@ -85,19 +86,17 @@ export function resolvePhotoReferencePlacementAt(
 }
 
 /**
- * quick 261228-qv5 — the ONE shared pure override rule for the reveal
- * photo base. `null` returns the placements unchanged (the same array, so
- * the shipped law stays byte-identical); a set value copies every
- * placement (reference or recorded) with opacity = clamp(override / 100,
- * 0, 1), all other fields preserved, originals never mutated.
+ * 2026-12-29 (photo opacity = brush opacity) — the print source placements:
+ * the FULL-opacity photo (opacity 1, no white matte) for every placement fed
+ * to the reveal photo-base raster. The Photo opacity no longer rides the
+ * placement opacity; it is the print alpha (`setPhotoBase`'s second
+ * argument), so the print composites like a brush at that opacity. Copies
+ * each placement, originals never mutated.
  */
-export function applyPhotoRevealOpacity(
+export function photoPrintBasePlacements(
   placements: readonly AquarellePhotoSourcePlacement[],
-  overridePercent: number | null,
 ): readonly AquarellePhotoSourcePlacement[] {
-  if (overridePercent === null) return placements;
-  const opacity = Math.min(1, Math.max(0, overridePercent / 100));
-  return placements.map((placement) => ({ ...placement, opacity }));
+  return placements.map((placement) => ({ ...placement, opacity: 1 }));
 }
 
 /**

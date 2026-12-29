@@ -806,12 +806,17 @@ describe('quick 261228-fmr live photo base (syncPhotoBase)', () => {
     expectSync('createAquarellePhotoBaseRaster(');
     expectSync('const bytes = physicPaintStore.getReferenceSourceBytes(sourceRef);');
     expectSync('return bytes ? physicPaintStore.getDecodedImage(bytes) : null;');
-    // quick 261228-qv5: the override is read in the tick, embedded in the key
-    // after height (a row change rebinds on the next tick) and applied to the
-    // placements fed to the builder.
+    // quick 261228-qv5: the override is read in the tick and embedded in the
+    // key after height (a row change rebinds on the next tick).
     expectSync('const photoOpacity = aquarellePhotoRevealOpacity.value;');
     expectSync("(photoOpacity ?? 'follow')");
-    expectSync('engine.setPhotoBase(builder(applyPhotoRevealOpacity(placements, photoOpacity)));');
+    // 2026-12-29 (photo opacity = brush opacity): the print source is the
+    // FULL-opacity photo (photoPrintBasePlacements — no white matte) and the
+    // Photo opacity — the override, else the follow value the row shows — is
+    // the print alpha (setPhotoBase's second argument).
+    expectSync('const photoPercent = photoOpacity ?? photoRevealFollowOpacityPercent(reference, getRecordedAquarellePhotoEvents()) ?? 0;');
+    expectSync('engine.setPhotoBase(builder(photoPrintBasePlacements(placements)), photoPercent / 100);');
+    expect(sync.includes('applyPhotoRevealOpacity'), 'the opaque-matte mapping is retired').toBe(false);
     const heightAt = sync.indexOf('height');
     const overrideAt = sync.indexOf('(photoOpacity');
     expect(heightAt).toBeGreaterThan(-1);

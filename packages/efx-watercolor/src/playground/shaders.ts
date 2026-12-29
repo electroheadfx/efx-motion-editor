@@ -2259,6 +2259,7 @@ export const BRISTLE_GATHER_SURFACE_OFFSET_CORNER = bristleGatherSource(true, tr
 export const BRISTLE_PRINT_UNIFORMS = `uniform sampler2D uPrintA;
 uniform sampler2D uPrintB;
 uniform float uEdgePress;
+uniform float uPrintOpacity;
 const float PRINT_PRESS_POW = ${glslFloat(PRINT_PRESS_POW)};
 const float PRINT_PRESS_FULL = ${glslFloat(PRINT_PRESS_FULL)};
 float printPress(float p){
@@ -4580,8 +4581,13 @@ export const bristleMarkerSurfaceOffsetCornerFS = bristleMarkerFS.replace(
 // adds the four marker variants (photoPrintMarker — gather swap only, the
 // marker body byte-identical) so the layer fallback arm's Q2b law channel is
 // honest for a print stroke.
+// 2026-12-29 (photo opacity = brush opacity): the print alpha carries the
+// Photo opacity `uPrintOpacity` (Engine.setPhotoBase's second argument). The
+// print source pair is the full-opacity photo — no white matte — and the
+// Photo opacity is the print's source-over weight, exactly a brush Opacity:
+// canvas <- canvas * (1 - o*a) + photo * (o*a). 1 keeps the shipped full print.
 const PRINT_ALPHA =
-  'float a = clamp(g.shape, 0.0, 1.0) * printPress(uEdgePress) * step(1.0 / 255.0, texture(uPrintB, vUv).a);';
+  'float a = clamp(g.shape, 0.0, 1.0) * printPress(uEdgePress) * uPrintOpacity * step(1.0 / 255.0, texture(uPrintB, vUv).a);';
 const SHIPPED_ALPHA = 'float a = clamp(g.coverage, 0.0, 1.0);';
 const SHIPPED_COLOR = 'vec4 cA = g.cA;\n  vec3 cB = g.cB;';
 const PRINT_COLOR = 'vec4 cA = texture(uPrintA, vUv);\n  vec3 cB = texture(uPrintB, vUv).rgb;';

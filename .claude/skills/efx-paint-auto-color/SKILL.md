@@ -263,8 +263,10 @@ therefore changes both Auto-color and Photo spray.
   `photoRevealFollowOpacityPercent` (`view/aquarellePhotoSource.ts`): the
   resolved reference placement opacity percent rounded first, else the last
   recorded placement percent rounded, else null (shown as 0). The override
-  feeds only the reveal photo base (`applyPhotoRevealOpacity`; see
-  `Skill("efx-paint-photo-placement")`).
+  is the print alpha — photo opacity acts like brush opacity (2026-12-29):
+  the print source is the FULL-opacity photo (`photoPrintBasePlacements`)
+  and the percent rides `setPhotoBase`'s opacity / the bake's
+  `photoBaseOpacity` (see `Skill("efx-paint-photo-placement")`).
 - The rail colour-source thumb (`ForegroundBackgroundSwatch`: manual = FG
   square; Auto-color canvas OR photo = `Image` #f59e0b; Photo reveal =
   `ImagePlus` #38bdf8; Photo spray = `SprayCan` #a78bfa; precedence reveal >

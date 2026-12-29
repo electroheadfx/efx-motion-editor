@@ -144,7 +144,10 @@ describe('the coverage composite', () => {
     expectContains(body, 'this.bindFootprint(m, x, y, r, angle, 0, grain, grainThr);')
     // 1) ink <- ink * (1 - a): the seven coefficients and S are attenuated.
     expectContains(body, 'gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_COLOR);')
-    expectContains(body, 'gl.uniform1f(c.u.uAmount, amount);')
+    // 2026-12-29 (photo opacity = brush opacity): the dab's coverage alpha
+    // carries the Photo opacity on the photo-print arm (dabAmount).
+    expectContains(body, 'const dabAmount = this.dabPhotoPrint && this.photoBaseTarget !== null ? amount * this.photoBaseOpacity : amount;')
+    expectContains(body, 'gl.uniform1f(c.u.uAmount, dabAmount);')
     expectContains(body, 'gl.uniform1f(c.u.uDensity, density);')
     expectContains(body, 'gl.uniform1f(c.u.uShape, 1);')
     // 2) ink <- ink + C * a, with the dab's scattering as the channel's S.

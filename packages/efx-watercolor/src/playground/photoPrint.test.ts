@@ -114,8 +114,9 @@ function countPigmented(sheet: FluidSheet): number {
 }
 
 // The print derivation literals (the shipped consumer -> print consumer).
+// 2026-12-29 (photo opacity = brush opacity): PRINT_ALPHA carries uPrintOpacity.
 const PRINT_ALPHA =
-  'float a = clamp(g.shape, 0.0, 1.0) * printPress(uEdgePress) * step(1.0 / 255.0, texture(uPrintB, vUv).a);'
+  'float a = clamp(g.shape, 0.0, 1.0) * printPress(uEdgePress) * uPrintOpacity * step(1.0 / 255.0, texture(uPrintB, vUv).a);'
 const SHIPPED_ALPHA = 'float a = clamp(g.coverage, 0.0, 1.0);'
 const SHIPPED_COLOR = 'vec4 cA = g.cA;\n  vec3 cB = g.cB;'
 const PRINT_COLOR = 'vec4 cA = texture(uPrintA, vUv);\n  vec3 cB = texture(uPrintB, vUv).rgb;'
@@ -159,14 +160,15 @@ describe('photo-print gathers (quick 261228-fmr)', () => {
     expect(fnv1a(BRISTLE_GATHER_NEUTRAL)).toBe('4d88411b')
   })
 
-  it('declares uPrintA/uPrintB + uEdgePress and the printPress twin, composing each print gather as its surface gather + the print uniforms', () => {
+  it('declares uPrintA/uPrintB + uEdgePress + uPrintOpacity and the printPress twin, composing each print gather as its surface gather + the print uniforms', () => {
     expect(BRISTLE_PRINT_UNIFORMS).toBe(
-      'uniform sampler2D uPrintA;\nuniform sampler2D uPrintB;\nuniform float uEdgePress;\n' +
+      'uniform sampler2D uPrintA;\nuniform sampler2D uPrintB;\nuniform float uEdgePress;\nuniform float uPrintOpacity;\n' +
         'const float PRINT_PRESS_POW = 2.0;\n' +
         `const float PRINT_PRESS_FULL = ${glslFloat(PRINT_PRESS_FULL)};\n` +
         'float printPress(float p){\n  return pow(clamp(p / PRINT_PRESS_FULL, 0.0, 1.0), PRINT_PRESS_POW);\n}\n',
     )
     expect(BRISTLE_PRINT_UNIFORMS).toContain('uniform float uEdgePress;')
+    expect(BRISTLE_PRINT_UNIFORMS).toContain('uniform float uPrintOpacity;')
     expect(BRISTLE_PRINT_UNIFORMS).toContain('float printPress(float p){')
     expect(BRISTLE_PRINT_UNIFORMS).toContain(`const float PRINT_PRESS_POW = ${PRINT_PRESS_POW}.0;`)
     expect(PRINT_PRESS_FULL).toBe(0.8)
@@ -487,7 +489,11 @@ describe('photo-print Engine wiring', () => {
     expect(ENGINE_SOURCE).toContain('private photoBaseTarget: Target | null = null;')
     expect(ENGINE_SOURCE).toContain('private photoPrintBound(): boolean')
     expect(ENGINE_SOURCE).toContain('return this.photoBaseTarget !== null;')
-    expect(ENGINE_SOURCE).toContain('setPhotoBase(source: HTMLCanvasElement | HTMLImageElement | null): void {')
+    // 2026-12-29 (photo opacity = brush opacity): setPhotoBase takes the Photo
+    // opacity the print alpha carries (0..1, default 1 = the shipped print).
+    expect(ENGINE_SOURCE).toContain('private photoBaseOpacity = 1;')
+    expect(ENGINE_SOURCE).toContain('setPhotoBase(source: HTMLCanvasElement | HTMLImageElement | null, opacity = 1): void {')
+    expect(ENGINE_SOURCE).toContain('this.photoBaseOpacity = Number.isFinite(opacity) ? Math.min(1, Math.max(0, opacity)) : 1;')
     expect(ENGINE_SOURCE).toContain('private convertPhotoBase(): void {')
     expect(ENGINE_SOURCE).toContain('private releasePhotoBasePair(): void {')
     // Lifecycle: the document reset sites null the target, the doc-size sites
@@ -576,7 +582,14 @@ describe('photo-print Engine wiring', () => {
     expect(dabAt).toBeGreaterThanOrEqual(0)
     expect(pressAt).toBeGreaterThan(dabAt)
     const gather = sliceBetween(ENGINE_SOURCE, 'private bindGather(', 'private bristleInk(')
-    expect(gather).toContain('if (this.dabPhotoPrint) gl.uniform1f(p.u.uEdgePress!, this.dabPhotoPrintPress);')
+    expect(gather).toContain('if (this.dabPhotoPrint) {')
+    expect(gather).toContain('gl.uniform1f(p.u.uEdgePress!, this.dabPhotoPrintPress);')
+    // 2026-12-29 (photo opacity = brush opacity): the print branch also binds
+    // the Photo opacity the print alpha carries.
+    expect(gather).toContain('gl.uniform1f(p.u.uPrintOpacity!, this.photoBaseOpacity);')
+    expect(gather.indexOf('gl.uniform1f(p.u.uEdgePress!, this.dabPhotoPrintPress);')).toBeLessThan(
+      gather.indexOf('gl.uniform1f(p.u.uPrintOpacity!, this.photoBaseOpacity);'),
+    )
     // The shared contact-pressure bind stays verbatim — uPressure is NOT the print weight.
     expect(gather).toContain('gl.uniform1f(p.u.uPressure!, clamp(pr, 0, 1));')
     // pr is still the authored per-sample pressure (pressureOf in advanceSample).
@@ -639,7 +652,14 @@ describe('photo-print watercolor reveal Engine wiring (quick 261228-moi)', () =>
     // The coefficient and amount/density binds stay on the selected program.
     expect(deposit).toContain('gl.uniform4f(d.u.uColor0, coeffs[0]!, coeffs[1]!, coeffs[2]!, coeffs[3]!);')
     expect(deposit).toContain('gl.uniform4f(d.u.uColor1, coeffs[4]!, coeffs[5]!, coeffs[6]!, scatter);')
-    expect(deposit).toContain('gl.uniform1f(d.u.uAmount, amount);')
+    // 2026-12-29 (photo opacity = brush opacity): the dab's coverage alpha
+    // carries the Photo opacity on the photo-print arm (dabAmount).
+    expect(deposit).toContain(
+      'const dabAmount = this.dabPhotoPrint && this.photoBaseTarget !== null ? amount * this.photoBaseOpacity : amount;',
+    )
+    expect(deposit).toContain('gl.uniform1f(c.u.uAmount, dabAmount);')
+    expect(deposit).toContain('gl.uniform1f(d.u.uAmount, dabAmount);')
+    expect(deposit).toContain('gl.uniform1f(m.u.uAmount, dabAmount);')
     expect(deposit).toContain('gl.uniform1f(d.u.uDensity, density);')
   })
 
@@ -714,7 +734,9 @@ describe('photo-print watercolor source-over photo deposit (quick 261228-obg)', 
     const body = sliceBetween(ENGINE_SOURCE, 'private photoInk(', 'private coverPass(')
     expect(body).toContain('this.touch(this.stampRect(x, y, r, this.dw, this.dh, 1.5));')
     expect(body).toContain('const c = this.programs.bodyCover;')
-    expect(body).toContain('gl.uniform1f(c.u.uAmount, 1);')
+    // 2026-12-29 (photo opacity = brush opacity): uAmount is the Photo
+    // opacity — the base pair is the full-opacity photo.
+    expect(body).toContain('gl.uniform1f(c.u.uAmount, this.photoBaseOpacity);')
     expect(body).toContain('gl.uniform1f(c.u.uDensity, amount);')
     expect(body).toContain('gl.uniform1f(c.u.uShape, 1);')
     expect(body).toContain('gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_COLOR);')
@@ -722,7 +744,7 @@ describe('photo-print watercolor source-over photo deposit (quick 261228-obg)', 
     expect(body).toContain('const d = this.programs.coverDepositPhoto;')
     expect(body).toContain('gl.uniform1i(d.u.uPrintA!, g.bindTex(14, this.photoBaseTarget!.tex[0]!));')
     expect(body).toContain('gl.uniform1i(d.u.uPrintB!, g.bindTex(15, this.photoBaseTarget!.tex[1]!));')
-    expect(body).toContain('gl.uniform1f(d.u.uAmount, 1);')
+    expect(body).toContain('gl.uniform1f(d.u.uAmount, this.photoBaseOpacity);')
     expect(body).toContain('gl.uniform1f(d.u.uDensity, amount);')
     expect(body).toContain('gl.blendFunc(gl.ONE, gl.ONE);')
     expect(body).toContain('this.bindFootprint(d, x, y, r, angle, 0, grain, grainThr);')
@@ -943,5 +965,58 @@ describe('photo-print compositing over paint + Photo spray Cmd print (2026-12-29
   it('a print dab uses the ONE neutral tip and never samples the tip colour source', () => {
     expect(ENGINE_SOURCE).toContain('if (b.photoTips === undefined || this.dabPhotoPrint) {')
     expect(ENGINE_SOURCE).toContain('b.photoTips !== undefined && !this.dabPhotoPrint && this.tipColorSource !== null')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 6. 2026-12-29 — photo opacity = brush opacity (the print alpha)
+//
+//  The print source pair is the FULL-opacity photo (no white matte); the Photo
+//  opacity (the override, else the follow value) is the print alpha — the
+//  Medium print gather's uPrintOpacity (setPhotoBase's second argument) and
+//  the watercolor photoInk / coverageDeposit photo alpha weight — so the print
+//  composites over the paint like a brush at that opacity:
+//  canvas <- canvas * (1 - o*a) + photo * (o*a).
+// ---------------------------------------------------------------------------
+
+describe('photo opacity = brush opacity (2026-12-29)', () => {
+  it('multiplies uPrintOpacity into the print alpha and declares it on the print gathers', () => {
+    expect(PRINT_ALPHA).toContain('printPress(uEdgePress) * uPrintOpacity *')
+    for (const [name, src] of [
+      ['bristleDepositPrintFS', bristleDepositPrintFS],
+      ['bristleCoverPrintFS', bristleCoverPrintFS],
+      ['bristleCoverLayerPrintFS', bristleCoverLayerPrintFS],
+    ] as const) {
+      expect(src, name).toContain('uniform float uPrintOpacity;')
+      expect(src, name).toContain(PRINT_ALPHA)
+    }
+    // The marker body stays byte-identical — no print alpha, no uPrintOpacity.
+    for (const [name, src] of [
+      ['bristleMarkerPrintFS', bristleMarkerPrintFS],
+      ['bristleMarkerPrintCornerFS', bristleMarkerPrintCornerFS],
+      ['bristleMarkerPrintOffsetFS', bristleMarkerPrintOffsetFS],
+      ['bristleMarkerPrintOffsetCornerFS', bristleMarkerPrintOffsetCornerFS],
+    ] as const) {
+      expect(src, name).not.toContain(PRINT_ALPHA)
+    }
+  })
+
+  it('setPhotoBase stores the clamped Photo opacity and resets it when the source drops', () => {
+    expect(ENGINE_SOURCE).toContain('private photoBaseOpacity = 1;')
+    const body = sliceBetween(ENGINE_SOURCE, 'setPhotoBase(source:', '  /** Move the sheet by (dx, dy) CSS pixels. */')
+    expect(body).toContain('this.photoBaseOpacity = Number.isFinite(opacity) ? Math.min(1, Math.max(0, opacity)) : 1;')
+    expect(body).toContain('this.photoBaseOpacity = 1;')
+  })
+
+  it('binds uPrintOpacity on the print branch and weights photoInk / coverageDeposit by it', () => {
+    const gather = sliceBetween(ENGINE_SOURCE, 'private bindGather(', 'private bristleInk(')
+    expect(gather).toContain('gl.uniform1f(p.u.uPrintOpacity!, this.photoBaseOpacity);')
+    const photoInk = sliceBetween(ENGINE_SOURCE, 'private photoInk(', 'private coverPass(')
+    expect(photoInk).toContain('gl.uniform1f(c.u.uAmount, this.photoBaseOpacity);')
+    expect(photoInk).toContain('gl.uniform1f(d.u.uAmount, this.photoBaseOpacity);')
+    const deposit = sliceBetween(ENGINE_SOURCE, 'private coverageDeposit(', 'private brushWet(')
+    expect(deposit).toContain(
+      'const dabAmount = this.dabPhotoPrint && this.photoBaseTarget !== null ? amount * this.photoBaseOpacity : amount;',
+    )
   })
 })

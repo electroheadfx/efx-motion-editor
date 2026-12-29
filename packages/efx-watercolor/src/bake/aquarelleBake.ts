@@ -287,6 +287,14 @@ export interface AquarelleBakeOptions {
     | null
     | Promise<HTMLCanvasElement | HTMLImageElement | null>
   /**
+   * 2026-12-29 (photo opacity = brush opacity): the Photo opacity (0..1) the
+   * print alpha carries for this placement set — passed as `setPhotoBase`'s
+   * second argument beside the full-opacity `photoBaseRaster`. Absent → 1
+   * (the shipped full print). Requires `photoBaseRaster` (fail-closed
+   * precondition).
+   */
+  photoBaseOpacity?: (placements: readonly AquarellePhotoSourcePlacement[]) => number
+  /**
    * quick 261228-jgk: the document photo reference as the photo-print source,
    * resolved at the stroke's frame (`startFrameOf`). A `photoPrint` stroke
    * binds `[reference]` when the resolver returns one; null falls back to the
@@ -679,7 +687,7 @@ export function createAquarelleBake(
         source: HTMLCanvasElement | HTMLImageElement | null,
         basePickup?: boolean,
       ) => void
-      setPhotoBase?: (source: HTMLCanvasElement | HTMLImageElement | null) => void
+      setPhotoBase?: (source: HTMLCanvasElement | HTMLImageElement | null, opacity?: number) => void
     }
     const variation = options.paintSeedVariation ?? null
     // dup-hidden-marker-divergence (work item a): the first turn failure the
@@ -712,6 +720,12 @@ export function createAquarelleBake(
     // raster — fail closed rather than silently dropping the option.
     if (options.photoBasePickupRaster && !options.photoBaseRaster) {
       failure.record('precondition', -1, new Error('photoBasePickupRaster needs the photoBaseRaster option'))
+      return { ok: false, reason: 'failed', cause: failure.cause() }
+    }
+    // 2026-12-29: the print-opacity companion is meaningless without the
+    // reveal raster — fail closed like the pickup split.
+    if (options.photoBaseOpacity && !options.photoBaseRaster) {
+      failure.record('precondition', -1, new Error('photoBaseOpacity needs the photoBaseRaster option'))
       return { ok: false, reason: 'failed', cause: failure.cause() }
     }
 
@@ -1165,7 +1179,7 @@ export function createAquarelleBake(
         } else {
           seams.setUnderlay!(raster, false)
         }
-        seams.setPhotoBase!(raster)
+        seams.setPhotoBase!(raster, options.photoBaseOpacity ? options.photoBaseOpacity(pending) : 1)
       }
     }
 
@@ -1509,7 +1523,7 @@ export function createAquarelleBake(
           source: HTMLCanvasElement | HTMLImageElement | null,
           basePickup?: boolean,
         ) => void
-        setPhotoBase?: (source: HTMLCanvasElement | HTMLImageElement | null) => void
+        setPhotoBase?: (source: HTMLCanvasElement | HTMLImageElement | null, opacity?: number) => void
       }
       if (options.photoBaseRaster && typeof photoBaseSeam.setUnderlay !== 'function') {
         failure.record('precondition', -1, new Error('photoBaseRaster needs the setUnderlay adapter seam'))
@@ -1523,6 +1537,12 @@ export function createAquarelleBake(
       // raster — fail closed rather than silently dropping the option.
       if (options.photoBasePickupRaster && !options.photoBaseRaster) {
         failure.record('precondition', -1, new Error('photoBasePickupRaster needs the photoBaseRaster option'))
+        return { ok: false, reason: 'failed', cause: failure.cause() }
+      }
+      // 2026-12-29: the print-opacity companion is meaningless without the
+      // reveal raster — fail closed like the pickup split.
+      if (options.photoBaseOpacity && !options.photoBaseRaster) {
+        failure.record('precondition', -1, new Error('photoBaseOpacity needs the photoBaseRaster option'))
         return { ok: false, reason: 'failed', cause: failure.cause() }
       }
       // quick 261228-jgk: the frame-parameterized reference option needs an
@@ -1627,7 +1647,7 @@ export function createAquarelleBake(
               } else {
                 photoBaseSeam.setUnderlay!(raster, false)
               }
-              photoBaseSeam.setPhotoBase!(raster)
+              photoBaseSeam.setPhotoBase!(raster, options.photoBaseOpacity ? options.photoBaseOpacity(photoBasePending) : 1)
             }
           }
           adapter.applyStroke(stroke)

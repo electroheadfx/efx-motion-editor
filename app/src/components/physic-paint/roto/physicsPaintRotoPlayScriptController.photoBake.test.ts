@@ -50,17 +50,17 @@ describe('bake photo compositor wiring', () => {
     expect(source.match(/resolveImage: resolvePhotoImage/g)).toHaveLength(4);
   });
 
-  it('quick 261228-qv5: both photoBaseRaster wrappers apply the reveal opacity override and conditionally split the pickup raster', () => {
+  it('2026-12-29 (photo opacity = brush opacity): both bake option literals build the FULL-opacity print raster, pass photoBaseOpacity, and keep the pickup raster on the compositing opacity', () => {
     expect(source).toMatch(
-      /import \{ applyPhotoRevealOpacity, resolvePhotoReferencePlacementAt \} from '\.\.\/view\/aquarellePhotoSource';/,
+      /import \{ photoPrintBasePlacements, photoRevealFollowOpacityPercent, resolvePhotoReferencePlacementAt \} from '\.\.\/view\/aquarellePhotoSource';/,
     );
     expect(source).toMatch(/import \{ aquarellePhotoRevealOpacity \} from '\.\.\/view\/aquarelleAutoColor';/);
-    expect(
-      source.split('photoBaseRasterBuilder(applyPhotoRevealOpacity(placements, aquarellePhotoRevealOpacity.peek()))')
-        .length - 1,
-    ).toBe(2);
+    expect(source.split('photoBaseRasterBuilder(photoPrintBasePlacements(placements))').length - 1).toBe(2);
+    expect(source.match(/photoBaseOpacity,/g)).toHaveLength(2);
     expect(source.match(/photoBasePickupRaster:/g)).toHaveLength(2);
     expect(source.match(/photoBaseRasterBuilder\(placements\)/g)).toHaveLength(2);
-    expect(source.match(/\.\.\.\(aquarellePhotoRevealOpacity\.peek\(\) !== null/g)).toHaveLength(2);
+    expect(source.match(/const override = aquarellePhotoRevealOpacity\.peek\(\);/g)).toHaveLength(2);
+    expect(source.match(/photoRevealFollowOpacityPercent\(null, placements\)/g)).toHaveLength(2);
+    expect(source.includes('applyPhotoRevealOpacity')).toBe(false);
   });
 });

@@ -36,7 +36,7 @@ vi.mock('../../../stores/physicPaintStore', () => ({
 import type { PhotoReferenceTrack } from '../../../efx-paint/document/efxPaintDocument';
 import type { AquarellePhotoSourcePlacement } from '@efxlab/efx-watercolor/payload';
 import {
-  applyPhotoRevealOpacity,
+  photoPrintBasePlacements,
   photoReferencePlacement,
   photoRevealFollowOpacityPercent,
   resolvePhotoReferencePlacementAt,
@@ -171,36 +171,23 @@ function makePlacement(overrides: Partial<AquarellePhotoSourcePlacement> = {}): 
   };
 }
 
-describe('applyPhotoRevealOpacity (quick 261228-qv5)', () => {
-  it('null returns the very same placements array (the shipped law stays byte-identical)', () => {
-    const placements: readonly AquarellePhotoSourcePlacement[] = [
-      makePlacement({ sourceRef: 'reference' }),
-      makePlacement({ sourceRef: 'recorded', opacity: 0.25 }),
-    ];
-    expect(applyPhotoRevealOpacity(placements, null)).toBe(placements);
-  });
-
-  it('an override copies every placement (reference AND recorded) with clamp(override / 100) opacity, preserving every other field', () => {
+describe('photoPrintBasePlacements (2026-12-29 — photo opacity = brush opacity)', () => {
+  it('copies every placement (reference AND recorded) at FULL opacity — the print source has no white matte', () => {
     const reference = makePlacement({ sourceRef: 'reference', opacity: 0.4 });
     const recorded = makePlacement({ sourceRef: 'recorded', opacity: 0.25 });
-    const overridden = applyPhotoRevealOpacity([reference, recorded], 60);
-    expect(overridden).toHaveLength(2);
-    expect(overridden[0]).toEqual({ ...reference, opacity: 0.6 });
-    expect(overridden[1]).toEqual({ ...recorded, opacity: 0.6 });
-    expect(overridden[0]).not.toBe(reference);
-    expect(overridden[1]).not.toBe(recorded);
-    // The originals are never mutated.
+    const base = photoPrintBasePlacements([reference, recorded]);
+    expect(base).toHaveLength(2);
+    expect(base[0]).toEqual({ ...reference, opacity: 1 });
+    expect(base[1]).toEqual({ ...recorded, opacity: 1 });
+    expect(base[0]).not.toBe(reference);
+    expect(base[1]).not.toBe(recorded);
+    // The originals are never mutated — the compositing keeps its own opacity.
     expect(reference.opacity).toBe(0.4);
     expect(recorded.opacity).toBe(0.25);
   });
 
-  it('clamps the ratio into 0..1 and keeps an empty list empty', () => {
-    const placement = makePlacement({ opacity: 0.5 });
-    expect(applyPhotoRevealOpacity([placement], 0)[0]!.opacity).toBe(0);
-    expect(applyPhotoRevealOpacity([placement], 100)[0]!.opacity).toBe(1);
-    expect(applyPhotoRevealOpacity([placement], -20)[0]!.opacity).toBe(0);
-    expect(applyPhotoRevealOpacity([placement], 150)[0]!.opacity).toBe(1);
-    expect(applyPhotoRevealOpacity([], 60)).toEqual([]);
+  it('keeps an empty list empty', () => {
+    expect(photoPrintBasePlacements([])).toEqual([]);
   });
 });
 
