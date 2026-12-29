@@ -10764,3 +10764,90 @@ describe('quick 261217-s2u — Studio photo placement wiring', () => {
     expect(countOccurrences(studio, 'ensureAquarelleDurableBaseRef.current(playFrame);')).toBeGreaterThanOrEqual(12);
   });
 });
+
+// quick 261229-fu7: the Photo tips app wiring — photoTipsPhotoAvailable
+// computed from the key's photo rows, threaded to the paint tab and the
+// detached modal; the press seam installed beside onAutoColorSample on the
+// stack's pointerdown capture (non-consuming); the rightPanel memo rebuilds
+// when the stroke revision moves so adding/removing a photo re-renders it.
+describe('quick 261229-fu7 — Photo tips wiring (source pins)', () => {
+  it('computes photoTipsPhotoAvailable from listPhotoObjectRows(currentFrame) inside the rightPanel memo', () => {
+    expect(
+      countOccurrences(studio, 'photoTipsPhotoAvailable: listPhotoObjectRows(currentFrame).length > 0,'),
+    ).toBe(1);
+    const memoStart = studio.indexOf('const rightPanel = rightPanelPropsMemo.resolve([');
+    const memoEnd = studio.indexOf('const viewModel = usePhysicsPaintStudioViewModel', memoStart);
+    expect(memoStart).toBeGreaterThan(-1);
+    expect(memoEnd).toBeGreaterThan(memoStart);
+    const memoBlock = studio.slice(memoStart, memoEnd);
+    expect(memoBlock).toContain('photoTipsPhotoAvailable: listPhotoObjectRows(currentFrame).length > 0,');
+    // aquarelleStrokesRevision.value is a memo dep so adding/removing a photo
+    // re-resolves the slot.
+    const depsEnd = studio.indexOf('], () => {', memoStart);
+    expect(depsEnd).toBeGreaterThan(memoStart);
+    const deps = studio.slice(memoStart, depsEnd);
+    expect(deps).toContain('aquarelleStrokesRevision.value');
+  });
+
+  it('threads photoTipsPhotoAvailable through the right panel, WatercolorModuleSection and the detached modal', () => {
+    expect(rightPanel).toContain('photoTipsPhotoAvailable?: boolean;');
+    expect(rightPanel).toContain(
+      '<WatercolorModuleSection photoTipsPhotoAvailable={photoTipsPhotoAvailable}>',
+    );
+    const detachedModal = readFileSync(
+      fileURLToPath(new URL('./view/PhysicsPaintDetachedTabModal.tsx', import.meta.url)),
+      'utf8',
+    );
+    expect(
+      countOccurrences(detachedModal, 'photoTipsPhotoAvailable={panel.photoTipsPhotoAvailable}'),
+    ).toBe(1);
+    const watercolorModule = readFileSync(
+      fileURLToPath(new URL('./view/WatercolorModuleSection.tsx', import.meta.url)),
+      'utf8',
+    );
+    expect(watercolorModule).toContain('photoTipsPhotoAvailable?: boolean');
+    expect(watercolorModule).toContain('<AquarelleGlobalsPanel photoTipsPhotoAvailable={props.photoTipsPhotoAvailable}>');
+  });
+
+  it('installs the Photo tips press seam on the stack pointerdown capture beside onAutoColorSample, non-consuming', () => {
+    expect(
+      countOccurrences(studioView, 'onPhotoTipsPress?: (event: PointerEvent, stack: HTMLElement) => void;'),
+    ).toBe(1);
+    expect(
+      countOccurrences(studioView, 'props.onPhotoTipsPress?.(event, event.currentTarget as HTMLElement);'),
+    ).toBe(1);
+    const autoColorAt = studioView.indexOf(
+      'props.onAutoColorSample?.(event, event.currentTarget as HTMLElement);',
+    );
+    const photoTipsAt = studioView.indexOf(
+      'props.onPhotoTipsPress?.(event, event.currentTarget as HTMLElement);',
+    );
+    const intentAt = studioView.indexOf('props.onInputIntent?.(event);');
+    expect(autoColorAt).toBeGreaterThan(-1);
+    expect(photoTipsAt).toBeGreaterThan(autoColorAt);
+    expect(intentAt).toBeGreaterThan(photoTipsAt);
+
+    expect(countOccurrences(studio, 'onPhotoTipsPress: handleAquarellePhotoTipsPress,')).toBe(1);
+    expect(countOccurrences(studio, 'const handleAquarellePhotoTipsPress = useCallback(')).toBe(1);
+    const handlerStart = studio.indexOf('const handleAquarellePhotoTipsPress = useCallback(');
+    const handlerEnd = studio.indexOf('const handleToggleAquarelleSelect = useCallback(', handlerStart);
+    expect(handlerEnd).toBeGreaterThan(handlerStart);
+    const handler = studio.slice(handlerStart, handlerEnd);
+    expect(handler).toContain(
+      "if (!aquarellePhotoTips.peek().enabled || aquarelleActiveTool.peek() === 'lift') {",
+    );
+    expect(handler).toContain('pushAquarellePhotoTipSource(null);');
+    expect(handler).toContain('const { photoSourceSampler } = buildAquarellePickSource();');
+    expect(handler).toContain('pushAquarellePhotoTipSource(photoSourceSampler ?? (() => null));');
+    // Never consumes the press.
+    expect(handler).not.toContain('preventDefault');
+    expect(handler).not.toContain('stopPropagation');
+    expect(handler).not.toContain('setPointerCapture');
+    // The handler rides the canvasStackPropsMemo dependency list.
+    const stackStart = studio.indexOf('const canvasStack = canvasStackPropsMemo.resolve([');
+    const stackDepsEnd = studio.indexOf('], () => {', stackStart);
+    expect(stackStart).toBeGreaterThan(-1);
+    expect(stackDepsEnd).toBeGreaterThan(stackStart);
+    expect(studio.slice(stackStart, stackDepsEnd)).toContain('handleAquarellePhotoTipsPress');
+  });
+});

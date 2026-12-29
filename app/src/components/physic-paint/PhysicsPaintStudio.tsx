@@ -276,6 +276,7 @@ import {
   anchorUnownedAquarelleStrokesForFrame,
   applyAquarelleBrushDefaults,
   aquarelleScriptRecordingEnabled,
+  aquarellePhotoTips,
   aquarelleSelectedTipId,
   aquarelleStrokesRevision,
   bumpAquarelleStrokesRevision,
@@ -297,6 +298,7 @@ import {
   purgeAquarelleFrameScript,
   pushAquarelleColorStop,
   pushAquarelleLivePigment,
+  pushAquarellePhotoTipSource,
   recordAquarellePhotoPlacement,
   recordAquarelleStroke,
   recordAquarelleStrokeWhenEnabled,
@@ -3189,6 +3191,21 @@ export function PhysicsPaintStudio() {
     exitRailMotionEditing();
     toggleAquarellePickerLatched();
   }, []);
+  // 261229-fu7: Photo tips — install the per-tip photo colour source at the
+  // press (the engine calls it once per emitted tip). Peek reads only: with the
+  // toggle off (or under Lift) the seam pushes null and does zero DOM work, so
+  // the default path stays byte-identical. Non-consuming — never preventDefault
+  // / stopPropagation / setPointerCapture. A photo-less frame installs a
+  // null-returning source so a raced stroke still records a valid base-pigment
+  // series (the greyed toggle is the prevention; live = replay).
+  const handleAquarellePhotoTipsPress = useCallback((_event: PointerEvent, _stack: HTMLElement): void => {
+    if (!aquarellePhotoTips.peek().enabled || aquarelleActiveTool.peek() === 'lift') {
+      pushAquarellePhotoTipSource(null);
+      return;
+    }
+    const { photoSourceSampler } = buildAquarellePickSource();
+    pushAquarellePhotoTipSource(photoSourceSampler ?? (() => null));
+  }, [buildAquarellePickSource]);
   const handleToggleAquarelleSelect = useCallback(() => {
     if (aquarelleSelectMode.peek()) {
       setAquarelleSelectMode(false);
@@ -8451,7 +8468,7 @@ export function PhysicsPaintStudio() {
     }
     void aquarelleAppearanceCommitRef.current?.(ids, { color });
   }, []);
-  const rightPanel = rightPanelPropsMemo.resolve([settings.color, settings.background, settings.grainStrength, settings.grainScale, settings.paperEmboss, onion, isPlaying, staticControlsLocked, rotoLegacyInterpolationSettings, setOnion, updatePanelMotion, rotoScriptLibrary, rotoPlayScript, rotoScript, playButtonRef, selectedLoopClip, selectedKeyRailInspector, effectiveLinkedGroupIndex, linkedRotoGroups.length, handlePreviousLinkedGroup, handleNextLinkedGroup, handleGoToLinkedGroup, handleOpenRotoLoopEdit, handleCloseRotoLoopClip, handleOpenRotoKeyRailCycleEdit, handleCloseRotoKeyRail, handleScriptRowActivate, handleSelectedScriptLoadAndApply, setLastError, launchContext?.layerId, efxPaintVersion.value, setApplyMessage, selectedBackgroundClipId, backgroundClipSectionPortsRef, audioSectionPortsRef, rightPanelToolTab, handlePaperIdChange, handleBackgroundChange, handleGrainStrengthChange, handleGrainScaleChange, handlePaperEmbossChange, handleBrushSizeChange, handleRightPanelColorCommit, handleManualColorChanged, undo, redo, clearActiveSource, aquarelleSolidTuning.value], () => {
+  const rightPanel = rightPanelPropsMemo.resolve([settings.color, settings.background, settings.grainStrength, settings.grainScale, settings.paperEmboss, onion, isPlaying, staticControlsLocked, rotoLegacyInterpolationSettings, setOnion, updatePanelMotion, rotoScriptLibrary, rotoPlayScript, rotoScript, playButtonRef, selectedLoopClip, selectedKeyRailInspector, effectiveLinkedGroupIndex, linkedRotoGroups.length, handlePreviousLinkedGroup, handleNextLinkedGroup, handleGoToLinkedGroup, handleOpenRotoLoopEdit, handleCloseRotoLoopClip, handleOpenRotoKeyRailCycleEdit, handleCloseRotoKeyRail, handleScriptRowActivate, handleSelectedScriptLoadAndApply, setLastError, launchContext?.layerId, efxPaintVersion.value, setApplyMessage, selectedBackgroundClipId, backgroundClipSectionPortsRef, audioSectionPortsRef, rightPanelToolTab, handlePaperIdChange, handleBackgroundChange, handleGrainStrengthChange, handleGrainScaleChange, handlePaperEmbossChange, handleBrushSizeChange, handleRightPanelColorCommit, handleManualColorChanged, undo, redo, clearActiveSource, aquarelleSolidTuning.value, aquarelleStrokesRevision.value], () => {
     // 47-03 TML-04: the Track section always shows the ACTIVE track — the
     // document's activeTrackId authority (not the launch track) — so a
     // row-header click re-resolves the memo through efxPaintVersion and the
@@ -8522,6 +8539,11 @@ export function PhysicsPaintStudio() {
     solidTuning: aquarelleSolidTuning.value,
     onSolidTuningChange: handleDocumentSolidTuningChange,
     onSolidTuningCommit: handleDocumentSolidTuningCommit,
+    // 261229-fu7: a photo reference on the current key turns the Paint tab's
+    // Photo tips toggle on (the same gate as the Auto-color Photo source);
+    // aquarelleStrokesRevision.value is a memo dep so adding/removing a photo
+    // re-renders the slot.
+    photoTipsPhotoAvailable: listPhotoObjectRows(currentFrame).length > 0,
     onColorChange: (color: string) => {
       handleManualColorChanged(color);
       paintStore.setForeground(color);
@@ -12264,7 +12286,7 @@ export function PhysicsPaintStudio() {
   // through the memo closure below (it changes per scrub).
   const railMotionPathForCanvas = rotoTimelineActions.railMotionPath.value;
   const railMotionPathCursorForCanvas = rotoTimelineActions.railMotionPathCursor.value;
-  const canvasStack = canvasStackPropsMemo.resolve([cachedRotoReferenceUrl, rotoCachedPlayback.playbackTick, rotoCachedPlayback.isActive, cachedRotoPlaybackComposition, rotoInputDisabled, rotoInputDisabledMessage, beginRotoFrameEdit, blockGeneratedFramePaintPointerDown, handleAquarelleColorPick, handleAquarelleAutoColorSample, handleAquarelleAutoColorMoveSample, handleAquarelleAutoColorStrokeEnd, onionOverlay, canvasKey, canvasMount, launchContext?.layerId, currentFrame, settings.background, settings.grainScale, settings.paperEmboss, isPlaying, efxPaintVersion.value, physicPaintVersion.value, canvasWidth, canvasHeight, projectCanvasWidth, paperTextureScale, activeModule.value, railMotionGizmoForCanvas?.signature ?? null, railMotionPathForCanvas?.path.signature ?? null], () => {
+  const canvasStack = canvasStackPropsMemo.resolve([cachedRotoReferenceUrl, rotoCachedPlayback.playbackTick, rotoCachedPlayback.isActive, cachedRotoPlaybackComposition, rotoInputDisabled, rotoInputDisabledMessage, beginRotoFrameEdit, blockGeneratedFramePaintPointerDown, handleAquarelleColorPick, handleAquarelleAutoColorSample, handleAquarelleAutoColorMoveSample, handleAquarelleAutoColorStrokeEnd, handleAquarellePhotoTipsPress, onionOverlay, canvasKey, canvasMount, launchContext?.layerId, currentFrame, settings.background, settings.grainScale, settings.paperEmboss, isPlaying, efxPaintVersion.value, physicPaintVersion.value, canvasWidth, canvasHeight, projectCanvasWidth, paperTextureScale, activeModule.value, railMotionGizmoForCanvas?.signature ?? null, railMotionPathForCanvas?.path.signature ?? null], () => {
     // 48-05 (D-05): the program monitor config — concrete values only. The
     // monitor subscribes to the store version clocks in its OWN effect; this
     // memo re-resolves on document changes (efxPaintVersion.value) so a
@@ -12364,6 +12386,7 @@ export function PhysicsPaintStudio() {
       onAutoColorSample: handleAquarelleAutoColorSample,
       onAutoColorMoveSample: handleAquarelleAutoColorMoveSample,
       onAutoColorStrokeEnd: handleAquarelleAutoColorStrokeEnd,
+      onPhotoTipsPress: handleAquarellePhotoTipsPress,
       onionOverlay,
       canvasKey,
       mount: canvasMount,

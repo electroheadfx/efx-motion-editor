@@ -12,10 +12,14 @@ import { AquarelleGlobalsPanel } from './AquarelleGlobalsPanel';
  * which owns the record seam (`emitAquarelleDry(aquarelleRecordClock())`).
  * Never shows mode selectors (D-14).
  */
-export function WatercolorModuleSection(props: { children?: ComponentChildren } = {}) {
+export function WatercolorModuleSection(
+  props: { children?: ComponentChildren; photoTipsPhotoAvailable?: boolean } = {},
+) {
   return (
     <div class="physics-paint-module-section" data-module="watercolor">
-      <AquarelleGlobalsPanel>{props.children}</AquarelleGlobalsPanel>
+      <AquarelleGlobalsPanel photoTipsPhotoAvailable={props.photoTipsPhotoAvailable}>
+        {props.children}
+      </AquarelleGlobalsPanel>
     </div>
   );
 }

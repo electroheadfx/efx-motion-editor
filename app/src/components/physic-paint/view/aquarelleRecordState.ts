@@ -33,6 +33,7 @@ import {
   type AquarellePayloadEvent,
   type AquarellePhotoBlendMode,
   type AquarellePhotoEvent,
+  type AquarellePhotoTips,
   type AquarellePhotoTransform,
   type AquarellePoint,
   type AquarelleStroke,
@@ -57,6 +58,8 @@ import {
   isTexturedBristleResponse,
   listRegisteredMaskIds,
   mediumById,
+  PHOTO_TIPS_COUNT_MAX,
+  PHOTO_TIPS_COUNT_MIN,
   resolveMask,
   TIP_OFFSET_MAX,
   type MediumId,
@@ -399,6 +402,60 @@ export function setAquarelleBrushSizeBand(band: AquarelleBrushSizeBand): void {
 export const aquarelleTipOffset = signal<number>(1);
 
 /**
+ * 261229-fu7: the Photo tips paint-control state — a session-only setting of
+ * the active Medium surface response (like `aquarelleTipOffset`). The record
+ * gate writes the bag only for the 8 Medium surface responses under a
+ * non-lift tool when the toggle is enabled; the defaults are the CONTEXT
+ * locked ones: toggle OFF, Tips 5, Spread 50 %, Size jitter 40 %.
+ */
+export interface AquarellePhotoTipsState {
+  enabled: boolean;
+  count: number;
+  spread: number;
+  sizeJitter: number;
+}
+
+export const aquarellePhotoTips = signal<AquarellePhotoTipsState>({
+  enabled: false,
+  count: 5,
+  spread: 0.5,
+  sizeJitter: 0.4,
+});
+
+/**
+ * The ONE Photo tips setter: count rounds and clamps to PHOTO_TIPS_COUNT_MIN..
+ * PHOTO_TIPS_COUNT_MAX, spread / sizeJitter are finite-guarded and clamped
+ * 0..1 (non-finite keeps the current value), `enabled` is a plain boolean.
+ * Compare-then-write on all four fields — an unchanged commit never wakes
+ * subscribers or allocates.
+ */
+export function setAquarellePhotoTips(partial: Partial<AquarellePhotoTipsState>): void {
+  const current = aquarellePhotoTips.peek();
+  const count =
+    typeof partial.count === 'number' && Number.isFinite(partial.count)
+      ? Math.min(PHOTO_TIPS_COUNT_MAX, Math.max(PHOTO_TIPS_COUNT_MIN, Math.round(partial.count)))
+      : current.count;
+  const spread =
+    typeof partial.spread === 'number' && Number.isFinite(partial.spread)
+      ? Math.min(1, Math.max(0, partial.spread))
+      : current.spread;
+  const sizeJitter =
+    typeof partial.sizeJitter === 'number' && Number.isFinite(partial.sizeJitter)
+      ? Math.min(1, Math.max(0, partial.sizeJitter))
+      : current.sizeJitter;
+  const enabled = partial.enabled !== undefined ? partial.enabled === true : current.enabled;
+  if (
+    count === current.count &&
+    spread === current.spread &&
+    sizeJitter === current.sizeJitter &&
+    enabled === current.enabled
+  ) {
+    return;
+  }
+  aquarellePhotoTips.value = { enabled, count, spread, sizeJitter };
+}
+
+/**
  * quick 261213-tpo rev 5 (artist's UI ruling): the three tip-spacing MODES
  * the Paint tab's first row exposes — Projection (0: one impression per
  * stroke), Brush (1: the shipped tip stream Sampling works on, the default
@@ -616,6 +673,35 @@ export function registerAquarelleLivePigmentSink(sink: AquarelleLivePigmentSink)
 
 export function pushAquarelleLivePigment(hex: string): void {
   livePigmentSink?.(hex);
+}
+
+/**
+ * 261229-fu7 — the Photo tips source twin of the live-pigment door. The press
+ * handler builds the photo sampler and pushes it here BEFORE the engine's own
+ * pointerdown completes; the canvas layer's sink installs it as the engine's
+ * per-tip colour source (wrapped to record `tipColors`). `null` clears the
+ * source (toggle off / lift / photo-less frame). Same sink idiom: last
+ * registration wins, and unregister clears only if still the registered sink.
+ */
+export type AquarellePhotoTipSourceSink = (
+  source: ((u: number, v: number) => string | null) | null,
+) => void;
+
+let photoTipSourceSink: AquarellePhotoTipSourceSink | null = null;
+
+export function registerAquarellePhotoTipSourceSink(
+  sink: AquarellePhotoTipSourceSink,
+): () => void {
+  photoTipSourceSink = sink;
+  return () => {
+    if (photoTipSourceSink === sink) photoTipSourceSink = null;
+  };
+}
+
+export function pushAquarellePhotoTipSource(
+  source: ((u: number, v: number) => string | null) | null,
+): void {
+  photoTipSourceSink?.(source);
 }
 
 /**
@@ -1855,6 +1941,11 @@ export function snapshotAquarelleRecord(): {
    * later tuning edits fill FUTURE strokes only.
    */
   solidPressureSize?: number;
+  /**
+   * 261229-fu7: the per-stroke Photo tips bag — recorded only when the
+   * toggle is enabled on a Medium surface response under a non-lift tool.
+   */
+  photoTips?: AquarellePhotoTips;
   tool: AquarelleTool;
 } {
   const live = aquarelleStrokeParams();
@@ -1894,6 +1985,20 @@ export function snapshotAquarelleRecord(): {
     aquarelleActiveTool.value !== 'lift' && isSurfaceBristleResponseId(selection.brushId)
       ? aquarelleSolidTuning.value.pressureSize
       : undefined;
+  // 261229-fu7: the Photo tips bag is recorded on the SAME gate as the
+  // Pressure size (the eight Medium surface responses, never under Lift) plus
+  // the toggle — evaluated inside the snapshot so the record is the value the
+  // stroke is painted with.
+  const photoTips =
+    aquarelleActiveTool.value !== 'lift' &&
+    isSurfaceBristleResponseId(selection.brushId) &&
+    aquarellePhotoTips.value.enabled
+      ? {
+          count: aquarellePhotoTips.value.count,
+          spread: aquarellePhotoTips.value.spread,
+          sizeJitter: aquarellePhotoTips.value.sizeJitter,
+        }
+      : undefined;
   return {
     params,
     toolOverrides: selection.toolOverrides,
@@ -1902,6 +2007,7 @@ export function snapshotAquarelleRecord(): {
     ...(textureRotation !== undefined ? { textureRotation } : {}),
     ...(tipOffset !== undefined ? { tipOffset } : {}),
     ...(solidPressureSize !== undefined ? { solidPressureSize } : {}),
+    ...(photoTips !== undefined ? { photoTips } : {}),
     tool: aquarelleStrokeTool(),
   };
 }
@@ -1938,6 +2044,9 @@ export function buildAquarelleStrokePayload(
     ...(snap.solidPressureSize !== undefined
       ? { solidPressureSize: snap.solidPressureSize }
       : {}),
+    // 261229-fu7: the recorded Photo tips bag rides the same conditional
+    // spread — absent stays absent (every existing record byte-identical).
+    ...(snap.photoTips !== undefined ? { photoTips: snap.photoTips } : {}),
     timestamp: 0,
     ...extra,
   };
@@ -3409,6 +3518,11 @@ export function restoreAquarelleRecordTimeline(
     // the same conditional law — a reopened Solid stroke replays the exact
     // footprint it was painted with.
     const solidPressureSize = engine.solidPressureSize;
+    // 261229-fu7: the Photo tips pair rides the same conditional law — a
+    // reopened Photo tips stroke replays its bag and its per-tip colours as
+    // fresh copies (all-or-nothing; a lift never carries the bag).
+    const photoTips = engine.photoTips !== undefined && engine.tool !== 'lift' ? { count: engine.photoTips.count, spread: engine.photoTips.spread, sizeJitter: engine.photoTips.sizeJitter } : undefined;
+    const tipColors = photoTips !== undefined && engine.tipColors !== undefined && engine.tipColors.length > 0 ? [...engine.tipColors] : undefined;
     // quick 261227-ikj: a reopened auto-color continuous stroke replays its
     // colour segments; absent stays absent.
     const colorStops = engine.colorStops !== undefined && engine.colorStops.length > 0 ? engine.colorStops.map((stop) => ({ i: stop.i, color: stop.color })) : undefined;
@@ -3446,6 +3560,8 @@ export function restoreAquarelleRecordTimeline(
       ...(tipOffset !== undefined ? { tipOffset } : {}),
       ...(solidPressureSize !== undefined ? { solidPressureSize } : {}),
       ...(colorStops !== undefined ? { colorStops } : {}),
+      ...(photoTips !== undefined ? { photoTips } : {}),
+      ...(tipColors !== undefined ? { tipColors } : {}),
     };
     const entry = toStudioStroke(stroke);
     payloadTimeline.push(entry);
@@ -3706,6 +3822,10 @@ export function getRecordedAquarellePayload(
 ): AquarelleStrokePayload | undefined {
   const stroke = recordedStrokes.get(mutationId);
   if (!stroke) return undefined;
+  // 261229-fu7: the Photo tips pair — fresh bag + fresh colours, all-or-
+  // nothing, absent stays absent.
+  const photoTips = stroke.photoTips !== undefined && stroke.tool !== 'lift' ? { count: stroke.photoTips.count, spread: stroke.photoTips.spread, sizeJitter: stroke.photoTips.sizeJitter } : undefined;
+  const tipColors = photoTips !== undefined && stroke.tipColors !== undefined && stroke.tipColors.length > 0 ? [...stroke.tipColors] : undefined;
   return {
     tool: stroke.tool,
     color: stroke.color,
@@ -3735,6 +3855,9 @@ export function getRecordedAquarellePayload(
     ...(stroke.colorStops !== undefined && stroke.colorStops.length > 0
       ? { colorStops: stroke.colorStops.map((stop) => ({ i: stop.i, color: stop.color })) }
       : {}),
+    // 261229-fu7: same conditional law for the Photo tips pair.
+    ...(photoTips !== undefined ? { photoTips } : {}),
+    ...(tipColors !== undefined ? { tipColors } : {}),
     mutationId: stroke.mutationId,
     diffusionFrames: stroke.diffusionFrames,
     timestamp: stroke.timestamp,

@@ -103,6 +103,12 @@ interface PhysicsPaintCanvasStackViewProps {
    */
   onAutoColorSample?: (event: PointerEvent, stack: HTMLElement) => void;
   /**
+   * 261229-fu7: Photo tips. Installs the per-tip photo colour source at the
+   * press (the capture phase, beside Auto-color) — NON-consuming: the press
+   * still paints. Never preventDefault/stopPropagation.
+   */
+  onPhotoTipsPress?: (event: PointerEvent, stack: HTMLElement) => void;
+  /**
    * Quick 261227-ikj: continuous Auto-color. Samples the frozen pick source
    * under the pointer at the capture phase (before the engine's own
    * pointermove) — NON-consuming: the engine still sees every move.
@@ -327,6 +333,9 @@ function PhysicsPaintCanvasStackImpl(props: PhysicsPaintCanvasStackViewProps) {
         // Quick 261217-lze: Auto-color samples here — AFTER the block gate and
         // BEFORE the intent, never consuming the press (the stroke still paints).
         props.onAutoColorSample?.(event, event.currentTarget as HTMLElement);
+        // 261229-fu7: Photo tips hands the engine its per-tip colour source
+        // here — beside Auto-color, before the intent, never consuming.
+        props.onPhotoTipsPress?.(event, event.currentTarget as HTMLElement);
         props.onInputIntent?.(event);
       }} onPointerMoveCapture={(event) => { props.onAutoColorMoveSample?.(event, event.currentTarget as HTMLElement); }} onPointerUpCapture={() => { props.onAutoColorStrokeEnd?.(); }} onPointerCancelCapture={() => { props.onAutoColorStrokeEnd?.(); }}>
       {/* 48-06 (UAT-C): the paper fond lives on its OWN layer beneath the
