@@ -29,8 +29,10 @@ import {
   aquarelleColorMode,
   aquarellePhotoRevealEnabled,
   aquarellePhotoRevealOpacity,
+  aquarellePhotoSprayEnabled,
   autoColorResampleDue,
   cycleAquarelleColorMode,
+  deactivateAquarelleAutoColorForManualPick,
   hydrateAquarelleAutoColorOnce,
   lerpAutoColorHex,
   persistAquarelleAutoColor,
@@ -40,6 +42,7 @@ import {
   setAquarelleAutoColorSource,
   setAquarellePhotoRevealEnabled,
   setAquarellePhotoRevealOpacity,
+  setAquarellePhotoSprayEnabled,
 } from './aquarelleAutoColor';
 
 beforeEach(() => {
@@ -47,6 +50,7 @@ beforeEach(() => {
   prefsBridge.save.mockReset();
   setAquarelleAutoColorEnabled(false);
   setAquarellePhotoRevealEnabled(false);
+  setAquarellePhotoSprayEnabled(false);
   setAquarelleAutoColorGridPx(4);
   setAquarelleAutoColorSource('canvas');
   setAquarelleAutoColorResamplePx(0);
@@ -327,13 +331,14 @@ describe('aquarellePhotoRevealEnabled (quick 261227-qi8)', () => {
     }
   });
 
-  it('cycleAquarelleColorMode walks photo -> auto -> normal -> photo', async () => {
+  it('cycleAquarelleColorMode walks normal -> photo -> auto -> spray -> normal', async () => {
     prefsBridge.save.mockResolvedValue(undefined);
     expect(aquarelleColorMode()).toBe('normal');
     // normal -> photo: session-only, persists nothing.
     cycleAquarelleColorMode();
     expect(aquarellePhotoRevealEnabled.peek()).toBe(true);
     expect(aquarelleAutoColorEnabled.peek()).toBe(false);
+    expect(aquarellePhotoSprayEnabled.peek()).toBe(false);
     expect(aquarelleColorMode()).toBe('photo');
     await Promise.resolve();
     await Promise.resolve();
@@ -342,16 +347,27 @@ describe('aquarellePhotoRevealEnabled (quick 261227-qi8)', () => {
     cycleAquarelleColorMode();
     expect(aquarellePhotoRevealEnabled.peek()).toBe(false);
     expect(aquarelleAutoColorEnabled.peek()).toBe(true);
+    expect(aquarellePhotoSprayEnabled.peek()).toBe(false);
     expect(aquarelleColorMode()).toBe('auto');
     await vi.waitFor(() => expect(prefsBridge.save).toHaveBeenCalledTimes(1));
     expect(prefsBridge.save).toHaveBeenLastCalledWith({ enabled: true, gridPx: 4, source: 'canvas', resamplePx: 0, photoRevealOpacity: null });
-    // auto -> normal: clears + persists Auto-color.
+    // auto -> spray: the spray setter clears auto + persists the auto OFF.
     cycleAquarelleColorMode();
+    expect(aquarellePhotoSprayEnabled.peek()).toBe(true);
     expect(aquarelleAutoColorEnabled.peek()).toBe(false);
     expect(aquarellePhotoRevealEnabled.peek()).toBe(false);
-    expect(aquarelleColorMode()).toBe('normal');
+    expect(aquarelleColorMode()).toBe('spray');
     await vi.waitFor(() => expect(prefsBridge.save).toHaveBeenCalledTimes(2));
     expect(prefsBridge.save).toHaveBeenLastCalledWith({ enabled: false, gridPx: 4, source: 'canvas', resamplePx: 0, photoRevealOpacity: null });
+    // spray -> normal: clears spray, no persist.
+    cycleAquarelleColorMode();
+    expect(aquarellePhotoSprayEnabled.peek()).toBe(false);
+    expect(aquarellePhotoRevealEnabled.peek()).toBe(false);
+    expect(aquarelleAutoColorEnabled.peek()).toBe(false);
+    expect(aquarelleColorMode()).toBe('normal');
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(prefsBridge.save).toHaveBeenCalledTimes(2);
     // normal -> photo again: the cycle closes.
     cycleAquarelleColorMode();
     expect(aquarellePhotoRevealEnabled.peek()).toBe(true);
@@ -471,5 +487,147 @@ describe('aquarellePhotoRevealOpacity (quick 261228-qv5)', () => {
     persistAquarelleAutoColor();
     await vi.waitFor(() => expect(prefsBridge.save).toHaveBeenCalledTimes(1));
     expect(prefsBridge.save).toHaveBeenCalledWith({ enabled: false, gridPx: 4, source: 'canvas', resamplePx: 0, photoRevealOpacity: 70 });
+  });
+});
+
+// 261229-m9x — Photo spray colour mode: session-only signal, exclusive with
+// reveal and Auto-color, never persisted, plus the four-mode color-mode law.
+describe('aquarellePhotoSprayEnabled (261229-m9x)', () => {
+  it('defaults false and setAquarellePhotoSprayEnabled is compare-then-write', async () => {
+    vi.resetModules();
+    const fresh = await import('./aquarelleAutoColor');
+    expect(fresh.aquarellePhotoSprayEnabled.peek()).toBe(false);
+    let writes = 0;
+    const unsubscribe = fresh.aquarellePhotoSprayEnabled.subscribe(() => {
+      writes += 1;
+    });
+    // subscribe() runs its effect once on registration — the baseline is the
+    // count AFTER subscribing; only a real value change may move it.
+    const baseline = writes;
+    try {
+      fresh.setAquarellePhotoSprayEnabled(true);
+      expect(fresh.aquarellePhotoSprayEnabled.peek()).toBe(true);
+      expect(writes - baseline, 'a real change notifies once').toBe(1);
+      fresh.setAquarellePhotoSprayEnabled(true);
+      expect(writes - baseline, 'a same-value write never notifies').toBe(1);
+      fresh.setAquarellePhotoSprayEnabled(false);
+      expect(writes - baseline, 'clearing notifies once').toBe(2);
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  it('aquarelleColorMode precedence: reveal > spray > auto', () => {
+    expect(aquarelleColorMode()).toBe('normal');
+    aquarelleAutoColorEnabled.value = true;
+    expect(aquarelleColorMode()).toBe('auto');
+    aquarellePhotoSprayEnabled.value = true;
+    expect(aquarelleColorMode()).toBe('spray');
+    aquarellePhotoRevealEnabled.value = true;
+    expect(aquarelleColorMode()).toBe('photo');
+  });
+
+  it('entering spray clears reveal and turns Auto-color OFF + persists once when auto was ON', async () => {
+    prefsBridge.save.mockResolvedValue(undefined);
+    setAquarelleAutoColorGridPx(16);
+    setAquarelleAutoColorSource('photo');
+    setAquarelleAutoColorEnabled(true);
+    setAquarellePhotoRevealEnabled(true);
+    expect(aquarelleAutoColorEnabled.peek()).toBe(true);
+    expect(aquarellePhotoRevealEnabled.peek()).toBe(true);
+    setAquarellePhotoSprayEnabled(true);
+    expect(aquarellePhotoSprayEnabled.peek()).toBe(true);
+    expect(aquarellePhotoRevealEnabled.peek()).toBe(false);
+    expect(aquarelleAutoColorEnabled.peek()).toBe(false);
+    expect(aquarelleColorMode()).toBe('spray');
+    await vi.waitFor(() => expect(prefsBridge.save).toHaveBeenCalledTimes(1));
+    expect(prefsBridge.save).toHaveBeenLastCalledWith({ enabled: false, gridPx: 16, source: 'photo', resamplePx: 0, photoRevealOpacity: null });
+  });
+
+  it('entering spray with auto OFF clears reveal and persists nothing', async () => {
+    prefsBridge.save.mockResolvedValue(undefined);
+    setAquarellePhotoRevealEnabled(true);
+    setAquarellePhotoSprayEnabled(true);
+    expect(aquarellePhotoSprayEnabled.peek()).toBe(true);
+    expect(aquarellePhotoRevealEnabled.peek()).toBe(false);
+    expect(aquarelleAutoColorEnabled.peek()).toBe(false);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(prefsBridge.save).not.toHaveBeenCalled();
+  });
+
+  it('re-asserting spray ON while already ON still clears reveal/auto (side effects before early return)', async () => {
+    prefsBridge.save.mockResolvedValue(undefined);
+    aquarellePhotoSprayEnabled.value = true;
+    aquarellePhotoRevealEnabled.value = true;
+    aquarelleAutoColorEnabled.value = true;
+    setAquarellePhotoSprayEnabled(true);
+    expect(aquarellePhotoRevealEnabled.peek()).toBe(false);
+    expect(aquarelleAutoColorEnabled.peek()).toBe(false);
+    expect(aquarellePhotoSprayEnabled.peek()).toBe(true);
+    await vi.waitFor(() => expect(prefsBridge.save).toHaveBeenCalledTimes(1));
+  });
+
+  it('entering reveal clears spray only and leaves the stored Auto-color state untouched', async () => {
+    prefsBridge.save.mockResolvedValue(undefined);
+    aquarelleAutoColorEnabled.value = true;
+    aquarellePhotoSprayEnabled.value = true;
+    setAquarellePhotoRevealEnabled(true);
+    expect(aquarellePhotoRevealEnabled.peek()).toBe(true);
+    expect(aquarellePhotoSprayEnabled.peek()).toBe(false);
+    expect(aquarelleAutoColorEnabled.peek()).toBe(true);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(prefsBridge.save).not.toHaveBeenCalled();
+  });
+
+  it('setAquarelleAutoColorEnabled(true) clears both reveal and spray; OFF leaves spray untouched', () => {
+    aquarellePhotoRevealEnabled.value = true;
+    aquarellePhotoSprayEnabled.value = true;
+    setAquarelleAutoColorEnabled(true);
+    expect(aquarellePhotoRevealEnabled.peek()).toBe(false);
+    expect(aquarellePhotoSprayEnabled.peek()).toBe(false);
+    expect(aquarelleAutoColorEnabled.peek()).toBe(true);
+
+    aquarellePhotoSprayEnabled.value = true;
+    setAquarelleAutoColorEnabled(false);
+    expect(aquarellePhotoSprayEnabled.peek()).toBe(true);
+    expect(aquarelleAutoColorEnabled.peek()).toBe(false);
+  });
+
+  it('a manual pick clears spray with Auto-color OFF and queues no save', async () => {
+    prefsBridge.save.mockResolvedValue(undefined);
+    setAquarellePhotoSprayEnabled(true);
+    expect(aquarelleAutoColorEnabled.peek()).toBe(false);
+    deactivateAquarelleAutoColorForManualPick();
+    expect(aquarellePhotoSprayEnabled.peek()).toBe(false);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(prefsBridge.save).not.toHaveBeenCalled();
+  });
+
+  it('a manual pick clears spray + auto and persists once when both are ON', async () => {
+    prefsBridge.save.mockResolvedValue(undefined);
+    setAquarelleAutoColorEnabled(true);
+    setAquarellePhotoSprayEnabled(true); // clears auto, persists once
+    await vi.waitFor(() => expect(prefsBridge.save).toHaveBeenCalledTimes(1));
+    // Arrange auto ON + spray ON together, then a manual pick clears both.
+    aquarelleAutoColorEnabled.value = true;
+    expect(aquarellePhotoSprayEnabled.peek()).toBe(true);
+    deactivateAquarelleAutoColorForManualPick();
+    expect(aquarellePhotoSprayEnabled.peek()).toBe(false);
+    expect(aquarelleAutoColorEnabled.peek()).toBe(false);
+    await vi.waitFor(() => expect(prefsBridge.save).toHaveBeenCalledTimes(2));
+  });
+
+  it('persistAquarelleAutoColor keeps exactly the five existing keys (spray never persists)', async () => {
+    prefsBridge.save.mockResolvedValue(undefined);
+    setAquarellePhotoSprayEnabled(true);
+    persistAquarelleAutoColor();
+    await vi.waitFor(() => expect(prefsBridge.save).toHaveBeenCalledTimes(1));
+    const saved = prefsBridge.save.mock.calls[0]![0] as unknown as Record<string, unknown>;
+    expect(Object.keys(saved).sort()).toEqual(['enabled', 'gridPx', 'photoRevealOpacity', 'resamplePx', 'source']);
+    expect('aquarellePhotoSprayEnabled' in saved).toBe(false);
+    expect('photoSpray' in saved).toBe(false);
   });
 });

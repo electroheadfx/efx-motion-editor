@@ -57,6 +57,7 @@ import {
   aquarelleAutoColorSource,
   aquarellePhotoRevealEnabled,
   aquarellePhotoRevealOpacity,
+  aquarellePhotoSprayEnabled,
   setAquarelleAutoColorEnabled,
   setAquarelleAutoColorGridPx,
   setAquarelleAutoColorMenuOpen,
@@ -64,7 +65,14 @@ import {
   setAquarelleAutoColorSource,
   setAquarellePhotoRevealEnabled,
   setAquarellePhotoRevealOpacity,
+  setAquarellePhotoSprayEnabled,
 } from './aquarelleAutoColor';
+import {
+  aquarelleActiveTool,
+  aquarellePhotoTips,
+  aquarellePhotoTipsAvailable,
+  aquarelleSelectedTipId,
+} from './aquarelleRecordState';
 
 interface TestVNode {
   type: unknown;
@@ -147,6 +155,17 @@ beforeEach(() => {
   setAquarelleAutoColorMenuOpen(false);
   setAquarellePhotoRevealEnabled(false);
   setAquarellePhotoRevealOpacity(null);
+  setAquarellePhotoSprayEnabled(false);
+  aquarellePhotoTips.value = {
+    count: 5,
+    spread: 0.5,
+    sizeJitter: 0.4,
+    rotationJitter: 1,
+    opacityJitter: 1,
+  };
+  aquarellePhotoTipsAvailable.value = false;
+  aquarelleSelectedTipId.value = 'bristle-round';
+  aquarelleActiveTool.value = 'brush';
 });
 
 describe('quick 261218-qrc PhysicsPaintAutoColorButton', () => {
@@ -196,7 +215,7 @@ describe('quick 261218-qrc PhysicsPaintAutoColorButton', () => {
     expect(prefsBridge.save).not.toHaveBeenCalled();
   });
 
-  it('open menu renders the two-tab strip, the Auto color panel settings and the signal marks', () => {
+  it('open menu renders the three-tab strip, the Auto color panel settings and the signal marks', () => {
     setAquarelleAutoColorEnabled(true);
     setAquarelleAutoColorGridPx(4);
     setAquarelleAutoColorSource('canvas');
@@ -208,20 +227,26 @@ describe('quick 261218-qrc PhysicsPaintAutoColorButton', () => {
     expect(menu!.props?.role).toBe('menu');
     expect(menu!.props?.['aria-label']).toBe('Auto-color options');
 
-    // quick 261228-qv5: the two-tab strip (sidebar tab idiom scoped to the menu).
+    // quick 261228-qv5: the tab strip (sidebar tab idiom scoped to the menu).
+    // 261229-m9x: three tabs — Photo spray appended after Photo reveal.
     const tablist = nodes.find((node) => node.props?.role === 'tablist');
     expect(tablist, 'tablist renders').toBeDefined();
     expect(tablist!.props?.class).toBe('physics-paint-options-tabs physics-paint-auto-color-tabs');
     expect(tablist!.props?.['aria-label']).toBe('Auto-color mode');
-    expect(tabs(nodes)).toHaveLength(2);
+    expect(tabs(nodes)).toHaveLength(3);
     const autoTab = tabByText(nodes, 'Auto color');
     const revealTab = tabByText(nodes, 'Photo reveal');
+    const sprayTab = tabByText(nodes, 'Photo spray');
     expect(autoTab.props?.['aria-selected']).toBe(true);
     expect(String(autoTab.props?.class)).toBe(
       'physics-paint-options-tab physics-paint-auto-color-tab active',
     );
     expect(revealTab.props?.['aria-selected']).toBe(false);
     expect(String(revealTab.props?.class)).toBe(
+      'physics-paint-options-tab physics-paint-auto-color-tab',
+    );
+    expect(sprayTab.props?.['aria-selected']).toBe(false);
+    expect(String(sprayTab.props?.class)).toBe(
       'physics-paint-options-tab physics-paint-auto-color-tab',
     );
     // Reveal is OFF -> exactly one rendered panel: the Auto color options.
@@ -396,7 +421,7 @@ describe('quick 261218-qrc PhysicsPaintAutoColorButton', () => {
     const menuButtons = nodes.filter(
       (node) => node.type === 'button' && node.props?.['data-auto-color-trigger'] !== 'true',
     );
-    expect(menuButtons.length, 'two tabs + three sizes + two sources').toBe(7);
+    expect(menuButtons.length, 'three tabs + three sizes + two sources').toBe(8);
     for (const button of menuButtons) expect(button.props?.disabled).toBe(true);
     const slider = nodes.find((node) => node.props?.ariaLabel === 'Auto-color re-sample distance');
     expect(slider, 'Re-sample SliderStepper renders').toBeDefined();
@@ -489,6 +514,26 @@ describe('quick 261218-qrc PhysicsPaintAutoColorButton', () => {
     expect(CSS_SOURCE.indexOf('.is-photo-reveal {')).toBeGreaterThan(
       CSS_SOURCE.indexOf('.physics-paint-icon-button.physics-paint-auto-color-button.is-on {'),
     );
+  });
+
+  it('261229-m9x: the trigger carries the is-photo-spray cue and the spray title while Photo spray is ON', () => {
+    setAquarellePhotoSprayEnabled(true);
+    expect(aquarellePhotoSprayEnabled.peek()).toBe(true);
+    const solo = triggerButton(collect(PhysicsPaintAutoColorButton({ disabled: false })));
+    expect(String(solo.props?.class)).toBe(
+      'physics-paint-icon-button physics-paint-auto-color-button is-photo-spray',
+    );
+    expect(String(solo.props?.title)).toBe(
+      'Photo spray on — press R or pick Auto color to paint again',
+    );
+
+    // Leaving spray returns the plain trigger.
+    setAquarellePhotoSprayEnabled(false);
+    const off = triggerButton(collect(PhysicsPaintAutoColorButton({ disabled: false })));
+    expect(String(off.props?.class)).toBe(
+      'physics-paint-icon-button physics-paint-auto-color-button',
+    );
+    expect(String(off.props?.title)).toBe('Open Auto-color options');
   });
 
   it('raises the action stack above the floating dialogs while the menu is open', () => {
@@ -603,7 +648,7 @@ describe('quick 261228-qv5 two-tab Auto-color dropdown + Photo opacity row', () 
     return node!;
   }
 
-  it('the open menu renders one tablist, two tabs and one rendered tabpanel; the closed menu renders none', () => {
+  it('the open menu renders one tablist, three tabs and one rendered tabpanel; the closed menu renders none', () => {
     const closed = collect(PhysicsPaintAutoColorButton({ disabled: false }));
     expect(closed.some((node) => node.props?.role === 'tablist')).toBe(false);
     expect(closed.some((node) => node.props?.role === 'tab')).toBe(false);
@@ -612,7 +657,7 @@ describe('quick 261228-qv5 two-tab Auto-color dropdown + Photo opacity row', () 
     setAquarelleAutoColorMenuOpen(true);
     const open = collect(PhysicsPaintAutoColorButton({ disabled: false }));
     expect(open.filter((node) => node.props?.role === 'tablist')).toHaveLength(1);
-    expect(tabs(open)).toHaveLength(2);
+    expect(tabs(open)).toHaveLength(3);
     expect(tabPanels(open)).toHaveLength(1);
     expect(tabPanels(open)[0]!.props?.['aria-label']).toBe('Auto color options');
 
@@ -755,12 +800,17 @@ describe('quick 261228-qv5 two-tab Auto-color dropdown + Photo opacity row', () 
 
   it('pins the qv5 tab-strip markup, activation law and Photo opacity row in the component source', () => {
     expect((COMPONENT_SOURCE.match(/role="tablist"/g) ?? []).length, 'ONE tablist').toBe(1);
-    expect((COMPONENT_SOURCE.match(/role="tab"/g) ?? []).length, 'TWO tabs').toBe(2);
-    expect((COMPONENT_SOURCE.match(/role="tabpanel"/g) ?? []).length, 'TWO tabpanel branches').toBe(2);
+    // 261229-m9x: three tabs (Auto color / Photo reveal / Photo spray) + three panel branches.
+    expect((COMPONENT_SOURCE.match(/role="tab"/g) ?? []).length, 'THREE tabs').toBe(3);
+    expect((COMPONENT_SOURCE.match(/role="tabpanel"/g) ?? []).length, 'THREE tabpanel branches').toBe(3);
     expect(COMPONENT_SOURCE).toContain('aria-selected');
     expect(COMPONENT_SOURCE).toContain('Auto color');
     expect(COMPONENT_SOURCE).toContain('Photo reveal');
+    expect(COMPONENT_SOURCE).toContain('Photo spray');
     expect(COMPONENT_SOURCE).toContain('setAquarellePhotoRevealEnabled(true)');
+    expect(COMPONENT_SOURCE).toContain('setAquarellePhotoSprayEnabled(true)');
+    expect(COMPONENT_SOURCE).toContain('setAquarellePhotoTips(');
+    expect(COMPONENT_SOURCE).toContain('aria-label="Photo spray options"');
     expect(COMPONENT_SOURCE).toContain('setAquarelleAutoColorEnabled(true)');
     expect(COMPONENT_SOURCE).toContain('persistAquarelleAutoColor()');
     expect(COMPONENT_SOURCE).toContain('setAquarellePhotoRevealOpacity(');
@@ -796,5 +846,255 @@ describe('quick 261228-qv5 two-tab Auto-color dropdown + Photo opacity row', () 
     expect(panel).toContain('flex-direction: column');
     expect(panel).toContain('gap: 8px');
     expect(CSS_SOURCE).toContain('.physics-paint-auto-color-photo-opacity-reset');
+  });
+});
+
+// 261229-m9x — the Photo spray colour mode: the third tab and its five-row panel.
+describe('261229-m9x Photo spray tab and panel', () => {
+  function sprayTabOf(nodes: TestVNode[]): TestVNode {
+    return tabByText(nodes, 'Photo spray');
+  }
+
+  function spraySlider(nodes: TestVNode[], ariaLabel: string): TestVNode {
+    const slider = nodes.find((node) => node.props?.ariaLabel === ariaLabel);
+    expect(slider, `${ariaLabel} SliderStepper renders`).toBeDefined();
+    return slider!;
+  }
+
+  const SPRAY_SLIDER_LABELS = [
+    'Photo spray dabs',
+    'Photo spray spread',
+    'Photo spray size jitter',
+    'Photo spray rotation jitter',
+    'Photo spray opacity jitter',
+  ];
+
+  it('the Photo spray tab is natively disabled without availability, on lift, or for a null / non-surface tip', () => {
+    setAquarelleAutoColorMenuOpen(true);
+
+    // No availability -> disabled.
+    const unavailable = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+    expect(sprayTabOf(unavailable).props?.disabled).toBe(true);
+    expect(sprayTabOf(unavailable).props?.['aria-selected']).toBe(false);
+
+    // Available + surface tip + non-lift -> enabled.
+    aquarellePhotoTipsAvailable.value = true;
+    const enabled = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+    expect(sprayTabOf(enabled).props?.disabled).toBe(false);
+
+    // Lift tool -> disabled.
+    aquarelleActiveTool.value = 'lift';
+    const lift = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+    expect(sprayTabOf(lift).props?.disabled).toBe(true);
+    aquarelleActiveTool.value = 'brush';
+
+    // Null selected tip -> disabled.
+    aquarelleSelectedTipId.value = null;
+    const noTip = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+    expect(sprayTabOf(noTip).props?.disabled).toBe(true);
+
+    // Non-surface tip -> disabled.
+    aquarelleSelectedTipId.value = 'pen';
+    const nonSurface = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+    expect(sprayTabOf(nonSurface).props?.disabled).toBe(true);
+
+    // Surface tip again -> enabled.
+    aquarelleSelectedTipId.value = 'bristle-round';
+    const back = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+    expect(sprayTabOf(back).props?.disabled).toBe(false);
+  });
+
+  it('clicking the Photo spray tab arms the spray (reveal cleared, auto OFF, persisted once) and shows the spray panel', async () => {
+    aquarellePhotoTipsAvailable.value = true;
+    setAquarelleAutoColorEnabled(true);
+    setAquarellePhotoRevealEnabled(true);
+    setAquarelleAutoColorMenuOpen(true);
+    const nodes = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+    const sprayTab = sprayTabOf(nodes);
+    expect(sprayTab.props?.['aria-selected']).toBe(false);
+    const onClick = sprayTab.props?.onClick as () => void;
+    expect(onClick).toBeTypeOf('function');
+    onClick();
+    expect(aquarellePhotoSprayEnabled.peek()).toBe(true);
+    expect(aquarellePhotoRevealEnabled.peek()).toBe(false);
+    expect(aquarelleAutoColorEnabled.peek()).toBe(false);
+    expect(aquarelleAutoColorMenuOpen.peek()).toBe(true);
+    await vi.waitFor(() => expect(prefsBridge.save).toHaveBeenCalledTimes(1));
+    expect(prefsBridge.save).toHaveBeenCalledWith({
+      enabled: false,
+      gridPx: 4,
+      source: 'canvas',
+      resamplePx: 0,
+      photoRevealOpacity: null,
+    });
+
+    // Next render: the Photo spray tab wins and the panel flips.
+    const sprayed = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+    expect(tabByText(sprayed, 'Photo spray').props?.['aria-selected']).toBe(true);
+    expect(String(tabByText(sprayed, 'Photo spray').props?.class)).toBe(
+      'physics-paint-options-tab physics-paint-auto-color-tab active',
+    );
+    expect(tabByText(sprayed, 'Auto color').props?.['aria-selected']).toBe(false);
+    expect(tabByText(sprayed, 'Photo reveal').props?.['aria-selected']).toBe(false);
+    const panels = tabPanels(sprayed);
+    expect(panels).toHaveLength(1);
+    expect(panels[0]!.props?.['aria-label']).toBe('Photo spray options');
+    expect(panels[0]!.props?.class).toBe('physics-paint-auto-color-tab-panel');
+  });
+
+  it('the Photo spray panel exposes the five SliderStepper rows with labels, values and bounds', () => {
+    aquarellePhotoTipsAvailable.value = true;
+    setAquarellePhotoSprayEnabled(true);
+    setAquarelleAutoColorMenuOpen(true);
+    const nodes = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+
+    const dabs = spraySlider(nodes, 'Photo spray dabs');
+    expect(dabs.props?.label).toBe('Dabs');
+    expect(dabs.props?.value).toBe(5);
+    expect(dabs.props?.min).toBe(2);
+    expect(dabs.props?.max).toBe(8);
+    expect(dabs.props?.step).toBe(1);
+    expect(dabs.props?.precision).toBe(0);
+    expect(dabs.props?.disabled).toBe(false);
+
+    const rows: Array<[string, string, number]> = [
+      ['Photo spray spread', 'Spread', 50],
+      ['Photo spray size jitter', 'Size jitter', 40],
+      ['Photo spray rotation jitter', 'Rotation jitter', 100],
+      ['Photo spray opacity jitter', 'Opacity jitter', 100],
+    ];
+    for (const [ariaLabel, label, value] of rows) {
+      const slider = spraySlider(nodes, ariaLabel);
+      expect(slider.props?.label).toBe(label);
+      expect(slider.props?.value).toBe(value);
+      expect(slider.props?.min).toBe(0);
+      expect(slider.props?.max).toBe(100);
+      expect(slider.props?.step).toBe(1);
+      expect(slider.props?.precision).toBe(0);
+      expect(slider.props?.disabled).toBe(false);
+    }
+
+    // The values follow the signals on the next render.
+    aquarellePhotoTips.value = {
+      count: 3,
+      spread: 0.25,
+      sizeJitter: 0.1,
+      rotationJitter: 0.5,
+      opacityJitter: 0,
+    };
+    const next = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+    expect(spraySlider(next, 'Photo spray dabs').props?.value).toBe(3);
+    expect(spraySlider(next, 'Photo spray spread').props?.value).toBe(25);
+    expect(spraySlider(next, 'Photo spray size jitter').props?.value).toBe(10);
+    expect(spraySlider(next, 'Photo spray rotation jitter').props?.value).toBe(50);
+    expect(spraySlider(next, 'Photo spray opacity jitter').props?.value).toBe(0);
+  });
+
+  it('the Photo spray row onChange calls setAquarellePhotoTips with the partial and never persists', async () => {
+    aquarellePhotoTipsAvailable.value = true;
+    setAquarellePhotoSprayEnabled(true);
+    setAquarelleAutoColorMenuOpen(true);
+    const nodes = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+
+    (spraySlider(nodes, 'Photo spray dabs').props?.onChange as (value: number) => void)(7);
+    expect(aquarellePhotoTips.peek()).toEqual({
+      count: 7,
+      spread: 0.5,
+      sizeJitter: 0.4,
+      rotationJitter: 1,
+      opacityJitter: 1,
+    });
+    (spraySlider(nodes, 'Photo spray spread').props?.onChange as (value: number) => void)(20);
+    expect(aquarellePhotoTips.peek().spread).toBe(0.2);
+    (spraySlider(nodes, 'Photo spray size jitter').props?.onChange as (value: number) => void)(15);
+    expect(aquarellePhotoTips.peek().sizeJitter).toBe(0.15);
+    (spraySlider(nodes, 'Photo spray rotation jitter').props?.onChange as (value: number) => void)(35);
+    expect(aquarellePhotoTips.peek().rotationJitter).toBe(0.35);
+    (spraySlider(nodes, 'Photo spray opacity jitter').props?.onChange as (value: number) => void)(80);
+    expect(aquarellePhotoTips.peek().opacityJitter).toBe(0.8);
+    expect(aquarelleAutoColorMenuOpen.peek()).toBe(true);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(prefsBridge.save).not.toHaveBeenCalled();
+  });
+
+  it('the Photo spray rows are natively disabled with the component disabled prop or when the tab is unavailable', () => {
+    setAquarellePhotoSprayEnabled(true);
+    setAquarelleAutoColorMenuOpen(true);
+
+    const disabled = collect(PhysicsPaintAutoColorButton({ disabled: true }));
+    for (const ariaLabel of SPRAY_SLIDER_LABELS) {
+      expect(spraySlider(disabled, ariaLabel).props?.disabled).toBe(true);
+    }
+
+    // Spray reached while unavailable (e.g. the key changed) -> rows disabled by the tab gate.
+    const unavailable = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+    for (const ariaLabel of SPRAY_SLIDER_LABELS) {
+      expect(spraySlider(unavailable, ariaLabel).props?.disabled).toBe(true);
+    }
+
+    // Available + enabled -> the rows follow.
+    aquarellePhotoTipsAvailable.value = true;
+    const live = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+    for (const ariaLabel of SPRAY_SLIDER_LABELS) {
+      expect(spraySlider(live, ariaLabel).props?.disabled).toBe(false);
+    }
+  });
+
+  it('the panel is three-way: each mode renders only its own panel; reveal still wins over spray when both are armed', () => {
+    setAquarelleAutoColorMenuOpen(true);
+
+    const auto = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+    expect(tabPanels(auto)).toHaveLength(1);
+    expect(tabPanels(auto)[0]!.props?.['aria-label']).toBe('Auto color options');
+
+    setAquarellePhotoSprayEnabled(true);
+    const spray = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+    expect(tabPanels(spray)).toHaveLength(1);
+    expect(tabPanels(spray)[0]!.props?.['aria-label']).toBe('Photo spray options');
+    expect(spray.some((node) => node.props?.ariaLabel === 'Auto-color re-sample distance')).toBe(false);
+    expect(spray.some((node) => node.props?.ariaLabel === 'Photo reveal opacity override')).toBe(false);
+    expect(spray.some((node) => node.props?.ariaLabel === 'Auto-color sample size')).toBe(false);
+
+    // Directly arranging reveal + spray (bypassing the setters' mutual clearing):
+    // reveal wins the panel, the tab marks and the trigger cue.
+    setAquarellePhotoRevealEnabled(true);
+    aquarellePhotoSprayEnabled.value = true;
+    const both = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+    expect(tabPanels(both)).toHaveLength(1);
+    expect(tabPanels(both)[0]!.props?.['aria-label']).toBe('Photo reveal options');
+    expect(tabByText(both, 'Photo spray').props?.['aria-selected']).toBe(false);
+    expect(tabByText(both, 'Photo reveal').props?.['aria-selected']).toBe(true);
+    const trigger = triggerButton(both);
+    expect(String(trigger.props?.class)).toContain('is-photo-reveal');
+    expect(String(trigger.props?.class)).not.toContain('is-photo-spray');
+    expect(String(trigger.props?.title)).toBe(
+      'Photo reveal on — press R or pick Auto color to paint again',
+    );
+  });
+
+  it('pins the is-photo-spray trigger CSS (after the is-photo-reveal rules) and the spray source reads', () => {
+    expect(COMPONENT_SOURCE).toContain('aquarellePhotoSprayEnabled');
+    expect(COMPONENT_SOURCE).toContain('setAquarellePhotoSprayEnabled(true)');
+    expect(COMPONENT_SOURCE).toContain('is-photo-spray');
+    expect(COMPONENT_SOURCE).toContain('Photo spray on — press R or pick Auto color to paint again');
+    expect(COMPONENT_SOURCE).toContain('aquarelleSelectedTipId');
+    expect(COMPONENT_SOURCE).toContain('aquarelleActiveTool');
+    expect(COMPONENT_SOURCE).toContain('isSurfaceBristleResponseId');
+    const sprayRule = cssBlock(
+      '.physics-paint-icon-button.physics-paint-auto-color-button.is-photo-spray {',
+    );
+    expect(sprayRule).toContain('color: #a78bfa');
+    expect(sprayRule).toContain('border-color: #a78bfa');
+    const sprayHover = cssBlock(
+      '.physics-paint-icon-button.physics-paint-auto-color-button.is-photo-spray:hover:not(:disabled) {',
+    );
+    expect(sprayHover).toContain('color: #c4b5fd');
+    expect(sprayHover).toContain('border-color: #c4b5fd');
+    expect(CSS_SOURCE.indexOf('.is-photo-spray {')).toBeGreaterThan(
+      CSS_SOURCE.indexOf(
+        '.physics-paint-icon-button.physics-paint-auto-color-button.is-photo-reveal:hover:not(:disabled) {',
+      ),
+    );
   });
 });

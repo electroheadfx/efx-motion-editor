@@ -124,38 +124,6 @@ function textContent(node: unknown): string {
   return parts.join(' ');
 }
 
-/** Text content with one data-testid subtree left out (261229-fu7: 'Size
- *  jitter' is the Photo tips group's own row label). */
-function textContentExcluding(node: unknown, testId: string): string {
-  const parts: string[] = [];
-  const walkText = (current: unknown) => {
-    if (typeof current === 'string' || typeof current === 'number') {
-      parts.push(String(current));
-      return;
-    }
-    if (current === null || current === undefined || typeof current === 'boolean') return;
-    if (Array.isArray(current)) {
-      for (const child of current) walkText(child);
-      return;
-    }
-    if (typeof current === 'object') {
-      const vnode = current as TestVNode;
-      if (vnode.props?.['data-testid'] === testId) return;
-      if (typeof vnode.type === 'function') {
-        try {
-          walkText((vnode.type as (props: Record<string, unknown>) => unknown)(vnode.props));
-        } catch {
-          /* keep walking */
-        }
-        return;
-      }
-      walkText(vnode.props?.children);
-    }
-  };
-  walkText(node);
-  return parts.join(' ');
-}
-
 function renderPanel(): TestVNode {
   return materialize(AquarelleGlobalsPanel()) as TestVNode;
 }
@@ -244,9 +212,7 @@ describe('AquarelleParamsPanel globals (AQUA-04 / D-05 / D-06 / I-01)', () => {
     const labels = collectLabels(tree);
     expect(labels.some((l) => /^size$/i.test(l)), 'found a Size label').toBe(false);
     expect(labels.some((l) => /^scale$/i.test(l)), 'found a Scale label').toBe(false);
-    // 261229-fu7: 'Size jitter' is the Photo tips group's own row label — the
-    // no-local-size law still holds everywhere outside that group.
-    const text = textContentExcluding(tree, 'aquarelle-param-group-photoTips');
+    const text = textContent(tree);
     expect(/\bsize\b/i.test(text), 'found size text in panel').toBe(false);
   });
 

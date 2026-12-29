@@ -129,12 +129,6 @@ export interface PhysicsPaintRightPanelProps {
   solidTuning?: SolidTuning;
   onSolidTuningChange?: (patch: Partial<SolidTuning>) => void;
   onSolidTuningCommit?: (patch: Partial<SolidTuning>) => void;
-  /**
-   * 261229-fu7: does the current key carry a photo reference? The Paint tab's
-   * Photo tips toggle greys without one (the same gate as the Auto-color
-   * Photo source). Optional so every existing caller keeps compiling.
-   */
-  photoTipsPhotoAvailable?: boolean;
 }
 
 /** Minimum sidebar section share (%) — every section keeps at least this much
@@ -258,7 +252,6 @@ export function PhysicsPaintRightPanel({
   solidTuning,
   onSolidTuningChange,
   onSolidTuningCommit,
-  photoTipsPhotoAvailable = false,
 }: PhysicsPaintRightPanelProps) {
   recordPhysicsPaintPerformanceCounter('render.rightPanelImpl');
   // 49-06 (S5): the selected Bg clip id drives the Background-tab exclusivity.
@@ -620,7 +613,7 @@ export function PhysicsPaintRightPanel({
             {/* 56-02 (D-05) / 261017-w4x I-05 (Q3): MODULE-ONLY block — Water
                 color is the only module left after engine-1 removal. The shared
                 Opacity option-group left with I-05. */}
-            <WatercolorModuleSection photoTipsPhotoAvailable={photoTipsPhotoAvailable}>
+            <WatercolorModuleSection>
               <div class="paint-tab-size-opacity" data-paint-tab-size-opacity style={{ display: 'flex', flexDirection: 'column', gap: '11px', paddingBottom: '8px' }}>
                 {/* quick 261213-tpo rev 5 (artist's UI ruling): the tip-spacing
                     MODE switch opens the Paint tab — Projection | Brush |

@@ -12,8 +12,6 @@ import type { ScriptMemorySnapshot } from '../performance/scriptMemorySnapshot';
 import type { StudioScriptMemorySection } from '../performance/studioScriptMemoryGauge';
 import {
   aquarellePaintCanonicalFromPx,
-  aquarellePhotoTips,
-  aquarelleSelectedTipId,
   aquarelleTipOffset,
   aquarelleTipOffsetStep,
   recordAquarelleStroke,
@@ -23,8 +21,6 @@ import {
   setAquarelleWorkingHeight,
   setAquarelleWorkingWidth,
 } from './aquarelleRecordState';
-import { WatercolorModuleSection } from './WatercolorModuleSection';
-import { AquarelleGlobalsPanel } from './AquarelleGlobalsPanel';
 import {
   setAquarelleSelectMode,
   setAquarelleSelectionEditPort,
@@ -1359,57 +1355,6 @@ describe('quick 261213-tpo Paint-tab tip-spacing modes', () => {
     setAquarelleWorkingHeight(1440);
     const stepper = findStepper(renderPanel(props), 'paint-tab-tip-offset');
     expect(stepper.props.max).toBe(2560);
-  });
-});
-
-// quick 261229-fu7: photoTipsPhotoAvailable flows PhysicsPaintRightPanel ->
-// WatercolorModuleSection -> AquarelleGlobalsPanel; the Photo tips toggle is
-// native-disabled until a photo object exists.
-describe('quick 261229-fu7 — Photo tips photo availability threading', () => {
-  afterEach(() => {
-    aquarelleSelectedTipId.value = null;
-    aquarellePhotoTips.value = { enabled: false, count: 5, spread: 0.5, sizeJitter: 0.4 };
-  });
-
-  function findByTestId(tree: AnyVNode, testId: string): AnyVNode | undefined {
-    return childrenOf(tree).find((node) => {
-      const vnode = node as AnyVNode;
-      return typeof vnode.type !== 'function' && vnode.props?.['data-testid'] === testId;
-    }) as AnyVNode | undefined;
-  }
-
-  it('threads photoTipsPhotoAvailable through WatercolorModuleSection to AquarelleGlobalsPanel', () => {
-    const tree = renderPanel(baseProps({ photoTipsPhotoAvailable: true }));
-    const module = childrenOf(tree).find(
-      (node) => (node as AnyVNode).type === WatercolorModuleSection,
-    ) as AnyVNode | undefined;
-    expect(module, 'WatercolorModuleSection must render in the paint tab').toBeDefined();
-    expect(module!.props.photoTipsPhotoAvailable).toBe(true);
-    const globals = childrenOf(tree).find(
-      (node) => (node as AnyVNode).type === AquarelleGlobalsPanel,
-    ) as AnyVNode | undefined;
-    expect(globals, 'AquarelleGlobalsPanel must render in the paint tab').toBeDefined();
-    expect(globals!.props.photoTipsPhotoAvailable).toBe(true);
-
-    const off = renderPanel(baseProps());
-    const moduleOff = childrenOf(off).find(
-      (node) => (node as AnyVNode).type === WatercolorModuleSection,
-    ) as AnyVNode | undefined;
-    expect(moduleOff, 'WatercolorModuleSection renders without a photo').toBeDefined();
-    expect(moduleOff!.props.photoTipsPhotoAvailable).toBe(false);
-  });
-
-  it('renders the Photo tips toggle enabled only with a photo and a Medium surface response', () => {
-    aquarelleSelectedTipId.value = 'bristle-round';
-    const withPhoto = renderPanel(baseProps({ photoTipsPhotoAvailable: true }));
-    const toggle = findByTestId(withPhoto, 'aquarelle-photo-tips-toggle');
-    expect(toggle, 'the Photo tips toggle renders for a surface response').toBeDefined();
-    expect(toggle!.props.disabled).toBe(false);
-
-    const withoutPhoto = renderPanel(baseProps());
-    const disabledToggle = findByTestId(withoutPhoto, 'aquarelle-photo-tips-toggle');
-    expect(disabledToggle, 'toggle renders without a photo too (native disabled)').toBeDefined();
-    expect(disabledToggle!.props.disabled).toBe(true);
   });
 });
 

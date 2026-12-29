@@ -1,15 +1,18 @@
 // @vitest-environment node
 // ============================================================
-//  Quick 261229-fu7 — the Photo tips bag: signal + setter, the
-//  source-sink twins, the snapshot/payload gate and the record
-//  carriers.
+//  Quick 261229-fu7 / 261229-m9x — the Photo spray bag: signal +
+//  setter, the source-sink twins, the snapshot/payload gate and
+//  the record carriers.
 //
-//  Node-env pins: the locked defaults (off, 5, 0.5, 0.4), the
-//  normalising compare-then-write setter, register/push last-wins
-//  sink, the snapshot gate (enabled + Medium surface response +
-//  non-lift tool -> fresh photoTips; disabled / lift / watercolor
-//  response -> absent), buildAquarelleStrokePayload's conditional
-//  spread, getRecordedAquarellePayload's fresh pair copies and
+//  Node-env pins: the locked five-field defaults (5, 0.5, 0.4, 1,
+//  1), the normalising compare-then-write setter, register/push
+//  last-wins sink, the snapshot gate (Photo spray colour mode +
+//  Medium surface response + non-lift tool + photo availability
+//  -> fresh five-field photoTips; normal/auto/photo modes, Lift,
+//  non-surface responses, or no photo -> absent),
+//  buildAquarelleStrokePayload's conditional spread,
+//  getRecordedAquarellePayload's fresh pair copies (3-field stays
+//  3-field, 5-field keeps its jitters) and
 //  restoreAquarelleRecordTimeline's fresh pair copies.
 // ============================================================
 
@@ -23,6 +26,13 @@ import {
   isAquarellePhotoEvent,
 } from '@efxlab/efx-watercolor/payload';
 import type { StudioPoint, StudioStroke } from '@efxlab/efx-paint-host/animation';
+import {
+  aquarellePhotoSprayEnabled,
+  setAquarelleAutoColorEnabled,
+  setAquarellePhotoRevealEnabled,
+  setAquarellePhotoSprayEnabled,
+  aquarelleColorMode,
+} from './aquarelleAutoColor';
 import {
   DEFAULT_AQUARELLE_PARAMS,
   aquarelleActiveTool,
@@ -46,7 +56,13 @@ import {
   snapshotAquarelleRecord,
 } from './aquarelleRecordState';
 
-const DEFAULT_PHOTO_TIPS = { enabled: false, count: 5, spread: 0.5, sizeJitter: 0.4 };
+const DEFAULT_PHOTO_TIPS = {
+  count: 5,
+  spread: 0.5,
+  sizeJitter: 0.4,
+  rotationJitter: 1,
+  opacityJitter: 1,
+};
 
 const SURFACE_RESPONSES = [
   'bristle-round',
@@ -121,9 +137,16 @@ function findStrokeEntry(
 
 beforeEach(() => {
   resetAquarelleRecordState();
+  // 261229-m9x: the spray colour mode (and its two exclusive siblings) reset
+  // to the fresh-session baseline (all OFF) — the setter path never persists
+  // from an OFF baseline.
+  setAquarellePhotoSprayEnabled(false);
+  setAquarellePhotoRevealEnabled(false);
+  setAquarelleAutoColorEnabled(false);
   aquarellePhotoTips.value = { ...DEFAULT_PHOTO_TIPS };
-  // 261229-fu7 review WR-01: the effective gate is enabled AND photo
-  // availability — the Studio echoes it from the key's photo rows.
+  // 261229-fu7 review WR-01 / 261229-m9x: the effective gate is the spray
+  // colour mode AND photo availability — the Studio echoes it from the key's
+  // photo rows.
   aquarellePhotoTipsAvailable.value = true;
   aquarelleActiveTool.value = 'brush';
   aquarelleSelectedTextureId.value = null;
@@ -133,24 +156,42 @@ beforeEach(() => {
   aquarelleToolSessionMemory.value = {};
 });
 
-describe('quick 261229-fu7 photoTips signal + setter', () => {
-  it('defaults to the CONTEXT locked values (off, 5, 0.5, 0.4)', () => {
-    expect(aquarellePhotoTips.value).toEqual({ enabled: false, count: 5, spread: 0.5, sizeJitter: 0.4 });
+describe('261229-m9x photoTips signal + setter', () => {
+  it('defaults to the CONTEXT locked five-field values (5, 0.5, 0.4, 1, 1)', () => {
+    expect(aquarellePhotoTips.value).toEqual({
+      count: 5,
+      spread: 0.5,
+      sizeJitter: 0.4,
+      rotationJitter: 1,
+      opacityJitter: 1,
+    });
   });
 
   it('setAquarellePhotoTips is compare-then-write (unchanged commit keeps the same object)', () => {
     const before = aquarellePhotoTips.value;
     setAquarellePhotoTips({});
     expect(aquarellePhotoTips.value).toBe(before);
-    setAquarellePhotoTips({ enabled: false, count: 5, spread: 0.5, sizeJitter: 0.4 });
+    setAquarellePhotoTips({
+      count: 5,
+      spread: 0.5,
+      sizeJitter: 0.4,
+      rotationJitter: 1,
+      opacityJitter: 1,
+    });
     expect(aquarellePhotoTips.value).toBe(before);
 
     setAquarellePhotoTips({ count: 7 });
     expect(aquarellePhotoTips.value).not.toBe(before);
-    expect(aquarellePhotoTips.value).toEqual({ enabled: false, count: 7, spread: 0.5, sizeJitter: 0.4 });
+    expect(aquarellePhotoTips.value).toEqual({
+      count: 7,
+      spread: 0.5,
+      sizeJitter: 0.4,
+      rotationJitter: 1,
+      opacityJitter: 1,
+    });
   });
 
-  it('setAquarellePhotoTips normalises count (round + clamp 2..8) and spread/sizeJitter (finite-clamp 0..1)', () => {
+  it('setAquarellePhotoTips normalises count (round + clamp 2..8) and the four jitter fields (finite-clamp 0..1)', () => {
     setAquarellePhotoTips({ count: 1 });
     expect(aquarellePhotoTips.value.count).toBe(2);
     setAquarellePhotoTips({ count: 9 });
@@ -162,15 +203,32 @@ describe('quick 261229-fu7 photoTips signal + setter', () => {
     setAquarellePhotoTips({ count: Number.NaN });
     expect(aquarellePhotoTips.value.count).toBe(3);
 
-    setAquarellePhotoTips({ spread: -0.1, sizeJitter: 1.1 });
+    setAquarellePhotoTips({ spread: -0.1, sizeJitter: 1.1, rotationJitter: -0.2, opacityJitter: 2 });
     expect(aquarellePhotoTips.value.spread).toBe(0);
     expect(aquarellePhotoTips.value.sizeJitter).toBe(1);
-    setAquarellePhotoTips({ spread: Number.NaN, sizeJitter: Number.POSITIVE_INFINITY });
+    expect(aquarellePhotoTips.value.rotationJitter).toBe(0);
+    expect(aquarellePhotoTips.value.opacityJitter).toBe(1);
+    setAquarellePhotoTips({
+      spread: Number.NaN,
+      sizeJitter: Number.POSITIVE_INFINITY,
+      rotationJitter: Number.NaN,
+      opacityJitter: Number.NEGATIVE_INFINITY,
+    });
     expect(aquarellePhotoTips.value.spread).toBe(0);
     expect(aquarellePhotoTips.value.sizeJitter).toBe(1);
+    expect(aquarellePhotoTips.value.rotationJitter).toBe(0);
+    expect(aquarellePhotoTips.value.opacityJitter).toBe(1);
 
-    setAquarellePhotoTips({ enabled: true });
-    expect(aquarellePhotoTips.value.enabled).toBe(true);
+    // A partial whose normalised values all equal the current bag is an
+    // unchanged commit — the same object stays in place.
+    const before = aquarellePhotoTips.value;
+    setAquarellePhotoTips({ rotationJitter: -2, opacityJitter: 1 });
+    expect(aquarellePhotoTips.value).toBe(before);
+
+    setAquarellePhotoTips({ rotationJitter: 0.3, opacityJitter: 0.6 });
+    expect(aquarellePhotoTips.value).not.toBe(before);
+    expect(aquarellePhotoTips.value.rotationJitter).toBe(0.3);
+    expect(aquarellePhotoTips.value.opacityJitter).toBe(0.6);
   });
 });
 
@@ -202,26 +260,50 @@ describe('quick 261229-fu7 photo-tip source sink twins', () => {
   });
 });
 
-describe('quick 261229-fu7 snapshot gate + payload', () => {
-  it('records the photoTips bag only when the toggle is enabled on a Medium surface response', () => {
+describe('261229-m9x photoTips snapshot gate + payload', () => {
+  it('records the five-field bag only in Photo spray mode on a Medium surface response', () => {
     aquarelleSelectedTipId.value = 'bristle-round';
-    // Default toggle is OFF: no key at all.
+    // Normal colour mode (spray OFF): no key at all.
     expect('photoTips' in snapshotAquarelleRecord()).toBe(false);
 
-    setAquarellePhotoTips({ enabled: true });
-    expect(recordedPhotoTips()).toEqual({ count: 5, spread: 0.5, sizeJitter: 0.4 });
+    setAquarellePhotoSprayEnabled(true);
+    expect(recordedPhotoTips()).toEqual({
+      count: 5,
+      spread: 0.5,
+      sizeJitter: 0.4,
+      rotationJitter: 1,
+      opacityJitter: 1,
+    });
 
-    setAquarellePhotoTips({ count: 7, spread: 0.25, sizeJitter: 0.9 });
-    expect(recordedPhotoTips()).toEqual({ count: 7, spread: 0.25, sizeJitter: 0.9 });
+    setAquarellePhotoTips({
+      count: 7,
+      spread: 0.25,
+      sizeJitter: 0.9,
+      rotationJitter: 0.3,
+      opacityJitter: 0.6,
+    });
+    expect(recordedPhotoTips()).toEqual({
+      count: 7,
+      spread: 0.25,
+      sizeJitter: 0.9,
+      rotationJitter: 0.3,
+      opacityJitter: 0.6,
+    });
   });
 
-  it('records nothing on a photo-less key: availability false drops the bag despite a stale enabled toggle', () => {
+  it('records nothing on a photo-less key: availability false drops the bag despite spray mode ON', () => {
     // 261229-fu7 review WR-01 / SPEC §3 + acceptance row 7: no photo on the
     // frame -> the bag is absent (the stroke records as a plain Medium
     // stroke, never silent single-colour tips).
     aquarelleSelectedTipId.value = 'bristle-round';
-    setAquarellePhotoTips({ enabled: true });
-    expect(recordedPhotoTips()).toEqual({ count: 5, spread: 0.5, sizeJitter: 0.4 });
+    setAquarellePhotoSprayEnabled(true);
+    expect(recordedPhotoTips()).toEqual({
+      count: 5,
+      spread: 0.5,
+      sizeJitter: 0.4,
+      rotationJitter: 1,
+      opacityJitter: 1,
+    });
 
     aquarellePhotoTipsAvailable.value = false;
     expect('photoTips' in snapshotAquarelleRecord()).toBe(false);
@@ -229,28 +311,65 @@ describe('quick 261229-fu7 snapshot gate + payload', () => {
     expect('photoTips' in payload).toBe(false);
 
     aquarellePhotoTipsAvailable.value = true;
-    expect(recordedPhotoTips()).toEqual({ count: 5, spread: 0.5, sizeJitter: 0.4 });
+    expect(recordedPhotoTips()).toEqual({
+      count: 5,
+      spread: 0.5,
+      sizeJitter: 0.4,
+      rotationJitter: 1,
+      opacityJitter: 1,
+    });
+  });
+
+  it('gate matrix: the spray colour mode is required — normal/auto/photo modes record nothing', () => {
+    aquarelleSelectedTipId.value = 'bristle-round';
+
+    // auto mode -> absent
+    setAquarellePhotoSprayEnabled(true);
+    setAquarelleAutoColorEnabled(true); // Auto-color ON clears spray
+    expect(aquarelleColorMode()).toBe('auto');
+    expect('photoTips' in snapshotAquarelleRecord()).toBe(false);
+
+    setAquarelleAutoColorEnabled(false);
+    setAquarellePhotoSprayEnabled(true);
+    expect(aquarelleColorMode()).toBe('spray');
+    expect(recordedPhotoTips()).toBeDefined();
+
+    // photo mode -> absent (reveal clears spray)
+    setAquarellePhotoRevealEnabled(true);
+    expect(aquarelleColorMode()).toBe('photo');
+    expect('photoTips' in snapshotAquarelleRecord()).toBe(false);
+
+    // reveal wins over a directly-armed spray signal (precedence)
+    aquarellePhotoSprayEnabled.value = true;
+    expect(aquarelleColorMode()).toBe('photo');
+    expect('photoTips' in snapshotAquarelleRecord()).toBe(false);
+    aquarellePhotoSprayEnabled.value = false;
+    setAquarellePhotoRevealEnabled(false);
+
+    // spray alone -> present; normal mode -> absent
+    setAquarellePhotoSprayEnabled(true);
+    expect(recordedPhotoTips()).toBeDefined();
+    setAquarellePhotoSprayEnabled(false);
+    expect(aquarelleColorMode()).toBe('normal');
+    expect('photoTips' in snapshotAquarelleRecord()).toBe(false);
   });
 
   it('records the same gate for all eight Medium surface responses', () => {
-    setAquarellePhotoTips({ enabled: true });
+    setAquarellePhotoSprayEnabled(true);
     for (const tipId of SURFACE_RESPONSES) {
       aquarelleSelectedTipId.value = tipId;
       expect(recordedPhotoTips(), `${tipId} records the bag`).toEqual({
         count: 5,
         spread: 0.5,
         sizeJitter: 0.4,
+        rotationJitter: 1,
+        opacityJitter: 1,
       });
     }
   });
 
-  it('records nothing when the toggle is off, under Lift, or for non-surface responses', () => {
-    setAquarellePhotoTips({ enabled: true });
-    aquarelleSelectedTipId.value = 'bristle-round';
-    setAquarellePhotoTips({ enabled: false });
-    expect('photoTips' in snapshotAquarelleRecord()).toBe(false);
-
-    setAquarellePhotoTips({ enabled: true });
+  it('records nothing under Lift, or for non-surface responses, even in spray mode', () => {
+    setAquarellePhotoSprayEnabled(true);
     for (const tipId of ['round', 'pen', 'flat']) {
       aquarelleSelectedTipId.value = tipId;
       expect('photoTips' in snapshotAquarelleRecord(), tipId).toBe(false);
@@ -263,13 +382,26 @@ describe('quick 261229-fu7 snapshot gate + payload', () => {
     }
   });
 
-  it('buildAquarelleStrokePayload carries the conditional photoTips spread', () => {
+  it('buildAquarelleStrokePayload carries the conditional five-field photoTips spread', () => {
     aquarelleSelectedTipId.value = 'bristle-round';
-    setAquarellePhotoTips({ enabled: true, count: 6, spread: 0.3, sizeJitter: 0.7 });
+    setAquarellePhotoSprayEnabled(true);
+    setAquarellePhotoTips({
+      count: 6,
+      spread: 0.3,
+      sizeJitter: 0.7,
+      rotationJitter: 0.5,
+      opacityJitter: 0.25,
+    });
     const payload = buildAquarelleStrokePayload() as ReturnType<typeof buildAquarelleStrokePayload> & {
       photoTips?: AquarellePhotoTips;
     };
-    expect(payload.photoTips).toEqual({ count: 6, spread: 0.3, sizeJitter: 0.7 });
+    expect(payload.photoTips).toEqual({
+      count: 6,
+      spread: 0.3,
+      sizeJitter: 0.7,
+      rotationJitter: 0.5,
+      opacityJitter: 0.25,
+    });
 
     aquarelleSelectedTipId.value = 'round';
     const plain = buildAquarelleStrokePayload() as unknown as Record<string, unknown>;
@@ -277,7 +409,7 @@ describe('quick 261229-fu7 snapshot gate + payload', () => {
   });
 });
 
-describe('quick 261229-fu7 getRecordedAquarellePayload photoTips pair', () => {
+describe('261229-m9x getRecordedAquarellePayload photoTips pair', () => {
   function bagStroke(
     mutationId: number,
     photoTips?: AquarellePhotoTips,
@@ -298,7 +430,14 @@ describe('quick 261229-fu7 getRecordedAquarellePayload photoTips pair', () => {
     };
   }
 
-  const BAG: AquarellePhotoTips = { count: 4, spread: 0.25, sizeJitter: 0.75 };
+  const BAG: AquarellePhotoTips = {
+    count: 4,
+    spread: 0.25,
+    sizeJitter: 0.75,
+    rotationJitter: 0.5,
+    opacityJitter: 0.25,
+  };
+  const THREE_FIELD_BAG: AquarellePhotoTips = { count: 3, spread: 0.5, sizeJitter: 0.4 };
 
   it('carries fresh photoTips + tipColors copies when the stroke has the pair', () => {
     const colors: string[] = ['#ff0000', '#0000ff'];
@@ -312,6 +451,28 @@ describe('quick 261229-fu7 getRecordedAquarellePayload photoTips pair', () => {
     // Fresh copy: mutating the payload never mutates the record.
     (payload.tipColors as string[])[0] = '#123456';
     expect(getRecordedAquarelleStroke(95001)!.tipColors![0]).toBe('#ff0000');
+  });
+
+  it('preserves a 3-field bag as exactly 3 keys and a 5-field bag as 5 keys (both fresh copies)', () => {
+    recordAquarelleStroke(95005, bagStroke(95005, THREE_FIELD_BAG));
+    const three = getRecordedAquarellePayload(95005)!;
+    expect(three.photoTips).toEqual({ count: 3, spread: 0.5, sizeJitter: 0.4 });
+    expect(three.photoTips).not.toBe(THREE_FIELD_BAG);
+    expect(Object.keys(three.photoTips!).sort()).toEqual(['count', 'sizeJitter', 'spread']);
+    expect(Object.prototype.hasOwnProperty.call(three.photoTips, 'rotationJitter')).toBe(false);
+    expect(Object.prototype.hasOwnProperty.call(three.photoTips, 'opacityJitter')).toBe(false);
+
+    recordAquarelleStroke(95006, bagStroke(95006, BAG));
+    const five = getRecordedAquarellePayload(95006)!;
+    expect(five.photoTips).toEqual(BAG);
+    expect(five.photoTips).not.toBe(BAG);
+    expect(Object.keys(five.photoTips!).sort()).toEqual([
+      'count',
+      'opacityJitter',
+      'rotationJitter',
+      'sizeJitter',
+      'spread',
+    ]);
   });
 
   it('a photoTips-free stroke gains no photoTips / tipColors keys', () => {
@@ -333,15 +494,27 @@ describe('quick 261229-fu7 getRecordedAquarellePayload photoTips pair', () => {
   });
 });
 
-describe('quick 261229-fu7 restoreAquarelleRecordTimeline carries photoTips + tipColors', () => {
-  it('a restored photo-tips stroke keeps fresh copies of the bag and its colours', () => {
-    const sourceBag: AquarellePhotoTips = { count: 6, spread: 0.3, sizeJitter: 0.2 };
+describe('261229-m9x restoreAquarelleRecordTimeline carries photoTips + tipColors', () => {
+  it('a restored photo-tips stroke keeps fresh copies of the five-field bag and its colours', () => {
+    const sourceBag: AquarellePhotoTips = {
+      count: 6,
+      spread: 0.3,
+      sizeJitter: 0.2,
+      rotationJitter: 0.8,
+      opacityJitter: 0.6,
+    };
     const sourceColors: string[] = ['#00ff00', '#0000ff'];
     const event = fixtureStroke(96001, sourceBag, sourceColors);
     restoreAquarelleRecordTimeline([event]);
 
     const restored = getRecordedAquarelleStroke(96001)!;
-    expect(restored.photoTips).toEqual({ count: 6, spread: 0.3, sizeJitter: 0.2 });
+    expect(restored.photoTips).toEqual({
+      count: 6,
+      spread: 0.3,
+      sizeJitter: 0.2,
+      rotationJitter: 0.8,
+      opacityJitter: 0.6,
+    });
     expect(restored.photoTips).not.toBe(sourceBag);
     expect(restored.tipColors).toEqual(['#00ff00', '#0000ff']);
     expect(restored.tipColors).not.toBe(sourceColors);
@@ -350,12 +523,45 @@ describe('quick 261229-fu7 restoreAquarelleRecordTimeline carries photoTips + ti
     sourceBag.count = 2;
     sourceColors[0] = '#123456';
     sourceColors.push('#ffffff');
-    expect(restored.photoTips).toEqual({ count: 6, spread: 0.3, sizeJitter: 0.2 });
+    expect(restored.photoTips).toEqual({
+      count: 6,
+      spread: 0.3,
+      sizeJitter: 0.2,
+      rotationJitter: 0.8,
+      opacityJitter: 0.6,
+    });
     expect(restored.tipColors).toEqual(['#00ff00', '#0000ff']);
 
     const entry = findStrokeEntry(getRecordedAquarellePayloadTimeline(), 96001);
-    expect(entry.engine['photoTips']).toEqual({ count: 6, spread: 0.3, sizeJitter: 0.2 });
+    expect(entry.engine['photoTips']).toEqual({
+      count: 6,
+      spread: 0.3,
+      sizeJitter: 0.2,
+      rotationJitter: 0.8,
+      opacityJitter: 0.6,
+    });
     expect(entry.engine['tipColors']).toEqual(['#00ff00', '#0000ff']);
+  });
+
+  it('a 3-field bag restores as exactly 3 keys (never undefined jitter keys)', () => {
+    const sourceBag: AquarellePhotoTips = { count: 3, spread: 0.5, sizeJitter: 0.4 };
+    // The pair is all-or-nothing in toStudioStroke — tipColors rides along so
+    // the timeline entry carries the bag.
+    restoreAquarelleRecordTimeline([fixtureStroke(96003, sourceBag, ['#ff0000'])]);
+    const restored = getRecordedAquarelleStroke(96003)!;
+    expect(restored.photoTips).toEqual({ count: 3, spread: 0.5, sizeJitter: 0.4 });
+    expect(restored.photoTips).not.toBe(sourceBag);
+    expect(Object.keys(restored.photoTips!).sort()).toEqual(['count', 'sizeJitter', 'spread']);
+    expect(Object.prototype.hasOwnProperty.call(restored.photoTips, 'rotationJitter')).toBe(false);
+    expect(Object.prototype.hasOwnProperty.call(restored.photoTips, 'opacityJitter')).toBe(false);
+
+    const entry = findStrokeEntry(getRecordedAquarellePayloadTimeline(), 96003);
+    expect(entry.engine['photoTips']).toEqual({ count: 3, spread: 0.5, sizeJitter: 0.4 });
+    expect(Object.keys(entry.engine['photoTips'] as object).sort()).toEqual([
+      'count',
+      'sizeJitter',
+      'spread',
+    ]);
   });
 
   it('an event without the pair restores with no photoTips / tipColors keys', () => {

@@ -106,22 +106,6 @@ function textContent(node: unknown): string {
   return parts.join(' ');
 }
 
-/** Text content with one data-testid subtree left out (261229-fu7: the Photo
- *  tips group's own row labels legitimately live in this shell). */
-function textContentExcluding(node: unknown, testId: string): string {
-  const parts: string[] = [];
-  const walkText = (current: unknown) => {
-    if (typeof current === 'string' || typeof current === 'number') { parts.push(String(current)); return; }
-    if (!current || typeof current !== 'object') return;
-    if (Array.isArray(current)) { for (const child of current) walkText(child); return; }
-    const vnode = current as TestVNode;
-    if (vnode.props?.['data-testid'] === testId) return;
-    walkText(vnode.props?.children);
-  };
-  walkText(node);
-  return parts.join(' ');
-}
-
 describe('panel split shell — module-only block', () => {
   it('watercolor branch does not render the Brush param bag', () => {
     const tree = materialize(WatercolorModuleSection()) as TestVNode;
@@ -129,9 +113,7 @@ describe('panel split shell — module-only block', () => {
     // Brush param bag labels must never appear in the watercolor shell.
     expect(text).not.toContain('Shape detail');
     expect(text).not.toContain('Blending');
-    // 261229-fu7: 'Spread' is now also the Photo tips group's row label in
-    // this shell — the Brush bag label stays absent everywhere outside it.
-    expect(textContentExcluding(tree, 'aquarelle-param-group-photoTips')).not.toContain('Spread');
+    expect(text).not.toContain('Spread');
     expect(text).not.toContain('Erase');
     expect(text).not.toContain('Brush smoothing');
   });

@@ -1668,6 +1668,19 @@ button.destructive {
   border-color: #7dd3fc;
 }
 
+/* 261229-m9x: the Photo spray mode cue on the Auto-color trigger (violet) —
+   placed after the is-photo-reveal rules (the reveal cue still wins the
+   trigger when both modes are armed). */
+.physics-paint-icon-button.physics-paint-auto-color-button.is-photo-spray {
+  color: #a78bfa;
+  border-color: #a78bfa;
+}
+
+.physics-paint-icon-button.physics-paint-auto-color-button.is-photo-spray:hover:not(:disabled) {
+  color: #c4b5fd;
+  border-color: #c4b5fd;
+}
+
 .physics-paint-auto-color-menu {
   position: absolute;
   right: calc(100% + 10px);

@@ -64,9 +64,7 @@ import { AQUARELLE_TOOL_LABELS, AQUARELLE_TOOL_ORDER } from './AquarelleToolRow'
 import {
   activeSavedResponseId,
   aquarelleActiveTool,
-  aquarelleBrushForActiveTool,
   aquarelleParams,
-  aquarellePhotoTips,
   aquarelleResponseMenuAnchor,
   aquarelleResponseMenuOpen,
   aquarelleSelectedMediumId,
@@ -77,7 +75,6 @@ import {
   resetAquarellePaintSettings,
   selectAquarellePaintTool,
   setAquarelleParam,
-  setAquarellePhotoTips,
   setAquarelleResponseMenuOpen,
   setAquarelleSelectedTextureId,
   setAquarelleTipOffsetMode,
@@ -92,10 +89,8 @@ import {
 } from './AquarelleUserResponseDialog';
 import {
   isAquarelleParamRowVisible,
-  isPhotoTipsGroupVisible,
   visibleAquarelleParamGroups,
 } from './aquarelleParamVisibility';
-import { PHOTO_TIPS_COUNT_MAX, PHOTO_TIPS_COUNT_MIN } from '@efxlab/efx-watercolor';
 import {
   commitAquarelleSelectionParam,
   commitAquarelleSelectionParams,
@@ -178,7 +173,7 @@ function GlobalSwitch(props: {
 }
 
 export function AquarelleGlobalsPanel(
-  props: { children?: ComponentChildren; photoTipsPhotoAvailable?: boolean } = {},
+  props: { children?: ComponentChildren } = {},
 ) {
   // Narrow signal reads (efx-preact-reactivity rule 5) — each .value
   // read subscribes this panel to that signal only.
@@ -191,14 +186,6 @@ export function AquarelleGlobalsPanel(
   const responseMenuOpen = aquarelleResponseMenuOpen.value;
   const responseMenuAnchor = aquarelleResponseMenuAnchor.value;
   const wetAvailable = aquarelleHasWetPaint.value;
-  const photoTips = aquarellePhotoTips.value;
-  // 261229-fu7: the Photo tips group shows for the 8 Medium surface responses
-  // under a non-lift tool (the record gate's predicate).
-  const photoTipsVisible = isPhotoTipsGroupVisible(
-    activeTool,
-    aquarelleBrushForActiveTool().brushId,
-  );
-  const photoTipsPhotoAvailable = props.photoTipsPhotoAvailable === true;
   const toolMenuRef = useRef<HTMLDivElement>(null);
   const responseMenuRef = useRef<HTMLDivElement>(null);
 
@@ -624,49 +611,6 @@ export function AquarelleGlobalsPanel(
           onChange={onGlobalChange('granulation')}
           onCommit={onGlobalCommit('granulation')}
         />
-      ) : null}
-
-      {/* 261229-fu7: the Photo tips group — a session-only paint control on
-          the 8 Medium surface responses (never a medium-record row). The
-          toggle is greyed without a photo reference; the three sliders are
-          disabled when the toggle is off or no photo is available. A stale
-          enabled state never shows checked while the key has no photo (the
-          effective gate is enabled AND available). */}
-      {photoTipsVisible ? (
-        <div data-testid="aquarelle-param-group-photoTips">
-          <RuleSectionHeader text="Photo tips" />
-          <GlobalSwitch
-            label="Photo tips"
-            testId="aquarelle-photo-tips-toggle"
-            checked={photoTips.enabled && photoTipsPhotoAvailable}
-            disabled={!photoTipsPhotoAvailable}
-            onChange={(next) => setAquarellePhotoTips({ enabled: next })}
-          />
-          <GlobalSlider
-            label="Tips"
-            value={photoTips.count}
-            min={PHOTO_TIPS_COUNT_MIN}
-            max={PHOTO_TIPS_COUNT_MAX}
-            disabled={!photoTipsPhotoAvailable || !photoTips.enabled}
-            onChange={(value) => setAquarellePhotoTips({ count: value })}
-          />
-          <GlobalSlider
-            label="Spread"
-            value={Math.round(photoTips.spread * 100)}
-            min={0}
-            max={100}
-            disabled={!photoTipsPhotoAvailable || !photoTips.enabled}
-            onChange={(value) => setAquarellePhotoTips({ spread: value / 100 })}
-          />
-          <GlobalSlider
-            label="Size jitter"
-            value={Math.round(photoTips.sizeJitter * 100)}
-            min={0}
-            max={100}
-            disabled={!photoTipsPhotoAvailable || !photoTips.enabled}
-            onChange={(value) => setAquarellePhotoTips({ sizeJitter: value / 100 })}
-          />
-        </div>
       ) : null}
 
       {groups.map((group) => (

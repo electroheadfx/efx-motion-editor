@@ -13,11 +13,11 @@ import { AquarelleGlobalsPanel } from './AquarelleGlobalsPanel';
  * Never shows mode selectors (D-14).
  */
 export function WatercolorModuleSection(
-  props: { children?: ComponentChildren; photoTipsPhotoAvailable?: boolean } = {},
+  props: { children?: ComponentChildren } = {},
 ) {
   return (
     <div class="physics-paint-module-section" data-module="watercolor">
-      <AquarelleGlobalsPanel photoTipsPhotoAvailable={props.photoTipsPhotoAvailable}>
+      <AquarelleGlobalsPanel>
         {props.children}
       </AquarelleGlobalsPanel>
     </div>

@@ -66,7 +66,11 @@ export function setAquarelleAutoColorEnabled(next: boolean): void {
   // quick 261227-qi8: Auto-color ON returns to paint mode — clear the reveal
   // BEFORE the compare-then-write early return, so re-asserting ON while it is
   // already ON still clears the reveal.
+  // 261229-m9x: Auto-color ON also clears Photo spray (the three colour modes
+  // are exclusive); the OFF path never clears spray — the spray setter turns
+  // auto off through this function.
   if (next && aquarellePhotoRevealEnabled.peek()) setAquarellePhotoRevealEnabled(false);
+  if (next && aquarellePhotoSprayEnabled.peek()) setAquarellePhotoSprayEnabled(false);
   if (aquarelleAutoColorEnabled.peek() === next) return;
   aquarelleAutoColorEnabled.value = next;
 }
@@ -80,34 +84,64 @@ export function setAquarelleAutoColorEnabled(next: boolean): void {
  * pressure-scaled transparency — the photo-print law, not the 261227-e2b
  * Blend-over-photo stroke. Exclusive with Auto-color: turning Auto-color ON
  * clears it (the setter above).
+ * 261229-m9x: also exclusive with Photo spray — entering reveal clears spray
+ * ONLY and leaves the stored Auto-color state untouched (the pinned flip law).
  */
 export const aquarellePhotoRevealEnabled = signal(false);
 
 export function setAquarellePhotoRevealEnabled(next: boolean): void {
+  if (next && aquarellePhotoSprayEnabled.peek()) setAquarellePhotoSprayEnabled(false);
   if (aquarellePhotoRevealEnabled.peek() === next) return;
   aquarellePhotoRevealEnabled.value = next;
 }
 
 /**
- * 2026-12-28 (photo-reveal UAT round 4) — the three paint colour modes:
- * 'photo' (photo reveal ON — the photo-print stroke), 'auto' (Auto-color ON,
- * reveal OFF — press-time colour sampling) and 'normal' (both OFF — the manual
- * foreground colour). Reveal wins while both flags are ON (the mode-switch
- * flip law leaves the stored Auto-color state untouched under reveal).
+ * 261229-m9x — the Photo spray brush mode: a session-only mode (a mode, not a
+ * preference), never persisted — the persisted Auto-color object keeps exactly
+ * its five existing keys. While ON the active Medium surface stroke records a
+ * five-field Photo spray bag (projected dabs with per-tip photo colour and
+ * optional rotation/opacity jitter). Exclusive with the other two modes:
+ * entering spray clears reveal and turns Auto-color OFF (+ persists once when
+ * auto was ON). The side effects run BEFORE the compare-then-write early
+ * return, so re-asserting ON while already ON still clears reveal/auto.
  */
-export type AquarelleColorMode = 'photo' | 'auto' | 'normal';
+export const aquarellePhotoSprayEnabled = signal(false);
+
+export function setAquarellePhotoSprayEnabled(next: boolean): void {
+  if (next) {
+    if (aquarellePhotoRevealEnabled.peek()) setAquarellePhotoRevealEnabled(false);
+    if (aquarelleAutoColorEnabled.peek()) {
+      setAquarelleAutoColorEnabled(false);
+      persistAquarelleAutoColor();
+    }
+  }
+  if (aquarellePhotoSprayEnabled.peek() === next) return;
+  aquarellePhotoSprayEnabled.value = next;
+}
+
+/**
+ * 261229-m9x — the four paint colour modes: 'photo' (photo reveal ON — the
+ * photo-print stroke), 'spray' (Photo spray ON), 'auto' (Auto-color ON,
+ * reveal/spray OFF — press-time colour sampling) and 'normal' (all OFF — the
+ * manual foreground colour). Precedence: reveal > spray > auto (the mode-switch
+ * flip law keeps the stored Auto-color state untouched under reveal).
+ */
+export type AquarelleColorMode = 'photo' | 'spray' | 'auto' | 'normal';
 
 export function aquarelleColorMode(): AquarelleColorMode {
   if (aquarellePhotoRevealEnabled.peek()) return 'photo';
+  if (aquarellePhotoSprayEnabled.peek()) return 'spray';
   return aquarelleAutoColorEnabled.peek() ? 'auto' : 'normal';
 }
 
 /**
- * 2026-12-28 (photo-reveal UAT round 4) — bare R cycles the colour mode:
- * photo reveal -> Auto-color -> normal colour. Entering Auto-color clears the
- * reveal and persists the Auto-color pref (the mode switch's flip law);
- * leaving Auto-color clears it and persists; entering photo reveal stays
- * session-only (never persists, the stored Auto-color state untouched).
+ * 261229-m9x — bare R cycles the four paint colour modes:
+ * normal -> photo reveal -> Auto-color -> Photo spray -> normal.
+ * Entering Auto-color clears reveal/spray and persists the Auto-color pref;
+ * leaving Auto-color (to spray) clears it and persists (the spray setter turns
+ * auto OFF and persists once); leaving Photo spray clears it (back to normal,
+ * no persist); entering photo reveal stays session-only (never persists, the
+ * stored Auto-color state untouched).
  */
 export function cycleAquarelleColorMode(): void {
   switch (aquarelleColorMode()) {
@@ -116,8 +150,11 @@ export function cycleAquarelleColorMode(): void {
       persistAquarelleAutoColor();
       return;
     case 'auto':
-      setAquarelleAutoColorEnabled(false);
-      persistAquarelleAutoColor();
+      // The spray setter clears auto and persists the auto-OFF itself.
+      setAquarellePhotoSprayEnabled(true);
+      return;
+    case 'spray':
+      setAquarellePhotoSprayEnabled(false);
       return;
     default:
       setAquarellePhotoRevealEnabled(true);
@@ -196,9 +233,12 @@ export function setAquarelleAutoColorMenuOpen(next: boolean): void {
  * quick 261228-fmr: a manual pick also leaves photo reveal — the reveal clear
  * runs first, before the Auto-color early return, so reveal ON + Auto-color
  * OFF leaves reveal without writing Auto-color state or the persisted pref.
+ * 261229-m9x: a manual pick leaves Photo spray too (before the Auto-color
+ * early return, no persist) — spray ON + Auto-color OFF still clears spray.
  */
 export function deactivateAquarelleAutoColorForManualPick(): void {
   if (aquarellePhotoRevealEnabled.peek()) setAquarellePhotoRevealEnabled(false);
+  if (aquarellePhotoSprayEnabled.peek()) setAquarellePhotoSprayEnabled(false);
   if (!aquarelleAutoColorEnabled.peek()) return;
   setAquarelleAutoColorEnabled(false);
   persistAquarelleAutoColor();

@@ -10765,60 +10765,61 @@ describe('quick 261217-s2u — Studio photo placement wiring', () => {
   });
 });
 
-// quick 261229-fu7: the Photo tips app wiring — photoTipsPhotoAvailable
-// computed from the key's photo rows, threaded to the paint tab and the
-// detached modal; the press seam installed beside onAutoColorSample on the
-// stack's pointerdown capture (non-consuming); the rightPanel memo rebuilds
-// when the stroke revision moves so adding/removing a photo re-renders it.
-describe('quick 261229-fu7 — Photo tips wiring (source pins)', () => {
-  it('computes photoTipsPhotoAvailable from listPhotoObjectRows(currentFrame) inside the rightPanel memo and echoes it into the shared gate signal', () => {
-    expect(
-      countOccurrences(studio, 'const photoTipsPhotoAvailable = listPhotoObjectRows(currentFrame).length > 0;'),
-    ).toBe(1);
+// quick 261229-fu7 / 261229-m9x: the Photo spray app wiring — the availability
+// gate (painted placement OR a frame-resolved Photo Reference) echoed from the
+// rightPanel memo; no photoTipsPhotoAvailable prop crosses the panel; the press
+// seam installed beside onAutoColorSample on the stack's pointerdown capture
+// (non-consuming); the rightPanel memo rebuilds when the stroke revision moves
+// so adding/removing a photo re-renders it.
+describe('quick 261229-fu7 — Photo spray wiring (source pins)', () => {
+  it('computes photoTipsPhotoAvailable from listPhotoObjectRows OR a frame-resolved Photo Reference inside the rightPanel memo and echoes it into the shared gate signal', () => {
     const memoStart = studio.indexOf('const rightPanel = rightPanelPropsMemo.resolve([');
     const memoEnd = studio.indexOf('const viewModel = usePhysicsPaintStudioViewModel', memoStart);
     expect(memoStart).toBeGreaterThan(-1);
     expect(memoEnd).toBeGreaterThan(memoStart);
     const memoBlock = studio.slice(memoStart, memoEnd);
-    expect(memoBlock).toContain('const photoTipsPhotoAvailable = listPhotoObjectRows(currentFrame).length > 0;');
-    // 261229-fu7 review WR-01: the guarded compare-then-write echo (the
-    // sanctioned render-body echo) feeds the shared availability gate read by
-    // the live config, the record snapshot and the press seam.
+    // 261229-m9x: painted placement OR a frame-resolved Photo Reference.
+    expect(memoBlock).toContain('listPhotoObjectRows(currentFrame).length > 0 ||');
+    expect(memoBlock).toContain('launchContext?.layerId !== undefined &&');
+    expect(memoBlock).toContain(
+      'resolvePhotoReferencePlacementAt(launchContext.layerId, currentFrame, projectCanvasWidth) !== null);',
+    );
+    // The guarded compare-then-write echo (the sanctioned render-body echo)
+    // feeds the shared availability gate read by the live config, the record
+    // snapshot and the press seam.
     expect(memoBlock).toContain('if (aquarellePhotoTipsAvailable.peek() !== photoTipsPhotoAvailable) {');
     expect(memoBlock).toContain('aquarellePhotoTipsAvailable.value = photoTipsPhotoAvailable;');
-    expect(memoBlock).toContain('photoTipsPhotoAvailable,');
-    expect(
-      countOccurrences(studio, 'photoTipsPhotoAvailable: listPhotoObjectRows(currentFrame).length > 0,'),
-    ).toBe(0);
-    // aquarelleStrokesRevision.value is a memo dep so adding/removing a photo
-    // re-resolves the slot.
+    // 261229-m9x: the prop no longer crosses the right panel.
+    expect(memoBlock).not.toContain('photoTipsPhotoAvailable,');
+    // aquarelleStrokesRevision.value and projectCanvasWidth are memo deps so
+    // adding/removing a photo (or a reference) re-resolves the slot.
     const depsEnd = studio.indexOf('], () => {', memoStart);
     expect(depsEnd).toBeGreaterThan(memoStart);
     const deps = studio.slice(memoStart, depsEnd);
     expect(deps).toContain('aquarelleStrokesRevision.value');
+    expect(deps).toContain('projectCanvasWidth');
   });
 
-  it('threads photoTipsPhotoAvailable through the right panel, WatercolorModuleSection and the detached modal', () => {
-    expect(rightPanel).toContain('photoTipsPhotoAvailable?: boolean;');
-    expect(rightPanel).toContain(
-      '<WatercolorModuleSection photoTipsPhotoAvailable={photoTipsPhotoAvailable}>',
-    );
+  it('no photoTipsPhotoAvailable prop crosses the right panel, WatercolorModuleSection, the detached modal or the globals panel', () => {
+    expect(rightPanel).not.toContain('photoTipsPhotoAvailable');
     const detachedModal = readFileSync(
       fileURLToPath(new URL('./view/PhysicsPaintDetachedTabModal.tsx', import.meta.url)),
       'utf8',
     );
-    expect(
-      countOccurrences(detachedModal, 'photoTipsPhotoAvailable={panel.photoTipsPhotoAvailable}'),
-    ).toBe(1);
+    expect(detachedModal).not.toContain('photoTipsPhotoAvailable');
     const watercolorModule = readFileSync(
       fileURLToPath(new URL('./view/WatercolorModuleSection.tsx', import.meta.url)),
       'utf8',
     );
-    expect(watercolorModule).toContain('photoTipsPhotoAvailable?: boolean');
-    expect(watercolorModule).toContain('<AquarelleGlobalsPanel photoTipsPhotoAvailable={props.photoTipsPhotoAvailable}>');
+    expect(watercolorModule).not.toContain('photoTipsPhotoAvailable');
+    const globalsPanel = readFileSync(
+      fileURLToPath(new URL('./view/AquarelleGlobalsPanel.tsx', import.meta.url)),
+      'utf8',
+    );
+    expect(globalsPanel).not.toContain('photoTipsPhotoAvailable');
   });
 
-  it('installs the Photo tips press seam on the stack pointerdown capture beside onAutoColorSample, non-consuming', () => {
+  it('installs the Photo spray press seam on the stack pointerdown capture beside onAutoColorSample, non-consuming', () => {
     expect(
       countOccurrences(studioView, 'onPhotoTipsPress?: (event: PointerEvent, stack: HTMLElement) => void;'),
     ).toBe(1);
@@ -10844,7 +10845,8 @@ describe('quick 261229-fu7 — Photo tips wiring (source pins)', () => {
     const handler = studio.slice(handlerStart, handlerEnd);
     // 261229-fu7 review WR-01: a photo-less key pushes the null source too —
     // no silent single-colour tips (SPEC §3 / acceptance row 7).
-    expect(handler).toContain('!aquarellePhotoTips.peek().enabled ||');
+    // 261229-m9x: the mode gate is the Photo spray colour mode.
+    expect(handler).toContain("aquarelleColorMode() !== 'spray' ||");
     expect(handler).toContain('!aquarellePhotoTipsAvailable.peek() ||');
     expect(handler).toContain("aquarelleActiveTool.peek() === 'lift'");
     expect(handler).toContain('pushAquarellePhotoTipSource(null);');

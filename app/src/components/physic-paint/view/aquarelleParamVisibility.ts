@@ -63,7 +63,6 @@
 
 import {
   DEFAULT_MEDIUM_ID,
-  isSurfaceBristleResponseId,
   type MediumId,
 } from '@efxlab/efx-watercolor';
 import type { AquarelleTool } from '@efxlab/efx-watercolor/payload';
@@ -427,18 +426,6 @@ export function isAquarelleParamRowVisible(
   key: AquarelleGlobalKey,
 ): boolean {
   return visibleAquarelleParamRows(tool, mediumId).some((row) => row.key === key);
-}
-
-/**
- * 261229-fu7: is the Paint tab's Photo tips group visible in this context?
- * The group lives beside the 8 Medium surface responses under a non-lift
- * tool — the SAME surface-bristle predicate as the record gate
- * (`isSurfaceBristleResponseId`; Pen 1B and the watercolor responses never
- * show it). NOT an AQUARELLE_PARAM_GROUPS row: the panel renders the group
- * from this predicate, so the row table and both selectors stay unchanged.
- */
-export function isPhotoTipsGroupVisible(tool: AquarelleTool, brushId: string): boolean {
-  return tool !== 'lift' && isSurfaceBristleResponseId(brushId);
 }
 
 /**

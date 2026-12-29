@@ -23,9 +23,9 @@
 //  no longer turns Auto-color ON / clears the reveal (the Auto color tab and
 //  bare R do).
 //
-//  quick 261228-qv5: the dropdown is a two-tab strip (Auto color | Photo
+//  quick 261228-qv5: the dropdown is a tab strip (Auto color | Photo
 //  reveal) using the sidebar tab idiom scoped to the 184 px menu — one
-//  role=tablist row of two role=tab buttons (aria-selected, .active), one
+//  role=tablist row of role=tab buttons (aria-selected, .active), one
 //  rendered role=tabpanel body per tab. Selecting a tab activates its mode:
 //  Auto color -> `setAquarelleAutoColorEnabled(true)` + `persistAquarelleAutoColor()`;
 //  Photo reveal -> `setAquarellePhotoRevealEnabled(true)` only (session-only,
@@ -36,10 +36,22 @@
 //  unavailable); Photo reveal -> the Photo opacity override SliderStepper
 //  (`aquarellePhotoRevealOpacity`, shows the Studio's photoRevealFollowOpacity
 //  while following) + the Default reset (returns to follow, persists).
+//
+//  261229-m9x: the tablist has THREE tabs — "Photo spray" appended after
+//  "Photo reveal". Selecting it arms the session-only Photo spray mode
+//  (`setAquarellePhotoSprayEnabled(true)` — clears reveal, turns Auto-color
+//  OFF + persists once when it was ON, never persists spray itself). The tab
+//  is natively disabled without availability (`aquarellePhotoTipsAvailable`),
+//  on the lift tool, or when the selected tip is null / a non-surface
+//  response. Its panel carries the five Photo tips SliderSteppers (Dabs
+//  2..8, Spread / Size jitter / Rotation jitter / Opacity jitter 0..100 %,
+//  no persist in onChange). The trigger reads `is-photo-spray` + a spray
+//  title while spray is ON (reveal still wins the cue and the panel).
 // ============================================================
 
 import { useEffect, useRef } from 'preact/hooks';
 import { Palette } from 'lucide-preact';
+import { isSurfaceBristleResponseId, PHOTO_TIPS_COUNT_MAX, PHOTO_TIPS_COUNT_MIN } from '@efxlab/efx-watercolor';
 import { SliderStepper } from '../../shared/SliderStepper';
 import {
   AUTO_COLOR_GRID_PX_VALUES,
@@ -52,6 +64,7 @@ import {
   aquarelleAutoColorSource,
   aquarellePhotoRevealEnabled,
   aquarellePhotoRevealOpacity,
+  aquarellePhotoSprayEnabled,
   persistAquarelleAutoColor,
   setAquarelleAutoColorEnabled,
   setAquarelleAutoColorGridPx,
@@ -60,7 +73,15 @@ import {
   setAquarelleAutoColorSource,
   setAquarellePhotoRevealEnabled,
   setAquarellePhotoRevealOpacity,
+  setAquarellePhotoSprayEnabled,
 } from './aquarelleAutoColor';
+import {
+  aquarelleActiveTool,
+  aquarellePhotoTips,
+  aquarellePhotoTipsAvailable,
+  aquarelleSelectedTipId,
+  setAquarellePhotoTips,
+} from './aquarelleRecordState';
 
 export function PhysicsPaintAutoColorButton({
   disabled,
@@ -81,12 +102,27 @@ export function PhysicsPaintAutoColorButton({
   // per render body, no writes here.
   const enabled = aquarelleAutoColorEnabled.value;
   const reveal = aquarellePhotoRevealEnabled.value;
+  const spray = aquarellePhotoSprayEnabled.value;
   const open = aquarelleAutoColorMenuOpen.value;
   const gridPx = aquarelleAutoColorGridPx.value;
   const source = aquarelleAutoColorSource.value;
   const resamplePx = aquarelleAutoColorResamplePx.value;
   const photoRevealOpacity = aquarellePhotoRevealOpacity.value;
+  const sprayAvailable = aquarellePhotoTipsAvailable.value;
+  const selectedTipId = aquarelleSelectedTipId.value;
+  const activeTool = aquarelleActiveTool.value;
+  const photoTips = aquarellePhotoTips.value;
   const effectiveSource = photoSourceAvailable ? source : 'canvas';
+  // 261229-m9x: reveal keeps precedence over spray for the trigger cue and
+  // the rendered panel (the mode-switch flip law: reveal never changes the
+  // stored Auto-color state, and spray never paints while reveal owns the cue).
+  const sprayMode = !reveal && spray;
+  const sprayTabDisabled =
+    disabled ||
+    !sprayAvailable ||
+    activeTool === 'lift' ||
+    selectedTipId === null ||
+    !isSurfaceBristleResponseId(selectedTipId);
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -122,16 +158,18 @@ export function PhysicsPaintAutoColorButton({
     <div ref={menuRef} class="physics-paint-auto-color-anchor">
       <button
         type="button"
-        class={`physics-paint-icon-button physics-paint-auto-color-button${enabled ? ' is-on' : ''}${reveal ? ' is-photo-reveal' : ''}`}
+        class={`physics-paint-icon-button physics-paint-auto-color-button${enabled ? ' is-on' : ''}${reveal ? ' is-photo-reveal' : ''}${sprayMode ? ' is-photo-spray' : ''}`}
         data-auto-color-trigger="true"
         disabled={disabled}
         aria-label="Auto-color"
         title={
           reveal
             ? 'Photo reveal on — press R or pick Auto color to paint again'
-            : enabled
-              ? 'Auto-color on — open options'
-              : 'Open Auto-color options'
+            : sprayMode
+              ? 'Photo spray on — press R or pick Auto color to paint again'
+              : enabled
+                ? 'Auto-color on — open options'
+                : 'Open Auto-color options'
         }
         aria-haspopup="menu"
         aria-expanded={open}
@@ -149,8 +187,8 @@ export function PhysicsPaintAutoColorButton({
             <button
               type="button"
               role="tab"
-              aria-selected={!reveal}
-              class={`physics-paint-options-tab physics-paint-auto-color-tab${!reveal ? ' active' : ''}`}
+              aria-selected={!reveal && !sprayMode}
+              class={`physics-paint-options-tab physics-paint-auto-color-tab${!reveal && !sprayMode ? ' active' : ''}`}
               disabled={disabled}
               onClick={() => {
                 setAquarelleAutoColorEnabled(true);
@@ -168,6 +206,16 @@ export function PhysicsPaintAutoColorButton({
               onClick={() => setAquarellePhotoRevealEnabled(true)}
             >
               Photo reveal
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={sprayMode}
+              class={`physics-paint-options-tab physics-paint-auto-color-tab${sprayMode ? ' active' : ''}`}
+              disabled={sprayTabDisabled}
+              onClick={() => setAquarellePhotoSprayEnabled(true)}
+            >
+              Photo spray
             </button>
           </div>
           {reveal ? (
@@ -200,6 +248,68 @@ export function PhysicsPaintAutoColorButton({
               >
                 Default
               </button>
+            </div>
+          ) : sprayMode ? (
+            <div
+              class="physics-paint-auto-color-tab-panel"
+              role="tabpanel"
+              aria-label="Photo spray options"
+            >
+              <SliderStepper
+                label="Dabs"
+                value={photoTips.count}
+                min={PHOTO_TIPS_COUNT_MIN}
+                max={PHOTO_TIPS_COUNT_MAX}
+                step={1}
+                precision={0}
+                ariaLabel="Photo spray dabs"
+                disabled={disabled || sprayTabDisabled}
+                onChange={(value) => setAquarellePhotoTips({ count: value })}
+              />
+              <SliderStepper
+                label="Spread"
+                value={Math.round(photoTips.spread * 100)}
+                min={0}
+                max={100}
+                step={1}
+                precision={0}
+                ariaLabel="Photo spray spread"
+                disabled={disabled || sprayTabDisabled}
+                onChange={(value) => setAquarellePhotoTips({ spread: value / 100 })}
+              />
+              <SliderStepper
+                label="Size jitter"
+                value={Math.round(photoTips.sizeJitter * 100)}
+                min={0}
+                max={100}
+                step={1}
+                precision={0}
+                ariaLabel="Photo spray size jitter"
+                disabled={disabled || sprayTabDisabled}
+                onChange={(value) => setAquarellePhotoTips({ sizeJitter: value / 100 })}
+              />
+              <SliderStepper
+                label="Rotation jitter"
+                value={Math.round(photoTips.rotationJitter * 100)}
+                min={0}
+                max={100}
+                step={1}
+                precision={0}
+                ariaLabel="Photo spray rotation jitter"
+                disabled={disabled || sprayTabDisabled}
+                onChange={(value) => setAquarellePhotoTips({ rotationJitter: value / 100 })}
+              />
+              <SliderStepper
+                label="Opacity jitter"
+                value={Math.round(photoTips.opacityJitter * 100)}
+                min={0}
+                max={100}
+                step={1}
+                precision={0}
+                ariaLabel="Photo spray opacity jitter"
+                disabled={disabled || sprayTabDisabled}
+                onChange={(value) => setAquarellePhotoTips({ opacityJitter: value / 100 })}
+              />
             </div>
           ) : (
             <div

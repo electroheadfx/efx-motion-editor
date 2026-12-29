@@ -32,7 +32,6 @@ import {
   AQUARELLE_PARAM_GROUPS,
   AQUARELLE_PARAM_ROWS,
   isAquarelleParamRowVisible,
-  isPhotoTipsGroupVisible,
   visibleAquarelleParamGroups,
   visibleAquarelleParamRows,
   type AquarelleParamRow,
@@ -697,48 +696,5 @@ describe('the shared row selector — isAquarelleParamRowVisible', () => {
   it('resolves a null medium to DEFAULT_MEDIUM_ID (watercolor)', () => {
     expect(isAquarelleParamRowVisible('brush', null, 'water')).toBe(true);
     expect(isAquarelleParamRowVisible('brush', null, 'viscosity')).toBe(true);
-  });
-});
-
-// quick 261229-fu7: the Photo tips group is NOT an AQUARELLE_PARAM_GROUPS row —
-// the panel renders it from this predicate beside a plain brushId read.
-describe('quick 261229-fu7 — isPhotoTipsGroupVisible', () => {
-  const SURFACE_RESPONSES = [
-    'bristle-round',
-    'bristle-acrylic',
-    'bristle-impasto-soft',
-    'bristle-impasto-hard',
-    'bristle-chalk',
-    'bristle-fiber-soft',
-    'bristle-solid',
-    'bristle-solid-paint',
-  ] as const;
-  const NON_LIFT_TOOLS: readonly AquarelleTool[] = ['brush', 'watercolor', 'water', 'blender', 'photoPrint'];
-
-  it('shows the group for the eight Medium surface responses under every non-lift tool', () => {
-    for (const tool of NON_LIFT_TOOLS) {
-      for (const id of SURFACE_RESPONSES) {
-        expect(isPhotoTipsGroupVisible(tool, id), `${tool} + ${id}`).toBe(true);
-      }
-    }
-  });
-
-  it('hides the group under Lift even for a surface response', () => {
-    for (const id of SURFACE_RESPONSES) {
-      expect(isPhotoTipsGroupVisible('lift', id), `lift + ${id}`).toBe(false);
-    }
-  });
-
-  it('hides the group for Pen 1B, the watercolor responses and unknown ids', () => {
-    for (const tool of NON_LIFT_TOOLS) {
-      for (const id of ['pen', 'round', 'detail', 'flat', 'dagger', 'sponge', 'spatter', 'mop', '']) {
-        expect(isPhotoTipsGroupVisible(tool, id), `${tool} + ${id || '<empty>'}`).toBe(false);
-      }
-    }
-  });
-
-  it('leaves the seven-group table untouched (Photo tips is not a row group)', () => {
-    expect(AQUARELLE_PARAM_GROUPS.map((group) => group.id)).not.toContain('photoTips');
-    expect(AQUARELLE_PARAM_ROWS.some((row) => /photo/i.test(row.key))).toBe(false);
   });
 });

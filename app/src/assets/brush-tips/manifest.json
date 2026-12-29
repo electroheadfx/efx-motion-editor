@@ -561,6 +561,11 @@
           "file": "knife-paint-001-v3.mask"
         }
       ]
+    },
+    {
+      "id": "wc/default-oil-large",
+      "name": "Oil Large",
+      "file": "oil-large.mask"
     }
   ]
 }

@@ -118,7 +118,7 @@ import {
   sampleAquarelleStackColorGrid,
   toggleAquarellePickerLatched,
 } from './view/aquarelleColorPicker';
-import { aquarelleAutoColorEnabled, aquarelleAutoColorGridPx, aquarelleAutoColorResamplePx, aquarelleAutoColorSource, aquarellePhotoRevealEnabled, autoColorResampleDue, cycleAquarelleColorMode, deactivateAquarelleAutoColorForManualPick, lerpAutoColorHex } from './view/aquarelleAutoColor';
+import { aquarelleAutoColorEnabled, aquarelleAutoColorGridPx, aquarelleAutoColorResamplePx, aquarelleAutoColorSource, aquarelleColorMode, aquarellePhotoRevealEnabled, autoColorResampleDue, cycleAquarelleColorMode, deactivateAquarelleAutoColorForManualPick, lerpAutoColorHex } from './view/aquarelleAutoColor';
 import { useAquarelleColorPicker } from './hooks/useAquarelleColorPicker';
 import { useAquarellePhotoPeek } from './hooks/useAquarellePhotoPeek';
 import { createPhotoPickSampler, createPlacementPickSampler } from './view/aquarellePhotoPick';
@@ -276,7 +276,6 @@ import {
   anchorUnownedAquarelleStrokesForFrame,
   applyAquarelleBrushDefaults,
   aquarelleScriptRecordingEnabled,
-  aquarellePhotoTips,
   aquarellePhotoTipsAvailable,
   aquarelleSelectedTipId,
   aquarelleStrokesRevision,
@@ -3192,15 +3191,16 @@ export function PhysicsPaintStudio() {
     exitRailMotionEditing();
     toggleAquarellePickerLatched();
   }, []);
-  // 261229-fu7: Photo tips — install the per-tip photo colour source at the
-  // press (the engine calls it once per emitted tip). Peek reads only: with the
-  // toggle off, a photo-less key, or under Lift the seam pushes null and does
-  // zero DOM work, so the default path stays byte-identical (no silent
-  // single-colour tips — the bag and the record drop with it). Non-consuming —
-  // never preventDefault / stopPropagation / setPointerCapture.
+  // 261229-fu7 / 261229-m9x: Photo spray — install the per-tip photo colour
+  // source at the press (the engine calls it once per emitted tip). Peek reads
+  // only: outside the Photo spray colour mode, on a photo-less key, or under
+  // Lift the seam pushes null and does zero DOM work, so the default path stays
+  // byte-identical (no silent single-colour tips — the bag and the record drop
+  // with it). Non-consuming — never preventDefault / stopPropagation /
+  // setPointerCapture.
   const handleAquarellePhotoTipsPress = useCallback((_event: PointerEvent, _stack: HTMLElement): void => {
     if (
-      !aquarellePhotoTips.peek().enabled ||
+      aquarelleColorMode() !== 'spray' ||
       !aquarellePhotoTipsAvailable.peek() ||
       aquarelleActiveTool.peek() === 'lift'
     ) {
@@ -8472,20 +8472,25 @@ export function PhysicsPaintStudio() {
     }
     void aquarelleAppearanceCommitRef.current?.(ids, { color });
   }, []);
-  const rightPanel = rightPanelPropsMemo.resolve([settings.color, settings.background, settings.grainStrength, settings.grainScale, settings.paperEmboss, onion, isPlaying, staticControlsLocked, rotoLegacyInterpolationSettings, setOnion, updatePanelMotion, rotoScriptLibrary, rotoPlayScript, rotoScript, playButtonRef, selectedLoopClip, selectedKeyRailInspector, effectiveLinkedGroupIndex, linkedRotoGroups.length, handlePreviousLinkedGroup, handleNextLinkedGroup, handleGoToLinkedGroup, handleOpenRotoLoopEdit, handleCloseRotoLoopClip, handleOpenRotoKeyRailCycleEdit, handleCloseRotoKeyRail, handleScriptRowActivate, handleSelectedScriptLoadAndApply, setLastError, launchContext?.layerId, efxPaintVersion.value, setApplyMessage, selectedBackgroundClipId, backgroundClipSectionPortsRef, audioSectionPortsRef, rightPanelToolTab, handlePaperIdChange, handleBackgroundChange, handleGrainStrengthChange, handleGrainScaleChange, handlePaperEmbossChange, handleBrushSizeChange, handleRightPanelColorCommit, handleManualColorChanged, undo, redo, clearActiveSource, aquarelleSolidTuning.value, aquarelleStrokesRevision.value], () => {
+  const rightPanel = rightPanelPropsMemo.resolve([settings.color, settings.background, settings.grainStrength, settings.grainScale, settings.paperEmboss, onion, isPlaying, staticControlsLocked, rotoLegacyInterpolationSettings, setOnion, updatePanelMotion, rotoScriptLibrary, rotoPlayScript, rotoScript, playButtonRef, selectedLoopClip, selectedKeyRailInspector, effectiveLinkedGroupIndex, linkedRotoGroups.length, handlePreviousLinkedGroup, handleNextLinkedGroup, handleGoToLinkedGroup, handleOpenRotoLoopEdit, handleCloseRotoLoopClip, handleOpenRotoKeyRailCycleEdit, handleCloseRotoKeyRail, handleScriptRowActivate, handleSelectedScriptLoadAndApply, setLastError, launchContext?.layerId, efxPaintVersion.value, setApplyMessage, selectedBackgroundClipId, backgroundClipSectionPortsRef, audioSectionPortsRef, rightPanelToolTab, handlePaperIdChange, handleBackgroundChange, handleGrainStrengthChange, handleGrainScaleChange, handlePaperEmbossChange, handleBrushSizeChange, handleRightPanelColorCommit, handleManualColorChanged, undo, redo, clearActiveSource, aquarelleSolidTuning.value, aquarelleStrokesRevision.value, projectCanvasWidth], () => {
     // 47-03 TML-04: the Track section always shows the ACTIVE track — the
     // document's activeTrackId authority (not the launch track) — so a
     // row-header click re-resolves the memo through efxPaintVersion and the
     // panel re-renders to the new track's name/opacity/blend.
     const document = launchContext?.layerId ? getEfxPaintDocument(launchContext.layerId) : undefined;
     const activeTrack = document?.tracks.find((track) => track.id === document.activeTrackId);
-    // 261229-fu7: the ONE Photo tips availability read — echoed into the
-    // shared gate signal (guarded compare-then-write, the sanctioned
-    // render-body echo) so the live config, the record snapshot and the press
-    // seam all drop Photo tips to the neutral single-tip path when the key
-    // has no photo. aquarelleStrokesRevision.value is a memo dep, so
-    // adding/removing a photo re-resolves this factory and the echo follows.
-    const photoTipsPhotoAvailable = listPhotoObjectRows(currentFrame).length > 0;
+    // 261229-fu7 / 261229-m9x: the ONE Photo spray availability read — a
+    // painted photo placement OR a frame-resolved Photo Reference placement —
+    // echoed into the shared gate signal (guarded compare-then-write, the
+    // sanctioned render-body echo) so the live config, the record snapshot and
+    // the press seam all drop Photo spray to the neutral single-tip path when
+    // the key has no photo. aquarelleStrokesRevision.value is a memo dep, so
+    // adding/removing a photo re-resolves this factory and the echo follows;
+    // projectCanvasWidth is a memo dep for the reference resolution.
+    const photoTipsPhotoAvailable =
+      listPhotoObjectRows(currentFrame).length > 0 ||
+      (launchContext?.layerId !== undefined &&
+        resolvePhotoReferencePlacementAt(launchContext.layerId, currentFrame, projectCanvasWidth) !== null);
     if (aquarellePhotoTipsAvailable.peek() !== photoTipsPhotoAvailable) {
       aquarellePhotoTipsAvailable.value = photoTipsPhotoAvailable;
     }
@@ -8553,9 +8558,6 @@ export function PhysicsPaintStudio() {
     solidTuning: aquarelleSolidTuning.value,
     onSolidTuningChange: handleDocumentSolidTuningChange,
     onSolidTuningCommit: handleDocumentSolidTuningCommit,
-    // 261229-fu7: a photo reference on the current key turns the Paint tab's
-    // Photo tips toggle on (the same gate as the Auto-color Photo source).
-    photoTipsPhotoAvailable,
     onColorChange: (color: string) => {
       handleManualColorChanged(color);
       paintStore.setForeground(color);

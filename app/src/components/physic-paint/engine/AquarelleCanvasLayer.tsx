@@ -87,7 +87,7 @@ import {
 import { libraryRowFor } from '../../../stores/aquarelleBrushCatalog';
 import { physicPaintStore, physicPaintVersion } from '../../../stores/physicPaintStore';
 import { efxPaintVersion } from '../../../stores/efxPaintStore';
-import { aquarellePhotoRevealEnabled, aquarellePhotoRevealOpacity } from '../view/aquarelleAutoColor';
+import { aquarelleColorMode, aquarellePhotoRevealEnabled, aquarellePhotoRevealOpacity } from '../view/aquarelleAutoColor';
 import { applyPhotoRevealOpacity, resolvePhotoReferencePlacementAt } from '../view/aquarellePhotoSource';
 import { createAquarellePhotoBaseRaster } from '../roto/physicsPaintPhotoPlacementBake';
 import { aquarelleSelectMode } from '../view/aquarelleStrokeSelection';
@@ -465,16 +465,20 @@ function applyLiveConfig(
     // engine reads a stroke's recorded value first, so already-painted strokes
     // keep their footprint and never need a re-bake.
     solidPressureSize: aquarelleSolidTuning.value.pressureSize,
-    // 261229-fu7: Photo tips — the live brush binds the SAME bag the record
-    // snapshot gates (the bridge gates to the 8 Medium surface responses and
-    // normalises; enabled off → undefined keeps the default path identical).
-    // The availability gate mirrors the snapshot: a photo-less key binds no
-    // bag, so the engine takes the neutral single-tip path.
-    photoTips: aquarellePhotoTips.value.enabled && aquarellePhotoTipsAvailable.value
+    // 261229-fu7 / 261229-m9x: Photo spray — the live brush binds the SAME
+    // five-field bag the record snapshot gates (the bridge gates to the 8
+    // Medium surface responses and normalises; outside the spray colour mode
+    // → undefined keeps the default path identical). The availability gate
+    // mirrors the snapshot: a photo-less key binds no bag, so the engine takes
+    // the neutral single-tip path. applyLiveConfig runs every tick/poll — the
+    // peek-based aquarelleColorMode() is safe here.
+    photoTips: aquarelleColorMode() === 'spray' && aquarellePhotoTipsAvailable.value
       ? {
         count: aquarellePhotoTips.value.count,
         spread: aquarellePhotoTips.value.spread,
         sizeJitter: aquarellePhotoTips.value.sizeJitter,
+        rotationJitter: aquarellePhotoTips.value.rotationJitter,
+        opacityJitter: aquarellePhotoTips.value.opacityJitter,
       }
       : undefined,
   }));

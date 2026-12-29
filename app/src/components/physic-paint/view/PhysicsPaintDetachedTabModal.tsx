@@ -381,7 +381,7 @@ function detachedTabContent(
   if (detached.group === 'tool') {
     if (detached.tab === 'paint') {
       return (
-        <WatercolorModuleSection photoTipsPhotoAvailable={panel.photoTipsPhotoAvailable}>
+        <WatercolorModuleSection>
           <div
             class="paint-tab-size-opacity"
             data-paint-tab-size-opacity

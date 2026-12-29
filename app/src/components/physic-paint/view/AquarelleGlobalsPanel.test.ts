@@ -381,7 +381,13 @@ beforeEach(() => {
   aquarelleLiftTipId.value = 'filbert';
   aquarelleLiftSize.value = 12;
   aquarelleWorkingHeight.value = 1080;
-  aquarellePhotoTips.value = { enabled: false, count: 5, spread: 0.5, sizeJitter: 0.4 };
+  aquarellePhotoTips.value = {
+    count: 5,
+    spread: 0.5,
+    sizeJitter: 0.4,
+    rotationJitter: 1,
+    opacityJitter: 1,
+  };
   resetSavedBrushResponses();
   closeAquarelleUserResponseDialog();
 });
@@ -1732,121 +1738,16 @@ describe('tool x medium context rows (quick 261121-mtu)', () => {
   });
 });
 
-// quick 261229-fu7: the Photo tips group — a paint-control group rendered from
-// `isPhotoTipsGroupVisible` (NOT an AQUARELLE_PARAM_GROUPS row): toggle +
-// Tips 2..8 + Spread 0..100 % + Size jitter 0..100 %, Mixed-case labels,
-// defaults off/5/50/40, toggle native-disabled without a photo, sliders
-// disabled while the toggle is off or the photo is missing.
-describe('quick 261229-fu7 — the Photo tips group', () => {
-  const SURFACE_RESPONSES = [
-    'bristle-round',
-    'bristle-acrylic',
-    'bristle-impasto-soft',
-    'bristle-impasto-hard',
-    'bristle-chalk',
-    'bristle-fiber-soft',
-    'bristle-solid',
-    'bristle-solid-paint',
-  ] as const;
-
-  const sliderWith = (
-    label: string,
-    props: { photoTipsPhotoAvailable?: boolean } = {},
-  ): TestVNode | undefined =>
-    [...walk(AquarelleGlobalsPanel(props))].find(
-      (node) => node.props?.['label'] === label && typeof node.props?.['onChange'] === 'function',
-    );
-
-  const switchWith = (photoTipsPhotoAvailable: boolean): TestVNode | undefined =>
-    findTestId(
-      materialize(AquarelleGlobalsPanel({ photoTipsPhotoAvailable })) as TestVNode,
-      'aquarelle-photo-tips-toggle',
-    );
-
-  it('shows the group only for the eight Medium surface responses under a non-lift tool', () => {
-    // Default fixture: selectedTipId null -> brushId '' -> hidden.
-    expect(findTestId(renderPanel(), 'aquarelle-param-group-photoTips')).toBeUndefined();
-    for (const id of SURFACE_RESPONSES) {
-      aquarelleSelectedTipId.value = id;
-      expect(findTestId(renderPanel(), 'aquarelle-param-group-photoTips'), id).toBeTruthy();
-    }
-    aquarelleSelectedTipId.value = 'pen';
-    expect(findTestId(renderPanel(), 'aquarelle-param-group-photoTips')).toBeUndefined();
-    aquarelleSelectedTipId.value = 'round';
-    expect(findTestId(renderPanel(), 'aquarelle-param-group-photoTips')).toBeUndefined();
+// 261229-m9x: the Paint-tab Photo tips group is gone — the Photo spray
+// controls live in the Auto-color dropdown's Photo spray tab.
+describe('261229-m9x — the Paint-tab Photo tips group is removed', () => {
+  it('renders no Photo tips group and no Photo tips toggle for a surface response', () => {
     aquarelleSelectedTipId.value = 'bristle-round';
-    aquarelleActiveTool.value = 'lift';
-    expect(findTestId(renderPanel(), 'aquarelle-param-group-photoTips')).toBeUndefined();
-  });
-
-  it('renders the mixed-case group label and the defaults Tips 5 / Spread 50 / Size jitter 40', () => {
-    aquarelleSelectedTipId.value = 'bristle-round';
+    aquarelleActiveTool.value = 'brush';
     const tree = renderPanel();
-    const group = findTestId(tree, 'aquarelle-param-group-photoTips')!;
-    expect(group, 'the Photo tips group must render').toBeTruthy();
-    const text = textContent(group);
-    expect(text.includes('Photo tips'), 'mixed-case heading').toBe(true);
-    expect(text.includes('PHOTO TIPS'), 'never uppercase copy').toBe(false);
-    expect(sliderWith('Tips')!.props['value'], 'Tips default 5').toBe(5);
-    expect(sliderWith('Spread')!.props['value'], 'Spread default 50').toBe(50);
-    expect(sliderWith('Size jitter')!.props['value'], 'Size jitter default 40').toBe(40);
-    // Ranges: Tips 2..8, Spread 0..100, Size jitter 0..100.
-    expect(sliderWith('Tips')!.props['min'], 'Tips min').toBe(2);
-    expect(sliderWith('Tips')!.props['max'], 'Tips max').toBe(8);
-    expect(sliderWith('Spread')!.props['min'], 'Spread min').toBe(0);
-    expect(sliderWith('Spread')!.props['max'], 'Spread max').toBe(100);
-    expect(sliderWith('Size jitter')!.props['min'], 'Size jitter min').toBe(0);
-    expect(sliderWith('Size jitter')!.props['max'], 'Size jitter max').toBe(100);
-  });
-
-  it('photoTipsPhotoAvailable false disables the toggle; true keeps it clickable', () => {
-    aquarelleSelectedTipId.value = 'bristle-round';
-    const off = switchWith(false);
-    expect(off, 'the toggle must render').toBeTruthy();
-    expect(off!.props['role'], 'native switch role').toBe('switch');
-    expect(off!.props['aria-checked'], 'OFF by default').toBe('false');
-    expect(off!.props['disabled'], 'no photo -> native disabled').toBe(true);
-
-    const on = switchWith(true);
-    expect(on!.props['disabled'], 'with a photo the toggle is clickable').toBe(false);
-    (on!.props['onClick'] as () => void)();
-    expect(aquarellePhotoTips.value.enabled, 'click writes enabled').toBe(true);
-    const flipped = switchWith(true);
-    expect(flipped!.props['aria-checked'], 'ON after the click').toBe('true');
-    // 261229-fu7 review WR-01: a stale enabled state never reads checked on a
-    // photo-less key (the effective gate is enabled AND available).
-    const greyedWhileEnabled = switchWith(false);
-    expect(greyedWhileEnabled!.props['aria-checked'], 'enabled but no photo reads unchecked').toBe('false');
-    expect(greyedWhileEnabled!.props['disabled'], 'enabled but no photo stays disabled').toBe(true);
-    (flipped!.props['onClick'] as () => void)();
-    expect(aquarellePhotoTips.value.enabled, 'second click writes OFF').toBe(false);
-  });
-
-  it('the three sliders are disabled while the toggle is off or the photo is missing', () => {
-    aquarelleSelectedTipId.value = 'bristle-round';
-    for (const label of ['Tips', 'Spread', 'Size jitter'] as const) {
-      expect(sliderWith(label, { photoTipsPhotoAvailable: true })!.props['disabled'], `${label} off`).toBe(true);
-      expect(sliderWith(label, { photoTipsPhotoAvailable: false })!.props['disabled'], `${label} no photo`).toBe(true);
-    }
-    aquarellePhotoTips.value = { enabled: true, count: 5, spread: 0.5, sizeJitter: 0.4 };
-    for (const label of ['Tips', 'Spread', 'Size jitter'] as const) {
-      expect(sliderWith(label, { photoTipsPhotoAvailable: true })!.props['disabled'], `${label} enabled + photo`).toBe(false);
-      expect(sliderWith(label, { photoTipsPhotoAvailable: false })!.props['disabled'], `${label} enabled, no photo`).toBe(true);
-    }
-  });
-
-  it('row changes call setAquarellePhotoTips', () => {
-    aquarelleSelectedTipId.value = 'bristle-round';
-    (sliderWith('Tips')!.props['onChange'] as (value: number) => void)(7);
-    expect(aquarellePhotoTips.value.count, 'Tips writes count').toBe(7);
-    (sliderWith('Spread')!.props['onChange'] as (value: number) => void)(25);
-    expect(aquarellePhotoTips.value.spread, 'Spread writes /100').toBe(0.25);
-    (sliderWith('Size jitter')!.props['onChange'] as (value: number) => void)(80);
-    expect(aquarellePhotoTips.value.sizeJitter, 'Size jitter writes /100').toBe(0.8);
-    // A fresh render reads the new values back.
-    expect(sliderWith('Tips')!.props['value']).toBe(7);
-    expect(sliderWith('Spread')!.props['value']).toBe(25);
-    expect(sliderWith('Size jitter')!.props['value']).toBe(80);
+    expect(findTestId(tree, 'aquarelle-param-group-photoTips')).toBeUndefined();
+    expect(findTestId(tree, 'aquarelle-photo-tips-toggle')).toBeUndefined();
+    expect(textContent(tree).includes('Photo tips')).toBe(false);
   });
 });
 

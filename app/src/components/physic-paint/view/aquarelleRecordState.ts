@@ -54,6 +54,7 @@ import {
   SOLID_TUNING_BANDS,
   baseIdForCloneId,
   brushGroupOf,
+  copyPhotoTips,
   isSurfaceBristleResponseId,
   isTexturedBristleResponse,
   listRegisteredMaskIds,
@@ -74,7 +75,7 @@ import {
   buildKeyIdentityFrameMap,
   type KeyIdentityFrameRecord,
 } from '../roto/keyIdentityFrameMap';
-import { aquarellePhotoRevealEnabled } from './aquarelleAutoColor';
+import { aquarelleColorMode, aquarellePhotoRevealEnabled } from './aquarelleAutoColor';
 import { disarmAquarellePicker } from './aquarelleColorPicker';
 import { exitRailMotionEditing } from './railMotionEditingMode';
 import { reorderForStackPosition, targetIndexForStackPosition } from './stackOrder';
@@ -402,41 +403,46 @@ export function setAquarelleBrushSizeBand(band: AquarelleBrushSizeBand): void {
 export const aquarelleTipOffset = signal<number>(1);
 
 /**
- * 261229-fu7: the Photo tips paint-control state — a session-only setting of
- * the active Medium surface response (like `aquarelleTipOffset`). The record
- * gate writes the bag only for the 8 Medium surface responses under a
- * non-lift tool when the toggle is enabled; the defaults are the CONTEXT
- * locked ones: toggle OFF, Tips 5, Spread 50 %, Size jitter 40 %.
+ * 261229-fu7 / 261229-m9x: the Photo spray paint-control state — a
+ * session-only setting of the active Medium surface response (like
+ * `aquarelleTipOffset`). The record gate writes the bag only for the 8 Medium
+ * surface responses in the Photo spray colour mode
+ * (`aquarelleColorMode() === 'spray'`) under a non-lift tool when the key has
+ * photo availability. No toggle lives here — the colour mode IS the toggle.
+ * The defaults are the CONTEXT locked ones: Dabs 5, Spread 50 %, Size jitter
+ * 40 %, Rotation jitter 100 %, Opacity jitter 100 %.
  */
 export interface AquarellePhotoTipsState {
-  enabled: boolean;
   count: number;
   spread: number;
   sizeJitter: number;
+  rotationJitter: number;
+  opacityJitter: number;
 }
 
 export const aquarellePhotoTips = signal<AquarellePhotoTipsState>({
-  enabled: false,
   count: 5,
   spread: 0.5,
   sizeJitter: 0.4,
+  rotationJitter: 1,
+  opacityJitter: 1,
 });
 
 /**
- * 261229-fu7: whether the current key carries a photo object. Set by
- * PhysicsPaintStudio's rightPanel memo from
- * `listPhotoObjectRows(currentFrame).length > 0` (guarded echo). The
- * EFFECTIVE Photo tips gate beside the toggle: without a photo the bag, the
- * live brush binding and the tip source all drop to the neutral single-tip
- * path — no silent single-colour tips (spec §3, acceptance row 7).
+ * 261229-fu7 / 261229-m9x: whether the current key carries a paint photo
+ * source — a painted photo placement OR a frame-resolved Photo Reference
+ * placement. Set by PhysicsPaintStudio's rightPanel memo (guarded echo). The
+ * EFFECTIVE Photo spray gate beside the colour mode: without a photo the bag,
+ * the live brush binding and the tip source all drop to the neutral
+ * single-tip path — no silent single-colour tips (spec §3, acceptance row 7).
  */
 export const aquarellePhotoTipsAvailable = signal(false);
 
 /**
- * The ONE Photo tips setter: count rounds and clamps to PHOTO_TIPS_COUNT_MIN..
- * PHOTO_TIPS_COUNT_MAX, spread / sizeJitter are finite-guarded and clamped
- * 0..1 (non-finite keeps the current value), `enabled` is a plain boolean.
- * Compare-then-write on all four fields — an unchanged commit never wakes
+ * The ONE Photo spray setter: count rounds and clamps to PHOTO_TIPS_COUNT_MIN..
+ * PHOTO_TIPS_COUNT_MAX; spread / sizeJitter / rotationJitter / opacityJitter
+ * are finite-guarded and clamped 0..1 (non-finite keeps the current value).
+ * Compare-then-write on all five fields — an unchanged commit never wakes
  * subscribers or allocates.
  */
 export function setAquarellePhotoTips(partial: Partial<AquarellePhotoTipsState>): void {
@@ -453,16 +459,24 @@ export function setAquarellePhotoTips(partial: Partial<AquarellePhotoTipsState>)
     typeof partial.sizeJitter === 'number' && Number.isFinite(partial.sizeJitter)
       ? Math.min(1, Math.max(0, partial.sizeJitter))
       : current.sizeJitter;
-  const enabled = partial.enabled !== undefined ? partial.enabled === true : current.enabled;
+  const rotationJitter =
+    typeof partial.rotationJitter === 'number' && Number.isFinite(partial.rotationJitter)
+      ? Math.min(1, Math.max(0, partial.rotationJitter))
+      : current.rotationJitter;
+  const opacityJitter =
+    typeof partial.opacityJitter === 'number' && Number.isFinite(partial.opacityJitter)
+      ? Math.min(1, Math.max(0, partial.opacityJitter))
+      : current.opacityJitter;
   if (
     count === current.count &&
     spread === current.spread &&
     sizeJitter === current.sizeJitter &&
-    enabled === current.enabled
+    rotationJitter === current.rotationJitter &&
+    opacityJitter === current.opacityJitter
   ) {
     return;
   }
-  aquarellePhotoTips.value = { enabled, count, spread, sizeJitter };
+  aquarellePhotoTips.value = { count, spread, sizeJitter, rotationJitter, opacityJitter };
 }
 
 /**
@@ -1995,19 +2009,22 @@ export function snapshotAquarelleRecord(): {
     aquarelleActiveTool.value !== 'lift' && isSurfaceBristleResponseId(selection.brushId)
       ? aquarelleSolidTuning.value.pressureSize
       : undefined;
-  // 261229-fu7: the Photo tips bag is recorded on the SAME gate as the
-  // Pressure size (the eight Medium surface responses, never under Lift) plus
-  // the toggle AND the key's photo availability — a photo-less key records
-  // the plain stroke (no silent single-colour tips, spec §3 / row 7).
+  // 261229-fu7 / 261229-m9x: the Photo spray bag is recorded on the SAME gate
+  // as the Pressure size (the eight Medium surface responses, never under
+  // Lift) plus the Photo spray colour mode AND the key's photo availability —
+  // a photo-less key records the plain stroke (no silent single-colour tips,
+  // spec §3 / row 7). The bag carries all five fields fresh from the state.
   const photoTips =
     aquarelleActiveTool.value !== 'lift' &&
     isSurfaceBristleResponseId(selection.brushId) &&
     aquarellePhotoTipsAvailable.value &&
-    aquarellePhotoTips.value.enabled
+    aquarelleColorMode() === 'spray'
       ? {
           count: aquarellePhotoTips.value.count,
           spread: aquarellePhotoTips.value.spread,
           sizeJitter: aquarellePhotoTips.value.sizeJitter,
+          rotationJitter: aquarellePhotoTips.value.rotationJitter,
+          opacityJitter: aquarellePhotoTips.value.opacityJitter,
         }
       : undefined;
   return {
@@ -3529,10 +3546,11 @@ export function restoreAquarelleRecordTimeline(
     // the same conditional law — a reopened Solid stroke replays the exact
     // footprint it was painted with.
     const solidPressureSize = engine.solidPressureSize;
-    // 261229-fu7: the Photo tips pair rides the same conditional law — a
-    // reopened Photo tips stroke replays its bag and its per-tip colours as
-    // fresh copies (all-or-nothing; a lift never carries the bag).
-    const photoTips = engine.photoTips !== undefined && engine.tool !== 'lift' ? { count: engine.photoTips.count, spread: engine.photoTips.spread, sizeJitter: engine.photoTips.sizeJitter } : undefined;
+    // 261229-fu7 / 261229-m9x: the Photo spray pair rides the same conditional
+    // law — a reopened Photo spray stroke replays its bag and its per-tip
+    // colours as fresh copies (all-or-nothing; a 3-field bag stays 3-field, a
+    // 5-field bag keeps its jitter keys; a lift never carries the bag).
+    const photoTips = engine.photoTips !== undefined && engine.tool !== 'lift' ? copyPhotoTips(engine.photoTips) : undefined;
     const tipColors = photoTips !== undefined && engine.tipColors !== undefined && engine.tipColors.length > 0 ? [...engine.tipColors] : undefined;
     // quick 261227-ikj: a reopened auto-color continuous stroke replays its
     // colour segments; absent stays absent.
@@ -3833,9 +3851,10 @@ export function getRecordedAquarellePayload(
 ): AquarelleStrokePayload | undefined {
   const stroke = recordedStrokes.get(mutationId);
   if (!stroke) return undefined;
-  // 261229-fu7: the Photo tips pair — fresh bag + fresh colours, all-or-
-  // nothing, absent stays absent.
-  const photoTips = stroke.photoTips !== undefined && stroke.tool !== 'lift' ? { count: stroke.photoTips.count, spread: stroke.photoTips.spread, sizeJitter: stroke.photoTips.sizeJitter } : undefined;
+  // 261229-fu7 / 261229-m9x: the Photo spray pair — fresh bag + fresh colours,
+  // all-or-nothing, absent stays absent; a 3-field bag stays 3-field and a
+  // 5-field bag keeps its jitter keys.
+  const photoTips = stroke.photoTips !== undefined && stroke.tool !== 'lift' ? copyPhotoTips(stroke.photoTips) : undefined;
   const tipColors = photoTips !== undefined && stroke.tipColors !== undefined && stroke.tipColors.length > 0 ? [...stroke.tipColors] : undefined;
   return {
     tool: stroke.tool,
