@@ -66,6 +66,9 @@ export interface PhysicsPaintCanvasActionStackProps {
   /** quick 261228-qv5 — the compositing opacity percent shown by the Auto-color
    *  Photo opacity row while following, resolved by the Studio. */
   photoRevealFollowOpacity?: number | null;
+  /** 261229-srh — the Auto-color Color accordion's manual-colour seam: live
+   *  picks route through the Studio wrapper (deactivate Auto-color + set color). */
+  onManualColorChange?: (color: string) => void;
 }
 
 export function PhysicsPaintCanvasActionStack({
@@ -84,6 +87,7 @@ export function PhysicsPaintCanvasActionStack({
   onOpenSound,
   photoSourceAvailable,
   photoRevealFollowOpacity,
+  onManualColorChange,
 }: PhysicsPaintCanvasActionStackProps) {
   const busyNow = busy?.value === true;
   const gated = disabled || busyNow;
@@ -128,7 +132,7 @@ export function PhysicsPaintCanvasActionStack({
       >
         <AudioWaveform size={16} aria-hidden="true" />
       </button>
-      <PhysicsPaintAutoColorButton disabled={gated} photoSourceAvailable={photoSourceAvailable} photoRevealFollowOpacity={photoRevealFollowOpacity} />
+      <PhysicsPaintAutoColorButton disabled={gated} photoSourceAvailable={photoSourceAvailable} photoRevealFollowOpacity={photoRevealFollowOpacity} onManualColorChange={onManualColorChange} />
       <TopBarDryButton disabled={gated} />
     </div>
   );

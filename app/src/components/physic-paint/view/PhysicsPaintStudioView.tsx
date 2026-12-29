@@ -561,6 +561,8 @@ export interface PhysicsPaintStudioViewProps {
   /** quick 261228-qv5 — the compositing opacity percent shown by the Auto-color
    *  Photo opacity row while following, resolved by the Studio. */
   photoRevealFollowOpacity?: number | null;
+  /** 261229-srh — the Auto-color Color accordion's manual-colour seam: live picks route through the Studio wrapper that turns Auto-color OFF and sets the colour. */
+  onManualColorChange?: (color: string) => void;
   toolRail: ComponentProps<typeof PhysicsPaintToolRail>;
   canvas: PhysicsPaintCanvasStackViewProps;
   rightPanel: ComponentProps<typeof MemoizedPhysicsPaintRightPanel>;
@@ -609,7 +611,7 @@ export interface PhysicsPaintStudioViewProps {
 
 export function PhysicsPaintStudioView(props: PhysicsPaintStudioViewProps) {
   recordPhysicsPaintPerformanceCounter('render.studioView');
-  const { layout, topBar, operationInFlight, photoReferenceAction, documentSoundAction, autoColorPhotoAvailable, photoRevealFollowOpacity, toolRail, canvas, rightPanel, playScriptDialog, railConversionDialog, referenceDialog, scriptPickerDialog, strokeSettingsDialog, memoryModal, railMotionDialog, onCloseRailMotionDialog, workflow, status, onCloseShortcuts, backgroundPicker, referencePicker, audioPicker, audioModal } = props;
+  const { layout, topBar, operationInFlight, photoReferenceAction, documentSoundAction, autoColorPhotoAvailable, photoRevealFollowOpacity, onManualColorChange, toolRail, canvas, rightPanel, playScriptDialog, railConversionDialog, referenceDialog, scriptPickerDialog, strokeSettingsDialog, memoryModal, railMotionDialog, onCloseRailMotionDialog, workflow, status, onCloseShortcuts, backgroundPicker, referencePicker, audioPicker, audioModal } = props;
   // 260923-fhn (Quick 4): while either gallery picker is open, every parent
   // modal steps aside — the picker overlay is absolute z-20 inside the canvas
   // region, the parents are fixed z-70/72, and stacked they fight for space.
@@ -704,6 +706,7 @@ export function PhysicsPaintStudioView(props: PhysicsPaintStudioViewProps) {
               onOpenSound={documentSoundAction?.onOpenSound}
               photoSourceAvailable={autoColorPhotoAvailable}
               photoRevealFollowOpacity={photoRevealFollowOpacity}
+              onManualColorChange={onManualColorChange}
             />
           ) : null}
           {/* quick 261024-p5q: the Stroke Settings dialog seats top-right inside

@@ -14161,6 +14161,9 @@ export function PhysicsPaintStudio() {
         getRecordedAquarellePhotoEvents(),
       );
     })(),
+    // 261229-srh: the Auto-color Color accordion's manual-colour seam — live
+    // picks route through the Studio wrapper (deactivate Auto-color + set color).
+    onManualColorChange: handleManualColorChanged,
     backgroundPicker: {
       open: backgroundPicker.open.value,
       images: backgroundPicker.images.value,
