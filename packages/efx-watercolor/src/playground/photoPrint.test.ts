@@ -901,3 +901,47 @@ describe('photo-print fluid reveal (2026-12-28 UAT round 4; 2026-12-29 orb Cmd i
     )
   })
 })
+
+// ---------------------------------------------------------------------------
+// 5. 2026-12-29 orb-2 — the Medium print composites OVER the paint (the
+//    watercolor photoInk parity) and the Photo spray Cmd print
+//
+//  photoInk (the watercolor print) attenuates only the mobile ink and never
+//  touches the settled pool or the coverage channel — the print's ink
+//  multiplies the paint beneath at Photo opacity. The Medium bristle print
+//  mirrors that law: the settled pool is never attenuated and the coverage
+//  channel is left alone, so the reveal composites over the paint instead of
+//  replacing it with the white-matted photo. Cmd held at the press on the
+//  Photo spray brush (the photo-tips bag) is a PLAIN photo print: one neutral
+//  tip, no tip colour sampling, no fluid — the unified Cmd reveal across
+//  Medium and Watercolor.
+// ---------------------------------------------------------------------------
+
+describe('photo-print compositing over paint + Photo spray Cmd print (2026-12-29 orb-2)', () => {
+  it('a Medium print dab never attenuates the settled pool and never writes the coverage channel', () => {
+    const ink = sliceBetween(ENGINE_SOURCE, 'private bristleInk(', 'private bristleSnapshot(')
+    expect(ink).toContain('if (!this.dabPhotoPrint) g.draw(this.fixed, rect);')
+    const coverAt = ink.indexOf('if (!this.dabPhotoPrint) {')
+    expect(coverAt).toBeGreaterThanOrEqual(0)
+    const coverDrawAt = ink.indexOf('g.draw(this.cover.read, rect);')
+    expect(coverDrawAt).toBeGreaterThan(coverAt - 1)
+    // The attenuation + carried halves still run on the ink pool.
+    expect(ink).toContain('g.draw(this.ink.read, rect);')
+  })
+
+  it('latches photoPrint at pointerdown when Cmd is held on the Photo spray brush (photo-tips bag)', () => {
+    const pointerdown = sliceBetween(ENGINE_SOURCE, "on(c, 'pointerdown', e => {", "on(c, 'pointermove', e => {")
+    expect(pointerdown).toContain(
+      "if (e.metaKey && tool === 'brush' && this.brush.photoTips !== undefined) tool = 'photoPrint';",
+    )
+    // The conversion sits before the relief-dig latch, so Cmd never reads as the dig.
+    expect(pointerdown.indexOf("tool = 'photoPrint';")).toBeLessThan(
+      pointerdown.indexOf("const smoothRelief = e.shiftKey && tool === 'brush';"),
+    )
+  })
+
+  it('a print dab uses the ONE neutral tip and never samples the tip colour source', () => {
+    expect(ENGINE_SOURCE).toContain('if (b.photoTips === undefined || this.dabPhotoPrint) {')
+    expect(ENGINE_SOURCE).toContain('b.photoTips !== undefined && !this.dabPhotoPrint && this.tipColorSource !== null')
+  })
+})

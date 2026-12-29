@@ -485,7 +485,7 @@ describe('quick 261218-qrc PhysicsPaintAutoColorButton', () => {
     expect(menuRule).toContain('top: 50%');
     expect(menuRule).toContain('transform: translateY(-50%)');
     expect(menuRule).toContain('z-index: 80');
-    expect(menuRule).toContain('width: 260px');
+    expect(menuRule).toContain('width: 280px');
   });
 
   it('quick 261227-qi8: the trigger carries the is-photo-reveal cue and the reveal title while photo reveal is ON', () => {
@@ -861,11 +861,15 @@ describe('quick 261228-qv5 two-tab Auto-color dropdown + Photo opacity row', () 
     expect(menuTabs).toContain('height: 28px');
     expect(menuTabs).toContain('padding: 0');
     const tab = cssBlock('.physics-paint-auto-color-tabs .physics-paint-options-tab {');
-    expect(tab).toContain('flex: 1 1 0');
+    // 2026-12-29 orb-2: content-sized growth — an equal-split flex 1 1 0
+    // squeezed the two longer labels' icons to zero width.
+    expect(tab).toContain('flex: 1 1 auto');
     expect(tab).toContain('height: 28px');
     expect(tab).toContain('gap: 3px');
     expect(tab).toContain('padding: 0 2px');
     expect(tab).toContain('font-size: 11px');
+    const tabIcon = cssBlock('.physics-paint-auto-color-tabs .physics-paint-options-tab svg {');
+    expect(tabIcon).toContain('flex: 0 0 auto');
     const active = cssBlock('.physics-paint-auto-color-tabs .physics-paint-options-tab.active {');
     expect(active).toContain('border-bottom-color: #181a1e !important');
     const panel = cssBlock('.physics-paint-auto-color-tab-panel {');
@@ -886,6 +890,14 @@ describe('261229-m9x Photo spray tab and panel', () => {
     const slider = nodes.find((node) => node.props?.ariaLabel === ariaLabel);
     expect(slider, `${ariaLabel} SliderStepper renders`).toBeDefined();
     return slider!;
+  }
+
+  function sprayPhotoOpacityReset(nodes: TestVNode[]): TestVNode {
+    const node = nodes.find(
+      (n) => n.type === 'button' && n.props?.class === 'physics-paint-auto-color-photo-opacity-reset',
+    );
+    expect(node, 'Default reset button renders').toBeDefined();
+    return node!;
   }
 
   const SPRAY_SLIDER_LABELS = [
@@ -1017,6 +1029,52 @@ describe('261229-m9x Photo spray tab and panel', () => {
     expect(spraySlider(next, 'Photo spray opacity jitter').props?.value).toBe(0);
   });
 
+  it('2026-12-29 orb-2: the Photo spray panel carries the shared Photo opacity row (Cmd + drag) reading and writing the reveal override', async () => {
+    aquarellePhotoTipsAvailable.value = true;
+    setAquarellePhotoSprayEnabled(true);
+    setAquarelleAutoColorMenuOpen(true);
+    setAquarellePhotoRevealOpacity(null);
+    const nodes = collect(PhysicsPaintAutoColorButton({
+      disabled: false,
+      photoRevealFollowOpacity: 40,
+    }));
+
+    // Following: the row shows the resolved compositing percent; Default disabled.
+    const slider = spraySlider(nodes, 'Photo reveal opacity override');
+    expect(slider.props?.label).toBe('Photo opacity');
+    expect(slider.props?.value).toBe(40);
+    expect(slider.props?.min).toBe(0);
+    expect(slider.props?.max).toBe(100);
+    expect(slider.props?.disabled).toBe(false);
+    const reset = sprayPhotoOpacityReset(nodes);
+    expect(reset.props?.disabled).toBe(true);
+
+    // onChange writes the SHARED reveal override and never persists.
+    (slider.props?.onChange as (value: number) => void)(62);
+    expect(aquarellePhotoRevealOpacity.peek()).toBe(62);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(prefsBridge.save).not.toHaveBeenCalled();
+
+    // Override set: the row reads it; onCommit persists once; Default resets to null.
+    const overridden = collect(PhysicsPaintAutoColorButton({ disabled: false }));
+    const overriddenSlider = spraySlider(overridden, 'Photo reveal opacity override');
+    expect(overriddenSlider.props?.value).toBe(62);
+    (overriddenSlider.props?.onCommit as () => void)();
+    await vi.waitFor(() => expect(prefsBridge.save).toHaveBeenCalledTimes(1));
+    expect(prefsBridge.save).toHaveBeenCalledWith({
+      enabled: false,
+      gridPx: 4,
+      source: 'canvas',
+      resamplePx: 0,
+      photoRevealOpacity: 62,
+    });
+    const enabledReset = sprayPhotoOpacityReset(overridden);
+    expect(enabledReset.props?.disabled).toBe(false);
+    (enabledReset.props?.onClick as () => void)();
+    expect(aquarellePhotoRevealOpacity.peek()).toBeNull();
+  });
+
   it('the Photo spray row onChange calls setAquarellePhotoTips with the partial and never persists', async () => {
     aquarellePhotoTipsAvailable.value = true;
     setAquarellePhotoSprayEnabled(true);
@@ -1080,7 +1138,9 @@ describe('261229-m9x Photo spray tab and panel', () => {
     expect(tabPanels(spray)).toHaveLength(1);
     expect(tabPanels(spray)[0]!.props?.['aria-label']).toBe('Photo spray options');
     expect(spray.some((node) => node.props?.ariaLabel === 'Auto-color re-sample distance')).toBe(false);
-    expect(spray.some((node) => node.props?.ariaLabel === 'Photo reveal opacity override')).toBe(false);
+    // 2026-12-29 orb-2: the spray panel carries the shared Photo opacity row
+    // (Cmd + drag is a plain photo print) beside the five spray rows.
+    expect(spray.some((node) => node.props?.ariaLabel === 'Photo reveal opacity override')).toBe(true);
     expect(spray.some((node) => node.props?.ariaLabel === 'Auto-color sample size')).toBe(false);
 
     // Directly arranging reveal + spray (bypassing the setters' mutual clearing):

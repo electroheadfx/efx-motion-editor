@@ -4293,6 +4293,14 @@ export class WatercolorEngine {
       if (e.pointerType === 'touch' && this.pencilSeen && this.fingerIsWater) tool = 'water';
       if (e.pointerType === 'pen' && e.buttons & 32) tool = 'lift';          // eraser end
       else if (e.pointerType === 'pen' && e.buttons & 2) tool = tool === 'water' ? 'brush' : 'water'; // barrel button
+      // 2026-12-29 orb-2: Cmd held at the press on a Photo spray brush = a
+      // PLAIN photo print — the unified Cmd reveal across Medium and
+      // Watercolor (Photo opacity × pen pressure through printPress). The
+      // spray brush carries the photo-tips bag (aquarelleColorMode 'spray'),
+      // so the bag is the spray-mode marker; Medium group only (photoTips
+      // never attaches to a watercolor response), and photoFluid below stays
+      // false (Medium prints are always plain).
+      if (e.metaKey && tool === 'brush' && this.brush.photoTips !== undefined) tool = 'photoPrint';
       // 67-02 (PROJ-16) + 2026-12-29 orb: Shift held at the press = a
       // RELIEF-ONLY erosion stroke (the dig; brush only — every other tool
       // keeps its shipped path). Shift has no canvas conflict: Shift+Space pan
@@ -5588,8 +5596,11 @@ export class WatercolorEngine {
           // values are drawn ONLY when the field is present (presence gate,
           // fixed order rotation then opacity), so a 3-field bag keeps the
           // exact fu7 draw order; a present 0 still consumes its draw.
+          // 2026-12-29 orb-2: a Cmd print press on the spray brush is a
+          // photoPrint stroke — the print uses the ONE neutral tip (no scatter,
+          // no seeded draws), the same path a record without the bag replays.
           const tips: { x: number; y: number; r: number; angle: number; bodyAlpha: number }[] = [];
-          if (b.photoTips === undefined) {
+          if (b.photoTips === undefined || this.dabPhotoPrint) {
             tips.push({ x: dx, y: dy, r: dr, angle, bodyAlpha: bristleBodyAlpha });
           } else {
             const photoTips = b.photoTips;
@@ -5617,7 +5628,7 @@ export class WatercolorEngine {
             for (const tip of tips) {
               this.pigment = basePigment;
               const hex =
-                b.photoTips !== undefined && this.tipColorSource !== null
+                b.photoTips !== undefined && !this.dabPhotoPrint && this.tipColorSource !== null
                   ? this.tipColorSource(tip.x, tip.y)
                   : null;
               if (hex !== null) this.pigment = this.tipPigmentFor(hex);
@@ -7126,7 +7137,11 @@ export class WatercolorEngine {
     //     in this draw: it is paint replacing paint, not order. Undo is the
     //     caller's, exactly as the non-bristle cover pass: `fixed` is
     //     protected once per stamp before the first dab.
-    g.draw(this.fixed, rect);
+    // 2026-12-29 orb-2: a photo-print dab COMPOSITES over the settled paint
+    // (the watercolor photoInk parity — its ink multiplies the pool beneath
+    // at Photo opacity instead of replacing it): the fixed pool is never
+    // attenuated by the print.
+    if (!this.dabPhotoPrint) g.draw(this.fixed, rect);
     // 2) + carried * a — the lerp's carried half.
     gl.uniform1i(d.u.uMode!, 0);
     gl.blendFunc(gl.ONE, gl.ONE);
@@ -7138,15 +7153,21 @@ export class WatercolorEngine {
     //    artist's 2026-11-20 ruling): a MAX was tried and reverted — it
     //    jumped the channel to the strongest dab, every edge went smooth and
     //    hard, and Feather 0 lost its bristle texture along with Feather 100.
-    const c = this.gatherProgram('bristleCover');
-    c.bind();
-    this.bindGather(c, x, y, r, angle, pr, alongPx, endCap);
-    gl.uniform1f(c.u.uCoverTarget!, bodyAlpha);
-    gl.enable(gl.BLEND);
-    gl.blendEquation(gl.FUNC_ADD);
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    g.draw(this.cover.read, rect);
-    gl.disable(gl.BLEND);
+    // 2026-12-29 orb-2: a photo-print dab leaves the coverage channel alone
+    // (watercolor photoInk parity): the base/paint beneath keeps its share —
+    // the live display's underlay branch multiplies the committed base under
+    // the print ink at (1 - cover).
+    if (!this.dabPhotoPrint) {
+      const c = this.gatherProgram('bristleCover');
+      c.bind();
+      this.bindGather(c, x, y, r, angle, pr, alongPx, endCap);
+      gl.uniform1f(c.u.uCoverTarget!, bodyAlpha);
+      gl.enable(gl.BLEND);
+      gl.blendEquation(gl.FUNC_ADD);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      g.draw(this.cover.read, rect);
+      gl.disable(gl.BLEND);
+    }
     // Solid Bristle Q2b (261206-gjh) + quick 261209-fze: the per-texel
     // surface law — a dedicated stamp of the RAW gather alpha (never
     // uCoverTarget·g.alpha), unioned into the sheet marker per dab:

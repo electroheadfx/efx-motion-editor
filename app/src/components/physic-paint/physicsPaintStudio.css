@@ -1690,7 +1690,7 @@ button.destructive {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  width: 260px;
+  width: 280px;
   padding: 8px 10px;
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 10px;
@@ -2249,23 +2249,30 @@ button.destructive {
 
 /* quick 261228-qv5 + 261229-orb: the Auto-color dropdown is a three-tab strip
    (Auto color | Photo reveal | Photo spray) reusing the sidebar tab idiom
-   scoped to the 260 px menu — 28 px rows. Leading 14 px tab icons share the
-   row through gap 3 px and the tight 0 2 px padding. Like the Stroke settings
-   tabs above, the scoped selectors sit after the base sidebar tab rules;
-   compound specificity (0,2,0 vs 0,1,0) plus source order win the cascade. */
+   scoped to the 280 px menu — 28 px rows. Leading 14 px tab icons share the
+   row through gap 3 px and the tight 0 2 px padding; the tabs grow from their
+   CONTENT (flex 1 1 auto, not an equal-split 1 1 0) and the icons never
+   shrink (flex 0 0 auto) — the first 260 px cut squeezed the two longer
+   labels' icons down to zero width. Like the Stroke settings tabs above, the
+   scoped selectors sit after the base sidebar tab rules; compound specificity
+   (0,2,0 vs 0,1,0) plus source order win the cascade. */
 .physics-paint-auto-color-menu .physics-paint-auto-color-tabs {
   height: 28px;
   padding: 0;
 }
 
 .physics-paint-auto-color-tabs .physics-paint-options-tab {
-  flex: 1 1 0;
+  flex: 1 1 auto;
   height: 28px;
   gap: 3px;
   padding: 0 2px;
   font-size: 11px;
   line-height: 28px;
   white-space: nowrap;
+}
+
+.physics-paint-auto-color-tabs .physics-paint-options-tab svg {
+  flex: 0 0 auto;
 }
 
 .physics-paint-auto-color-tabs .physics-paint-options-tab.active {

@@ -87,7 +87,7 @@ import {
 import { libraryRowFor } from '../../../stores/aquarelleBrushCatalog';
 import { physicPaintStore, physicPaintVersion } from '../../../stores/physicPaintStore';
 import { efxPaintVersion } from '../../../stores/efxPaintStore';
-import { aquarelleColorMode, aquarellePhotoRevealEnabled, aquarellePhotoRevealOpacity } from '../view/aquarelleAutoColor';
+import { aquarelleColorMode, aquarellePhotoRevealEnabled, aquarellePhotoRevealOpacity, aquarellePhotoSprayEnabled } from '../view/aquarelleAutoColor';
 import { applyPhotoRevealOpacity, resolvePhotoReferencePlacementAt } from '../view/aquarellePhotoSource';
 import { createAquarellePhotoBaseRaster } from '../roto/physicsPaintPhotoPlacementBake';
 import { aquarelleSelectMode } from '../view/aquarelleStrokeSelection';
@@ -1300,6 +1300,10 @@ export function AquarelleCanvasLayer(props: {
     const syncPhotoBase = () => {
       const frame = getPlayFrameRef.current();
       const reveal = aquarellePhotoRevealEnabled.value;
+      // 2026-12-29 orb-2: Photo spray arms the same photo base — Cmd held on
+      // the spray brush is a plain photo print (Engine pointerdown) and samples
+      // this pair at Photo opacity.
+      const spray = !reveal && aquarellePhotoSprayEnabled.value;
       const photoOpacity = aquarellePhotoRevealOpacity.value;
       const revision = aquarelleStrokesRevision.value;
       const version = physicPaintVersion.value;
@@ -1309,7 +1313,7 @@ export function AquarelleCanvasLayer(props: {
       const width = widthRef.current;
       const height = heightRef.current;
       const printStrokes = getAquarellePhotoPrintStrokesForFrame(frame);
-      const gate = reveal ? 'reveal' : printStrokes.length > 0 ? 'script' : 'off';
+      const gate = reveal ? 'reveal' : spray ? 'spray' : printStrokes.length > 0 ? 'script' : 'off';
       const key =
         gate === 'off'
           ? 'off'
@@ -1335,7 +1339,7 @@ export function AquarelleCanvasLayer(props: {
         return;
       }
       const reference = layerId ? resolvePhotoReferencePlacementAt(layerId, frame, projectWidth) : null;
-      const placements = reference ? [reference] : gate === 'reveal' ? getRecordedAquarellePhotoEvents() : getAquarellePhotoEventsBefore(printStrokes[printStrokes.length - 1]!);
+      const placements = reference ? [reference] : gate === 'reveal' || gate === 'spray' ? getRecordedAquarellePhotoEvents() : getAquarellePhotoEventsBefore(printStrokes[printStrokes.length - 1]!);
       if (placements.length === 0) {
         engine.setPhotoBase(null);
         return;

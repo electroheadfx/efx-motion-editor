@@ -790,7 +790,11 @@ describe('quick 261228-fmr live photo base (syncPhotoBase)', () => {
     expectSync('const width = widthRef.current;');
     expectSync('const height = heightRef.current;');
     expectSync('const printStrokes = getAquarellePhotoPrintStrokesForFrame(frame);');
-    expectSync("const gate = reveal ? 'reveal' : printStrokes.length > 0 ? 'script' : 'off';");
+    expectSync("const gate = reveal ? 'reveal' : spray ? 'spray' : printStrokes.length > 0 ? 'script' : 'off';");
+    // 2026-12-29 orb-2: Photo spray arms the same photo base — Cmd on the
+    // spray brush is a plain photo print that samples the pair.
+    expectSync('const spray = !reveal && aquarellePhotoSprayEnabled.value;');
+    expectSync("gate === 'reveal' || gate === 'spray' ? getRecordedAquarellePhotoEvents()");
     expectSync('if (key === appliedPhotoBaseKey) return;');
     expectSync('appliedPhotoBaseKey = key;');
     expectSync("if (gate === 'off') {");

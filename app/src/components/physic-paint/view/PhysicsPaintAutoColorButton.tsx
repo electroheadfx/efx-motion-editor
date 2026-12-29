@@ -315,6 +315,34 @@ export function PhysicsPaintAutoColorButton({
                 disabled={disabled || sprayTabDisabled}
                 onChange={(value) => setAquarellePhotoTips({ opacityJitter: value / 100 })}
               />
+              {/* 2026-12-29 orb-2: Cmd + drag on the spray brush is a plain
+                  photo print — its Photo opacity is the SAME shared reveal
+                  override (aquarellePhotoRevealOpacity), so the row and the
+                  Default reset here read and write the Photo reveal value. */}
+              <SliderStepper
+                label="Photo opacity"
+                value={photoRevealOpacity ?? photoRevealFollowOpacity ?? 0}
+                min={0}
+                max={100}
+                step={1}
+                precision={0}
+                ariaLabel="Photo reveal opacity override"
+                disabled={disabled}
+                onChange={(value) => setAquarellePhotoRevealOpacity(value)}
+                onCommit={() => persistAquarelleAutoColor()}
+              />
+              <button
+                type="button"
+                class="physics-paint-auto-color-photo-opacity-reset"
+                disabled={disabled || photoRevealOpacity === null}
+                title="Follow the compositing opacity"
+                onClick={() => {
+                  setAquarellePhotoRevealOpacity(null);
+                  persistAquarelleAutoColor();
+                }}
+              >
+                Default
+              </button>
             </div>
           ) : (
             <div

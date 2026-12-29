@@ -932,8 +932,10 @@ describe('medium photo tips — the engine source law (261229-fu7)', () => {
     )
   })
 
-  it('hoists the bristle travel prelude once per dab and builds a single-tip list with zero rng when the bag is absent', () => {
-    expectContains(ENGINE, 'if (b.photoTips === undefined) {')
+  it('hoists the bristle travel prelude once per dab and builds a single-tip list with zero rng when the bag is absent (or on a Cmd photo-print dab)', () => {
+    // 2026-12-29 orb-2: a Cmd print press on the spray brush is a photoPrint
+    // stroke — the print uses the ONE neutral tip (no scatter, no seeded draws).
+    expectContains(ENGINE, 'if (b.photoTips === undefined || this.dabPhotoPrint) {')
     expectContains(ENGINE, 'tips.push({ x: dx, y: dy, r: dr, angle, bodyAlpha: bristleBodyAlpha });')
     expectContains(ENGINE, 'for (let k = 0; k < photoTips.count; k++) {')
     expectContains(ENGINE, 'tips.push({ x: dx + (Math.cos(a) * m) / aspect, y: dy + Math.sin(a) * m, r: tr, angle: tipAngle, bodyAlpha: tipBodyAlpha });')
