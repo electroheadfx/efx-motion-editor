@@ -104,9 +104,9 @@ Height/Normal/AO loader settles and the ghost layer re-draws (the layer's
 effect depends on the signal). No maps, depth 0, or a plain image → fall
 through to the plain ghost (`drawReferencePlacementGraded`).
 
-## Relief erosion — Cmd+drag digs the thickness field (67-02)
+## Relief erosion — Shift+drag digs the thickness field (67-02)
 
-A Cmd-held (`s.smoothRelief`) stroke replaces the earlier relief-smoothing
+A Shift-held (`s.smoothRelief`) stroke replaces the earlier relief-smoothing
 path: `Engine.reliefDig` is the NEGATIVE deposit through `reliefFS` —
 `drawRelief(-amount)` under `FUNC_ADD / ONE / ONE` (c' = c − amount·f), then
 a `MAX`-equation `drawRelief(0)` pass clamps at c = 0. Same tip footprint
@@ -116,7 +116,7 @@ water, no coverage, no sim wake; undo rides the wake-free `touch(...)` taken
 first (the relief pool snapshots `this.relief`). `Emboss 0` → digAmount 0
 (inert: no dab, no rng, no touch); a bristle response erodes through its
 REAL coverage (`bristleReliefErode`); an open layer stroke erodes nothing on
-the sheet. Shortcut help: "⌘ + drag — Erode the relief (no paint)".
+the sheet. Shortcut help: "⇧ + drag — Erode the relief (no paint)".
 
 ## The shared thickness-gated display tooth law (67-07, 261220-gs6)
 

@@ -1,6 +1,6 @@
 ---
 name: efx-paint-photo-placement
-description: EFX paint photo placement as a script event — the AquarellePhotoEvent payload event (kind 'photo', AQTL tag 3 / binary v12; fields blendMode, reliefDepth, colour grade), the Reference Paint handler (record placement → bake re-render, no purge), the look pipeline (stamp → colour grade → relief-shade fold shadeStampBytes with AO + presence mask → combine by coverage with blendMode), the bake photo compositor (engine dab law t_sheet x t_stamp^(1 - cover), captureCoverageFrame / combinePhotoByCoveragePixels), the commit law (plain coverage-composite — never the retired photo-under-sheet blend), per-key designation (DOCUMENT_PHOTO_DESIGNATION sentinel 0), the wireframe placeholder, delete → re-render. Keywords: photo placement, AquarellePhotoEvent, Reference Paint, photo under sheet, combinePhotoByCoveragePixels, captureCoverageFrame, reliefShade, shadeStampBytes, blendMode, reliefDepth, colour grade, applyReferenceColorGrade, AQTL v12, photoId, designation, zero-base floor, black photo holes, pow(0,0), photo reveal, photo reveal mode, aquarellePhotoRevealEnabled, hold to show photo, aquarellePhotoPeekHeld, PhysicsPaintPhotoPeekLayer, photo peek overlay, photoPrint, setPhotoBase, syncPhotoBase, resolvePhotoReferencePlacementAt, photoReferencePlacement, photoBaseReference, AquarellePhotoSourcePlacement, photoSourcePlacementSignature, printPress, uEdgePress, PRINT_PRESS_POW, PRINT_PRESS_FULL, layerStrokeActive, aEff, photoInk, photoFluid, Cmd fluid reveal, AQTL v16, coverDepositPhotoFS, brushGroupOf, watercolor reveal, ForegroundBackgroundSwatch, ImagePlus, photoRevealOpacity, applyPhotoRevealOpacity, photoRevealFollowOpacityPercent, photoBasePickupRaster, Photo opacity, two-tab dropdown, tablist, role=tab, role=tabpanel, Photo reveal tab. Detail: references/photo-placement.md (seams, files, tests, UAT). Load before touching photo placements in the script, the bake photo compositor, the colour-grade / relief look, the capture of a photo frame, or the photo-object UI. Auto-color: efx-paint-auto-color; cache → editor display: efx-paint-editor-composite.
+description: EFX paint photo placement as a script event — the AquarellePhotoEvent payload event (kind 'photo', AQTL tag 3 / binary v12; fields blendMode, reliefDepth, colour grade), the Reference Paint handler (record placement → bake re-render, no purge), the look pipeline (stamp → colour grade → relief-shade fold shadeStampBytes with AO + presence mask → combine by coverage with blendMode), the bake photo compositor (engine dab law t_sheet x t_stamp^(1 - cover), captureCoverageFrame / combinePhotoByCoveragePixels), the commit law (plain coverage-composite — never the retired photo-under-sheet blend), per-key designation (DOCUMENT_PHOTO_DESIGNATION sentinel 0), the wireframe placeholder, delete → re-render. Keywords: photo placement, AquarellePhotoEvent, Reference Paint, photo under sheet, combinePhotoByCoveragePixels, captureCoverageFrame, reliefShade, shadeStampBytes, blendMode, reliefDepth, colour grade, applyReferenceColorGrade, AQTL v12, photoId, designation, zero-base floor, black photo holes, pow(0,0), photo reveal, photo reveal mode, aquarellePhotoRevealEnabled, hold to show photo, aquarellePhotoPeekHeld, PhysicsPaintPhotoPeekLayer, photo peek overlay, photoPrint, setPhotoBase, syncPhotoBase, resolvePhotoReferencePlacementAt, photoReferencePlacement, photoBaseReference, AquarellePhotoSourcePlacement, photoSourcePlacementSignature, printPress, uEdgePress, PRINT_PRESS_POW, PRINT_PRESS_FULL, layerStrokeActive, aEff, photoInk, photoFluid, watercolor fluid reveal, Cmd plain print, AQTL v16, coverDepositPhotoFS, brushGroupOf, watercolor reveal, ForegroundBackgroundSwatch, ImagePlus, SprayCan, Image, full-opacity peek, photoRevealOpacity, applyPhotoRevealOpacity, photoRevealFollowOpacityPercent, photoBasePickupRaster, Photo opacity, three-tab dropdown, tablist, role=tab, role=tabpanel, Photo reveal tab. Detail: references/photo-placement.md (seams, files, tests, UAT). Load before touching photo placements in the script, the bake photo compositor, the colour-grade / relief look, the capture of a photo frame, or the photo-object UI. Auto-color: efx-paint-auto-color; cache → editor display: efx-paint-editor-composite.
 ---
 
 # EFX Paint — photo placement as a script event
@@ -185,39 +185,52 @@ preview). Decal relief depth / normal / AO / the shade fold:
   uPrint binds); Body > 0 keeps `coverageDeposit` → `coverDepositPhotoFS`
   unchanged (`a = uAmount·(1 − e^(−uDensity·m))`); `bodyCoverFS` /
   `coverMaskFS` unchanged; the wet gate keeps excluding `dabPhotoPrint`
-  unless the Cmd-held fluid reveal is armed (next bullet); the watercolor
-  context keeps no Opacity / Edge blur rows.
-- **Cmd-held watercolor fluid reveal (2026-12-28 UAT round 4)** — Cmd held at
-  the press on a WATERCOLOR photo-print stroke latches `photoFluid` (Engine
-  pointerdown: `e.metaKey && tool === 'photoPrint' && brushGroupOf(this.brush)
-  === 'watercolor'` — Medium's Cmd stays the `smoothRelief` dig and the
-  Medium print stays fluid-free). In `stamp` the `photoFluid` local
+  unless the watercolor fluid reveal is armed — the normal watercolor
+  photo-print press; the Cmd-held press is the plain print (next bullet); the
+  watercolor context keeps no Opacity / Edge blur rows.
+- **Watercolor photo-print fluid reveal — normal press, Cmd = plain print
+  (2026-12-28 UAT round 4; 2026-12-29 orb Cmd inversion)** — a WATERCOLOR
+  photo-print press WITHOUT Cmd latches `photoFluid` (Engine pointerdown:
+  `!e.metaKey && tool === 'photoPrint' && brushGroupOf(this.brush) ===
+  'watercolor'`). Cmd held at the press makes it a PLAIN print — photo pixels
+  without watercolor effects, transparency per the Photo opacity max value
+  and pen pressure (the existing plain-print law `printPress(uEdgePress)` +
+  `applyPhotoRevealOpacity`). The Medium group is always plain (Cmd = same as
+  normal), and Medium's Shift is the `smoothRelief` dig (Shift replaced Cmd
+  for the relief dig). In `stamp` the `photoFluid` local
   (`s.photoFluid && this.dabPhotoPrint && brushGroupOf(b) === 'watercolor'`)
   opens the wet / dilution / splat gates: the dab pushes `brushWet` +
   `splatVelocity` (and the watercolor `reliefDilute` erosion) exactly like
   its brush, so the fluid sim advects and mixes the `photoInk` coefficients
   (the same ink field the sim carries) — the photo wash flows, bleeds and
-  mixes with pigment instead of a flat deposit. The plain reveal (Cmd up)
-  stays fluid-free. `photoFluid` is recorded on the stroke (payload engine
-  slot, present-must-be-true), threaded `scriptBegin` 12th arg →
+  mixes with pigment instead of a flat deposit. `photoFluid: true` is
+  recorded on the stroke (payload engine slot, present-must-be-true) and
+  means "fluid reveal applied" — replay and bake read it from the record
+  (no codec change); the marker is threaded `scriptBegin` 12th arg →
   `onStrokeEnd` 3rd arg → the stroke record → the adapter replay, restore,
   duplicate/copy and the Roto script guard — live = bake. AQTL **v16** adds
   the per-stroke `photoFluid` presence byte after `colorStops` (the vector
   flags byte is full — bits 0..7 — so by the version law the marker bumps
   the format; v15 and below decode without it).
-- **Two-tab dropdown (quick 261228-qv5)** — the Auto-color dropdown is a
-  two-tab strip (Auto color | Photo reveal) using the sidebar tab idiom
-  scoped to the 184 px menu: one `role="tablist"` row (`aria-label`
-  "Auto-color mode", classes `physics-paint-options-tabs
-  physics-paint-auto-color-tabs`, 28 px rows), two `role="tab"` buttons
-  (`aria-selected`, `.active`) and one rendered `role="tabpanel"` body per
-  tab. Tab activation laws: Auto color → `setAquarelleAutoColorEnabled(true)`
-  + `persistAquarelleAutoColor()`; Photo reveal →
-  `setAquarellePhotoRevealEnabled(true)` only (session-only, never persists,
-  stored Auto-color state untouched). The menu stays open on a tab switch; the
-  active tab mirrors `aquarellePhotoRevealEnabled`; each tab renders only its
-  settings (Auto color: 2/4/16 px, Canvas/Photo source, Re-sample stepper;
-  Photo reveal: the Photo opacity row + Default reset). The old moi mode
+- **Three-tab dropdown (quick 261228-qv5 + 261229-orb)** — the Auto-color
+  dropdown is a three-tab strip (Auto color | Photo reveal | Photo spray)
+  using the sidebar tab idiom scoped to the 260 px menu: one `role="tablist"`
+  row (`aria-label` "Auto-color mode", classes `physics-paint-options-tabs
+  physics-paint-auto-color-tabs`, 28 px rows, scoped tab gap 3 px + padding
+  0 2 px), three `role="tab"` buttons each leading with a 14 px icon —
+  `Image` #f59e0b (Auto color), `ImagePlus` #38bdf8 (Photo reveal),
+  `SprayCan` #a78bfa (Photo spray) — (`aria-selected`, `.active`) and one
+  rendered `role="tabpanel"` body per tab. Tab activation laws: Auto color →
+  `setAquarelleAutoColorEnabled(true)` + `persistAquarelleAutoColor()`;
+  Photo reveal → `setAquarellePhotoRevealEnabled(true)` only (session-only,
+  never persists, stored Auto-color state untouched); Photo spray →
+  `setAquarellePhotoSprayEnabled(true)` (session-only; clears reveal, turns
+  Auto-color OFF + persists once when it was ON). The menu stays open on a
+  tab switch; the active tab mirrors `aquarellePhotoRevealEnabled` /
+  `aquarellePhotoSprayEnabled`; each tab renders only its settings (Auto
+  color: 2/4/16 px, Canvas/Photo source, Re-sample stepper; Photo reveal: the
+  Photo opacity row + Default reset; Photo spray: the 261229-fu7 spray
+  sliders — dabs, spread, size / rotation / opacity jitter). The old moi mode
   switch is gone (no `role="switch"`, no checkbox input).
 - **Photo reveal opacity override (quick 261228-qv5)** — the persisted
   Auto-color pref `photoRevealOpacity` (`lib/paintPreferences.ts`: 0..100
@@ -279,12 +292,15 @@ preview). Decal relief depth / normal / AO / the shade fold:
   synthetic photo event); absent a reference the shipped path is
   byte-identical.
 - **Colour-source thumb** — `ForegroundBackgroundSwatch` (the rail FG/BG
-  swatch): manual shows the FG colour; Auto-color canvas shows `Pipette`
-  #f59e0b; Auto-color photo shows `Image` #f59e0b; Photo reveal shows
-  `ImagePlus` #38bdf8; `data-color-source` names the state; the FG title names
-  the mode (reveal: `Photo reveal — press R to return to paint`); a manual pick
-  clears reveal via `deactivateAquarelleAutoColorForManualPick` without
-  touching the persisted pref.
+  swatch) shows five colour-source states with precedence reveal > spray >
+  auto > manual: manual shows the FG colour; Auto-color canvas AND photo both
+  show `Image` #f59e0b (Pipette retired from the swatch); Photo reveal shows
+  `ImagePlus` #38bdf8; Photo spray shows `SprayCan` #a78bfa;
+  `data-color-source` names the state (manual | canvas | photo | reveal |
+  spray); the FG title names the mode (reveal: `Photo reveal — press R to
+  return to paint`; spray: `Photo spray — press R to return to paint`); a
+  manual pick clears reveal via `deactivateAquarelleAutoColorForManualPick`
+  without touching the persisted pref.
 - **Hold-to-peek overlay** — `aquarellePhotoPeekHeld` (`view/aquarellePhotoPeek.ts`)
   held by bare H through `hooks/useAquarellePhotoPeek.ts` (the Alt-hold picker
   idiom: window capture keydown/keyup, release on keyup, window blur, document
@@ -298,8 +314,11 @@ preview). Decal relief depth / normal / AO / the shade fold:
   pointer-events none, display-only — never the sheet, capture, export or
   flattened raster (D-06); per placement `resolvePhotoPeekPlacement` (zoom =
   width / projectWidth — the bake's `resolvePlacements` formula) then
-  `drawReferencePlacementGraded` with the placement's opacity and own grade
-  (hue/saturation/contrast/exposure); decode via
+  `drawReferencePlacementGraded` with `op.opacity` — `planPhotoPeekDraws`
+  forces `opacity: 1`, so the peek always shows the photo at FULL opacity
+  (100%) regardless of the placement's compositing opacity, and the artist
+  judges the whole photo; the placement's own grade (hue / saturation /
+  contrast / exposure) is unchanged; decode via
   `physicPaintStore.getReferenceSourceBytes` → `getDecodedImage` (shared
   decode-once cache — a pending decode draws nothing and re-fires on the
   physicPaintVersion / efxPaintVersion bump); inert without placements and

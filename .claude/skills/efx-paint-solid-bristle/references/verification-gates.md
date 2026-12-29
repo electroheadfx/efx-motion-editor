@@ -127,7 +127,7 @@
   2026-12-21): pen light → live; pen hard → live; pen ramp light → hard → light →
   live; mouse fast over a bump → live; mouse slow additive → live; mouse slow
   → fast ramp → live; Opacity < 100 + Edge blur > 0 open layer live =
-  committed → live + committed + re-render; Cmd+drag → live; old recorded
+  committed → live + committed + re-render; Shift+drag → live; old recorded
   stroke / undo-redo / re-render → re-render; UI (no top-bar Replace row,
   Render tab Replace 0..100 default 100 Medium only, Watercolor unchanged) →
   live; Emboss 0 Replace inert → live.

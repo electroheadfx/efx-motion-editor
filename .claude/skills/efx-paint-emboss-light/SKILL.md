@@ -95,7 +95,7 @@ Emboss / `SOLID_EMBOSS_REFERENCE`) rides the RG16F surface marker's G lane
 the PAINT relief only — the T term of `solidSurfC`, `solidPaint`, the study
 shade (hue tint), occlusion and glint; gain 0 renders the paint relief flat
 while the paper tooth still shows at `uPaperEmboss`. The signed emboss dig
-(`reliefDig`, Cmd+drag) is untouched; `uMarkerGain` / `uSolidLiveGain` are
+(`reliefDig`, Shift+drag) is untouched; `uMarkerGain` / `uSolidLiveGain` are
 float uniforms, so the 16-texture-unit display sampler budget (11/15/12/16) is
 unchanged.
 
@@ -364,7 +364,7 @@ displaySurfaceLayerFS 16, pinned in `decalNormal.test.ts`.
   live; pen ramp light → hard → light → live; mouse fast over a bump → live;
   mouse slow additive → live; mouse slow → fast ramp → live; Opacity < 100 +
   Edge blur > 0 open layer live = committed → live + committed + re-render;
-  Cmd+drag → live; old recorded stroke / undo-redo / re-render → re-render;
+  Shift+drag → live; old recorded stroke / undo-redo / re-render → re-render;
   UI (no top-bar Replace row, Render tab Replace 0..100 default 100 Medium
   only, Watercolor unchanged) → live; Emboss 0 Replace inert → live.
 - Medium relief depth / relief grain leveling + thickness pressure taper

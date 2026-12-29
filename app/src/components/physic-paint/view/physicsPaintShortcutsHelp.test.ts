@@ -80,7 +80,9 @@ describe('Studio catalog accuracy', () => {
       'V',
       'I',
       '⌥ + click',
-      // 67-02 (PROJ-16): Cmd + drag erodes the relief without painting.
+      // 67-02 (PROJ-16) + 261229-orb: Shift + drag erodes the relief without
+      // painting; Cmd held on a watercolor photo-print is the plain print.
+      '⇧ + drag',
       '⌘ + drag',
       'X',
       'D',
@@ -93,10 +95,26 @@ describe('Studio catalog accuracy', () => {
     ]);
   });
 
-  it('documents Cmd + drag as the relief erosion (no paint)', () => {
+  it('documents Shift + drag as the relief erosion (no paint)', () => {
+    const entry = groupByTitle('Paint Tools').entries.find((candidate) => candidate.keys === '⇧ + drag');
+    expect(entry, 'the ⇧ + drag Paint Tools entry is missing').toBeDefined();
+    expect(entry?.description).toBe('Erode the relief (no paint)');
+  });
+
+  it('documents Cmd + drag as the plain photo print without water effects', () => {
     const entry = groupByTitle('Paint Tools').entries.find((candidate) => candidate.keys === '⌘ + drag');
     expect(entry, 'the ⌘ + drag Paint Tools entry is missing').toBeDefined();
-    expect(entry?.description).toBe('Erode the relief (no paint)');
+    expect(entry?.description).toBe('Photo reveal: plain photo print without water effects');
+  });
+
+  it('documents the four-mode R cycle and the hold-to-show-photo H row', () => {
+    const entries = groupByTitle('Paint Tools').entries;
+    const rEntry = entries.find((candidate) => candidate.keys === 'R');
+    expect(rEntry, 'the R Paint Tools entry is missing').toBeDefined();
+    expect(rEntry?.description).toBe('Cycle colour mode: normal → Photo reveal → Auto color → Photo spray');
+    const hEntry = entries.find((candidate) => candidate.keys === 'H');
+    expect(hEntry, 'the H Paint Tools entry is missing').toBeDefined();
+    expect(hEntry?.description).toBe('Hold to show photo');
   });
 
   it('documents the Move/Edit surface keys and gestures', () => {

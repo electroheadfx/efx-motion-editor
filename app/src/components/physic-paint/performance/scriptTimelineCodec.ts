@@ -96,7 +96,7 @@
 //      bit 5 and bit 6 = LEGACY relief markers written by the reverted
 //      261123-jak/kpy build during the 2026-11-23 window — each is the whole
 //      marker too, NO payload byte follows, accepted and discarded, never
-//      written here, bit 7 = the Cmd-held relief-only smoothing marker
+//      written here, bit 7 = the Shift-held relief-only erosion marker
 //      (quick 261128-pfd) — bit-only, NO payload byte follows),
 //      then when bit 0 is set u16
 //      anchorCount + per anchor u8-order: f32 x, f32 y, u8 kindCode
@@ -421,7 +421,7 @@ const VECTOR_FLAG_DRAWN = 1 << 4;
 // the file. Never exported.
 const VECTOR_FLAG_LEGACY_RELIEF_ERODE = 1 << 5;
 const VECTOR_FLAG_LEGACY_RELIEF_DEPOSIT = 1 << 6;
-// quick 261128-pfd: the Cmd-held relief-only smoothing marker. Bit-only —
+// quick 261128-pfd: the Shift-held relief-only erosion marker. Bit-only —
 // NO payload byte follows, exactly like DRAWN: the bit IS the whole marker.
 const VECTOR_FLAG_SMOOTH_RELIEF = 1 << 7;
 const VECTOR_FLAGS_MASK =

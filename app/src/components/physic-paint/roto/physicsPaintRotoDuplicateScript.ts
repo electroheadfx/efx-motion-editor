@@ -226,12 +226,12 @@ export function aquarelleStrokeFromScriptEvent(
     // must not reclassify a drawn "Vector" row as "<Tool>-Vector" (and must
     // not drop codec bit 4 on persist).
     ...(engine.vectorDrawn === true ? { vectorDrawn: true as const } : {}),
-    // quick 261128-pfd: a copied Cmd-held smoothing stroke must stay a
-    // smoothing stroke — dropping the marker would replay it as pigment.
+    // quick 261128-pfd: a copied Shift-held relief-erosion stroke must stay
+    // the dig — dropping the marker would replay it as pigment.
     ...(engine.smoothRelief === true ? { smoothRelief: true as const } : {}),
-    // 2026-12-28 UAT round 4: a copied Cmd-held watercolor fluid-reveal
-    // stroke must stay a fluid reveal — dropping the marker would replay it
-    // as the flat reveal.
+    // 2026-12-28 UAT round 4 + 2026-12-29 orb: a copied watercolor
+    // fluid-reveal stroke (the normal no-Cmd press) must stay a fluid reveal —
+    // dropping the marker would replay it as the plain print.
     ...(engine.photoFluid === true ? { photoFluid: true as const } : {}),
     // quick-261115-oh9: the texture axis rides the same conditional-spread
     // law — a copied stroke must stamp the texture it was painted with.

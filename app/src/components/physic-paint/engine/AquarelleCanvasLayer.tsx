@@ -1016,13 +1016,14 @@ export function AquarelleCanvasLayer(props: {
               // FRAME SCOPE: the stroke is anchored to the edit frame this sheet
               // previews. toStudioStroke maps this to StudioStroke.playFrame.
               playFrame: getPlayFrameRef.current(),
-              // quick 261128-pfd: a Cmd-held smoothing stroke must replay as
-              // smoothing, never as paint. Conditional, so an ordinary stroke
-              // keeps its exact key set.
+              // quick 261128-pfd: a Shift-held relief-erosion stroke must
+              // replay as the dig, never as paint. Conditional, so an ordinary
+              // stroke keeps its exact key set.
               ...(smoothRelief === true ? { smoothRelief: true as const } : {}),
-              // 2026-12-28 UAT round 4: a Cmd-held watercolor photo-print
-              // stroke must replay as the FLUID reveal. Conditional, so every
-              // ordinary stroke keeps its exact key set.
+              // 2026-12-28 UAT round 4 + 2026-12-29 orb: a watercolor
+              // photo-print press without Cmd must replay as the FLUID reveal
+              // (Cmd held is the plain print). Conditional, so every ordinary
+              // stroke keeps its exact key set.
               ...(photoFluid === true ? { photoFluid: true as const } : {}),
             };
             onStrokeEndRef.current?.(stroke);

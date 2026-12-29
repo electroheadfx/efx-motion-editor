@@ -3516,12 +3516,13 @@ export function restoreAquarelleRecordTimeline(
     // 62-UAT: the drawn-by-the-vector-pen marker rides the same conditional-
     // spread law, so a reopened drawn path still lists as "Vector".
     const vectorDrawn = engine.vectorDrawn === true ? true : undefined;
-    // quick 261128-pfd: the relief-smoothing marker rides the same law — a
-    // reopened Cmd-held stroke must still replay as smoothing, not as paint.
+    // quick 261128-pfd: the relief-erosion marker rides the same law — a
+    // reopened Shift-held dig stroke must still replay as the dig, not as paint.
     const smoothRelief = engine.smoothRelief === true ? true : undefined;
-    // 2026-12-28 UAT round 4: the Cmd-held watercolor fluid-reveal marker
+    // 2026-12-28 UAT round 4 + 2026-12-29 orb: the watercolor fluid-reveal
+    // marker (the normal no-Cmd photo-print press; Cmd held is the plain print)
     // rides the same law — a reopened fluid stroke must replay with its wet
-    // push, not as the flat reveal.
+    // push, not as the plain print.
     const photoFluid = engine.photoFluid === true ? true : undefined;
     // quick-261115-oh9: the texture axis. Absent stays absent; a present id
     // rides the stroke so a reopen replays the footprint the user painted.

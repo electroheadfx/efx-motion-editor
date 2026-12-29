@@ -558,5 +558,5 @@ triggers it because `solidPick` turns true once a marker is on the sheet).
 - Ghost pre-paint bump preview (emboss + fold on the CPU).
 - 16-unit regression fixed by omitting `uDecalNormal` from the live
   surface+layer display.
-- Relief erosion (67-02): Cmd+drag negative-uAmount dig replaces the old
+- Relief erosion (67-02): Shift+drag negative-uAmount dig replaces the old
   smoothing.

@@ -568,7 +568,7 @@ export function listSelectableAquarelleStrokes(
     // 62-UAT: the row's vector provenance — display metadata only.
     const vector = stroke.anchors !== undefined && stroke.anchors.length > 0;
     const vectorDrawn = vector && stroke.vectorDrawn === true;
-    // quick 261130-k7o: the recorded Cmd-held relief marker (Medium only) —
+    // quick 261130-k7o: the recorded Shift-held relief marker (Medium only) —
     // display metadata for the row's Emboss label and fine filter.
     const smoothRelief = stroke.smoothRelief === true;
     // quick 261130-rvr: the eye state — a hidden stroke stays listed (still
@@ -1243,11 +1243,12 @@ export function cloneAquarelleStrokeForDuplicate(
       : {}),
     ...(stroke.curveMode !== undefined ? { curveMode: stroke.curveMode } : {}),
     ...(stroke.vectorDrawn === true ? { vectorDrawn: true as const } : {}),
-    // quick 261128-pfd: a duplicated Cmd-held smoothing stroke must stay a
-    // smoothing stroke; absent stays absent (the vectorDrawn precedent).
+    // quick 261128-pfd: a duplicated Shift-held relief-erosion stroke must
+    // stay the dig; absent stays absent (the vectorDrawn precedent).
     ...(stroke.smoothRelief === true ? { smoothRelief: true as const } : {}),
-    // 2026-12-28 UAT round 4: a duplicated Cmd-held watercolor fluid-reveal
-    // stroke must stay a fluid reveal; absent stays absent.
+    // 2026-12-28 UAT round 4 + 2026-12-29 orb: a duplicated watercolor
+    // fluid-reveal stroke (the normal no-Cmd press) must stay a fluid reveal;
+    // absent stays absent.
     ...(stroke.photoFluid === true ? { photoFluid: true as const } : {}),
     // quick 261203-h8x: a duplicated textured stroke keeps the stroke-anchored
     // tip motif; absent stays absent (same conditional-spread law).

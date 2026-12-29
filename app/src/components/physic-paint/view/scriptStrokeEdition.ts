@@ -65,7 +65,7 @@ export type ScriptStrokeTool = 'brush' | 'watercolor' | 'water' | 'blender' | 'l
  * and `<tool>-vector` is a painted stroke later converted to a path. quick
  * 261121-mtu: `watercolor-vector` is its own category — mapping a converted
  * watercolor stroke onto `brush-vector` would conflate two brush families.
- * quick 261130-k7o: `emboss` is the relief family (a Cmd-painted Medium
+ * quick 261130-k7o: `emboss` is the relief family (a Shift-held Medium
  * stroke carrying the recorded `smoothRelief` marker). No `emboss-vector`
  * variant: a converted relief path keeps its vector identity.
  */
@@ -126,7 +126,7 @@ export interface SelectableScriptStroke {
    */
   readonly customResponse: boolean;
   /**
-   * quick 261130-k7o: true only for a recorded Cmd-held relief stroke (the
+   * quick 261130-k7o: true only for a recorded Shift-held relief stroke (the
    * `smoothRelief` marker, Medium only); absent on ordinary strokes. Display
    * metadata only — the row's Emboss label and fine filter read it; no
    * hit-test, bounds or selection behaviour does.

@@ -43,16 +43,21 @@ export const PHYSICS_PAINT_SHORTCUT_GROUPS: ShortcutGroup[] = [
       {keys: 'V', description: 'Vector pen'},
       {keys: 'I', description: 'Color picker'},
       {keys: '⌥ + click', description: 'Pick a color temporarily'},
-      // 67-02 (PROJ-16): Cmd-held strokes erode the relief (the dig) and paint nothing.
-      {keys: '⌘ + drag', description: 'Erode the relief (no paint)'},
+      // 67-02 (PROJ-16) + 261229-orb: Shift-held strokes erode the relief (the
+      // dig) and paint nothing.
+      {keys: '⇧ + drag', description: 'Erode the relief (no paint)'},
+      // 261229-orb: Cmd held at the press in a watercolor photo-print stroke is
+      // the plain print (photo pixels, no water effects).
+      {keys: '⌘ + drag', description: 'Photo reveal: plain photo print without water effects'},
       {keys: 'X', description: 'Swap foreground / background'},
       {keys: 'D', description: 'Reset foreground / background'},
       {keys: 'F', description: 'Flash-dry the sheet'},
       {keys: 'S', description: 'Toggle Script / Pixel recording'},
       {keys: 'C', description: 'Clear the current frame'},
-      // 2026-12-28 UAT round 4: bare R cycles photo reveal -> Auto-color ->
-      // normal colour; bare H holds to show the photo (quick 261227-qi8).
-      {keys: 'R', description: 'Cycle colour mode: photo reveal → Auto-color → normal'},
+      // 261229-orb: bare R cycles the four paint colour modes normal -> Photo
+      // reveal -> Auto color -> Photo spray -> normal; bare H holds to show the
+      // photo (quick 261227-qi8).
+      {keys: 'R', description: 'Cycle colour mode: normal → Photo reveal → Auto color → Photo spray'},
       {keys: 'H', description: 'Hold to show photo'},
     ],
   },
