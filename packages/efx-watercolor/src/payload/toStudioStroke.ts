@@ -231,10 +231,10 @@ export interface AquarelleStrokePayload {
    */
   vectorDrawn?: true
   /**
-   * quick 261128-pfd: true only for a Cmd-held RELIEF-ONLY smoothing stroke —
-   * a 5-tap cross diffusion of the existing thickness with no pigment, no
-   * water and no sim wake. Absent on every paint stroke. A rendering-INPUT
-   * marker like vectorDrawn: it never carries a .mce field of its own.
+   * quick 261128-pfd: true only for a Shift-held RELIEF-ONLY erosion stroke —
+   * the relief-only dig with no pigment, no water and no sim wake. Absent on
+   * every paint stroke. A rendering-INPUT marker like vectorDrawn: it never
+   * carries a .mce field of its own.
    */
   smoothRelief?: true
   /**
@@ -245,10 +245,12 @@ export interface AquarelleStrokePayload {
    */
   hidden?: true
   /**
-   * 2026-12-28 UAT round 4: true only for a Cmd-held watercolor photo-print
-   * stroke — the fluid reveal (the dab pushes wet + velocity so the sim
-   * advects and mixes the photo wash). A rendering-INPUT marker like
-   * smoothRelief: absent on every ordinary stroke, written only as `true`.
+   * 2026-12-28 UAT round 4 + 2026-12-29 orb: true only for a watercolor
+   * photo-print stroke pressed without Cmd (the normal press) — the fluid
+   * reveal (the dab pushes wet + velocity so the sim advects and mixes the
+   * photo wash); Cmd held at the press is the plain print. A rendering-INPUT
+   * marker like smoothRelief: absent on every ordinary stroke, written only
+   * as `true`.
    */
   photoFluid?: true
   /**
@@ -361,7 +363,7 @@ export interface AquarelleStroke {
    */
   vectorDrawn?: true
   /**
-   * quick 261128-pfd: true only for a Cmd-held relief-only smoothing stroke
+   * quick 261128-pfd: true only for a Shift-held relief-only erosion stroke
    * (absent on every paint stroke). A rendering-input marker — never a .mce
    * field of its own.
    */
@@ -369,8 +371,9 @@ export interface AquarelleStroke {
   /** quick 261130-rvr: the Studio eye hid this stroke (absent = visible). */
   hidden?: true
   /**
-   * 2026-12-28 UAT round 4: the Cmd-held watercolor fluid-reveal marker
-   * (absent = the plain reveal / an ordinary paint stroke).
+   * 2026-12-28 UAT round 4 + 2026-12-29 orb: the watercolor fluid-reveal
+   * marker — latched by the normal no-Cmd photo-print press (absent = the
+   * plain print / an ordinary paint stroke).
    */
   photoFluid?: true
   /**
@@ -502,9 +505,9 @@ export function toStudioStroke(
       // ONLY as `true`, so a visible stroke keeps the exact pre-change key
       // set and every earlier key position stays put.
       ...(s.hidden === true ? { hidden: true as const } : {}),
-      // 2026-12-28 UAT round 4: the Cmd-held watercolor fluid-reveal marker
-      // follows the same conditional law — LAST, ONLY as `true`, so every
-      // existing stroke keeps its exact pre-change key set.
+      // 2026-12-28 UAT round 4 + 2026-12-29 orb: the watercolor fluid-reveal
+      // marker follows the same conditional law — LAST, ONLY as `true`, so
+      // every existing stroke keeps its exact pre-change key set.
       ...(s.photoFluid === true ? { photoFluid: true as const } : {}),
       // 261229-fu7: the Photo tips pair follows the same conditional law —
       // written LAST as fresh copies, only when both halves are present (the

@@ -276,7 +276,7 @@ describe('Blend Engine wiring', () => {
     // recordEndRadius
     expect(ENGINE_SOURCE).toContain("if (s.tool !== 'brush' && s.tool !== 'blender' && s.tool !== 'photoPrint') return;")
     // smoothRelief and updateCursor shaped stay brush-only
-    expect(ENGINE_SOURCE).toContain("const smoothRelief = e.metaKey && tool === 'brush';")
+    expect(ENGINE_SOURCE).toContain("const smoothRelief = e.shiftKey && tool === 'brush';")
     expect(ENGINE_SOURCE).toContain("const shaped = tool === 'brush' || tool === 'water';")
   })
 

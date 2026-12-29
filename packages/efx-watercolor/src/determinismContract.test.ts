@@ -237,10 +237,11 @@ function makeMockCanvas(width: number, height: number): {
  * Quick 261123-hr5: the band is SIGNED (-100..100); the negative arm erodes.
  * 64-10: `body` (0..100) is the scattering key. Omitting it is the neutral
  * zero, so a pre-milestone bag replays the pre-milestone script.
- * 67-02 (PROJ-16): `smoothRelief` is the Cmd-held relief-erosion (dig)
+ * 67-02 (PROJ-16): `smoothRelief` is the Shift-held relief-erosion (dig)
  * marker — a rendering-INPUT flag, absent on every paint stroke.
- * 2026-12-28 UAT round 4: `photoFluid` is the Cmd-held watercolor
- * fluid-reveal marker — the same rendering-INPUT kind.
+ * 2026-12-28 UAT round 4 + 2026-12-29 orb: `photoFluid` is the watercolor
+ * fluid-reveal marker (the normal no-Cmd press; Cmd held is the plain print)
+ * — the same rendering-INPUT kind.
  */
 function makeStroke(
   viscosity?: number,
@@ -474,13 +475,13 @@ describe('determinism contract', () => {
     ).toBe(true)
   })
 
-  // 67-02 (PROJ-16, D-12..D-15): the Cmd-held relief-erosion (dig) marker is
+  // 67-02 (PROJ-16, D-12..D-15): the Shift-held relief-erosion (dig) marker is
   // replay INPUT — the engine takes the relief-only dig branch on the live
   // pass, the bake and every replay from this one flag. Two fresh adapters
   // fed the same erosion stroke must export identical bytes; both must hand
   // scriptBegin the flag as `true`; the recorded bag must keep it for the
   // next replay.
-  it('replays a relief-erosion (Cmd-held dig) stroke identically and passes the flag to the engine', () => {
+  it('replays a relief-erosion (Shift-held dig) stroke identically and passes the flag to the engine', () => {
     replayEngine.beginLog.length = 0
     const first = replayRun(makeStroke(undefined, undefined, undefined, true))
     const second = replayRun(makeStroke(undefined, undefined, undefined, true))
@@ -506,11 +507,12 @@ describe('determinism contract', () => {
     expect(replayEngine.beginLog.map((call) => call.smoothRelief)).toEqual([false])
   })
 
-  // 2026-12-28 UAT round 4: the Cmd-held watercolor fluid-reveal marker is
-  // replay INPUT — the engine pushes wet + velocity from this one flag. Two
-  // fresh adapters fed the same fluid stroke must export identical bytes;
-  // both must hand scriptBegin the flag as `true`; the recorded bag must keep
-  // it for the next replay.
+  // 2026-12-28 UAT round 4 + 2026-12-29 orb: the watercolor fluid-reveal
+  // marker (latched by the normal no-Cmd press; Cmd held at the press is the
+  // plain print) is replay INPUT — the engine pushes wet + velocity from this
+  // one flag. Two fresh adapters fed the same fluid stroke must export
+  // identical bytes; both must hand scriptBegin the flag as `true`; the
+  // recorded bag must keep it for the next replay.
   it('replays a fluid-reveal stroke identically and passes the flag to the engine', () => {
     replayEngine.beginLog.length = 0
     const first = replayRun(makeStroke(undefined, undefined, undefined, undefined, true))

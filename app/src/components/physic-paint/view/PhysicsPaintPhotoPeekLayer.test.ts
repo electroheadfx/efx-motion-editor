@@ -37,7 +37,7 @@ describe('PhysicsPaintPhotoPeekLayer source pins (quick 261227-qi8, 261228-jgk)'
     expect(source).not.toContain('new Image(');
   });
 
-  it('clears and redraws each placement graded at its own opacity and grade', () => {
+  it('clears and redraws each placement at full opacity graded with its own grade', () => {
     expect(source).toContain('ctx.clearRect(0, 0, canvas.width, canvas.height);');
     expect(source).toContain('willReadFrequently: true');
     expect(source).toContain('drawReferencePlacementGraded(ctx, op.image, op.placement, op.opacity, op.colorGrade);');

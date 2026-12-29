@@ -454,12 +454,12 @@ describe('photo-print Engine wiring', () => {
     expect(layerGate).toContain(
       "&& (s.tool === 'brush' || s.tool === 'blender' || s.tool === 'photoPrint') && isBristleResponse(this.brush);",
     )
-    expect(ENGINE_SOURCE).toContain("const smoothRelief = e.metaKey && tool === 'brush';")
+    expect(ENGINE_SOURCE).toContain("const smoothRelief = e.shiftKey && tool === 'brush';")
     expect(ENGINE_SOURCE).toContain("const shaped = tool === 'brush' || tool === 'water';")
     expect(ENGINE_SOURCE).not.toContain(
       "const shaped = tool === 'brush' || tool === 'water' || tool === 'photoPrint';",
     )
-    expect(ENGINE_SOURCE).not.toContain("const smoothRelief = e.metaKey && tool === 'brush' || tool === 'photoPrint';")
+    expect(ENGINE_SOURCE).not.toContain("const smoothRelief = e.shiftKey && tool === 'brush' || tool === 'photoPrint';")
   })
 
   it('wraps the wet, dilute, splat and snapshot consumers out of a print dab; bristleInk gets scatter 0', () => {
@@ -850,25 +850,28 @@ describe('photoPrint payload, adapter and CPU oracle', () => {
 })
 
 // ---------------------------------------------------------------------------
-// 4. 2026-12-28 UAT round 4 — the Cmd-held watercolor fluid reveal
+// 4. 2026-12-28 UAT round 4 + 2026-12-29 orb follow-up — the watercolor fluid
+//    reveal (normal press; Cmd = plain print)
 //
-//  A Cmd-held press on a WATERCOLOR photo-print stroke latches `photoFluid`:
-//  its dab pushes wet, velocity and the watercolor relief dilution like the
-//  brush does, so the fluid sim advects and mixes the photoInk coefficients
-//  (the ink field the sim already carries). Medium's Cmd stays the
-//  smoothRelief dig and every Medium print stays fluid-free.
+//  A normal (no Cmd) press on a WATERCOLOR photo-print stroke latches
+//  `photoFluid`: its dab pushes wet, velocity and the watercolor relief
+//  dilution like the brush does, so the fluid sim advects and mixes the
+//  photoInk coefficients (the ink field the sim already carries). Cmd held at
+//  the press is the PLAIN print (photo pixels without aquarelle effects).
+//  Medium's Shift stays the smoothRelief dig and every Medium print stays
+//  fluid-free.
 // ---------------------------------------------------------------------------
 
-describe('photo-print Cmd fluid reveal (2026-12-28 UAT round 4)', () => {
-  it('latches photoFluid at pointerdown on a watercolor photo-print Cmd press only', () => {
+describe('photo-print fluid reveal (2026-12-28 UAT round 4; 2026-12-29 orb Cmd inversion)', () => {
+  it('latches photoFluid at pointerdown on a watercolor photo-print press without Cmd (Cmd = plain print)', () => {
     const pointerdown = sliceBetween(ENGINE_SOURCE, "on(c, 'pointerdown', e => {", "on(c, 'pointermove', e => {")
     expect(pointerdown).toContain(
-      "const photoFluid = e.metaKey && tool === 'photoPrint' && brushGroupOf(this.brush) === 'watercolor';",
+      "const photoFluid = !e.metaKey && tool === 'photoPrint' && brushGroupOf(this.brush) === 'watercolor';",
     )
     // Stamped into the stroke literal, like smoothRelief.
     expect(pointerdown).toContain('photoFluid,')
-    // Medium's Cmd stays the smoothRelief dig — the latch never touches it.
-    expect(pointerdown).toContain("const smoothRelief = e.metaKey && tool === 'brush';")
+    // Medium's Shift stays the smoothRelief dig — the latch never touches it.
+    expect(pointerdown).toContain("const smoothRelief = e.shiftKey && tool === 'brush';")
   })
 
   it('threads photoFluid through the Stroke field, scriptBegin 12th argument and onStrokeEnd third argument', () => {

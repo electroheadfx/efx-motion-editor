@@ -738,13 +738,13 @@ export function createAquarelleEngineAdapter(
           p.ty,
           widthFactor,
           samplePigment,
-          // quick 261128-pfd: the Cmd-held relief-smoothing marker rides the
+          // quick 261128-pfd: the Shift-held relief-erosion marker rides the
           // ONE scriptBegin seam, so live, bake and replay take the same
           // relief-only branch.
           active.stroke.engine.smoothRelief === true,
-          // 2026-12-28 UAT round 4: the Cmd-held watercolor fluid-reveal flag
-          // rides the same seam, so live, bake and replay take the same
-          // fluid-push branch.
+          // 2026-12-28 UAT round 4 + 2026-12-29 orb: the watercolor
+          // fluid-reveal flag (the normal no-Cmd press) rides the same seam,
+          // so live, bake and replay take the same fluid-push branch.
           active.stroke.engine.photoFluid === true,
         )
       } else {

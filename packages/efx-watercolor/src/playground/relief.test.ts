@@ -33,7 +33,7 @@
 //   8. Post-UAT 2026-11-21: a bristle response deposits thickness through
 //      the gather's REAL coverage (bristleReliefFS), never the solid base
 //      footprint — the footprint boundary lit as a seam inside the mark.
-//   9. 67-02 (PROJ-16, D-12..D-15): Cmd + drag DRAWS THE RELIEF DOWN (a
+//   9. 67-02 (PROJ-16, D-12..D-15): Shift + drag DRAWS THE RELIEF DOWN (a
 //      relief-only dig). The s.smoothRelief branch is the first statement
 //      of case 'brush': it computes the reversed-dab chain (solidDig,
 //      digAmount = Math.abs(reliefAmount), never capped) and calls
@@ -832,10 +832,10 @@ describe('progressive Replace (quick 261220-owk)', () => {
 })
 
 // ---------------------------------------------------------------------------
-// 10. Cmd-held relief erosion (67-02, PROJ-16, D-12..D-15)
+// 10. Shift-held relief erosion (67-02, PROJ-16, D-12..D-15)
 // ---------------------------------------------------------------------------
 
-// The artist's need (D-12..D-15): Cmd + drag is a carving tool — the stroke
+// The artist's need (D-12..D-15): Shift + drag is a carving tool — the stroke
 // DRAWS THE RELIEF DOWN while leaving pigment untouched. Erosion is the
 // REVERSED DAB: the negative deposit through reliefFS (drawRelief(-digAmount)
 // under FUNC_ADD / ONE / ONE, so the field becomes c' = c − digAmount·f)
@@ -843,8 +843,8 @@ describe('progressive Replace (quick 261220-owk)', () => {
 // footprint: dst' = max(c', 0)). One law, no new shader, program or uniform:
 // the deposit's own footprint, tooth gate and uniform-set lockstep apply
 // as-is. The 261128-pfd smoothing law is gone end-to-end.
-describe('Cmd-held relief erosion (PROJ-16)', () => {
-  it('routes a Cmd-held stroke into the dig branch as the first branch of case brush', () => {
+describe('Shift-held relief erosion (PROJ-16)', () => {
+  it('routes a Shift-held stroke into the dig branch as the first branch of case brush', () => {
     const brush = sliceBetween(ENGINE_SOURCE, "case 'brush': {", "case 'water': {")
     const branchAt = brush.indexOf('if (s.smoothRelief) {')
     expect(branchAt, 'the dig branch is missing').toBeGreaterThanOrEqual(0)
@@ -1018,7 +1018,7 @@ describe('Cmd-held relief erosion (PROJ-16)', () => {
 
   it('latches smoothRelief at pointerdown and threads it through scriptBegin and onStrokeEnd', () => {
     const pointerdown = sliceBetween(ENGINE_SOURCE, "on(c, 'pointerdown', e => {", "on(c, 'pointermove', e => {")
-    expect(pointerdown).toContain("const smoothRelief = e.metaKey && tool === 'brush';")
+    expect(pointerdown).toContain("const smoothRelief = e.shiftKey && tool === 'brush';")
     // Stamped into the stroke literal, like the tool.
     expect(pointerdown).toContain('smoothRelief,')
     // The scripted path carries it as the 11th argument, after the pigment.

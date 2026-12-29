@@ -16,6 +16,11 @@
 //
 //  DISPLAY-ONLY (D-06): the peek is a painting aid — it never enters
 //  the sheet, capture, export or the flattened raster.
+//
+//  261229-orb: the peek always shows the photo at FULL opacity (100%)
+//  regardless of the placement's compositing opacity, so the artist judges
+//  the whole photo rather than the compositing mix. The grade stays the
+//  placement's own (`photoPeekColorGrade`).
 // ============================================================
 
 import { signal } from '@preact/signals';
@@ -86,8 +91,10 @@ export function resolvePhotoPeekPlacement(
 }
 
 /**
- * Plan the peek draws for one frame's photo placements in script order. A
- * pending decode (`resolveImage` returning null) draws nothing — the store's
+ * Plan the peek draws for one frame's photo placements in script order. Every
+ * op is drawn at FULL opacity (261229-orb: `opacity: 1`, not the placement's
+ * compositing opacity) with the placement's own grade. A pending decode
+ * (`resolveImage` returning null) draws nothing — the store's
  * physicPaintVersion bump re-fires the layer effect when the decode settles.
  */
 export function planPhotoPeekDraws(
@@ -105,7 +112,7 @@ export function planPhotoPeekDraws(
     ops.push({
       image,
       placement,
-      opacity: event.opacity,
+      opacity: 1,
       colorGrade: photoPeekColorGrade(event),
     });
   }

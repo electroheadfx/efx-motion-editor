@@ -144,7 +144,7 @@ describe('planPhotoPeekDraws (quick 261227-qi8)', () => {
     expect(planPhotoPeekDraws([makeEvent({ projectWidth: 0 })], 2000, 1000, resolveAll())).toEqual([]);
   });
 
-  it('preserves script order and carries each event own opacity and grade', () => {
+  it('preserves script order, draws every op at full opacity and carries each event own grade', () => {
     const events = [
       makeEvent({
         sourceRef: 'first',
@@ -170,7 +170,7 @@ describe('planPhotoPeekDraws (quick 261227-qi8)', () => {
     ]);
     const ops = planPhotoPeekDraws(events, 2000, 1000, (ref) => images.get(ref) ?? null);
     expect(ops.map((op) => op.image)).toEqual([images.get('first'), images.get('second')]);
-    expect(ops.map((op) => op.opacity)).toEqual([0.4, 0.9]);
+    expect(ops.map((op) => op.opacity)).toEqual([1, 1]);
     expect(ops.map((op) => op.colorGrade)).toEqual([
       { hue: 10, saturation: 0.2, contrast: -0.1, exposure: 0.5 },
       { hue: -20, saturation: -0.3, contrast: 0.2, exposure: -1 },
@@ -185,7 +185,7 @@ describe('planPhotoPeekDraws (quick 261227-qi8)', () => {
     });
   });
 
-  it('accepts a photoReferencePlacement source placement and carries its opacity and grade (quick 261228-jgk)', () => {
+  it('accepts a photoReferencePlacement source placement and draws it at full opacity with its grade (quick 261228-jgk)', () => {
     const track: PhotoReferenceTrack = {
       id: 'ref',
       sourceFrameRefs: ['source-1'],
@@ -208,7 +208,7 @@ describe('planPhotoPeekDraws (quick 261227-qi8)', () => {
     );
     expect(ops).toHaveLength(1);
     expect(ops[0].image).toBe(image);
-    expect(ops[0].opacity).toBe(0.55);
+    expect(ops[0].opacity).toBe(1);
     expect(ops[0].colorGrade).toEqual({ hue: 15, saturation: -0.2, contrast: 0.3, exposure: 0.5 });
     expect(ops[0].placement).toEqual(resolvePhotoPeekPlacement(placement, 400, 300, 2000, 1000));
   });
