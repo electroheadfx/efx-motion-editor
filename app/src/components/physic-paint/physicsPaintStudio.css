@@ -3463,7 +3463,24 @@ button.destructive {
 }
 .physics-paint-loop-clip-nav-compact-button:focus-visible { outline: 2px solid #8fa8ff; outline-offset: 2px; }
 .physics-paint-loop-clip-inspector-top-actions { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; }
-.physics-paint-script-confirmation { position: absolute; inset: 44px 4px auto; z-index: 8; display: flex; flex-direction: column; gap: 8px; min-width: min(420px, calc(100% - 8px)); max-height: calc(100% - 52px); padding: 12px; border: 1px solid #737980; border-radius: 7px; overflow: auto; background: #292b2d; box-shadow: 0 12px 28px rgba(0,0,0,.45); font-size: 11px; }
+/* quick 261230-gft: the Script delete confirmation is a root-app modal — a
+   fixed inset-0 grid-centred overlay portaled to document.body (the
+   physics-paint-clear-confirm-overlay family), centred over the Studio window. */
+.physics-paint-script-confirmation-overlay { position: fixed; inset: 0; z-index: 72; display: grid; place-items: center; background: rgba(0, 0, 0, .24); }
+.physics-paint-script-confirmation {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(440px, calc(100% - 48px));
+  max-height: min(520px, calc(100vh - 48px));
+  padding: 12px;
+  border: 1px solid #737980;
+  border-radius: 7px;
+  overflow-y: auto;
+  background: #292b2d;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, .45);
+  font-size: 11px;
+}
 .physics-paint-action-delete-groups { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .physics-paint-action-delete-groups > p { margin: 0; color: #eef1f4; font-size: 12px; line-height: 1.5; }
 .physics-paint-action-delete-groups ul { display: flex; flex-direction: column; gap: 4px; max-height: 144px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }

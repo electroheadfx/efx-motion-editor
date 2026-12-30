@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight, Paintbrush, Pencil, Play, RefreshCw, Save, Trash2, X } from 'lucide-preact';
 import type { ComponentChildren, Ref, RefObject } from 'preact';
 import { useEffect, useId, useRef } from 'preact/hooks';
+import { createPortal } from 'preact/compat';
 import type { RotoScriptClipboardController } from '../roto/physicsPaintRotoScriptClipboard';
 import type { RotoScriptLibraryController } from '../roto/physicsPaintRotoScriptLibrary';
 import type { RotoPlayScriptController } from '../roto/physicsPaintRotoPlayScriptController';
@@ -32,6 +33,14 @@ export interface PhysicsPaintScriptsPanelProps {
   onActivateRow: (id: string) => void;
   onLoadAndApply: () => void;
   onRefresh: () => void;
+}
+
+// quick 261230-gft — the delete confirmation is a root-app modal portaled to
+// document.body and centred over the whole Studio window (previously seated
+// inside the right panel).
+function ScriptConfirmationOverlay({ children }: { children: ComponentChildren }) {
+  const overlay = <div class="physics-paint-script-confirmation-overlay">{children}</div>;
+  return typeof document === 'undefined' ? overlay : createPortal(overlay, document.body);
 }
 
 export function PhysicsPaintScriptsPanel({
@@ -372,6 +381,7 @@ export function PhysicsPaintScriptsPanel({
       </div>
       </SidebarScrollArea>
       {confirmation ? (
+        <ScriptConfirmationOverlay>
         <div ref={confirmationRef} class="physics-paint-script-confirmation" role="dialog" aria-modal="true" aria-label={`Delete ${confirmation.name}`}
           onKeyDown={(event) => {
             if (event.key === 'Escape') {
@@ -475,6 +485,7 @@ export function PhysicsPaintScriptsPanel({
             </>
           )}
         </div>
+        </ScriptConfirmationOverlay>
       ) : null}
     </div>
   );

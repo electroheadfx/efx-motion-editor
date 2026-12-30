@@ -814,7 +814,10 @@ describe('Physics Paint Actions deletion disclosure contract (43.2-13)', () => {
     expect(library.confirmDelete).toHaveBeenNthCalledWith(1, 'keep-groups');
     expect(library.confirmDelete).toHaveBeenNthCalledWith(2, 'delete-action-and-groups');
     expect(findAll(tree, (vnode) => hasClass(vnode, 'physics-paint-action-delete-groups'))).toHaveLength(1);
-    expect(css).toMatch(/\.physics-paint-script-confirmation[\s\S]*?max-height:\s*calc\(100% - 52px\)[\s\S]*?overflow(?:-y)?:\s*auto/);
+    // quick 261230-gft: the confirmation is a root-app modal — a fixed inset-0
+    // grid-centred overlay around a window-centred card with the new size law.
+    expect(css).toMatch(/\.physics-paint-script-confirmation-overlay\s*\{[^}]*position:\s*fixed[^}]*place-items:\s*center/);
+    expect(css).toMatch(/\.physics-paint-script-confirmation\s*\{[\s\S]*?max-height:\s*min\(520px, calc\(100vh - 48px\)\)[\s\S]*?overflow(?:-y)?:\s*auto/);
     expect(css).toMatch(/\.physics-paint-action-delete-choice[\s\S]*?white-space:\s*normal/);
   });
 });
@@ -1025,7 +1028,7 @@ describe('PhysicsPaintScriptsPanel scroll hierarchy (260905-epb)', () => {
     expectInOrder(normalView.slice(0, scrollAreaOpen), ['physics-paint-scripts-toolbar', 'physics-paint-scripts-meta-row']);
   });
 
-  it('wraps only the scripts list in the scroll area and keeps the confirmation dialog outside it', () => {
+  it('wraps only the scripts list in the scroll area and portals the confirmation dialog to the app root', () => {
     const normalViewStart = panel.indexOf('aria-label="Project Scripts"');
     expect(normalViewStart).toBeGreaterThanOrEqual(0);
     const normalView = panel.slice(normalViewStart);
@@ -1037,6 +1040,12 @@ describe('PhysicsPaintScriptsPanel scroll hierarchy (260905-epb)', () => {
     expect(inside).toContain('physics-paint-scripts-list');
     const after = normalView.slice(scrollAreaClose);
     expect(after).toContain('physics-paint-script-confirmation');
+    // quick 261230-gft: the dialog sits inside a root-app overlay portaled to
+    // document.body (node harness fallback renders the overlay inline).
+    expect(panel).toContain("import { createPortal } from 'preact/compat';");
+    expect(panel).toContain('createPortal(overlay, document.body)');
+    expect(panel).toContain('physics-paint-script-confirmation-overlay');
+    expect(after).toContain('<ScriptConfirmationOverlay>');
   });
 
   it('wraps the inspector view content in a scroll area', () => {
