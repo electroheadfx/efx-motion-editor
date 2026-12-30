@@ -6,6 +6,7 @@ import {
   findCachedRotoDisplayFrame,
   findCachedRotoReferenceFrame,
   getFrameBlobUrl,
+  physicalSourceKeyPayloadFrame,
   type RotoReferenceEngine,
   type RotoReferenceFrame,
 } from './useRotoReferenceController';
@@ -564,5 +565,269 @@ describe('Roto reference controller', () => {
     expect(findCachedRotoDisplayFrame(4, {
       getPhysicalRenderSource: () => ({ ...blendSource, cacheRevision: 'rev-0:generated:blend:key-1:key-9:4' }),
     })).toBeNull();
+  });
+
+  it('resolves ONE committed base: a placeholder display falls through to the usable key payload (quick 261230-oqo)', () => {
+    const engine = createEngine();
+    const display: RotoReferenceFrame = { appFrame: 4, frameIndex: 4, source: 'real-key', bytes: new Uint8Array(128), contentRevision: 'rev-display' };
+    const payload: RotoReferenceFrame = { appFrame: 4, frameIndex: 0, source: 'real-key', bytes: new Uint8Array(512), keyId: 'key-4', contentRevision: 'rev-9' };
+    const setReferenceUrl = vi.fn();
+    const setRepaintBaseFrame = vi.fn();
+    const resolveContentToken = vi.fn((revision: string | null | undefined) => (revision === 'rev-9' ? 66 : revision === 'rev-display' ? 77 : 0));
+    const loader = createRotoReferenceLoader({
+      getWorkflowMode: () => 'roto',
+      getSettingsBackground: () => 'white',
+      dirtyFrames: new Set(),
+      liveOverlayActionCounts: new Map(),
+      getReferenceFrame: () => display,
+      getKeyPayloadFrame: () => payload,
+      setReferenceUrl,
+      setRepaintBaseFrame,
+      syncPending: vi.fn(),
+      setApplyMessage: vi.fn(),
+      resolveContentToken,
+    });
+
+    expect(loader.load(4, engine)).toBe(true);
+    expect(setReferenceUrl.mock.calls.at(-1)?.[0]).toBe(getFrameBlobUrl(payload.bytes));
+    expect(setRepaintBaseFrame.mock.calls.at(-1)?.[0] === payload).toBe(true);
+    expect(resolveContentToken.mock.calls.some(([revision]) => revision === 'rev-9')).toBe(true);
+    const painted = vi.mocked(engine.setPreviewBaseImageUrl).mock.calls.at(-1);
+    expect(painted?.[0]).toBe(getFrameBlobUrl(payload.bytes));
+    expect(painted?.[1]).toBe(66);
+    expect(painted?.[2]).toBe(4);
+  });
+
+  it('keeps the display frame when it holds usable bytes, even with a different usable key payload (quick 261230-oqo)', () => {
+    const engine = createEngine();
+    const display: RotoReferenceFrame = { appFrame: 4, frameIndex: 4, source: 'real-key', bytes: new Uint8Array(512).fill(1), contentRevision: 'rev-display' };
+    const payload: RotoReferenceFrame = { appFrame: 4, frameIndex: 0, source: 'real-key', bytes: new Uint8Array(1024).fill(2), keyId: 'key-4', contentRevision: 'rev-9' };
+    const setReferenceUrl = vi.fn();
+    const setRepaintBaseFrame = vi.fn();
+    const resolveContentToken = vi.fn((revision: string | null | undefined) => (revision === 'rev-display' ? 77 : revision === 'rev-9' ? 66 : 0));
+    const loader = createRotoReferenceLoader({
+      getWorkflowMode: () => 'roto',
+      getSettingsBackground: () => 'white',
+      dirtyFrames: new Set(),
+      liveOverlayActionCounts: new Map(),
+      getReferenceFrame: () => display,
+      getKeyPayloadFrame: () => payload,
+      setReferenceUrl,
+      setRepaintBaseFrame,
+      syncPending: vi.fn(),
+      setApplyMessage: vi.fn(),
+      resolveContentToken,
+    });
+
+    expect(loader.load(4, engine)).toBe(true);
+    expect(setReferenceUrl.mock.calls.at(-1)?.[0]).toBe(getFrameBlobUrl(display.bytes));
+    expect(setRepaintBaseFrame.mock.calls.at(-1)?.[0] === display).toBe(true);
+    expect(resolveContentToken.mock.calls.some(([revision]) => revision === 'rev-display')).toBe(true);
+    const painted = vi.mocked(engine.setPreviewBaseImageUrl).mock.calls.at(-1);
+    expect(painted?.[0]).toBe(getFrameBlobUrl(display.bytes));
+    expect(painted?.[1]).toBe(77);
+    expect(painted?.[2]).toBe(4);
+  });
+
+  it('without getKeyPayloadFrame the loader behaves as before (quick 261230-oqo)', () => {
+    const engine = createEngine();
+    const display = frame(4, 'real-key'); // default bytes ≈ 38 — a placeholder by the 256 threshold
+    const setReferenceUrl = vi.fn();
+    const setRepaintBaseFrame = vi.fn();
+    const loader = createRotoReferenceLoader({
+      getWorkflowMode: () => 'roto',
+      getSettingsBackground: () => 'white',
+      dirtyFrames: new Set(),
+      liveOverlayActionCounts: new Map(),
+      getReferenceFrame: () => display,
+      setReferenceUrl,
+      setRepaintBaseFrame,
+      syncPending: vi.fn(),
+      setApplyMessage: vi.fn(),
+    });
+
+    expect(loader.load(4, engine)).toBe(true);
+    expect(setReferenceUrl.mock.calls.at(-1)?.[0]).toBe(getFrameBlobUrl(display.bytes));
+    expect(setRepaintBaseFrame.mock.calls.at(-1)?.[0] === display).toBe(true);
+    const painted = vi.mocked(engine.setPreviewBaseImageUrl).mock.calls.at(-1);
+    expect(painted?.[0]).toBe(getFrameBlobUrl(display.bytes));
+    expect(painted?.[1]).toBeUndefined();
+    expect(painted?.[2]).toBe(4);
+
+    // A 38-byte display + a 38-byte payload (neither usable) also paints the display as-is.
+    const smallPayload = frame(4, 'real-key', testWebpBytes('payload-4'));
+    const engine2 = createEngine();
+    const setReferenceUrl2 = vi.fn();
+    const setRepaintBaseFrame2 = vi.fn();
+    const loader2 = createRotoReferenceLoader({
+      getWorkflowMode: () => 'roto',
+      getSettingsBackground: () => 'white',
+      dirtyFrames: new Set(),
+      liveOverlayActionCounts: new Map(),
+      getReferenceFrame: () => display,
+      getKeyPayloadFrame: () => smallPayload,
+      setReferenceUrl: setReferenceUrl2,
+      setRepaintBaseFrame: setRepaintBaseFrame2,
+      syncPending: vi.fn(),
+      setApplyMessage: vi.fn(),
+    });
+
+    expect(loader2.load(4, engine2)).toBe(true);
+    expect(setReferenceUrl2.mock.calls.at(-1)?.[0]).toBe(getFrameBlobUrl(display.bytes));
+    expect(setRepaintBaseFrame2.mock.calls.at(-1)?.[0] === display).toBe(true);
+  });
+
+  it('paints a usable key payload when the display lookup returns null (quick 261230-oqo)', () => {
+    const engine = createEngine();
+    const payload: RotoReferenceFrame = { appFrame: 4, frameIndex: 0, source: 'real-key', bytes: new Uint8Array(512), keyId: 'key-4', contentRevision: 'rev-9' };
+    const setReferenceUrl = vi.fn();
+    const setRepaintBaseFrame = vi.fn();
+    const setApplyMessage = vi.fn();
+    const loader = createRotoReferenceLoader({
+      getWorkflowMode: () => 'roto',
+      getSettingsBackground: () => 'white',
+      dirtyFrames: new Set(),
+      liveOverlayActionCounts: new Map(),
+      getReferenceFrame: () => null,
+      getKeyPayloadFrame: () => payload,
+      setReferenceUrl,
+      setRepaintBaseFrame,
+      syncPending: vi.fn(),
+      setApplyMessage,
+    });
+
+    expect(loader.load(4, engine)).toBe(true);
+    expect(setReferenceUrl.mock.calls.at(-1)?.[0]).toBe(getFrameBlobUrl(payload.bytes));
+    expect(setRepaintBaseFrame.mock.calls.at(-1)?.[0] === payload).toBe(true);
+    // The paint branch ran, not the clear branch.
+    expect(engine.clearPreviewBaseImage).not.toHaveBeenCalled();
+    expect(engine.resetBackground).not.toHaveBeenCalled();
+    expect(engine.clear).toHaveBeenCalledWith(false);
+    const painted = vi.mocked(engine.setPreviewBaseImageUrl).mock.calls.at(-1);
+    expect(painted?.[0]).toBe(getFrameBlobUrl(payload.bytes));
+    expect(painted?.[1]).toBeUndefined();
+    expect(painted?.[2]).toBe(4);
+    expect(setApplyMessage.mock.calls.at(-1)?.[0]).toBe('Cache loaded at frame 4. Add paint to update this key.');
+  });
+
+  it('restores a dirty frame from a usable key payload when the display is a placeholder (quick 261230-oqo)', () => {
+    const engine = createEngine();
+    const dirtyFrames = new Set([4]);
+    const display: RotoReferenceFrame = { appFrame: 4, frameIndex: 4, source: 'real-key', bytes: new Uint8Array(128), contentRevision: 'rev-display' };
+    const payload: RotoReferenceFrame = { appFrame: 4, frameIndex: 0, source: 'real-key', bytes: new Uint8Array(512), keyId: 'key-4', contentRevision: 'rev-9' };
+    const setReferenceUrl = vi.fn();
+    const setApplyMessage = vi.fn();
+    const loader = createRotoReferenceLoader({
+      getWorkflowMode: () => 'roto',
+      getSettingsBackground: () => 'white',
+      dirtyFrames,
+      liveOverlayActionCounts: new Map(),
+      getReferenceFrame: () => display,
+      getKeyPayloadFrame: () => payload,
+      setReferenceUrl,
+      setRepaintBaseFrame: vi.fn(),
+      syncPending: vi.fn(),
+      setApplyMessage,
+    });
+
+    expect(loader.load(4, engine)).toBe(true);
+    expect(setReferenceUrl.mock.calls.at(-1)?.[0]).toBe(getFrameBlobUrl(payload.bytes));
+    expect(dirtyFrames.has(4)).toBe(true);
+    expect(setApplyMessage.mock.calls.at(-1)?.[0]).toBe('Cache restored at frame 4.');
+    const painted = vi.mocked(engine.setPreviewBaseImageUrl).mock.calls.at(-1);
+    expect(painted?.[0]).toBe(getFrameBlobUrl(payload.bytes));
+    expect(painted?.[1]).toBeUndefined();
+    expect(painted?.[2]).toBe(4);
+  });
+
+  it('explicitBytes overrides only the painted bytes; the repaint base is the resolved payload (quick 261230-oqo)', () => {
+    const engine = createEngine();
+    const display: RotoReferenceFrame = { appFrame: 4, frameIndex: 4, source: 'real-key', bytes: new Uint8Array(128), contentRevision: 'rev-display' };
+    const payload: RotoReferenceFrame = { appFrame: 4, frameIndex: 0, source: 'real-key', bytes: new Uint8Array(512), keyId: 'key-4', contentRevision: 'rev-9' };
+    const explicit = new Uint8Array(300).fill(3);
+    const setReferenceUrl = vi.fn();
+    const setRepaintBaseFrame = vi.fn();
+    const loader = createRotoReferenceLoader({
+      getWorkflowMode: () => 'roto',
+      getSettingsBackground: () => 'white',
+      dirtyFrames: new Set(),
+      liveOverlayActionCounts: new Map(),
+      getReferenceFrame: () => display,
+      getKeyPayloadFrame: () => payload,
+      setReferenceUrl,
+      setRepaintBaseFrame,
+      syncPending: vi.fn(),
+      setApplyMessage: vi.fn(),
+      explicitBytes: explicit,
+    });
+
+    expect(loader.load(4, engine)).toBe(true);
+    expect(setReferenceUrl.mock.calls.at(-1)?.[0]).toBe(getFrameBlobUrl(explicit));
+    const painted = vi.mocked(engine.setPreviewBaseImageUrl).mock.calls.at(-1);
+    expect(painted?.[0]).toBe(getFrameBlobUrl(explicit));
+    expect(painted?.[1]).toBeUndefined();
+    expect(painted?.[2]).toBe(4);
+    expect(setRepaintBaseFrame.mock.calls.at(-1)?.[0] === payload).toBe(true);
+  });
+});
+
+describe('physicalSourceKeyPayloadFrame (quick 261230-oqo)', () => {
+  const realSource = {
+    kind: 'real' as const,
+    layerId: 'layer-1',
+    appFrame: 4,
+    keyId: 'key-4',
+    contentRevision: 'rev-1',
+    cacheRevision: 'rev-1:real:key-4',
+    renderedFrame: { frameIndex: 0, appFrame: 4, bytes: new Uint8Array(512) },
+  };
+  const generatedSource = {
+    kind: 'generated' as const,
+    layerId: 'layer-1',
+    appFrame: 4,
+    leftKeyId: 'key-1',
+    rightKeyId: 'key-9',
+    interpolationMode: 'duplicate' as const,
+    contentRevision: 'rev-1',
+    cacheRevision: 'rev-1:generated:duplicate:key-1:key-9:4',
+    renderedFrame: { frameIndex: 0, appFrame: 4, bytes: new Uint8Array(512) },
+  };
+  const loopPlaceholderSource = {
+    kind: 'loop-placeholder' as const,
+    layerId: 'layer-1',
+    appFrame: 6,
+    loopId: 'loop-1',
+    placementStart: 2,
+    sourceKeyIds: ['key-4', 'missing-1'],
+    missingSourceKeyIds: ['missing-1'],
+  };
+
+  it('projects a real source with its key identity', () => {
+    const projected = physicalSourceKeyPayloadFrame(realSource);
+    expect(projected?.appFrame).toBe(4);
+    expect(projected?.keyId).toBe('key-4');
+    expect(projected?.contentRevision).toBe('rev-1');
+    expect(projected?.cacheRevision).toBe('rev-1:real:key-4');
+    expect(projected?.bytes).toBe(realSource.renderedFrame.bytes);
+  });
+
+  it('projects a generated source without a keyId key', () => {
+    const projected = physicalSourceKeyPayloadFrame(generatedSource);
+    expect(projected?.appFrame).toBe(4);
+    expect(projected?.contentRevision).toBe('rev-1');
+    expect(projected?.cacheRevision).toBe(generatedSource.cacheRevision);
+    expect(projected?.bytes).toBe(generatedSource.renderedFrame.bytes);
+    expect(projected === null).toBe(false);
+    expect('keyId' in (projected as RotoReferenceFrame)).toBe(false);
+  });
+
+  it('rejects the loop placeholder and null', () => {
+    expect(physicalSourceKeyPayloadFrame(loopPlaceholderSource)).toBeNull();
+    expect(physicalSourceKeyPayloadFrame(null)).toBeNull();
+  });
+
+  it('throws on an unknown render-source kind', () => {
+    const forged = { kind: 'future-variant', layerId: 'layer-1', appFrame: 7 } as unknown as PhysicPaintRotoPhysicalRenderSource;
+    expect(() => physicalSourceKeyPayloadFrame(forged)).toThrow(/Unhandled Roto physical render-source kind/);
   });
 });
