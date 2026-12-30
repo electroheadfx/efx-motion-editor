@@ -173,8 +173,9 @@ describe('native-approved Physics Paint right sidebar', () => {
     // the two resizer handles.
     // 261230-7c0 UAT round 2 (artist): the top-pane Color tab glyphs (Image,
     // ImagePlus, SprayCan) join GripHorizontal in the panel's lucide import.
+    // 261230-jsj: the Dab brush glyph (Paintbrush) joins them for the fifth tab.
     expect(rightPanel).toContain(
-      "import { GripHorizontal, Image, ImagePlus, SprayCan } from 'lucide-preact'",
+      "import { GripHorizontal, Image, ImagePlus, Paintbrush, SprayCan } from 'lucide-preact'",
     );
     const colorTab = readFileSync(fileURLToPath(new URL('./RightPanelColorTab.tsx', import.meta.url)), 'utf8');
     expect(colorTab).toContain('const [selectedSwatch, setSelectedSwatch] = useState<string | null>(null)');
