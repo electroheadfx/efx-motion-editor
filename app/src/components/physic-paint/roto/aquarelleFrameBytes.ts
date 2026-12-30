@@ -20,3 +20,28 @@ export function hasUsableFrameBytes(
   const bytes = payload?.bytes;
   return bytes instanceof Uint8Array && bytes.length > minBytesExclusive;
 }
+
+/**
+ * quick 261230-oqo: the ONE placeholder threshold — a key with no committed
+ * pixels stores the engine's 128-byte transparent placeholder while a painted
+ * sheet is >100 kB. The capture pin and the reference loader both read this
+ * constant (moved from PhysicsPaintStudio.tsx L8798).
+ */
+export const AQUARELLE_PLACEHOLDER_MAX_BYTES = 256;
+
+/**
+ * quick 261230-oqo: ONE resolved committed base for the live underlay and the
+ * capture pin. The capture-pin precedence: a usable display frame (> threshold)
+ * wins; else a usable key payload frame (> threshold) wins; else the display
+ * frame as-is. A reference-only record (bytes undefined/null) is never usable
+ * and never throws — `hasUsableFrameBytes` is the one guard.
+ */
+export function resolveAquarelleBaseFrame<Frame extends { readonly bytes?: Uint8Array | null }>(
+  displayFrame: Frame | null | undefined,
+  keyPayloadFrame: Frame | null | undefined,
+  placeholderMaxBytesExclusive = AQUARELLE_PLACEHOLDER_MAX_BYTES,
+): Frame | null {
+  if (hasUsableFrameBytes(displayFrame, placeholderMaxBytesExclusive)) return displayFrame ?? null;
+  if (hasUsableFrameBytes(keyPayloadFrame, placeholderMaxBytesExclusive)) return keyPayloadFrame ?? null;
+  return displayFrame ?? null;
+}

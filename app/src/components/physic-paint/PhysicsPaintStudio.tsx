@@ -411,7 +411,7 @@ import { isAquarelleDryEvent, isAquarellePhotoEvent, isAquarellePaintTool, norma
 import { anchorsEqual } from '@efxlab/efx-watercolor/payload';
 import type { AquarelleCurveMode } from '@efxlab/efx-watercolor/payload';
 import { collectLiftDabs, liftShapeForStroke, punchTransmittanceBytes, type LiftDab } from './roto/aquarelleLiftErase';
-import { hasUsableFrameBytes } from './roto/aquarelleFrameBytes';
+import { AQUARELLE_PLACEHOLDER_MAX_BYTES, hasUsableFrameBytes } from './roto/aquarelleFrameBytes';
 import {
   beginAquarelleLiftPreview,
   endAquarelleLiftPreview,
@@ -8795,7 +8795,7 @@ export function PhysicsPaintStudio() {
   // >100 kB, so a payload this small holds no paint and must never be used as
   // the recovery composite (the old code inverted against it, producing
   // clampRatio ≈ 0.17 and a blank refusal).
-  const AQUARELLE_PLACEHOLDER_MAX_BYTES = 256;
+  // Threshold lives in ./roto/aquarelleFrameBytes (AQUARELLE_PLACEHOLDER_MAX_BYTES, quick 261230-oqo).
   const aquarelleKeyPayloadRef = useRef<(frame: number) => { bytes: Uint8Array; width: number; height: number } | null>(() => null);
   aquarelleKeyPayloadRef.current = (frame) => {
     const launch = launchContextRef.current;

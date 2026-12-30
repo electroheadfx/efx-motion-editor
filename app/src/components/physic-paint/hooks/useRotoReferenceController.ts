@@ -6,6 +6,7 @@ import type { PhysicPaintRenderedFrame } from '../../../types/physicPaint';
 import type { PhysicPaintRotoPhysicalRenderableSource, PhysicPaintRotoPhysicalRenderSource } from '../roto/physicsPaintRotoPhysicalModel';
 import { buildFrameBytesToken, isPngBytes, isWebpBytes } from '../../../types/physicPaint';
 import type { PhysicsPaintWorkflowMode } from '../view/physicsPaintWorkflowPresentation';
+import { resolveAquarelleBaseFrame } from '../roto/aquarelleFrameBytes';
 
 /**
  * 52.1 (D-06): memoized bytes → Blob URL for the preview-base paint. The
@@ -64,6 +65,27 @@ function projectPhysicalSource<Frame extends RotoReferenceFrame>(source: PhysicP
     contentRevision: source.contentRevision,
     cacheRevision: source.cacheRevision,
   } as Frame;
+}
+
+/**
+ * quick 261230-oqo: the key's committed payload frame — the same source
+ * `aquarelleKeyPayloadRef` reads (PhysicsPaintStudio.tsx L8799-8814):
+ * loop-placeholder rejected, NO generated-staleness filter (the capture pin
+ * has none either — the payload IS the committed pixels).
+ */
+export function physicalSourceKeyPayloadFrame<Frame extends RotoReferenceFrame>(
+  source: PhysicPaintRotoPhysicalRenderSource | null,
+): Frame | null {
+  if (!source || source.kind === 'loop-placeholder') return null;
+  switch (source.kind) {
+    case 'real':
+    case 'generated':
+      return projectPhysicalSource<Frame>(source);
+    default: {
+      const exhaustive: never = source;
+      throw new Error(`Unhandled Roto physical render-source kind: ${JSON.stringify(exhaustive)}`);
+    }
+  }
 }
 
 function isCurrentGeneratedPngSource(source: PhysicPaintRotoPhysicalRenderableSource): boolean {
@@ -151,6 +173,10 @@ export interface RotoReferenceLoaderInput<Frame extends RotoReferenceFrame> {
    * repair so it re-applies ONLY the intended (newest) image — never whatever
    * the frame lookup happens to resolve to at repair time. */
   explicitBytes?: Uint8Array | null;
+  /** quick 261230-oqo: the key's committed payload frame for the resolved base;
+   * a ≤256-byte placeholder display must not blank the live underlay while the
+   * capture merges the key payload (Studio pale, editor cache denser). */
+  getKeyPayloadFrame?: (appFrame: number) => Frame | null;
 }
 
 export function createRotoReferenceLoader<Frame extends RotoReferenceFrame>(input: RotoReferenceLoaderInput<Frame>) {
@@ -162,7 +188,8 @@ export function createRotoReferenceLoader<Frame extends RotoReferenceFrame>(inpu
     }
     const isDirtyRefusal = input.dirtyFrames.has(appFrame) && !input.replaceDirtyFrame;
     const cachedFrame = input.getReferenceFrame(appFrame);
-    const paintBytes = input.explicitBytes ?? cachedFrame?.bytes ?? null;
+    const baseFrame = resolveAquarelleBaseFrame(cachedFrame, input.getKeyPayloadFrame?.(appFrame) ?? null);
+    const paintBytes = input.explicitBytes ?? baseFrame?.bytes ?? null;
     // 261003-erase-uat (C): a dirty key with NO cached bytes still refuses (nothing
     // to show). A dirty key WITH cached bytes falls through and paints them —
     // navigation already engine.clear()'d, so the cache is the best surviving
@@ -221,14 +248,14 @@ export function createRotoReferenceLoader<Frame extends RotoReferenceFrame>(inpu
     // drops it — even though the request is issued later.
     const paintContentToken = input.generation !== undefined
       ? input.generation
-      : input.resolveContentToken?.(cachedFrame?.contentRevision);
+      : input.resolveContentToken?.(baseFrame?.contentRevision);
     // The engine preview base is invisible in Water color (engine-1's surface
     // is opacity:0 while the aquarelle layer is up), so the cached payload must
     // ALSO ride the DOM reference slot. The Studio renders it as a multiply
     // base under the live aquarelle canvas. Brush keeps painting the preview
     // base only (the URL is not rendered in that mode).
     input.setReferenceUrl(paintBytes && paintBytes.length > 0 ? getFrameBlobUrl(paintBytes) : null);
-    input.setRepaintBaseFrame(cachedFrame);
+    input.setRepaintBaseFrame(baseFrame);
     const settingsBg = input.getSettingsBackground();
     engine.setBgMode(
       settingsBg === 'transparent' || settingsBg === 'white' || settingsBg === 'canvas1' || settingsBg === 'canvas2' || settingsBg === 'canvas3' || settingsBg === 'photo'
@@ -329,6 +356,7 @@ export function useRotoReferenceController<Frame extends RotoReferenceFrame>(inp
         : replaceDirtyFrame
           ? findAcceptedReferenceFrame(frame)
           : findReferenceFrame(frame),
+      getKeyPayloadFrame: (frame) => physicalSourceKeyPayloadFrame<Frame>(currentInput.getPhysicalRenderSource(frame)),
       setReferenceUrl: applyReferenceUrl,
       setRepaintBaseFrame: setCachedRotoRepaintBaseFrame,
       syncPending: currentInput.syncPending,
