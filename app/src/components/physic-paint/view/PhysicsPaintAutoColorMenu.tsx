@@ -1,7 +1,10 @@
 // ============================================================
 //  261230-7c0 — the Auto-color four-accordion menu (menu-only, renamed from
 //  PhysicsPaintAutoColorButton).
-//  quick 261230-jsj: a fifth accordion (Dab brush) joins the card.
+//  quick 261230-llr: the Dab brush left the card — the four colour modes are
+//  Color | Auto color | Photo reveal | Photo spray again. The Dab brush is an
+//  independent session-only toggle in the Paint tab (AquarelleGlobalsPanel),
+//  not a colour mode.
 //
 //  The trigger moved to the tools-rail foreground colour thumb
 //  (`ForegroundBackgroundSwatch`): its FG button toggles
@@ -9,10 +12,10 @@
 //  renders null while closed (hooks run first — no conditional hook call);
 //  when open its root is the `.physics-paint-auto-color-menu` positioning
 //  wrapper (no own background — the `.physics-paint-auto-color-accordions`
-//  card is the single surface) holding the five accordions
-//  (Color | Auto color | Photo reveal | Photo spray | Dab brush) in the Photo
+//  card is the single surface) holding the four accordions
+//  (Color | Auto color | Photo reveal | Photo spray) in the Photo
 //  Reference accordion idiom: one `.physics-paint-auto-color-accordions` group
-//  holding five `.physics-paint-auto-color-accordion` roots (`data-accordion`,
+//  holding four `.physics-paint-auto-color-accordion` roots (`data-accordion`,
 //  `data-open`, summary button `aria-expanded`, panel grid 0fr->1fr).
 //
 //  The mode panels live in the shared PhysicsPaintAutoColorPanels
@@ -24,7 +27,7 @@
 //  transient `aquarelleAutoColorAccordionCollapsed` (reset by
 //  `setAquarelleAutoColorMenuOpen(true)`); a click on any other summary
 //  clears the collapse and calls `activateAutoColorMode(id)`. Reveal keeps
-//  precedence over spray (and spray over dab) for the expanded accordion.
+//  precedence over spray for the expanded accordion.
 //
 //  Open-state listener law (PhysicsPaintTextureMenu idiom): while open, a
 //  capture-phase pointerdown outside the menu (and not on the
@@ -34,7 +37,7 @@
 // ============================================================
 
 import { useEffect, useRef } from 'preact/hooks';
-import { ChevronDown, Image, ImagePlus, Paintbrush, SprayCan } from 'lucide-preact';
+import { ChevronDown, Image, ImagePlus, SprayCan } from 'lucide-preact';
 import { MiniColorPickerBody } from '../../sidebar/MiniColorPickerPopover';
 import { paintStore } from '../../../stores/paintStore';
 import {
@@ -43,7 +46,6 @@ import {
   aquarelleAutoColorEnabled,
   aquarelleAutoColorMenuOpen,
   aquarelleColorMode,
-  aquarelleDabBrushEnabled,
   aquarellePhotoRevealEnabled,
   aquarellePhotoSprayEnabled,
   setAquarelleAutoColorAccordionCollapsed,
@@ -52,10 +54,8 @@ import {
 } from './aquarelleAutoColor';
 import {
   activateAutoColorMode,
-  autoColorDabDisabled,
   autoColorSprayDisabled,
   AutoColorPanel,
-  DabBrushPanel,
   PhotoRevealPanel,
   PhotoSprayPanel,
 } from './PhysicsPaintAutoColorPanels';
@@ -80,12 +80,11 @@ export function PhysicsPaintAutoColorMenu({
   onManualColorChange?: (color: string) => void;
 }) {
   // Narrow signal reads (efx-preact-reactivity rule 5): one read per signal
-  // per render body, no writes here. The four passive void reads keep the
+  // per render body, no writes here. The three passive void reads keep the
   // menu subscribed to the mode signals (summary cues re-render with them).
   void aquarelleAutoColorEnabled.value;
   void aquarellePhotoRevealEnabled.value;
   void aquarellePhotoSprayEnabled.value;
-  void aquarelleDabBrushEnabled.value;
   const open = aquarelleAutoColorMenuOpen.value;
   const foreground = paintStore.foregroundColor.value;
   const collapsed = aquarelleAutoColorAccordionCollapsed.value;
@@ -265,34 +264,6 @@ export function PhysicsPaintAutoColorMenu({
                   disabled={disabled}
                   photoRevealFollowOpacity={photoRevealFollowOpacity}
                 />
-              </div>
-            </div>
-          </div>
-        </div>
-        <div
-          class="physics-paint-auto-color-accordion"
-          data-accordion="dab"
-          data-open={expandedAccordion === 'dab' ? 'true' : 'false'}
-        >
-          <button
-            type="button"
-            class="physics-paint-auto-color-accordion-summary"
-            aria-expanded={expandedAccordion === 'dab'}
-            disabled={autoColorDabDisabled(disabled)}
-            onClick={() => onAccordionSummaryClick('dab')}
-          >
-            <span class="physics-paint-auto-color-accordion-heading">
-              <Paintbrush size={14} color="#f472b6" aria-hidden="true" />
-              <span class="physics-paint-auto-color-accordion-label">Dab brush</span>
-            </span>
-            <span class="physics-paint-auto-color-accordion-trailing">
-              <ChevronDown size={12} class="physics-paint-auto-color-accordion-chevron" aria-hidden="true" />
-            </span>
-          </button>
-          <div class="physics-paint-auto-color-accordion-panel">
-            <div class="physics-paint-auto-color-accordion-body">
-              <div class="physics-paint-auto-color-accordion-body-inner">
-                <DabBrushPanel disabled={disabled} />
               </div>
             </div>
           </div>

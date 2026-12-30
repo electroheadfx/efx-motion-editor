@@ -10948,10 +10948,14 @@ describe('quick 261229-fu7 — Photo spray wiring (source pins)', () => {
     // 261229-fu7 review WR-01: a photo-less key pushes the null source too —
     // no silent single-colour tips (SPEC §3 / acceptance row 7).
     // 261229-m9x: the mode gate is the Photo spray colour mode.
-    // quick 261230-jsj: the Dab brush mode pushes the null source (base colour
-    // repeated per emitted tip) — no photo and no availability requirement.
+    // quick 261230-llr: the Dab brush branch is gated by the independent
+    // session-only toggle in normal/auto mode and the response predicate —
+    // the null source (base colour repeated per emitted tip) needs no photo
+    // and no availability requirement.
     expect(handler).toContain('const mode = aquarelleColorMode();');
-    expect(handler).toContain("mode === 'dab' && aquarelleActiveTool.peek() !== 'lift'");
+    expect(handler).toContain('aquarelleDabBrushEnabled.peek() &&');
+    expect(handler).toContain("(mode === 'normal' || mode === 'auto') &&");
+    expect(handler).toContain('isDabBrushResponseId(aquarelleBrushForActiveTool().brushId, aquarelleActiveTool.peek())');
     expect(handler).toContain('pushAquarellePhotoTipSource(() => null);');
     expect(handler).toContain("mode !== 'spray' ||");
     expect(handler).toContain('!aquarellePhotoTipsAvailable.peek() ||');

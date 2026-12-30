@@ -54,10 +54,11 @@ export const PHYSICS_PAINT_SHORTCUT_GROUPS: ShortcutGroup[] = [
       {keys: 'F', description: 'Flash-dry the sheet'},
       {keys: 'S', description: 'Toggle Script / Pixel recording'},
       {keys: 'C', description: 'Clear the current frame'},
-      // 261230-jsj: bare R cycles the five paint colour modes normal -> Auto
-      // color -> Photo reveal -> Photo spray -> Dab brush -> normal; bare H
-      // holds to show the photo (quick 261227-qi8).
-      {keys: 'R', description: 'Cycle colour mode: normal → Auto color → Photo reveal → Photo spray → Dab brush'},
+      // 261230-llr: bare R cycles the four paint colour modes normal -> Auto
+      // color -> Photo reveal -> Photo spray -> normal (the Dab brush is an
+      // independent Paint-tab toggle, not a colour mode); bare H holds to show
+      // the photo (quick 261227-qi8).
+      {keys: 'R', description: 'Cycle colour mode: normal → Auto color → Photo reveal → Photo spray'},
       {keys: 'H', description: 'Hold to show photo'},
     ],
   },

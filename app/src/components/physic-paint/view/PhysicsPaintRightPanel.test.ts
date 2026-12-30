@@ -32,7 +32,6 @@ import {
 import type { ScriptStrokeAppearancePatch } from './strokeSettingsModel';
 import {
   setAquarelleAutoColorEnabled,
-  setAquarelleDabBrushEnabled,
   setAquarellePhotoRevealEnabled,
   setAquarellePhotoSprayEnabled,
 } from './aquarelleAutoColor';
@@ -154,6 +153,9 @@ vi.mock('lucide-preact', () => {
     X: Icon,
     Trash2: Icon,
     AudioWaveform: Icon,
+    // 261230-llr: kept for AquarelleToolRow (the Medium tool row glyph in the
+    // panel tree), not for any colour-mode glyph — the top-pane Color tab uses
+    // Image / ImagePlus / SprayCan again.
     Paintbrush: Icon,
     Droplet: Icon,
     Droplets: Icon,
@@ -1266,17 +1268,14 @@ describe('261230-7c0 — the Color top-pane label follows the colour mode', () =
     setAquarelleAutoColorEnabled(false);
     setAquarellePhotoRevealEnabled(false);
     setAquarellePhotoSprayEnabled(false);
-    // quick 261230-jsj: RED-run guard (the dab export lands with the implementation).
-    if (typeof setAquarelleDabBrushEnabled === 'function') setAquarelleDabBrushEnabled(false);
     activeModule.value = 'watercolor';
   });
 
-  it('reads Color by default and follows Auto color / Photo reveal / Photo spray / Dab brush', () => {
+  it('reads Color by default and follows Auto color / Photo reveal / Photo spray', () => {
     activeModule.value = 'watercolor';
     setAquarelleAutoColorEnabled(false);
     setAquarellePhotoRevealEnabled(false);
     setAquarellePhotoSprayEnabled(false);
-    if (typeof setAquarelleDabBrushEnabled === 'function') setAquarelleDabBrushEnabled(false);
 
     let tree = renderPanel(baseProps());
     expect(topPaneTabLabels(tree)).toEqual(['Solid color', 'Brush', 'Paper', 'Render']);
@@ -1310,15 +1309,6 @@ describe('261230-7c0 — the Color top-pane label follows the colour mode', () =
     glyph = topColorTabGlyph(tree);
     expect(glyph.props?.size).toBe(14);
     expect(glyph.props?.color).toBe('#a78bfa');
-    expect(glyph.props?.['aria-hidden']).toBe('true');
-
-    // quick 261230-jsj: the fifth colour mode — Dab brush (Paintbrush #f472b6).
-    setAquarelleDabBrushEnabled(true);
-    tree = renderPanel(baseProps());
-    expect(topPaneTabLabels(tree)).toEqual(['Dab brush', 'Brush', 'Paper', 'Render']);
-    glyph = topColorTabGlyph(tree);
-    expect(glyph.props?.size).toBe(14);
-    expect(glyph.props?.color).toBe('#f472b6');
     expect(glyph.props?.['aria-hidden']).toBe('true');
   });
 });

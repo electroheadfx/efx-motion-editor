@@ -76,7 +76,7 @@ import {
   buildKeyIdentityFrameMap,
   type KeyIdentityFrameRecord,
 } from '../roto/keyIdentityFrameMap';
-import { aquarelleColorMode, aquarellePhotoRevealEnabled } from './aquarelleAutoColor';
+import { aquarelleColorMode, aquarelleDabBrushEnabled, aquarellePhotoRevealEnabled } from './aquarelleAutoColor';
 import { disarmAquarellePicker } from './aquarelleColorPicker';
 import { exitRailMotionEditing } from './railMotionEditingMode';
 import { reorderForStackPosition, targetIndexForStackPosition } from './stackOrder';
@@ -404,14 +404,16 @@ export function setAquarelleBrushSizeBand(band: AquarelleBrushSizeBand): void {
 export const aquarelleTipOffset = signal<number>(1);
 
 /**
- * 261229-fu7 / 261229-m9x: the Photo spray paint-control state — a
- * session-only setting of the active Medium surface response (like
- * `aquarelleTipOffset`). The record gate writes the bag only for the 8 Medium
- * surface responses in the Photo spray colour mode
+ * 261229-fu7 / 261229-m9x / quick 261230-llr: the Photo spray / Dab brush
+ * paint-control state — a session-only setting of the active Medium surface
+ * response (like `aquarelleTipOffset`). The record gate writes the bag for
+ * the 8 Medium surface responses in the Photo spray colour mode
  * (`aquarelleColorMode() === 'spray'`) under a non-lift tool when the key has
- * photo availability. No toggle lives here — the colour mode IS the toggle.
- * The defaults are the CONTEXT locked ones: Dabs 5, Spread 50 %, Size jitter
- * 40 %, Rotation jitter 100 %, Opacity jitter 100 %.
+ * photo availability, AND through the separate session-only Dab brush toggle
+ * (`aquarelleDabBrushEnabled`, normal/auto colour modes only, no photo
+ * requirement) on the Medium and Watercolor responses. The dab toggle is not
+ * a colour mode. The defaults are the CONTEXT locked ones: Dabs 5, Spread
+ * 50 %, Size jitter 40 %, Rotation jitter 100 %, Opacity jitter 100 %.
  */
 export interface AquarellePhotoTipsState {
   count: number;
@@ -2015,17 +2017,20 @@ export function snapshotAquarelleRecord(): {
   // Lift) plus the Photo spray colour mode AND the key's photo availability —
   // a photo-less key records the plain stroke (no silent single-colour tips,
   // spec §3 / row 7). The bag carries all five fields fresh from the state.
-  // quick 261230-jsj: the Dab brush colour mode records the same five-field
-  // bag through the dab gate (Medium surface responses + Watercolor
-  // responses, never under Lift) with NO photo availability requirement —
-  // the tip colours resolve from the stroke base colour.
+  // quick 261230-llr: the independent session-only Dab brush toggle records
+  // the same five-field bag through its own gate (normal/auto colour modes
+  // only — reveal and spray keep their own laws — on the Medium surface
+  // responses + Watercolor responses, never under Lift) with NO photo
+  // availability requirement — the tip colours resolve from the stroke base
+  // colour.
   const colorMode = aquarelleColorMode();
   const photoTips =
     aquarelleActiveTool.value !== 'lift' &&
     ((colorMode === 'spray' &&
       isSurfaceBristleResponseId(selection.brushId) &&
       aquarellePhotoTipsAvailable.value) ||
-      (colorMode === 'dab' &&
+      (aquarelleDabBrushEnabled.value &&
+        (colorMode === 'normal' || colorMode === 'auto') &&
         isDabBrushResponseId(selection.brushId, aquarelleActiveTool.value)))
       ? {
           count: aquarellePhotoTips.value.count,

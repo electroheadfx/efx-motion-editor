@@ -107,11 +107,11 @@ describe('Studio catalog accuracy', () => {
     expect(entry?.description).toBe('Photo reveal: plain photo print without water effects');
   });
 
-  it('documents the five-mode R cycle and the hold-to-show-photo H row', () => {
+  it('documents the four-mode R cycle and the hold-to-show-photo H row', () => {
     const entries = groupByTitle('Paint Tools').entries;
     const rEntry = entries.find((candidate) => candidate.keys === 'R');
     expect(rEntry, 'the R Paint Tools entry is missing').toBeDefined();
-    expect(rEntry?.description).toBe('Cycle colour mode: normal → Auto color → Photo reveal → Photo spray → Dab brush');
+    expect(rEntry?.description).toBe('Cycle colour mode: normal → Auto color → Photo reveal → Photo spray');
     const hEntry = entries.find((candidate) => candidate.keys === 'H');
     expect(hEntry, 'the H Paint Tools entry is missing').toBeDefined();
     expect(hEntry?.description).toBe('Hold to show photo');

@@ -89,7 +89,7 @@ import {
 import { libraryRowFor } from '../../../stores/aquarelleBrushCatalog';
 import { physicPaintStore, physicPaintVersion } from '../../../stores/physicPaintStore';
 import { efxPaintVersion } from '../../../stores/efxPaintStore';
-import { aquarelleColorMode, aquarellePhotoRevealEnabled, aquarellePhotoRevealOpacity, aquarellePhotoSprayEnabled } from '../view/aquarelleAutoColor';
+import { aquarelleColorMode, aquarelleDabBrushEnabled, aquarellePhotoRevealEnabled, aquarellePhotoRevealOpacity, aquarellePhotoSprayEnabled } from '../view/aquarelleAutoColor';
 import { photoPrintBasePlacements, photoRevealFollowOpacityPercent, resolvePhotoReferencePlacementAt } from '../view/aquarellePhotoSource';
 import { createAquarellePhotoBaseRaster } from '../roto/physicsPaintPhotoPlacementBake';
 import { aquarelleSelectMode } from '../view/aquarelleStrokeSelection';
@@ -501,17 +501,19 @@ function applyLiveConfig(
   // recorded brushId and the bake can never disagree. `brushIdForSelection`
   // stays as the historical stroke-end fallback only.
   const selection = aquarelleBrushForActiveTool();
-  // 261230-jsj: the photoTips bag gate — Photo spray keeps its Medium-only +
-  // photo-availability law; the Dab brush needs NO photo (any Medium or
-  // Watercolor response on a non-Lift tool binds the bag). Mirrors the record
-  // snapshot gate in aquarelleRecordState.
+  // 261230-jsj / quick 261230-llr: the photoTips bag gate — Photo spray keeps
+  // its Medium-only + photo-availability law; the Dab brush is the independent
+  // session-only toggle, active in normal or auto colour mode only, and needs
+  // NO photo (any Medium or Watercolor response on a non-Lift tool binds the
+  // bag). Mirrors the record snapshot gate in aquarelleRecordState.
   const colorMode = aquarelleColorMode();
   const sprayEnabledForSelection =
     colorMode === 'spray' &&
     aquarellePhotoTipsAvailable.value &&
     isSurfaceBristleResponseId(selection.brushId);
   const dabEnabledForSelection =
-    colorMode === 'dab' &&
+    aquarelleDabBrushEnabled.value &&
+    (colorMode === 'normal' || colorMode === 'auto') &&
     aquarelleActiveTool.value !== 'lift' &&
     isDabBrushResponseId(selection.brushId, aquarelleActiveTool.value);
   engine.setBrush(buildBrushForStroke(selection.brushId, {
@@ -543,12 +545,13 @@ function applyLiveConfig(
     // engine reads a stroke's recorded value first, so already-painted strokes
     // keep their footprint and never need a re-bake.
     solidPressureSize: aquarelleSolidTuning.value.pressureSize,
-    // 261229-fu7 / 261229-m9x / 261230-jsj: Photo spray and Dab brush — the
-    // live brush binds the SAME five-field bag the record snapshot gates
-    // (spray: 8 Medium surface responses + photo availability; dab: any
-    // Medium or Watercolor response with no photo required). Outside those
-    // modes → undefined keeps the default path identical. applyLiveConfig
-    // runs every tick/poll — the peek-based reads are safe here.
+    // 261229-fu7 / 261229-m9x / 261230-jsj / quick 261230-llr: Photo spray and
+    // Dab brush — the live brush binds the SAME five-field bag the record
+    // snapshot gates (spray: 8 Medium surface responses + photo availability;
+    // dab: the independent toggle ON in normal/auto mode, any Medium or
+    // Watercolor response with no photo required). Outside those gates →
+    // undefined keeps the default path identical. applyLiveConfig runs every
+    // tick/poll — the peek-based reads are safe here.
     photoTips: sprayEnabledForSelection || dabEnabledForSelection
       ? {
         count: aquarellePhotoTips.value.count,
@@ -559,10 +562,10 @@ function applyLiveConfig(
       }
       : undefined,
   }));
-  // 261230-jsj: the dab brush carries its colour inline (the press pushes the
-  // `() => null` tip-colour source) — only Photo spray may print a photo
-  // sample, so the engine's Cmd-print marker arms on spray alone (fail-closed;
-  // a dab never arms it).
+  // 261230-jsj / quick 261230-llr: the dab brush carries its colour inline
+  // (the press pushes the `() => null` tip-colour source) — only Photo spray
+  // may print a photo sample, so the engine's Cmd-print marker arms on spray
+  // alone (fail-closed; a dab never arms it).
   engine.setPhotoSprayArmed(sprayEnabledForSelection);
   // quick-261115-oh9: a pen's ERASER END lifts while the Brush tool — and its
   // textured brush — is bound. Bind the response's own untextured tip too, so

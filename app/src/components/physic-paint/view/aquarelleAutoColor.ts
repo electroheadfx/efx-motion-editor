@@ -18,9 +18,11 @@
 //  open one collapses it while its colour mode stays active). It is UI
 //  state, never persisted and never hydrated — `persistAquarelleAutoColor`
 //  keeps exactly its 5 keys.
-//  Quick 261230-jsj: `aquarelleDabBrushEnabled` — the fifth session-only
-//  colour mode (Dab brush: projected multi-tip dabs in the base colour, no
-//  photo requirement). Never persisted; exclusive with the other modes.
+//  Quick 261230-llr: the FOUR colour modes again (normal -> auto -> photo ->
+//  spray). The Dab brush is an independent, session-only toggle
+//  (`aquarelleDabBrushEnabled`) — NOT a colour mode, never persisted, never
+//  cleared or set by a colour-mode change; the snapshot, live and press-seam
+//  dab gates key on it.
 // ============================================================
 
 import { signal } from '@preact/signals';
@@ -77,10 +79,10 @@ export function setAquarelleAutoColorEnabled(next: boolean): void {
   // 261229-m9x: Auto-color ON also clears Photo spray (the three colour modes
   // are exclusive); the OFF path never clears spray — the spray setter turns
   // auto off through this function.
-  // quick 261230-jsj: Auto-color ON also clears the Dab brush mode.
+  // quick 261230-llr: the independent Dab brush toggle is never cleared here
+  // (a colour-mode change never touches it).
   if (next && aquarellePhotoRevealEnabled.peek()) setAquarellePhotoRevealEnabled(false);
   if (next && aquarellePhotoSprayEnabled.peek()) setAquarellePhotoSprayEnabled(false);
-  if (next && aquarelleDabBrushEnabled.peek()) setAquarelleDabBrushEnabled(false);
   if (aquarelleAutoColorEnabled.peek() === next) return;
   aquarelleAutoColorEnabled.value = next;
 }
@@ -101,8 +103,7 @@ export const aquarellePhotoRevealEnabled = signal(false);
 
 export function setAquarellePhotoRevealEnabled(next: boolean): void {
   if (next && aquarellePhotoSprayEnabled.peek()) setAquarellePhotoSprayEnabled(false);
-  // quick 261230-jsj: reveal ON also clears the Dab brush mode.
-  if (next && aquarelleDabBrushEnabled.peek()) setAquarelleDabBrushEnabled(false);
+  // quick 261230-llr: the independent Dab brush toggle is never cleared here.
   if (aquarellePhotoRevealEnabled.peek() === next) return;
   aquarellePhotoRevealEnabled.value = next;
 }
@@ -122,8 +123,7 @@ export const aquarellePhotoSprayEnabled = signal(false);
 export function setAquarellePhotoSprayEnabled(next: boolean): void {
   if (next) {
     if (aquarellePhotoRevealEnabled.peek()) setAquarellePhotoRevealEnabled(false);
-    // quick 261230-jsj: spray ON also clears the Dab brush mode.
-    if (aquarelleDabBrushEnabled.peek()) setAquarelleDabBrushEnabled(false);
+    // quick 261230-llr: the independent Dab brush toggle is never cleared here.
     if (aquarelleAutoColorEnabled.peek()) {
       setAquarelleAutoColorEnabled(false);
       persistAquarelleAutoColor();
@@ -134,26 +134,19 @@ export function setAquarellePhotoSprayEnabled(next: boolean): void {
 }
 
 /**
- * quick 261230-jsj — the Dab brush colour mode: a session-only mode (a mode,
- * not a preference), never persisted — the persisted Auto-color object keeps
- * exactly its five existing keys. While ON the active Medium surface OR
- * Watercolor stroke records the five-field photoTips bag (projected multi-tip
- * dabs in the base colour; NO photo requirement). Exclusive with the other
- * modes: entering dab clears reveal + spray and turns Auto-color OFF (persists
- * once when auto was ON). The side effects run BEFORE the compare-then-write
- * early return, so re-asserting ON while already ON still clears the others.
+ * quick 261230-llr — the Dab brush toggle: an independent, session-only switch
+ * (NOT a colour mode, never persisted — the persisted Auto-color object keeps
+ * exactly its five existing keys). While ON, a dab-capable response on the
+ * active tool (the 8 Medium surface responses OR the 11 Watercolor responses;
+ * never Lift) records the shared five-field photoTips bag in the normal
+ * pigment colour, no photo requirement (record option (a): the press seam
+ * pushes the `() => null` tip source). Plain compare-then-write: the toggle
+ * clears nothing, and no colour-mode change clears or sets it — the snapshot,
+ * live and press-seam dab gates key on it.
  */
 export const aquarelleDabBrushEnabled = signal(false);
 
 export function setAquarelleDabBrushEnabled(next: boolean): void {
-  if (next) {
-    if (aquarellePhotoRevealEnabled.peek()) setAquarellePhotoRevealEnabled(false);
-    if (aquarellePhotoSprayEnabled.peek()) setAquarellePhotoSprayEnabled(false);
-    if (aquarelleAutoColorEnabled.peek()) {
-      setAquarelleAutoColorEnabled(false);
-      persistAquarelleAutoColor();
-    }
-  }
   if (aquarelleDabBrushEnabled.peek() === next) return;
   aquarelleDabBrushEnabled.value = next;
 }
@@ -164,24 +157,23 @@ export function setAquarelleDabBrushEnabled(next: boolean): void {
  * reveal/spray OFF — press-time colour sampling) and 'normal' (all OFF — the
  * manual foreground colour). Precedence: reveal > spray > auto (the mode-switch
  * flip law keeps the stored Auto-color state untouched under reveal).
- * quick 261230-jsj: a fifth mode 'dab' (Dab brush ON) sits between spray and
- * auto in precedence: reveal > spray > dab > auto.
+ * quick 261230-llr: the Dab brush is NOT a colour mode — an independent
+ * session-only toggle that never appears here.
  */
-export type AquarelleColorMode = 'photo' | 'spray' | 'dab' | 'auto' | 'normal';
+export type AquarelleColorMode = 'photo' | 'spray' | 'auto' | 'normal';
 
 export function aquarelleColorMode(): AquarelleColorMode {
   if (aquarellePhotoRevealEnabled.peek()) return 'photo';
   if (aquarellePhotoSprayEnabled.peek()) return 'spray';
-  if (aquarelleDabBrushEnabled.peek()) return 'dab';
   return aquarelleAutoColorEnabled.peek() ? 'auto' : 'normal';
 }
 
-/** 261229-srh — the accordions of the Auto-color popup (five since 261230-jsj). */
-export type AutoColorAccordionId = 'color' | 'auto' | 'reveal' | 'spray' | 'dab';
+/** 261229-srh — the accordions of the Auto-color popup (four again, quick 261230-llr). */
+export type AutoColorAccordionId = 'color' | 'auto' | 'reveal' | 'spray';
 
 /**
  * 261229-srh — the accordion id that mirrors the active colour mode:
- * photo reveal -> 'reveal', Photo spray -> 'spray', Dab brush -> 'dab',
+ * photo reveal -> 'reveal', Photo spray -> 'spray',
  * Auto color -> 'auto', manual paint (normal) -> 'color'.
  */
 export function aquarelleAccordionIdForColorMode(mode: AquarelleColorMode): AutoColorAccordionId {
@@ -190,8 +182,6 @@ export function aquarelleAccordionIdForColorMode(mode: AquarelleColorMode): Auto
       return 'reveal';
     case 'spray':
       return 'spray';
-    case 'dab':
-      return 'dab';
     case 'auto':
       return 'auto';
     default:
@@ -209,8 +199,7 @@ export function aquarelleAccordionIdForColorMode(mode: AquarelleColorMode): Auto
  * clears spray only, the stored Auto-color state untouched); entering Photo
  * spray clears reveal and turns Auto-color OFF (persists once when auto was
  * ON); leaving Photo spray clears it (back to normal, no persist).
- * quick 261230-jsj: Dab brush joins after Photo spray — the five-mode cycle
- * is normal -> Auto color -> Photo reveal -> Photo spray -> Dab brush -> normal.
+ * quick 261230-llr: the Dab brush toggle is independent and not cycled by R.
  */
 export function cycleAquarelleColorMode(): void {
   switch (aquarelleColorMode()) {
@@ -222,10 +211,7 @@ export function cycleAquarelleColorMode(): void {
       setAquarellePhotoSprayEnabled(true);
       return;
     case 'spray':
-      setAquarelleDabBrushEnabled(true);
-      return;
-    case 'dab':
-      setAquarelleDabBrushEnabled(false);
+      setAquarellePhotoSprayEnabled(false);
       return;
     default:
       setAquarelleAutoColorEnabled(true);
@@ -327,9 +313,8 @@ export function setAquarelleAutoColorMenuOpen(next: boolean): void {
 export function deactivateAquarelleAutoColorForManualPick(): void {
   if (aquarellePhotoRevealEnabled.peek()) setAquarellePhotoRevealEnabled(false);
   if (aquarellePhotoSprayEnabled.peek()) setAquarellePhotoSprayEnabled(false);
-  // quick 261230-jsj: a manual pick leaves the Dab brush mode too (before the
-  // Auto-color early return, no persist).
-  if (aquarelleDabBrushEnabled.peek()) setAquarelleDabBrushEnabled(false);
+  // quick 261230-llr: a manual pick leaves the independent Dab brush toggle
+  // untouched (not a colour mode).
   if (!aquarelleAutoColorEnabled.peek()) return;
   setAquarelleAutoColorEnabled(false);
   persistAquarelleAutoColor();

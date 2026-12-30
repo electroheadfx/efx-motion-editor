@@ -15,7 +15,7 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { signal } from '@preact/signals';
-import { Image, ImagePlus, Paintbrush, SprayCan } from 'lucide-preact';
+import { Image, ImagePlus, SprayCan } from 'lucide-preact';
 
 const harness = vi.hoisted(() => ({
   pickerTarget: null as null | { value: unknown; peek: () => unknown },
@@ -58,13 +58,11 @@ import { paintStore } from '../../stores/paintStore';
 import {
   aquarelleAutoColorEnabled,
   aquarelleAutoColorMenuOpen,
-  aquarelleDabBrushEnabled,
   aquarellePhotoRevealEnabled,
   aquarellePhotoSprayEnabled,
   setAquarelleAutoColorEnabled,
   setAquarelleAutoColorMenuOpen,
   setAquarelleAutoColorSource,
-  setAquarelleDabBrushEnabled,
   setAquarellePhotoRevealEnabled,
   setAquarellePhotoSprayEnabled,
 } from '../physic-paint/view/aquarelleAutoColor';
@@ -101,7 +99,6 @@ const FG_TITLE_CANVAS = 'Auto-color (canvas) — click to open the Auto-color me
 const FG_TITLE_PHOTO = 'Auto-color (photo) — click to open the Auto-color menu';
 const FG_TITLE_REVEAL = 'Photo reveal — press R to return to paint';
 const FG_TITLE_SPRAY = 'Photo spray — press R to return to paint';
-const FG_TITLE_DAB = 'Dab brush — press R to return to paint';
 const BG_TITLE =
   'Background color — click to open the mini color picker; press X to swap, D to reset';
 
@@ -155,8 +152,6 @@ beforeEach(() => {
   setAquarelleAutoColorSource('canvas');
   setAquarellePhotoRevealEnabled(false);
   setAquarellePhotoSprayEnabled(false);
-  // quick 261230-jsj: RED-run guard (the dab export lands with the implementation).
-  if (typeof setAquarelleDabBrushEnabled === 'function') setAquarelleDabBrushEnabled(false);
   setAquarelleAutoColorMenuOpen(false);
 });
 
@@ -243,33 +238,11 @@ describe('quick 261228-fmr ForegroundBackgroundSwatch colour-source thumb', () =
     expect(fg.props?.title).toBe(FG_TITLE_SPRAY);
   });
 
-  it('Dab brush: Paintbrush #f472b6 replaces the FG square with the dab title', () => {
-    setAquarelleDabBrushEnabled(true);
-    const fg = fgButton(render());
-    expect(fg.props?.['data-color-source']).toBe('dab');
-    const style = fg.props?.style as Record<string, unknown>;
-    expect(style.backgroundColor).toBe('#1f2937');
-    expect(style.display).toBe('flex');
-    expect(style.alignItems).toBe('center');
-    expect(style.justifyContent).toBe('center');
-    const icon = iconOf(fg);
-    expect(icon?.type).toBe(Paintbrush);
-    expect(icon?.props?.size).toBe(16);
-    expect(icon?.props?.color).toBe('#f472b6');
-    expect(icon?.props?.['aria-hidden']).toBe('true');
-    expect(fg.props?.title).toBe(FG_TITLE_DAB);
-
-    // Turning the dab mode OFF returns to manual.
-    setAquarelleDabBrushEnabled(false);
-    expect(fgButton(render()).props?.['data-color-source']).toBe('manual');
-  });
-
-  it('precedence: reveal > spray > dab > auto via direct signal writes', () => {
+  it('precedence: reveal > spray > auto via direct signal writes', () => {
     aquarelleAutoColorEnabled.value = true;
-    aquarelleDabBrushEnabled.value = true;
-    const autoDab = fgButton(render());
-    expect(autoDab.props?.['data-color-source']).toBe('dab');
-    expect(autoDab.props?.title).toBe(FG_TITLE_DAB);
+    const auto = fgButton(render());
+    expect(auto.props?.['data-color-source']).toBe('canvas');
+    expect(auto.props?.title).toBe(FG_TITLE_CANVAS);
 
     aquarellePhotoSprayEnabled.value = true;
     const spray = fgButton(render());

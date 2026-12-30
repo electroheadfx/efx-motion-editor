@@ -4,13 +4,13 @@
 //
 //  `RightPanelColorModesTab` replaces the bare `RightPanelColorTab` mount in
 //  the sidebar Color tab: a `role="tablist"` row (Solid color | Auto color |
-//  Photo reveal | Photo spray | Dab brush) wearing the sidebar tab chrome
+//  Photo reveal | Photo spray) wearing the sidebar tab chrome
 //  (`.physics-paint-options-tabs` / `-tab`), text-only and 35 px tall
 //  (261230-7c0 UAT round 1 chrome, round 2 removed the sub-tab glyphs — the
 //  mode glyphs live in the parent top-pane Color tab). The active tab
 //  follows the colour mode and activates it on click exactly like the
 //  Auto-color menu accordion summary. The active panel renders ONLY the
-//  active content: Solid color -> `RightPanelColorTab`, the other four reuse
+//  active content: Solid color -> `RightPanelColorTab`, the other three reuse
 //  the shared `PhysicsPaintAutoColorPanels` components.
 //
 //  Node-env vnode pins (PhysicsPaintAutoColorMenu.test.ts idiom): the prefs
@@ -46,7 +46,6 @@ import { RightPanelColorModesTab } from './RightPanelColorModesTab';
 import { RightPanelColorTab } from './RightPanelColorTab';
 import {
   AutoColorPanel,
-  DabBrushPanel,
   PhotoRevealPanel,
   PhotoSprayPanel,
 } from './PhysicsPaintAutoColorPanels';
@@ -59,7 +58,6 @@ import {
   setAquarelleAutoColorGridPx,
   setAquarelleAutoColorResamplePx,
   setAquarelleAutoColorSource,
-  setAquarelleDabBrushEnabled,
   setAquarellePhotoRevealEnabled,
   setAquarellePhotoRevealOpacity,
   setAquarellePhotoSprayEnabled,
@@ -90,8 +88,8 @@ function collect(node: unknown, out: TestVNode[] = []): TestVNode[] {
   return out;
 }
 
-const TAB_IDS = ['color', 'auto', 'reveal', 'spray', 'dab'] as const;
-const TAB_LABELS = ['Solid color', 'Auto color', 'Photo reveal', 'Photo spray', 'Dab brush'];
+const TAB_IDS = ['color', 'auto', 'reveal', 'spray'] as const;
+const TAB_LABELS = ['Solid color', 'Auto color', 'Photo reveal', 'Photo spray'];
 
 type ModesTabProps = Parameters<typeof RightPanelColorModesTab>[0];
 
@@ -133,7 +131,6 @@ const PANEL_TYPES: ReadonlyArray<unknown> = [
   AutoColorPanel,
   PhotoRevealPanel,
   PhotoSprayPanel,
-  DabBrushPanel,
 ];
 
 function panelContentOf(nodes: TestVNode[]): TestVNode[] {
@@ -150,8 +147,6 @@ beforeEach(() => {
   setAquarellePhotoRevealEnabled(false);
   setAquarellePhotoRevealOpacity(null);
   setAquarellePhotoSprayEnabled(false);
-  // quick 261230-jsj: RED-run guard (the dab export lands with the implementation).
-  if (typeof setAquarelleDabBrushEnabled === 'function') setAquarelleDabBrushEnabled(false);
   paintStore.setForeground('#103c65');
   aquarellePhotoTips.value = {
     count: 5,
@@ -166,7 +161,7 @@ beforeEach(() => {
 });
 
 describe('261230-7c0 RightPanelColorModesTab sub-tab row', () => {
-  it('renders one Color modes tablist with five labelled tabs in order and the color panel by default', () => {
+  it('renders one Color modes tablist with four labelled tabs in order and the color panel by default', () => {
     // GREEN fixture fix (261230-7c0 deviation): the whole row is enabled here,
     // so the Photo spray gate needs photo tips availability (the spray-gate
     // case below pins the default-off state).
@@ -182,7 +177,7 @@ describe('261230-7c0 RightPanelColorModesTab sub-tab row', () => {
     expect(tablist.props?.['aria-label']).toBe('Color modes');
 
     const tabs = tabsOf(nodes);
-    expect(tabs).toHaveLength(5);
+    expect(tabs).toHaveLength(4);
     expect(tabs.map((tab) => tab.props?.['data-color-mode'])).toEqual([...TAB_IDS]);
     tabs.forEach((tab, index) => {
       expect(tab.type).toBe('button');
@@ -243,16 +238,6 @@ describe('261230-7c0 RightPanelColorModesTab sub-tab row', () => {
     expect(panelContentOf(nodes).map((node) => node.type)).toEqual([PhotoSprayPanel]);
     expect(panelOf(nodes).props?.['aria-label']).toBe('Photo spray');
     expect(tabOf(nodes, 'spray').props?.class).toBe('physics-paint-options-tab physics-paint-color-mode-tab active');
-
-    // quick 261230-jsj: the fifth mode — Dab brush.
-    setAquarelleDabBrushEnabled(true);
-    nodes = renderModesTab();
-    expect(activeTabIds(nodes)).toEqual(['dab']);
-    expect(panelContentOf(nodes).map((node) => node.type)).toEqual([DabBrushPanel]);
-    expect(panelOf(nodes).props?.['aria-label']).toBe('Dab brush');
-    expect(tabOf(nodes, 'dab').props?.class).toBe('physics-paint-options-tab physics-paint-color-mode-tab active');
-    expect(tabOf(nodes, 'dab').props?.['aria-selected']).toBe(true);
-    expect(tabOf(nodes, 'spray').props?.['aria-selected']).toBe(false);
   });
 });
 
@@ -365,42 +350,13 @@ describe('261230-7c0 sub-tab activation law (same as the accordion summary)', ()
 });
 
 describe('261230-7c0 sub-tab gating and panel prop forwarding', () => {
-  it('the Photo spray sub-tab is disabled by the spray gate and the disabled prop disables all five tabs', () => {
+  it('the Photo spray sub-tab is disabled by the spray gate and the disabled prop disables all four tabs', () => {
     // No photo tips availability -> spray disabled, others enabled.
     let nodes = renderModesTab();
     expect(tabOf(nodes, 'spray').props?.disabled).toBe(true);
-    for (const id of ['color', 'auto', 'reveal', 'dab'] as const) {
+    for (const id of ['color', 'auto', 'reveal'] as const) {
       expect(tabOf(nodes, id).props?.disabled).toBe(false);
     }
-
-    // quick 261230-jsj: the Dab brush gate has NO photo requirement — enabled
-    // on brush + 'bristle-round' with availability false; enabled on the
-    // Watercolor tool + a watercolor response; disabled on Lift, null tip,
-    // 'pen', and the two cross-family pairs.
-    expect(tabOf(nodes, 'dab').props?.disabled).toBe(false);
-
-    aquarelleActiveTool.value = 'watercolor';
-    aquarelleSelectedTipId.value = 'round';
-    nodes = renderModesTab();
-    expect(tabOf(nodes, 'dab').props?.disabled).toBe(false);
-    aquarelleActiveTool.value = 'brush';
-    nodes = renderModesTab();
-    expect(tabOf(nodes, 'dab').props?.disabled).toBe(true);
-    aquarelleSelectedTipId.value = 'bristle-round';
-    aquarelleActiveTool.value = 'watercolor';
-    nodes = renderModesTab();
-    expect(tabOf(nodes, 'dab').props?.disabled).toBe(true);
-    aquarelleActiveTool.value = 'lift';
-    nodes = renderModesTab();
-    expect(tabOf(nodes, 'dab').props?.disabled).toBe(true);
-    aquarelleActiveTool.value = 'brush';
-    aquarelleSelectedTipId.value = null;
-    nodes = renderModesTab();
-    expect(tabOf(nodes, 'dab').props?.disabled).toBe(true);
-    aquarelleSelectedTipId.value = 'pen';
-    nodes = renderModesTab();
-    expect(tabOf(nodes, 'dab').props?.disabled).toBe(true);
-    aquarelleSelectedTipId.value = 'bristle-round';
 
     // Tips available + surface tip + non-lift tool -> spray enabled.
     aquarellePhotoTipsAvailable.value = true;

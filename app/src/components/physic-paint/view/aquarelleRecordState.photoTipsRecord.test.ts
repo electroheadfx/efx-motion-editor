@@ -14,10 +14,12 @@
 //  getRecordedAquarellePayload's fresh pair copies (3-field stays
 //  3-field, 5-field keeps its jitters) and
 //  restoreAquarelleRecordTimeline's fresh pair copies.
-//  quick 261230-jsj: the dab colour mode records the same five-field
-//  bag on the Medium surface responses AND the Watercolor responses
-//  (no photo / availability requirement), with the `() => null` source
-//  resolving to the stroke base colour per emitted tip.
+//  quick 261230-llr: the independent session-only Dab brush toggle
+//  (normal/auto colour modes only) records the same five-field bag on
+//  the Medium surface responses AND the Watercolor responses (no photo /
+//  availability requirement), with the `() => null` source resolving to
+//  the stroke base colour per emitted tip. The toggle is never a colour
+//  mode.
 // ============================================================
 
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -31,6 +33,7 @@ import {
 } from '@efxlab/efx-watercolor/payload';
 import type { StudioPoint, StudioStroke } from '@efxlab/efx-paint-host/animation';
 import {
+  aquarelleDabBrushEnabled,
   aquarellePhotoSprayEnabled,
   setAquarelleAutoColorEnabled,
   setAquarelleDabBrushEnabled,
@@ -148,8 +151,7 @@ beforeEach(() => {
   setAquarellePhotoSprayEnabled(false);
   setAquarellePhotoRevealEnabled(false);
   setAquarelleAutoColorEnabled(false);
-  // quick 261230-jsj: RED-run guard (the dab export lands with the implementation).
-  if (typeof setAquarelleDabBrushEnabled === 'function') setAquarelleDabBrushEnabled(false);
+  setAquarelleDabBrushEnabled(false);
   aquarellePhotoTips.value = { ...DEFAULT_PHOTO_TIPS };
   // 261229-fu7 review WR-01 / 261229-m9x: the effective gate is the spray
   // colour mode AND photo availability — the Studio echoes it from the key's
@@ -582,15 +584,18 @@ describe('261229-m9x restoreAquarelleRecordTimeline carries photoTips + tipColor
   });
 });
 
-// quick 261230-jsj — the dab colour mode: the same five-field bag on the
-// Medium surface responses AND the Watercolor responses, no photo requirement.
-describe('quick 261230-jsj dab mode snapshot gate', () => {
-  it('records the five-field bag in dab mode on a Medium surface response WITHOUT photo availability', () => {
+// quick 261230-llr — the Dab brush toggle gate: the same five-field bag on
+// the Medium surface responses AND the Watercolor responses while the
+// independent session-only toggle is ON in normal or auto colour mode, with
+// no photo requirement. The toggle never becomes a colour mode.
+describe('quick 261230-llr dab brush toggle snapshot gate', () => {
+  it('records the five-field bag with the toggle ON in normal mode on a Medium surface response WITHOUT photo availability', () => {
     aquarellePhotoTipsAvailable.value = false;
     aquarelleActiveTool.value = 'brush';
     aquarelleSelectedTipId.value = 'bristle-round';
     setAquarelleDabBrushEnabled(true);
-    expect(aquarelleColorMode()).toBe('dab');
+    expect(aquarelleColorMode()).toBe('normal');
+    expect(aquarelleDabBrushEnabled.peek()).toBe(true);
     expect(recordedPhotoTips()).toEqual({
       count: 5,
       spread: 0.5,
@@ -600,7 +605,23 @@ describe('quick 261230-jsj dab mode snapshot gate', () => {
     });
   });
 
-  it('records the bag in dab mode on the Watercolor tool + a watercolor response, and follows setAquarellePhotoTips', () => {
+  it('records the bag with the toggle ON in Auto-color mode', () => {
+    aquarellePhotoTipsAvailable.value = false;
+    setAquarelleAutoColorEnabled(true);
+    setAquarelleDabBrushEnabled(true);
+    expect(aquarelleColorMode()).toBe('auto');
+    aquarelleActiveTool.value = 'brush';
+    aquarelleSelectedTipId.value = 'bristle-round';
+    expect(recordedPhotoTips()).toEqual({
+      count: 5,
+      spread: 0.5,
+      sizeJitter: 0.4,
+      rotationJitter: 1,
+      opacityJitter: 1,
+    });
+  });
+
+  it('records the bag on the Watercolor tool + a watercolor response with the toggle ON, and follows setAquarellePhotoTips', () => {
     aquarellePhotoTipsAvailable.value = false;
     aquarelleActiveTool.value = 'watercolor';
     aquarelleSelectedTipId.value = 'round';
@@ -623,7 +644,55 @@ describe('quick 261230-jsj dab mode snapshot gate', () => {
     });
   });
 
-  it('drops the bag on cross-family pairs, pen, Lift, and keeps spray on the Medium family only', () => {
+  it('drops the bag with the toggle OFF in normal and auto mode', () => {
+    aquarellePhotoTipsAvailable.value = false;
+    aquarelleActiveTool.value = 'brush';
+    aquarelleSelectedTipId.value = 'bristle-round';
+    setAquarelleDabBrushEnabled(false);
+    expect('photoTips' in snapshotAquarelleRecord()).toBe(false);
+
+    setAquarelleAutoColorEnabled(true);
+    expect(aquarelleColorMode()).toBe('auto');
+    expect('photoTips' in snapshotAquarelleRecord()).toBe(false);
+  });
+
+  it('with the toggle ON in Photo reveal mode, dab contributes no bag (reveal is not normal/auto)', () => {
+    aquarellePhotoTipsAvailable.value = false;
+    aquarelleActiveTool.value = 'brush';
+    aquarelleSelectedTipId.value = 'bristle-round';
+    setAquarelleDabBrushEnabled(true);
+    setAquarellePhotoRevealEnabled(true);
+    expect(aquarelleColorMode()).toBe('photo');
+    expect('photoTips' in snapshotAquarelleRecord()).toBe(false);
+    // The toggle stays ON through the mode switch (independent toggle).
+    expect(aquarelleDabBrushEnabled.peek()).toBe(true);
+  });
+
+  it('with the toggle ON in Photo spray mode: no bag without photo availability, spray bag with it (Medium family only)', () => {
+    aquarelleActiveTool.value = 'brush';
+    aquarelleSelectedTipId.value = 'bristle-round';
+    setAquarelleDabBrushEnabled(true);
+    aquarellePhotoTipsAvailable.value = false;
+    setAquarellePhotoSprayEnabled(true);
+    expect(aquarelleColorMode()).toBe('spray');
+    expect('photoTips' in snapshotAquarelleRecord()).toBe(false);
+
+    aquarellePhotoTipsAvailable.value = true;
+    expect(recordedPhotoTips()).toEqual({
+      count: 5,
+      spread: 0.5,
+      sizeJitter: 0.4,
+      rotationJitter: 1,
+      opacityJitter: 1,
+    });
+
+    // Spray mode keeps the Medium-only requirement: watercolor tip -> no bag.
+    aquarelleActiveTool.value = 'watercolor';
+    aquarelleSelectedTipId.value = 'round';
+    expect('photoTips' in snapshotAquarelleRecord()).toBe(false);
+  });
+
+  it('drops the bag on cross-family pairs, pen and Lift with the toggle ON', () => {
     aquarellePhotoTipsAvailable.value = false;
     setAquarelleDabBrushEnabled(true);
 
@@ -647,14 +716,6 @@ describe('quick 261230-jsj dab mode snapshot gate', () => {
     // Lift tool -> absent even on a valid watercolor pair.
     aquarelleSelectedTipId.value = 'round';
     aquarelleActiveTool.value = 'lift';
-    expect('photoTips' in snapshotAquarelleRecord()).toBe(false);
-
-    // Spray mode keeps the Medium-only requirement: watercolor tip -> no bag.
-    setAquarelleDabBrushEnabled(false);
-    aquarellePhotoTipsAvailable.value = true;
-    setAquarellePhotoSprayEnabled(true);
-    aquarelleActiveTool.value = 'watercolor';
-    aquarelleSelectedTipId.value = 'round';
     expect('photoTips' in snapshotAquarelleRecord()).toBe(false);
   });
 

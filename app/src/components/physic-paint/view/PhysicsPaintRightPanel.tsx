@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { type Signal } from '@preact/signals';
-import { GripHorizontal, Image, ImagePlus, Paintbrush, SprayCan } from 'lucide-preact';
+import { GripHorizontal, Image, ImagePlus, SprayCan } from 'lucide-preact';
 import { type PhysicsPaintOnionState } from './physicsPaintWorkflowPresentation';
 import { SidebarScrollArea } from '../../sidebar/SidebarScrollArea';
 import { PhysicsPaintScriptsPanel, type PhysicsPaintScriptsPanelProps } from './PhysicsPaintScriptsPanel';
@@ -39,7 +39,6 @@ import {
   aquarelleAccordionIdForColorMode,
   aquarelleAutoColorEnabled,
   aquarelleColorMode,
-  aquarelleDabBrushEnabled,
   aquarellePhotoRevealEnabled,
   aquarellePhotoSprayEnabled,
 } from './aquarelleAutoColor';
@@ -275,12 +274,11 @@ export function PhysicsPaintRightPanel({
   recordPhysicsPaintPerformanceCounter('render.rightPanelImpl');
   // 261230-7c0: the top-pane Color tab label follows the active colour mode
   // (38-11 signal-bypasses-memo — the render-body reads subscribe the memoized
-  // panel to the colour-mode signals). The four passive void reads keep the
+  // panel to the colour-mode signals). The three passive void reads keep the
   // label subscribed even when the mode helper short-circuits.
   void aquarelleAutoColorEnabled.value;
   void aquarellePhotoRevealEnabled.value;
   void aquarellePhotoSprayEnabled.value;
-  void aquarelleDabBrushEnabled.value;
   const colorModeId = aquarelleAccordionIdForColorMode(aquarelleColorMode());
   const colorModeTabLabel = AUTO_COLOR_SUB_TAB_LABELS[colorModeId];
   // 49-06 (S5): the selected Bg clip id drives the Background-tab exclusivity.
@@ -495,8 +493,6 @@ export function PhysicsPaintRightPanel({
                       <Image size={14} color="#f59e0b" aria-hidden="true" />
                     ) : colorModeId === 'reveal' ? (
                       <ImagePlus size={14} color="#38bdf8" aria-hidden="true" />
-                    ) : colorModeId === 'dab' ? (
-                      <Paintbrush size={14} color="#f472b6" aria-hidden="true" />
                     ) : (
                       <SprayCan size={14} color="#a78bfa" aria-hidden="true" />
                     )}

@@ -2,33 +2,31 @@
 //  261230-7c0 — the right-sidebar Color tab sub-tab variant.
 //
 //  The sidebar Color tab hosts the colour modes as a `role="tablist"`
-//  ("Color modes"): Solid color | Auto color | Photo reveal | Photo spray
-//  (and, quick 261230-jsj, Dab brush — the fifth mode).
+//  ("Color modes"): Solid color | Auto color | Photo reveal | Photo spray.
+//  quick 261230-llr: the Dab brush is NOT a colour mode (the independent
+//  session-only toggle lives in the Paint tab) — the four sub-tabs are back.
 //  261230-7c0 UAT round 1 (artist): the row wears the sidebar tab chrome
 //  (`.physics-paint-options-tabs` / `-tab` — full-width rounded-top tabs,
 //  active tab connected to the panel below). Round 2: text-only, 35 px tall
 //  like the top-pane tabs — the mode glyphs moved into the parent top-pane
 //  Color tab (PhysicsPaintRightPanel). It is the no-collapse sibling of the
 //  Auto-color menu accordions: the active sub-tab follows aquarelleColorMode()
-//  through aquarelleAccordionIdForColorMode (reveal > spray > dab > auto >
-//  normal), and a click on an inactive sub-tab calls activateAutoColorMode(id)
-//  — the same activation law the accordion summary runs. Clicking the
+//  through aquarelleAccordionIdForColorMode (reveal > spray > auto > normal),
+//  and a click on an inactive sub-tab calls activateAutoColorMode(id) — the
+//  same activation law the accordion summary runs. Clicking the
 //  already-active sub-tab is a no-op (no mode change, no persist). The Solid
-//  color sub-tab renders the shared RightPanelColorTab; the other four reuse
+//  color sub-tab renders the shared RightPanelColorTab; the other three reuse
 //  the shared PhysicsPaintAutoColorPanels components (the same panels the
 //  menu renders). The Photo spray sub-tab wears the spray gate
-//  (`autoColorSprayDisabled`) and the Dab brush sub-tab wears the dab gate
-//  (`autoColorDabDisabled`), exactly like the accordion summaries.
+//  (`autoColorSprayDisabled`), exactly like the accordion summary.
 // ============================================================
 
 import { RightPanelColorTab } from './RightPanelColorTab';
 import {
   activateAutoColorMode,
   AUTO_COLOR_SUB_TAB_LABELS,
-  autoColorDabDisabled,
   autoColorSprayDisabled,
   AutoColorPanel,
-  DabBrushPanel,
   PhotoRevealPanel,
   PhotoSprayPanel,
 } from './PhysicsPaintAutoColorPanels';
@@ -36,13 +34,12 @@ import {
   aquarelleAccordionIdForColorMode,
   aquarelleAutoColorEnabled,
   aquarelleColorMode,
-  aquarelleDabBrushEnabled,
   aquarellePhotoRevealEnabled,
   aquarellePhotoSprayEnabled,
   type AutoColorAccordionId,
 } from './aquarelleAutoColor';
 
-const COLOR_MODE_TAB_IDS: readonly AutoColorAccordionId[] = ['color', 'auto', 'reveal', 'spray', 'dab'];
+const COLOR_MODE_TAB_IDS: readonly AutoColorAccordionId[] = ['color', 'auto', 'reveal', 'spray'];
 
 export function RightPanelColorModesTab({
   color,
@@ -70,12 +67,11 @@ export function RightPanelColorModesTab({
   photoRevealFollowOpacity?: number | null;
 }) {
   // Narrow signal reads (efx-preact-reactivity rule 5): one read per signal
-  // per render body, no writes here. The four passive void reads keep the
+  // per render body, no writes here. The three passive void reads keep the
   // sub-tab row subscribed to the colour-mode signals.
   void aquarelleAutoColorEnabled.value;
   void aquarellePhotoRevealEnabled.value;
   void aquarellePhotoSprayEnabled.value;
-  void aquarelleDabBrushEnabled.value;
   const active = aquarelleAccordionIdForColorMode(aquarelleColorMode());
 
   return (
@@ -98,13 +94,7 @@ export function RightPanelColorModesTab({
               title={label}
               class={`physics-paint-options-tab physics-paint-color-mode-tab${isActive ? ' active' : ''}`}
               data-color-mode={id}
-              disabled={
-                id === 'spray'
-                  ? autoColorSprayDisabled(disabled)
-                  : id === 'dab'
-                    ? autoColorDabDisabled(disabled)
-                    : disabled
-              }
+              disabled={id === 'spray' ? autoColorSprayDisabled(disabled) : disabled}
               onClick={() => {
                 if (isActive) return;
                 activateAutoColorMode(id);
@@ -138,13 +128,11 @@ export function RightPanelColorModesTab({
             disabled={disabled}
             photoRevealFollowOpacity={photoRevealFollowOpacity}
           />
-        ) : active === 'spray' ? (
+        ) : (
           <PhotoSprayPanel
             disabled={disabled}
             photoRevealFollowOpacity={photoRevealFollowOpacity}
           />
-        ) : (
-          <DabBrushPanel disabled={disabled} />
         )}
       </div>
     </>
