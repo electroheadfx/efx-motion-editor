@@ -46,7 +46,24 @@ if (window.location.pathname === '/physics-paint') {
   // (activeLaunchOperationByLayer + projectStore.projectContextId) from the
   // launch context carried in the URL — referenced-action settlement validates
   // the committed authority against it.
-  registerPhysicPaintStudioLaunchAuthority(parsePhysicsPaintLaunchContext(window.location));
+  // quick 261230-gft follow-up 3: the NATIVE Studio URL is flat params
+  // (`?operationId=…&layerId=…`) — there is no `?context=` envelope (browser
+  // fallback only) — so parse as an identity seed from the flat params; the
+  // settled context re-seeds the same values in onSettledLaunchContext.
+  const launchSearch = new URLSearchParams(window.location.search);
+  const flatOperationId = launchSearch.get('operationId');
+  const flatLayerId = launchSearch.get('layerId');
+  const flatProjectContextId = launchSearch.get('projectContextId');
+  registerPhysicPaintStudioLaunchAuthority(
+    parsePhysicsPaintLaunchContext(window.location)
+    ?? (flatOperationId && flatLayerId
+      ? {
+          operationId: flatOperationId,
+          layerId: flatLayerId,
+          ...(flatProjectContextId ? { project: { contextId: flatProjectContextId } } : {}),
+        }
+      : null),
+  );
   // Compositor-death watchdog: when the WKWebView GPU/compositing process
   // dies, the web process survives (the window goes black) but rAF stops
   // firing. The detection stays live as a diagnostic (console warn on a

@@ -259,7 +259,7 @@ import { audioPeaksCache } from '../../lib/audioPeaksCache';
 import { getPlayScriptDialogDefaults, setPlayScriptDialogDefaults } from '../../lib/appConfig';
 import type { PlayScriptDialogDefaults } from '../../lib/playScriptDialogDefaults';
 import { efxPaintDocumentAudioStore } from './audio/efxPaintDocumentAudioStore';
-import { encodeSourceBytesForDocumentSync, requestImageImport, requestImageLibrary, requestImageLibraryRemove, requestPhysicPaintProjectContext } from '../../lib/physicPaintBridge';
+import { encodeSourceBytesForDocumentSync, registerPhysicPaintStudioLaunchAuthority, requestImageImport, requestImageLibrary, requestImageLibraryRemove, requestPhysicPaintProjectContext } from '../../lib/physicPaintBridge';
 import { cancelDecalConversion, cancelDecalConversionInBatch, finishDecalConversionBatch, registerDecalConversionBatch, subscribeDecalConversionProgress } from '../../lib/decalConversion';
 import { sortImagesByOriginalFilename } from '../../efx-paint/utils/naturalFilenameSort';
 import { imageStore } from '../../stores/imageStore';
@@ -2581,7 +2581,10 @@ export function PhysicsPaintStudio() {
       });
     },
     replaceClipboard: rotoScript.replaceClipboardFromPersisted,
-    getLaunchContext: () => launchContext,
+    // quick 261230-gft follow-up 3: settle-time callers (onSettledLaunchContext
+    // → updateProjectContext) run synchronously after setLaunchContext but
+    // before the re-render — read the ref, not the render-state closure.
+    getLaunchContext: () => launchContextRef.current,
     // 260925-iy6 UAT round 6 ("no work, no log, fail in silent"): the status
     // capsule renders `applyStatus !== 'success' ? applyMessage : null`, so a
     // message written while a prior apply left `applyStatus === 'success'` was
@@ -5495,7 +5498,7 @@ export function PhysicsPaintStudio() {
   }, []);
   const rotoPlayScript = useRotoPlayScriptController({
     library: rotoScriptLibrary,
-    getLaunchContext: () => launchContext,
+    getLaunchContext: () => launchContextRef.current,
     getActiveTrackId: (layerId) => getEfxPaintDocument(layerId)?.activeTrackId ?? '',
     getSelection: () => ({
       kind: currentFrameSelectionKind,
@@ -7352,7 +7355,7 @@ export function PhysicsPaintStudio() {
     state: {
       setLaunchContext, setSettings, setApplyStatus, setApplyMessage, setLastError,
     },
-    peekLaunchContext: () => launchContext,
+    peekLaunchContext: () => launchContextRef.current,
     resetPersistenceForLaunch: rotoPersistence.resetForLaunch,
     resetNavigationForLaunchRef: resetRotoNavigationForLaunchRef,
     hydratePlaybackSettingsForLaunch: rotoPlaybackSettingsController.hydrateForLaunch,
@@ -7360,6 +7363,12 @@ export function PhysicsPaintStudio() {
     resetCachedReference: resetCachedRotoReference,
     loadCachedReferenceFrame: (frame, readyEngine) => { loadCachedRotoReferenceFrame(frame, readyEngine ?? null); },
     onSettledLaunchContext: (context) => {
+      // quick 261230-gft follow-up 3: seed activeLaunchOperationByLayer +
+      // projectStore.projectContextId from the REAL settled context — the
+      // native Studio URL carries flat params, so the main.tsx URL seed sees
+      // no context envelope. The recovery settle's stale guard validates
+      // against exactly these two.
+      registerPhysicPaintStudioLaunchAuthority(context);
       // quick-261023-o3n: every settled project-context republish is the
       // save-as / rebind seam — refresh the live capability BEFORE the script
       // library consumes the context, so the NEXT snapshot write targets the

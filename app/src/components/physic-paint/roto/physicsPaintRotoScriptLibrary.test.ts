@@ -627,6 +627,33 @@ describe('startup Action transaction recovery gate', () => {
     expect(controller.transactionPhase.value).toBe('recovery-required');
     expect(controller.status.value).toBe('newer physical authority');
   });
+
+  it('runs the recovery gate on a later context update after a gate-less first pass (quick 261230-gft follow-up 3)', async () => {
+    const request = vi.fn(async (input: PhysicPaintScriptLibraryRequest) => result(input));
+    const recoverBeforeAvailability = vi.fn(async () => ({ ok: true }));
+    let deletionPorts: RotoScriptLibraryControllerPorts['referencedActionDeletion'];
+    const ports: RotoScriptLibraryControllerPorts = {
+      request, capturePersistence: vi.fn(async () => null), captureThumbnail: vi.fn(), replaceClipboard: vi.fn(),
+      getLaunchContext: context, log: vi.fn(), publishScriptScope: vi.fn(),
+      get referencedActionDeletion(): RotoScriptLibraryControllerPorts['referencedActionDeletion'] { return deletionPorts; },
+    };
+    const controller = createRotoScriptLibraryController(ports);
+    // First pass: the launch authority is not available yet — the gate is
+    // skipped and the scan runs (the pre-fix failure shape).
+    await controller.updateProjectContext(context());
+    expect(recoverBeforeAvailability).not.toHaveBeenCalled();
+    // Second pass: the authority (project-context payload) has arrived — the
+    // gate must run even though the context key is unchanged, and the scan
+    // must re-run after the recovery (the hydration pin was reset).
+    deletionPorts = {
+      getPhysicalDocument: vi.fn(), acquireLease: vi.fn(), releaseLease: vi.fn(), nextUuid: vi.fn(), nextGeneration: vi.fn(),
+      digest: vi.fn(), prepare: vi.fn(), commit: vi.fn(), recoverBeforeAvailability,
+    };
+    await controller.updateProjectContext(context());
+    expect(recoverBeforeAvailability).toHaveBeenCalledOnce();
+    const scanCalls = request.mock.calls.filter(([input]) => (input as { kind: string }).kind === 'scan');
+    expect(scanCalls.length).toBe(2);
+  });
 });
 
 describe('Wave 0 committed-only referenced Action deletion ledger', () => {

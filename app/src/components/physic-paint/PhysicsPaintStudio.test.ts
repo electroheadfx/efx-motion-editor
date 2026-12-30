@@ -5800,6 +5800,28 @@ describe('261023-o3n live package authority in the Studio', () => {
   });
 });
 
+// quick-261230-gft follow-up 3: the settle-time callers run synchronously after
+// setLaunchContext (before the re-render), so every launch-context port reads
+// the ref instead of the render-state closure; and the settled context re-seeds
+// the launch authority the recovery settle's stale guard validates against.
+describe('261230-gft follow-up 3 Studio launch context seeding', () => {
+  it('reads the launch context through the ref in every controller port', () => {
+    expect(studio).toContain('getLaunchContext: () => launchContextRef.current,');
+    expect(studio).not.toContain('getLaunchContext: () => launchContext,');
+    expect(studio).toContain('peekLaunchContext: () => launchContextRef.current,');
+    expect(studio).not.toContain('peekLaunchContext: () => launchContext,');
+  });
+
+  it('re-seeds the launch authority from the settled context before the script library consumes it', () => {
+    const settledStart = studio.indexOf('onSettledLaunchContext: (context) => {');
+    const seedIndex = studio.indexOf('registerPhysicPaintStudioLaunchAuthority(context);', settledStart);
+    const updateIndex = studio.indexOf('rotoScriptLibrary.updateProjectContext(context)', settledStart);
+    expect(settledStart).toBeGreaterThan(-1);
+    expect(seedIndex).toBeGreaterThan(settledStart);
+    expect(updateIndex).toBeGreaterThan(seedIndex);
+  });
+});
+
 // quick-261023-ors Task 3: a committed rail delete cascades to that rail's
 // snapshot on BOTH legs. The hook is registered ONCE (identity-stable deps) and
 // the binding is invalidated synchronously BEFORE the delete is dispatched.

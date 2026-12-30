@@ -521,6 +521,9 @@ export function createRotoScriptLibraryController(ports: RotoScriptLibraryContro
       return false;
     }
     lastRecoveredContextKey = key;
+    // A recovery that lands on a later context update must still be followed
+    // by the scan (the hydration pin was set by the earlier gate-less pass).
+    lastAutoHydratedKey = null;
     recoveryReady.value = true;
     transactionPhase.value = 'idle';
     deleteError.value = null;
@@ -558,8 +561,13 @@ export function createRotoScriptLibraryController(ports: RotoScriptLibraryContro
     }
     projectSaved.value = Boolean(context?.project?.saved);
     if (!projectSaved.value) { operationGeneration += 1; busy.value = false; rows.value = []; selectedId.value = null; skippedInvalidCount.value = 0; rename.value = null; deleteConfirmation.value = null; deleteError.value = null; status.value = null; return; }
-    if (lastAutoHydratedKey === contextKey) return;
+    // The gate must run before the hydration pin: a context update that reaches
+    // this realm before the launch authority is available skips the gate (scan
+    // fails), and the later update that carries the authority would otherwise
+    // early-return without ever recovering. ensureRecovery is memoized per
+    // context key, so repeats are cheap.
     if (ports.referencedActionDeletion?.recoverBeforeAvailability && !await ensureRecovery(context)) return;
+    if (lastAutoHydratedKey === contextKey) return;
     lastAutoHydratedKey = contextKey;
     const result = await execute({ kind: 'scan', operationId: operationId('scan') });
     status.value = result.ok ? `Found ${result.rows.length} scripts${result.skippedInvalidCount ? ` · Skipped ${result.skippedInvalidCount} invalid files` : ''}` : result.error ?? 'Refresh failed';

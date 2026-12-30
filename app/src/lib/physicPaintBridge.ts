@@ -411,7 +411,19 @@ function activatePhysicalLaunchAuthority(context: PhysicPaintLaunchContext): voi
  * deletion returned 'stale' after the commit succeeded. Seed them from the
  * realm's own launch context (parsed from the URL) at Studio boot.
  */
-export function registerPhysicPaintStudioLaunchAuthority(context: PhysicPaintLaunchContext | null): void {
+/**
+ * quick 261230-gft follow-up 3: a minimal identity seed — the native Studio
+ * URL carries flat query params (no `?context=` envelope), so boot seeding
+ * builds this shape instead of a full PhysicPaintLaunchContext. A full
+ * PhysicPaintLaunchContext remains structurally assignable.
+ */
+export interface PhysicPaintStudioLaunchAuthoritySeed {
+  readonly operationId?: string;
+  readonly layerId?: string;
+  readonly project?: { readonly contextId?: string } | null;
+}
+
+export function registerPhysicPaintStudioLaunchAuthority(context: PhysicPaintStudioLaunchAuthoritySeed | null): void {
   if (!context) return;
   if (typeof context.layerId !== 'string' || context.layerId.length === 0) return;
   if (typeof context.operationId !== 'string' || context.operationId.length === 0) return;
