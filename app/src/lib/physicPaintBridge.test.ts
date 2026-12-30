@@ -53,6 +53,7 @@ import { projectStore } from '../stores/projectStore';
 import { sequenceStore } from '../stores/sequenceStore';
 import type { EfxPaintDocument } from '../efx-paint/document/efxPaintDocument';
 import {
+  efxPaintVersion,
   registerDocument,
   reset as resetEfxPaintStore,
   serializeRuntimeIntoDocument,
@@ -5746,6 +5747,75 @@ describe('Phase 43.2 parent-authoritative Group lifecycle proposals', async () =
     });
     expect(accepted).toMatchObject({ ok: true, settled: true });
     expect(physicPaintStore.getRotoPhysicalDocument(test.layer.id, TEST_TRACK_ID)).toEqual(baseProposal.proposal);
+  });
+
+  it('re-reads the physical revision after a committed deletion settle replaces the document so Play Script stages with the fresh revision (quick 261230-gft follow-up 5)', async () => {
+    const test = await lifecycleHarness('delete-action-groups', 'referenced-action-play-revision');
+    if (!('actionId' in test.proposed.impact)) throw new Error('Expected Action lifecycle impact.');
+    const committed = {
+      schemaVersion: 1 as const, state: 'committed' as const,
+      token: '123e4567-e89b-42d3-a456-426614174321', commandId: 'history-command-play-revision', generation: 7,
+      operationId: 'referenced-action-history-command-play-revision', leaseToken: 'lease-authority-play-revision', direction: 'forward' as const,
+      mode: 'delete-action-and-groups' as const,
+      authority: {
+        projectContextId, layerId: test.layer.id, launchOperationId: test.payload.launchOperationId,
+        actionId: 'action-1', expectedActionPresent: true, expectedActionRevision: 'action-revision-1',
+        expectedPhysicalRevision: test.parentDocument.revision,
+        expectedPhysicalHash: buildPhysicPaintRotoProjectEquality(test.parentDocument),
+      },
+      impactDigest: 'a'.repeat(64),
+      retainedArtifact: {
+        commandId: 'history-command-play-revision', generation: 7, actionId: 'action-1',
+        managedPath: 'scripts/action-1.efx-roto-script.json', originalRevision: 'action-revision-1', integritySha256: 'b'.repeat(64),
+      },
+      target: {
+        physicalRevision: test.proposed.proposal.revision,
+        physicalHash: buildPhysicPaintRotoProjectEquality(test.proposed.proposal),
+        physicalDocument: test.proposed.proposal, selectedGroupId: null, cursorAppFrame: test.proposed.proposal.cursorAppFrame,
+      },
+    };
+    const authorityRequest = {
+      operationId: 'play-script-authority',
+      projectContextId,
+      layerId: test.layer.id,
+      canonicalStart: 5,
+      trackId: TEST_TRACK_ID,
+    };
+    // Play Script capture point: the main realm's authority answer BEFORE the
+    // settle replaced the Studio realm's document. This is the revision the
+    // Play controller forwards as expectedRevision.
+    const captured = getPhysicPaintRotoAuthority(authorityRequest);
+    expect(captured.ok).toBe(true);
+    expect(captured.physicalRevision).toBe(test.parentDocument.revision);
+
+    const replace = vi.spyOn(physicPaintStore, 'replaceRotoPhysicalDocument');
+    const beforeEfxPaintVersion = efxPaintVersion.peek();
+    const settled = applyCommittedReferencedActionDeletion({
+      committed,
+      impact: test.proposed.impact,
+      before: test.parentDocument,
+      leaseToken: test.leaseToken,
+    });
+    expect(settled).toMatchObject({ ok: true, settled: true });
+    expect(replace).toHaveBeenCalledTimes(1);
+
+    // Root cause: replaceRotoPhysicalDocument bumps physicPaintVersion only, so
+    // the efxPaintVersion-arm document-sync push never fires and the main
+    // realm's mirror keeps the pre-settle revision.
+    expect(efxPaintVersion.peek()).toBe(beforeEfxPaintVersion);
+    const liveDocument = physicPaintStore.getRotoPhysicalDocument(test.layer.id, TEST_TRACK_ID);
+    expect(liveDocument?.revision).toBe(test.proposed.proposal.revision);
+
+    // Without the refresh the staging gate compares the captured authority
+    // revision with the live document revision — strict mismatch, refused.
+    expect(captured.physicalRevision).not.toBe(liveDocument?.revision);
+
+    // After the settle pushes the document sync, Play Script confirm re-reads
+    // the authority: physicalRevision now equals the live document revision,
+    // the exact comparison the coordinator's staging gate performs.
+    const refreshed = getPhysicPaintRotoAuthority(authorityRequest);
+    expect(refreshed.ok).toBe(true);
+    expect(refreshed.physicalRevision).toBe(liveDocument?.revision);
   });
 
   it('settles exact Undo and Redo targets once through direction-specific leased authority', async () => {

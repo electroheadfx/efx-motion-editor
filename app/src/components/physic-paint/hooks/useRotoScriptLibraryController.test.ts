@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import type { PhysicPaintLaunchContext, PhysicPaintScriptLibraryRequest, PhysicPaintScriptLibraryResult } from '../../../types/physicPaint';
 import { createRotoScriptLibraryController } from '../roto/physicsPaintRotoScriptLibrary';
 import { RotoScriptClipboardReplacementOutcome, type PreparedRotoScriptLoadAndApply } from '../roto/physicsPaintRotoScriptClipboard';
@@ -383,5 +385,51 @@ describe('Wave 0 durable referenced-delete request correlation', () => {
     expect(harness.reconstruct(recovered)).toBe(true);
     expect(harness.reconstruct({ ...recovered, direction: 'redo' })).toBe(false);
     expect(harness.acceptCommitted(recovered, recovered.expectedRevision)).toBe(true);
+  });
+});
+
+// quick 261230-gft follow-up 5: each referenced-action settle replaces the
+// Studio realm's physical document through replaceRotoPhysicalDocument, which
+// bumps physicPaintVersion only — the efxPaintVersion-arm document-sync push
+// never fires, so the main realm's mirror kept the pre-delete revision and the
+// next Play Script / Group Regenerate failed its staging gate. Every settle
+// site must push the replaced document through the sync channel.
+describe('quick 261230-gft follow-up 5 referenced-action settle pushes the replaced document to the main realm', () => {
+  const source = readFileSync(fileURLToPath(new URL('./useRotoScriptLibraryController.ts', import.meta.url)), 'utf8');
+
+  it('pushes after the normal delete settle succeeds, before building the accepted history', () => {
+    const settleStart = source.indexOf('settle: (prepared) => {');
+    const settleEnd = source.indexOf('acknowledge: scriptLibraryAcknowledgeActionTransaction,', settleStart);
+    const applyIndex = source.indexOf('applyCommittedReferencedActionDeletion({', settleStart);
+    const pushIndex = source.indexOf('publishDocumentSync?.()', applyIndex);
+    expect(settleStart).toBeGreaterThan(-1);
+    expect(applyIndex).toBeGreaterThan(settleStart);
+    expect(source.slice(applyIndex, pushIndex)).toContain('if (!result.ok) return');
+    expect(pushIndex).toBeGreaterThan(applyIndex);
+    expect(pushIndex).toBeLessThan(settleEnd);
+  });
+
+  it('awaits the recovery push after the settle and before acknowledging the transaction', () => {
+    const recoverStart = source.indexOf('recoverBeforeAvailability: async (context) => {');
+    const pushIndex = source.indexOf('await getPorts().publishDocumentSync?.();', recoverStart);
+    const acknowledgeIndex = source.indexOf('const acknowledged = await scriptLibraryAcknowledgeActionTransaction(authority, {', recoverStart);
+    expect(recoverStart).toBeGreaterThan(-1);
+    expect(pushIndex).toBeGreaterThan(recoverStart);
+    expect(acknowledgeIndex).toBeGreaterThan(pushIndex);
+  });
+
+  it('pushes after the history replay settle succeeds, before returning ok', () => {
+    const replayStart = source.indexOf('const replayHistory = createReferencedActionHistoryReplayOrchestrator({');
+    const settleStart = source.indexOf('settle: ({ command, committed, leaseToken }) => {', replayStart);
+    const settleEnd = source.indexOf('acknowledge: scriptLibraryAcknowledgeActionTransaction,', settleStart);
+    const applyIndex = source.indexOf('applyCommittedReferencedActionDeletion({ committed, history, leaseToken: lease })', settleStart);
+    const pushIndex = source.indexOf('publishDocumentSync?.()', applyIndex);
+    const returnIndex = source.indexOf('return { ok: true };', pushIndex);
+    expect(replayStart).toBeGreaterThan(-1);
+    expect(applyIndex).toBeGreaterThan(settleStart);
+    expect(source.slice(applyIndex, pushIndex)).toContain('if (!result.ok)');
+    expect(pushIndex).toBeGreaterThan(applyIndex);
+    expect(returnIndex).toBeGreaterThan(pushIndex);
+    expect(returnIndex).toBeLessThan(settleEnd);
   });
 });

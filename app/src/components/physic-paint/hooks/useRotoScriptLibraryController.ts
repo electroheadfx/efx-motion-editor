@@ -397,6 +397,10 @@ function createNativeReferencedActionDeletionPorts(
         leaseToken: lease,
       });
       if (!result.ok) return { ok: false, error: `Committed Script settlement failed: ${result.reason}` };
+      // quick 261230-gft follow-up 5: the settle replaced the Studio realm's
+      // physical document; push it to the main realm now (the efxPaintVersion
+      // sync arm never fires for a physical-document replace).
+      void getPorts().publishDocumentSync?.();
       const authority = prepared.request.authority;
       const scriptLibraryAuthority = deletionPorts.getAuthority?.() ?? null;
       if (!scriptLibraryAuthority) return { ok: false, error: 'Script library history authority is unavailable.' };
@@ -515,6 +519,12 @@ function createNativeReferencedActionDeletionPorts(
           return { ok: false, error: `Committed recovery settlement failed: ${settled.reason}` };
         }
       }
+      // quick 261230-gft follow-up 5: the recovery settled the Studio realm's
+      // physical document — push it to the main realm before acknowledging so
+      // the parent mirror carries the committed revision (and the acknowledged
+      // transaction survives a reload). The sync guard dedupes the already-
+      // settled case to a no-op.
+      await getPorts().publishDocumentSync?.();
       const acknowledged = await scriptLibraryAcknowledgeActionTransaction(authority, {
         token: discovered.token,
         commandId: discovered.commandId,
@@ -577,9 +587,12 @@ function createNativeReferencedActionDeletionPorts(
         }),
       });
       const result = applyCommittedReferencedActionDeletion({ committed, history, leaseToken: lease });
-      return result.ok
-        ? { ok: true }
-        : { ok: false, error: `Committed Script history settlement failed: ${result.reason}` };
+      if (!result.ok) {
+        return { ok: false, error: `Committed Script history settlement failed: ${result.reason}` };
+      }
+      // quick 261230-gft follow-up 5: same push as the normal settle.
+      void getPorts().publishDocumentSync?.();
+      return { ok: true };
     },
     acknowledge: scriptLibraryAcknowledgeActionTransaction,
   });

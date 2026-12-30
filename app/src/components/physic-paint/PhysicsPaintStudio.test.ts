@@ -5822,6 +5822,33 @@ describe('261230-gft follow-up 3 Studio launch context seeding', () => {
   });
 });
 
+// quick-261230-gft follow-up 5: a referenced-action deletion settle replaces the
+// Studio realm's physical document through replaceRotoPhysicalDocument, which
+// bumps physicPaintVersion only — the efxPaintVersion-arm sync effect never
+// fires. The script library controller ports push the replaced document through
+// the normal document-sync channel, and the flush reads the launch context
+// through the ref (settle-time callers can run before the next render).
+describe('261230-gft follow-up 5 Studio document sync after a referenced-action settle', () => {
+  it('wires publishDocumentSync in the script library controller ports to the document-sync push', () => {
+    const portStart = studio.indexOf('publishDocumentSync: async () => {');
+    expect(portStart).toBeGreaterThan(-1);
+    const body = studio.slice(portStart, studio.indexOf('}, bridgeMode);', portStart));
+    const dirty = body.indexOf('documentSyncDirty.value = true;');
+    const flush = body.indexOf('await flushDocumentSyncRef.current();');
+    expect(dirty).toBeGreaterThan(-1);
+    expect(flush).toBeGreaterThan(dirty);
+  });
+
+  it('reads the launch context through the ref in the close flush', () => {
+    const flushStart = studio.indexOf('flushDocumentSyncRef.current = async () => {');
+    expect(flushStart).toBeGreaterThan(-1);
+    const flushPath = studio.slice(flushStart, studio.indexOf('// Non-gesture path:', flushStart));
+    const refRead = flushPath.indexOf('launchContextRef.current?.layerId');
+    expect(refRead).toBeGreaterThan(-1);
+    expect(flushPath).not.toContain('const layerId = launchContext?.layerId;');
+  });
+});
+
 // quick-261023-ors Task 3: a committed rail delete cascades to that rail's
 // snapshot on BOTH legs. The hook is registered ONCE (identity-stable deps) and
 // the binding is invalidated synchronously BEFORE the delete is dispatched.

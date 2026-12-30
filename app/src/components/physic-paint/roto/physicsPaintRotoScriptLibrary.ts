@@ -87,6 +87,16 @@ export interface RotoScriptLibraryControllerPorts {
    * been bitten by.
    */
   publishScriptScope: (scope: string) => void;
+  /**
+   * quick 261230-gft follow-up 5: after a referenced-action deletion settles the
+   * Studio realm's physical document (normal delete, committed-restart recovery,
+   * history replay), the Studio must push that document to the main realm
+   * immediately. The document-sync push only arms on efxPaintVersion, and
+   * replaceRotoPhysicalDocument bumps physicPaintVersion only — without this
+   * push the main realm's mirror keeps the pre-delete revision and the next
+   * Play Script / Group Regenerate fails its staging gate.
+   */
+  publishDocumentSync?: () => void | Promise<void>;
   readonly referencedActionDeletion?: ReferencedActionDeletionPorts;
 }
 

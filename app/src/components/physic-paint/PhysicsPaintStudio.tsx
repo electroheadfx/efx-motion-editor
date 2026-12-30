@@ -2595,6 +2595,16 @@ export function PhysicsPaintStudio() {
     // (the adapter's default would serve just as well, but naming it here keeps
     // the one remaining port that leaves this realm visible at the wiring site).
     publishScriptScope: (scope) => { void requestPhysicPaintProjectContext(scope); },
+    // quick 261230-gft follow-up 5: a referenced-action deletion settle replaces
+    // the Studio realm's physical document (replaceRotoPhysicalDocument bumps
+    // physicPaintVersion only — the efxPaintVersion-arm sync effect never
+    // fires), so the main realm's mirror kept the pre-delete revision and the
+    // next Play Script / Group Regenerate failed its staging gate. Push the
+    // replaced document through the normal sync channel immediately.
+    publishDocumentSync: async () => {
+      documentSyncDirty.value = true;
+      await flushDocumentSyncRef.current();
+    },
   }, bridgeMode);
   // 52-04 (D-10): the reveal bake loads the library script snapshot by id — the
   // rail references the library script, never a copy. Wire the store's reveal
@@ -12857,7 +12867,11 @@ export function PhysicsPaintStudio() {
   pendingDocumentSyncRef.current = () => documentSyncDirty.peek() || documentSyncPushFailuresRef.current > 0;
   flushDocumentSyncRef.current = async () => {
     if (!documentSyncDirty.peek() && documentSyncPushFailuresRef.current === 0) return;
-    const layerId = launchContext?.layerId;
+    // quick 261230-gft follow-up 5: settle-time callers (publishDocumentSync)
+    // can run before the re-render after setLaunchContext; Preact applies the
+    // state updater synchronously in the setter, so the ref is fresh where the
+    // render-state closure is not (follow-up 3 law).
+    const layerId = launchContextRef.current?.layerId;
     const mode = bridgeModeRef.current;
     // 260921-e21: the pending change is consumed ONLY here, once the push mode
     // is confirmed and the send is about to be attempted. Clearing it while the

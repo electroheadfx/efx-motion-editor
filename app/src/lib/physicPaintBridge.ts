@@ -4544,14 +4544,25 @@ export async function installPhysicPaintRotoAuthorityListener(): Promise<() => v
   };
   if (isTauriRuntime()) {
     const eventApi = await import('@tauri-apps/api/event');
-    const unlisten = await eventApi.listen?.(PHYSIC_PAINT_ROTO_AUTHORITY_REQUEST_EVENT, async (event) => emitResult(getPhysicPaintRotoAuthorityFromUnknown(event.payload)));
+    const unlisten = await eventApi.listen?.(PHYSIC_PAINT_ROTO_AUTHORITY_REQUEST_EVENT, async (event) => {
+      // quick 261230-gft follow-up 5: a document sync the child pushed right
+      // after a referenced-action settle may still be mirroring — answer from
+      // the post-mirror store so the child's Play Script staging gate compares
+      // against the committed revision (same law as applyPhysicPaintRotoPhysicalMap).
+      await awaitPendingPhysicPaintRuntimeMirror();
+      await emitResult(getPhysicPaintRotoAuthorityFromUnknown(event.payload));
+    });
     if (unlisten) return unlisten;
   }
   if (typeof window === 'undefined') return () => {};
   const message = (event: MessageEvent) => {
     if (event.origin !== window.location.origin || event.data?.type !== PHYSIC_PAINT_ROTO_AUTHORITY_REQUEST_EVENT) return;
     const source = event.source && 'postMessage' in event.source ? event.source as Pick<Window, 'postMessage'> : undefined;
-    void emitResult(getPhysicPaintRotoAuthorityFromUnknown(event.data.payload), source);
+    void (async () => {
+      // quick 261230-gft follow-up 5: same await before answering authority.
+      await awaitPendingPhysicPaintRuntimeMirror();
+      await emitResult(getPhysicPaintRotoAuthorityFromUnknown(event.data.payload), source);
+    })();
   };
   window.addEventListener('message', message);
   return () => window.removeEventListener('message', message);

@@ -5151,3 +5151,89 @@ describe('261108-o9d Key Rail cycle create behind the physical-edit slot', () =>
     expectCreatedCycle(setupHarness.getCanonicalDocument(), 10, 10);
   });
 });
+
+describe('quick 261230-gft follow-up 5 Play Script staging after a committed document replacement', () => {
+  const STALE_MESSAGE = 'Play Script physical validation failed: Play Script physical revision became stale before staging.';
+  const BARRIER_MESSAGE = 'Roto physical edit barriers failed. No state was changed.';
+
+  // Executes Play Script against an explicit authority revision — the Play
+  // controller forwards `publication.expectedRevision` (the main realm's
+  // authority answer), never the Studio realm's live revision.
+  const executePlayScriptAgainst = (
+    test: ReturnType<typeof harness>,
+    expectedRevision: string,
+  ) => {
+    const nextRecords = [...test.getRecords(), record('Z', 8)];
+    return test.coordinator.executePhysicalEdit({
+      operationKind: 'play-script',
+      expectedLaunch: { operationId: 'launch-1', layerId: 'layer-1' },
+      expectedRevision,
+      records: nextRecords,
+      interpolationEnabled: INTERPOLATION.enabled,
+      interpolationMode: INTERPOLATION.mode,
+      rotoBackground: { background: 'canvas1', grainStrength: 0.45 },
+      semanticDelta: {
+        kind: 'play-script',
+        affectedStartAppFrame: 8,
+        affectedEndAppFrame: 8,
+        expectedLayerCapacity: 30,
+        expectedLayerEndExclusive: 30,
+        proposedRecords: nextRecords.map(({ keyId, appFrame, payload }) => ({ keyId, appFrame, payload })),
+        freshKeyIds: ['Z'],
+      },
+      selectedKeyId: 'Z',
+      selectedAppFrame: 8,
+    });
+  };
+
+  it('refuses the pre-replacement authority revision and stages against the replaced document revision', async () => {
+    const test = harness();
+    // Play Script confirm captured the main realm's authority revision BEFORE
+    // the committed recovery settle replaced the Studio realm's document; the
+    // main mirror never saw the replacement (replaceRotoPhysicalDocument bumps
+    // physicPaintVersion only), so its answer is this pre-replacement revision.
+    const staleAuthorityRevision = test.getCanonicalDocument().revision;
+
+    // The settle: records.replaceDocument models physicPaintStore.replaceRotoPhysicalDocument
+    // (the Studio wires the records.replaceDocument port to it).
+    const currentDocument = test.getCanonicalDocument();
+    const replacedRecords = currentDocument.realKeyRecords.map((entry) => (
+      entry.keyId === 'C'
+        ? { ...entry, payload: { ...entry.payload, bytes: testWebpBytes('U0VUVExFRA==') } }
+        : entry
+    ));
+    const replacedDocument = parsePhysicPaintRotoPhysicalDocument({
+      ...currentDocument,
+      realKeyRecords: replacedRecords,
+      revision: buildPhysicPaintRotoPhysicalRevision(
+        replacedRecords,
+        currentDocument.interpolation,
+        currentDocument.loopClips,
+        currentDocument.incomingInterpolationBreakKeyIds,
+        currentDocument.groupOverrideRecords,
+        currentDocument.railMotions,
+      ),
+    });
+    expect(test.replaceDocument('layer-1', replacedDocument).ok).toBe(true);
+    const freshRevision = test.getCanonicalDocument().revision;
+    expect(freshRevision).not.toBe(staleAuthorityRevision);
+
+    // Strict stale guard: the pre-replacement authority revision is still a
+    // hard refusal with the live diagnostic (the "Group update was not
+    // dispatched." path) and nothing is dispatched.
+    expect(await executePlayScriptAgainst(test, staleAuthorityRevision)).toBe(false);
+    expect(test.logDiagnostic).toHaveBeenCalledWith(STALE_MESSAGE);
+    expect(test.setConciseMessage).toHaveBeenCalledWith(BARRIER_MESSAGE);
+    expect(test.sendPhysicalEditPayload).not.toHaveBeenCalled();
+    expect(test.coordinator.pendingOperationId.value).toBeNull();
+
+    // After the document sync reaches the main realm (publishDocumentSync →
+    // pushLiveProjection → mirror), Play Script confirm re-reads the authority
+    // revision — now the replaced document's revision — and staging succeeds.
+    expect(await executePlayScriptAgainst(test, freshRevision)).toBe(true);
+    expect(test.sendPhysicalEditPayload).toHaveBeenCalledTimes(1);
+    expect(test.getPayload()?.operationKind).toBe('play-script');
+    expect(test.coordinator.pendingOperationId.value).not.toBeNull();
+    test.coordinator.cancelPhysicalEdit('disposal');
+  });
+});
