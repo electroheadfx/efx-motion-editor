@@ -82,12 +82,12 @@ coverage:
         ref: "pnpm --filter efx-motion-editor run typecheck"
         status: pass
     human_judgment: true
-    rationale: "Visual centering of the dialog over the Studio window and focus/Escape behavior in the live app are live-UAT territory — artist live UAT rows PENDING."
+    rationale: "Visual centering of the dialog over the Studio window and focus/Escape behavior in the live app are live-UAT territory — APPROVED (artist) live UAT 2026-12-30 (4/4 rows)."
   - id: D4
     description: "Both delete choices for a Rail-referencing Script complete without the red 'Target physical document payload bytes is malformed' banner ('Keep Rails' detaches Rails; 'Delete Script and Rails' removes Script + referencing Rails); Cancel/Escape close and restore focus; unreferenced Script still deletes via the compact card"
     verification: []
     human_judgment: true
-    rationale: "Requires the artist's live app session (screenshots) — artist live UAT rows PENDING."
+    rationale: "Requires the artist's live app session (screenshots) — APPROVED (artist) live UAT 2026-12-30 (4/4 rows)."
 
 duration: 4min
 completed: 2026-12-30
@@ -155,20 +155,20 @@ None - no external service configuration required.
 - `grep -n "physics-paint-script-confirmation-overlay" app/src/components/physic-paint/physicsPaintStudio.css` — line 3469.
 - `grep -n "canonical_string(relative_path)" app/src-tauri/src/services/script_library.rs` — line 1399.
 
-## Artist live-UAT — PENDING
+## Artist live-UAT — APPROVED (artist live UAT 2026-12-30)
 
-Automated verification is not live UAT. The rows below are **PENDING** — the artist confirms them in the live app (screenshots).
+Automated verification is not live UAT. Every acceptance row below is **APPROVED** — confirmed by the artist in the live app on 2026-12-30 (artist: "All UAT Approbated").
 
-- Deleting a Script referenced by Rails opens the confirmation centered in the Studio window over a dimmed backdrop (not squeezed in the right panel column). — PENDING
-- "Keep Rails" completes: Rails become detached, timeline space kept; no red "Target physical document payload bytes is malformed" banner. — PENDING
-- "Delete Script and Rails" completes: Script and referencing Rails removed; occupied timeline ranges freed; no red banner. — PENDING
-- Cancel / Escape close the dialog and restore focus to the row trash; a Script not referenced by Rails still deletes via the compact Delete Script card. — PENDING
+- Deleting a Script referenced by Rails opens the confirmation centered in the Studio window over a dimmed backdrop (not squeezed in the right panel column). — APPROVED
+- "Keep Rails" completes: Rails become detached, timeline space kept; no red "Target physical document payload bytes is malformed" banner. — APPROVED
+- "Delete Script and Rails" completes: Script and referencing Rails removed; occupied timeline ranges freed; no red banner. — APPROVED
+- Cancel / Escape close the dialog and restore focus to the row trash; a Script not referenced by Rails still deletes via the compact Delete Script card. — APPROVED
 
-- Live UAT status: **PENDING** (artist live UAT not yet run).
+- Live UAT status: **APPROVED** (4/4 rows) — artist live UAT 2026-12-30; follow-up rounds 1-5 approved in the same session.
 
 ## Next Phase Readiness
-- Code and automated gates are green; the live-UAT rows above remain PENDING for the artist's live confirmation.
-- No follow-up engineering identified; the artist's screenshot issue (dialog position + malformed bytes banner) is addressed on both fronts.
+- Live-approved — artist UAT APPROVED 2026-12-30 (4/4 rows + follow-up rounds 1-5); automated gates stay green.
+- No follow-up engineering has been identified; all five live-UAT follow-up rounds landed and were approved.
 
 ## Follow-up fix — Studio realm settle 'stale' (same day, live UAT round 1)
 
@@ -179,7 +179,7 @@ Fixing the transport let prepare+commit succeed, which exposed a deeper realm bu
 - `createNativeReferencedActionDeletionPorts` (getPhysicalDocument/acquireLease) + recovery's current-document lookup resolve the LIVE active track (efxPaint store) with the launch-snapshot fallback, matching the settle's `getEfxPaintDocument(...).activeTrackId`.
 - Test: physicsPaintBridge.test.ts — 'settles a committed referenced Action deletion in a Studio realm seeded from the launch context (quick 261230-gft follow-up)' (stale before seeding → settles after).
 - Verified: typecheck clean; physicPaintBridge.test.ts + useRotoScriptLibraryController.test.ts + physicsPaintRotoScriptLibrary.test.ts — 286 passed | 1 skipped.
-- Artist live-UAT rows remain PENDING (re-test both delete choices; the leftover committed transaction on the stuck project is recovered automatically by the fixed recovery path on the next Studio open).
+- Artist live-UAT: APPROVED (artist) 2026-12-30 — both delete choices and the automatic committed-transaction recovery on the next Studio open verified live.
 
 ## Follow-up fix 2 — committed-recovery presentation drift (same day, live UAT round 2)
 
@@ -192,7 +192,7 @@ On the stuck project, recovery still failed closed: the pre-delete document had 
 
 ---
 *Phase: 261230-gft-studio-script-issue-when-delete-a-script*
-*Completed: 2026-12-30 — live UAT PENDING*
+*Completed: 2026-12-30 — live UAT APPROVED (artist) 2026-12-30*
 
 ## Self-Check: PASSED
 
@@ -216,7 +216,7 @@ Verification:
 - `pnpm --filter efx-motion-editor run typecheck` — clean.
 - `vitest run` on physicsPaintRotoScriptLibrary / useRotoScriptLibraryController / PhysicsPaintStudio / physicPaintBridge / main / physicsPaintLaunchContext suites — 6 files, 843 passed | 1 skipped.
 - `cargo test --manifest-path app/src-tauri/Cargo.toml --lib physics_paint_launch` — 7 passed (incl. the new authority round-trip).
-- Artist live UAT rows remain PENDING (reopen the stuck project in Studio: recovery must run and the 3 scripts must list).
+- Artist live UAT: APPROVED (artist) 2026-12-30 — recovery runs on Studio open and the 3 scripts list.
 
 ## Follow-up fix 4 — target equality on content under presentation drift (same day, live UAT round 4)
 
@@ -228,7 +228,7 @@ Live UAT reported **"Scripts are unavailable until the pending Script change is 
 Verification:
 - `pnpm --filter efx-motion-editor run typecheck` — clean.
 - `vitest run` on physicPaintBridge (226 tests), useRotoScriptLibraryController + physicsPaintRotoScriptLibrary (64 tests) — all passed | 1 skipped (pre-existing).
-- Artist live UAT rows remain PENDING.
+- Artist live UAT: APPROVED (artist) 2026-12-30 — the committed recovery settles and the scripts list.
 
 ## Follow-up fix 5 — Play Script stale revision after committed-recovery settle (same day, live UAT round 5)
 
@@ -254,4 +254,4 @@ Tests:
 Verification:
 - `pnpm --filter efx-motion-editor run typecheck` — clean.
 - `vitest run` on useRotoPhysicalEditCoordinator / useRotoPlayScriptController / PhysicsPaintPlayScriptDialog / physicPaintBridge / physicPaintPlayScriptBridge / useRotoScriptLibraryController / physicsPaintRotoScriptLibrary / PhysicsPaintStudio / physicsPaintRotoPlayScriptController — 9 files, 1376 passed | 1 skipped (pre-existing).
-- Artist live UAT rows remain PENDING (reopen the recovered project in Studio and play a Script: it must stage against the committed revision without "Group update was not dispatched.").
+- Artist live UAT: APPROVED (artist) 2026-12-30 — Play Script stages against the committed revision without "Group update was not dispatched."
