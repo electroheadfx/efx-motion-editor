@@ -1,6 +1,6 @@
 ---
 name: efx-studio-paint
-description: EFX Motion Studio paint engine — entry point and skill router for every paint/compositing change (Physic Paint, Studio watercolor washes, acrylic bristle media). Owns the one dab law (pigment replacement with coverage, the Body cliff) and routes to the focused paint skills (router table in SKILL.md): efx-paint-edge-layer, efx-paint-fibers, efx-paint-emboss-light, efx-paint-solid-bristle, efx-paint-parity-cache, efx-paint-photo-placement, efx-paint-decal-relief, efx-paint-auto-color, efx-paint-editor-composite. Keywords: paint, Studio, Physic Paint, watercolor, acrylic, bristle, compositing, live vs committed, capture merge, auto-color, photo placement, Blend tool, Blender tool, blendStrength, dilution, blendLaw, blendSpread, uBlend, pigment-free Medium stroke, dabBlend, blendIgnoreMask, uBlendIgnoreMask, Ignore paint mask, photo placement pickup canvas, photoBaseBound, uPhotoBase, photoBaseRaster, basePickupActive, relief, emboss, edge layer, parity, photo reveal, photo reveal mode, aquarellePhotoRevealEnabled, cycleAquarelleColorMode, aquarelleColorMode, photo reveal brush mode, hold to show photo, bare R colour mode cycle, photoPrint, photoFluid, watercolor fluid reveal, Cmd plain print, AQTL v16, setPhotoBase, photo base, ForegroundBackgroundSwatch, FG thumb trigger, data-auto-color-trigger, PhysicsPaintAutoColorMenu, PhysicsPaintAutoColorPanels, RightPanelColorModesTab, Color modes tablist, sidebar Color sub-tabs, data-color-mode, autoColorSprayDisabled, one background, ImagePlus, SprayCan, Image, 288 px four-accordion menu, spray Cmd print, Medium print over paint, photo opacity = brush opacity, uPrintOpacity, photoBaseOpacity, photoPrintBasePlacements, full-opacity print source. Load FIRST before touching the aquarelle engine (@efxlab/efx-watercolor), its Studio layers, the key/sheet path, the capture merge, brush/mutation recording, medium records, or anything that changes what the paint looks like.
+description: EFX Motion Studio paint engine — entry point and skill router for every paint/compositing change (Physic Paint, Studio watercolor washes, acrylic bristle media). Owns the one dab law (pigment replacement with coverage, the Body cliff) and routes to the focused paint skills (router table in SKILL.md): efx-paint-edge-layer, efx-paint-fibers, efx-paint-emboss-light, efx-paint-solid-bristle, efx-paint-parity-cache, efx-paint-photo-placement, efx-paint-decal-relief, efx-paint-auto-color, efx-paint-editor-composite. Keywords: paint, Studio, Physic Paint, watercolor, acrylic, bristle, compositing, live vs committed, capture merge, auto-color, photo placement, Blend tool, Blender tool, blendStrength, dilution, blendLaw, blendSpread, uBlend, pigment-free Medium stroke, dabBlend, blendIgnoreMask, uBlendIgnoreMask, Ignore paint mask, photo placement pickup canvas, photoBaseBound, uPhotoBase, photoBaseRaster, basePickupActive, relief, emboss, edge layer, parity, photo reveal, photo reveal mode, aquarellePhotoRevealEnabled, cycleAquarelleColorMode, aquarelleColorMode, photo reveal brush mode, hold to show photo, bare R colour mode cycle, photoPrint, photoFluid, watercolor fluid reveal, Cmd plain print, AQTL v16, setPhotoBase, photo base, ForegroundBackgroundSwatch, FG thumb trigger, data-auto-color-trigger, PhysicsPaintAutoColorMenu, PhysicsPaintAutoColorPanels, RightPanelColorModesTab, Color modes tablist, sidebar Color sub-tabs, data-color-mode, autoColorSprayDisabled, one background, ImagePlus, SprayCan, Image, Paintbrush, 288 px four-accordion menu, 288 px five-accordion menu, spray Cmd print, Medium print over paint, photo opacity = brush opacity, uPrintOpacity, photoBaseOpacity, photoPrintBasePlacements, full-opacity print source, Dab brush, dab brush paint mode, normal-colour projected dab, dab normal colour, aquarelleDabBrushEnabled, setAquarelleDabBrushEnabled, autoColorDabDisabled, DabBrushPanel, isDabBrushResponseId, isWatercolorResponseId, WATERCOLOR_RESPONSE_IDS, photoSprayArmed, setPhotoSprayArmed, photo spray vs dab brush. Load FIRST before touching the aquarelle engine (@efxlab/efx-watercolor), its Studio layers, the key/sheet path, the capture merge, brush/mutation recording, medium records, or anything that changes what the paint looks like.
 ---
 
 # EFX Studio Paint — core law and skill router
@@ -302,8 +302,8 @@ Consequences, and they are not negotiable:
   `aquarelleAutoColorEnabled` in `view/aquarelleAutoColor.ts`; default OFF,
   never persisted) cycled by bare R (`cycleColorMode` in
   `physicsPaintStudioKeyboard.ts`, wired to `cycleAquarelleColorMode`:
-  normal colour → Auto-color → photo reveal → Photo spray — 261230-7c0 UAT
-  round 1).
+  normal colour → Auto-color → photo reveal → Photo spray → Dab brush —
+  261230-7c0 UAT round 1; quick 261230-jsj adds the fifth step).
   While ON and the active tool is not lift, `aquarelleStrokeTool()` returns
   `'photoPrint'` and `aquarelleStrokeParams()` returns the live
   `aquarelleParams.value` bag unchanged; the engine `case 'photoPrint'`
@@ -384,9 +384,10 @@ Consequences, and they are not negotiable:
   record gate is tool-based (`tool === 'photoPrint'`, never a response id).
   Auto-color exclusivity stays (`setAquarelleAutoColorEnabled(true)` clears
   reveal before its early return; the persisted pref is untouched); the
-  four-accordion Auto-color menu (quick 261229-srh; 261230-7c0 moved its
-  trigger to the tools-rail FG colour thumb): Color | Auto color | Photo
-  reveal | Photo spray, `aria-expanded`, `data-open`; opening an accordion
+  five-accordion Auto-color menu (quick 261229-srh; 261230-7c0 moved its
+  trigger to the tools-rail FG colour thumb; 261230-jsj adds Dab brush):
+  Color | Auto color | Photo reveal | Photo spray | Dab brush,
+  `aria-expanded`, `data-open`; opening an accordion
   activates its mode, clicking the open accordion collapses it through the
   transient `aquarelleAutoColorAccordionCollapsed`; the Color accordion hosts
   `MiniColorPickerBody`; all SliderSteppers `studioBar`; the old 261228-moi
@@ -395,15 +396,16 @@ Consequences, and they are not negotiable:
   positioning only — the card is the single background) and returns null
   while closed; the shared panels module
   `view/PhysicsPaintAutoColorPanels.tsx` (`AutoColorPanel`,
-  `PhotoRevealPanel`, `PhotoSprayPanel`, `activateAutoColorMode`,
-  `autoColorSprayDisabled`, `AUTO_COLOR_SUB_TAB_LABELS`) feeds both the menu
+  `PhotoRevealPanel`, `PhotoSprayPanel`, `DabBrushPanel`,
+  `activateAutoColorMode`, `autoColorSprayDisabled`, `autoColorDabDisabled`,
+  `AUTO_COLOR_SUB_TAB_LABELS`) feeds both the menu
   accordions and the sidebar Color-tab sub-tab variant
   `view/RightPanelColorModesTab.tsx` (text-only `Color modes` tablist
   wearing the sidebar tab chrome — `.physics-paint-options-tabs` +
   `.physics-paint-color-mode-tabs`, `.physics-paint-options-tab` +
   `.physics-paint-color-mode-tab`, strip 18 px / tab 20 px tall (round 7);
   261230-7c0 UAT round 1: Solid
-  color | Auto color | Photo reveal | Photo spray, the top-pane tab strip's
+  color | Auto color | Photo reveal | Photo spray | Dab brush, the top-pane tab strip's
   top-rule is `flex: 1 1 auto` so long labels keep their padding; round 2:
   no sub-tab glyphs — the mode glyph lives in the parent top-pane Color tab
   beside its label, and the tab chrome external borders read muted white
@@ -417,19 +419,45 @@ Consequences, and they are not negotiable:
   inactive sub-tab activates its mode, an active click is a no-op, no
   collapse; the top-pane Color label + its leading mode glyph follow the
   active sub-tab — Solid
-  color / Auto color / Photo reveal / Photo spray; the Photo spray sub-tab
+  color / Auto color / Photo reveal / Photo spray / Dab brush; the Photo spray sub-tab
   wears
-  `autoColorSprayDisabled`); the canvas right toolbar's palette icon is
+  `autoColorSprayDisabled`, the Dab brush sub-tab wears `autoColorDabDisabled`
+  (no photo check)); the canvas right toolbar's palette icon is
   gone. The rail `ForegroundBackgroundSwatch` FG thumb is both the colour
   square and the menu trigger (`data-auto-color-trigger`,
   `aria-haspopup="menu"`, `data-color-source` `manual | canvas | photo |
-  reveal | spray`; shows `ImagePlus` sky in reveal, `SprayCan` violet in
-  Photo spray and `Image` orange for the Auto-color canvas/photo sources;
-  precedence reveal > spray > auto > manual; the BG square keeps its
+  reveal | spray | dab`; shows `ImagePlus` sky in reveal, `SprayCan` violet in
+  Photo spray, `Paintbrush` #f472b6 in Dab brush and `Image` orange for the
+  Auto-color canvas/photo sources;
+  precedence reveal > spray > dab > auto > manual; the BG square keeps its
   `MiniColorPickerPopover`). The hold-to-peek overlay
   shows the document photo reference first then the recorded placements
   cumulatively (documented in `Skill("efx-paint-photo-placement")`). Mode OFF
   is byte-identical; the photo-blend / blender probe baselines are unchanged.
+
+  **Dab brush (quick 261230-jsj):** the fifth session-only exclusive colour
+  mode (`aquarelleDabBrushEnabled` / `setAquarelleDabBrushEnabled` in
+  `view/aquarelleAutoColor.ts`, NEVER persisted; precedence reveal > spray >
+  dab > auto > normal; the five-step R cycle) — the Photo spray projected
+  multi-tip `photoTips` bag (shared `aquarellePhotoTips` state + five sliders,
+  `DabBrushPanel`) with the NORMAL colour: NO photo requirement
+  (`aquarellePhotoTipsAvailable` never consulted), NO tip colour source (every
+  tip keeps the stroke's base pigment). Gate: non-Lift +
+  `isDabBrushResponseId(brushId, tool)` — the 8 Medium surface responses on
+  the Medium tool, the 11 watercolor responses (`WATERCOLOR_RESPONSE_IDS`) on
+  the Watercolor tool; `autoColorDabDisabled` has NO photo check; the
+  oil-large default dab image stays surface-only. The engine's Cmd-print
+  pointerdown gate reads the spray-only marker `photoSprayArmed`
+  (`setPhotoSprayArmed`, fail-closed, armed by the layer in `applyLiveConfig`
+  only on spray + availability + surface) — a dab stroke never becomes a
+  photo print; the non-bristle (watercolor) arm scales each tip's deposit by
+  `depositScale = 1 − opacityJitter·opU` (`tipAmount` / `tipCoverDensity`)
+  while the bristle law stays byte-identical. The dab stroke records the bag
+  + `tipColors` = the base colour repeated (record option (a): the press seam
+  pushes `pushAquarellePhotoTipSource(() => null)`; the layer wrapper's
+  null-sample fallback records `strokeBaseColor`; zero codec / Roto / AQTL
+  change; live = replay). Details: `Skill("efx-paint-solid-bristle")`
+  `references/photo-tips.md`.
 
 ## Paint skill family — load the focused skill(s) for the surface you touch
 

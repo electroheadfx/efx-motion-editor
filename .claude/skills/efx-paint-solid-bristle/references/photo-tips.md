@@ -8,30 +8,36 @@ Medium is untouched until the artist turns it on (neutral identity, below).
 
 ## The colour mode (quick 261229-m9x)
 
-`view/aquarelleAutoColor.ts` owns the three exclusive colour modes:
+`view/aquarelleAutoColor.ts` owns the five exclusive colour modes:
 
 - Signals: `aquarelleAutoColorEnabled` (persisted), `aquarellePhotoRevealEnabled`
-  (session-only) and `aquarellePhotoSprayEnabled` (session-only, NEVER
-  persisted — `persistAquarelleAutoColor` keeps exactly the five stored keys
-  `enabled`, `gridPx`, `source`, `resamplePx`, `photoRevealOpacity`).
-- `aquarelleColorMode(): 'photo' | 'spray' | 'auto' | 'normal'` — precedence
-  **reveal > spray > auto** (`photo` wins when reveal is ON, then `spray`,
-  then `auto`, else `normal`).
-- Exclusivity: Auto-color ON clears reveal and spray (before the
-  compare-then-write early return); entering reveal clears spray ONLY (never
-  writes stored Auto-color state); entering spray clears reveal and turns
-  Auto-color OFF (+ persists once when it was ON); a manual colour pick
-  (`deactivateAquarelleAutoColorForManualPick`) leaves reveal and spray too.
+  (session-only), `aquarellePhotoSprayEnabled` (session-only) and
+  `aquarelleDabBrushEnabled` (session-only, quick 261230-jsj) — NONE of the
+  session-only modes is persisted: `persistAquarelleAutoColor` keeps exactly
+  the five stored keys `enabled`, `gridPx`, `source`, `resamplePx`,
+  `photoRevealOpacity`.
+- `aquarelleColorMode(): 'photo' | 'spray' | 'dab' | 'auto' | 'normal'` —
+  precedence **reveal > spray > dab > auto** (`photo` wins when reveal is ON,
+  then `spray`, then `dab`, then `auto`, else `normal`).
+- Exclusivity: Auto-color ON clears reveal, spray and dab (before the
+  compare-then-write early return); entering reveal clears spray AND dab (never
+  writes stored Auto-color state); entering spray clears reveal AND dab and
+  turns Auto-color OFF (+ persists once when it was ON); entering dab
+  (`setAquarelleDabBrushEnabled(true)`) clears reveal, spray and Auto-color (+
+  persists once when Auto-color was ON); a manual colour pick
+  (`deactivateAquarelleAutoColorForManualPick`) leaves reveal, spray and dab
+  too.
 - Bare R (`cycleAquarelleColorMode`): normal -> Auto-color -> photo reveal ->
-  Photo spray -> normal (261230-7c0 UAT round 1: Auto-color precedes photo
-  reveal). Entering Auto-color persists; leaving Auto-color to
-  spray clears it and persists (the spray setter persists the auto-OFF once);
-  entering reveal and leaving spray never persist.
-- **Four-accordion Auto-color menu** (quick 261230-7c0;
-  `view/PhysicsPaintAutoColorMenu.tsx`, rendered inside the tools-rail FG
-  colour thumb — `data-auto-color-trigger`, `aria-haspopup="menu"`,
+  Photo spray -> Dab brush -> normal (261230-7c0 UAT round 1: Auto-color
+  precedes photo reveal; quick 261230-jsj adds the fifth step). Entering
+  Auto-color persists; leaving Auto-color to spray or dab clears it and
+  persists (those setters persist the auto-OFF once); entering reveal and
+  leaving spray / dab never persist.
+- **Five-accordion Auto-color menu** (quick 261230-7c0; 261230-jsj adds Dab
+  brush; `view/PhysicsPaintAutoColorMenu.tsx`, rendered inside the tools-rail
+  FG colour thumb — `data-auto-color-trigger`, `aria-haspopup="menu"`,
   `aria-expanded`): the accordion card Color | Auto color | Photo reveal |
-  Photo spray (`data-open`) lives in the shared
+  Photo spray | Dab brush (`data-open`) lives in the shared
   `view/PhysicsPaintAutoColorPanels.tsx`, the menu-only wrapper mounts it
   inside the FG-thumb host when open. Opening an accordion activates its mode
   (`activateAutoColorMode`); opening the Photo spray accordion arms the
@@ -39,13 +45,18 @@ Medium is untouched until the artist turns it on (neutral identity, below).
   `aquarellePhotoTipsAvailable` is false, the Lift tool is active or the
   selected tip is not one of the 8 Medium surface responses
   (`isSurfaceBristleResponseId`) — the same `autoColorSprayDisabled` gate
-  disables the sidebar Photo spray sub-tab. The FG thumb cue carries
-  `data-color-source="spray"` and the title `Photo spray — press R to return
-  to paint`. Clicking the open accordion collapses it (the mode stays
-  active); the active accordion mirrors `aquarelleColorMode()`. The sidebar
-  Color-tab sub-tab variant (`view/RightPanelColorModesTab.tsx`, `Color
-  modes` tablist) hosts the same four modes: clicking a sub-tab activates its
-  mode like the accordion summary; the active sub-tab follows
+  disables the sidebar Photo spray sub-tab. The Dab brush accordion (leading
+  `Paintbrush` #f472b6, `DabBrushPanel`) is gated by `autoColorDabDisabled` —
+  NO photo check: non-Lift and `isDabBrushResponseId(brushId, tool)` (8 Medium
+  surface responses on the Medium tool, 11 watercolor responses on the
+  Watercolor tool). The FG thumb cue carries `data-color-source="spray"` /
+  `"dab"` with the titles `Photo spray — press R to return to paint` /
+  `Dab brush — press R to return to paint`. Clicking the open accordion
+  collapses it (the mode stays active); the active accordion mirrors
+  `aquarelleColorMode()`. The sidebar Color-tab sub-tab variant
+  (`view/RightPanelColorModesTab.tsx`, `Color modes` tablist) hosts the same
+  five modes: clicking a sub-tab activates its mode like the accordion
+  summary; the active sub-tab follows
   `aquarelleAccordionIdForColorMode(aquarelleColorMode())`; no collapse.
 - **Reference-photo availability** (`aquarellePhotoTipsAvailable`,
   `view/aquarelleRecordState.ts`): true when the key has a PAINTED photo
@@ -236,6 +247,72 @@ disabled by the component `disabled` or the shared spray gate
 `autoColorSprayDisabled(disabled)` (photo tips unavailable, Lift tool, or a
 non-surface tip selected).
 
+## Dab brush (quick 261230-jsj)
+
+The Dab brush is the FIFTH paint colour mode beside Solid color | Auto color |
+Photo reveal | Photo spray — the SAME projected multi-tip dab as Photo spray
+(the five-field `photoTips` bag from the shared `aquarellePhotoTips` state and
+the same five sliders: `DabBrushPanel` — Dabs 2..8, Spread, Size jitter,
+Rotation jitter, Opacity jitter; `AUTO_COLOR_SUB_TAB_LABELS.dab` = 'Dab
+brush'), usable with the NORMAL colour: NO photo requirement
+(`aquarellePhotoTipsAvailable` is never consulted) and NO tip colour source —
+every tip keeps the stroke's base pigment (the engine's per-tip fallback
+`this.pigment = basePigment`), so one dab scatters `count` tips of the palette
+colour.
+
+- **Mode law**: `aquarelleDabBrushEnabled` / `setAquarelleDabBrushEnabled`
+  (session-only, NEVER persisted; `persistAquarelleAutoColor` keeps its five
+  keys). Exclusivity ring reveal > spray > dab > auto > normal; R cycle
+  normal → Auto color → Photo reveal → Photo spray → Dab brush → normal.
+  `'dab'` accordion id (`aquarelleAccordionIdForColorMode`), fifth accordion
+  `data-accordion="dab"` (summary disabled by `autoColorDabDisabled`, leading
+  `Paintbrush` #f472b6), fifth sidebar sub-tab, FG thumb cue
+  `data-color-source="dab"` (`Paintbrush` #f472b6, title `Dab brush — press R
+  to return to paint`), top-pane Color-tab label/glyph `Dab brush`, shortcut
+  help R copy names all five modes.
+- **Response gate**: `isDabBrushResponseId(brushId, tool)` (package root,
+  `brushBridge.ts`) — tool `'brush'` → `isSurfaceBristleResponseId` (the 8
+  Medium surface responses `SURFACE_BRISTLE_RESPONSE_IDS`); tool `'watercolor'`
+  → `isWatercolorResponseId` (the 11 watercolor-group responses
+  `WATERCOLOR_RESPONSE_IDS`: round, detail, rigger, flat, hake, filbert, mop,
+  sponge, spatter, sumi, dagger); any other tool fails closed. Pen 1B / Blend /
+  Water / Lift stay out. The snapshot gate (`aquarelleRecordState.ts`), the
+  live binding (`AquarelleCanvasLayer.applyLiveConfig`) and the press seam all
+  read the same predicate; `autoColorDabDisabled` carries NO photo check
+  (non-Lift + the predicate + the component `disabled`). `brushBridge.
+  resolveStrokeBrush` attaches the bag for surface-or-watercolor
+  (`isSurfaceBristleResponse(base) || isWatercolorResponse(base)`); the
+  oil-large default dab image (`PHOTO_SPRAY_DEFAULT_TEXTURE_ID`) stays
+  surface-only.
+- **Engine**: the Cmd-print pointerdown gate reads the spray-only marker
+  `photoSprayArmed` (`setPhotoSprayArmed(armed)`, fail-closed, default false) —
+  the layer arms it in `applyLiveConfig` from `sprayEnabledForSelection`
+  (spray mode + `aquarellePhotoTipsAvailable` + surface response) ONLY, so a
+  dab stroke never becomes a photo print. `coverRect` grows by `spread` for any
+  bag-carrying stroke (the non-bristle cover pass runs per tip). The tips
+  tuple carries `depositScale = 1 − opacityJitter·opU` (`tipDepositScale`,
+  presence-gated opU draw). The non-bristle (watercolor) arm scales each tip's
+  deposit by it (`tipScale = tip.depositScale ?? 1`, `tipAmount = amount ×
+  tipScale` into c0/c1 incl. `scatteringDeposit(P.body, tipAmount)`,
+  `tipCoverDensity = coverDensity × tipScale` into `coverPass` /
+  `coverageDeposit`) while the bristle arm keeps `tipAmount === amount` and the
+  `tipBodyAlpha` law byte-identical (neutral path scale 1).
+- **Record = option (a)** — zero codec / Roto / AQTL change: the dab stroke
+  records the bag + `tipColors` = the base colour repeated (one entry per
+  emitted tip) through the existing present-iff pair. Dab mode installs the
+  null-returning tip-colour source: `handleAquarellePhotoTipsPress` pushes
+  `pushAquarellePhotoTipSource(() => null)` in dab mode (not Lift), and the
+  layer wrapper's null-sample fallback `(hex ?? (strokeBaseColor ??
+  colorRef.current)).toLowerCase()` records the stroke base colour per tip.
+  Replay feeds the recorded `tipColors` series through `resolveTipColorFeed`
+  (live = committed); count × dabs stays ≤ `PHOTO_TIPS_MAX_COLORS` (4096).
+- **UI**: `DabBrushPanel` — five shared-state `SliderStepper` rows (ariaLabels
+  `Dab brush dabs` / `Dab brush spread` / `Dab brush size jitter` / `Dab brush
+  rotation jitter` / `Dab brush opacity jitter`, `studioBar`, all writing
+  `setAquarellePhotoTips`), NO Photo opacity row and NO Default reset — in the
+  fifth accordion and the fifth sidebar sub-tab; right-panel Color-tab glyph
+  `Paintbrush` #f472b6.
+
 ## The probe scene (`medium-engine` photo-tips)
 
 `packages/efx-watercolor/probe/medium-engine/probe.ts` self-driving scene
@@ -302,10 +379,10 @@ no default dab image without a bag, the single-tip path unchanged:
 
 | Concern | File |
 | --- | --- |
-| Colour modes + accordions | `app/src/components/physic-paint/view/aquarelleAutoColor.ts` (`aquarellePhotoSprayEnabled`, `setAquarellePhotoSprayEnabled`, `aquarelleColorMode`, `cycleAquarelleColorMode`, `aquarelleAutoColorAccordionCollapsed`, `aquarelleAccordionIdForColorMode`), `view/PhysicsPaintAutoColorMenu.tsx` (menu-only wrapper), `view/PhysicsPaintAutoColorPanels.tsx` (shared panels, `activateAutoColorMode`, `autoColorSprayDisabled`, `AUTO_COLOR_SUB_TAB_LABELS`), `view/RightPanelColorModesTab.tsx` (sidebar Color-tab sub-tab variant), `view/ForegroundBackgroundSwatch.tsx` (FG thumb trigger `data-auto-color-trigger` / `data-color-source`) |
+| Colour modes + accordions | `app/src/components/physic-paint/view/aquarelleAutoColor.ts` (`aquarellePhotoSprayEnabled`, `setAquarellePhotoSprayEnabled`, `aquarelleDabBrushEnabled`, `setAquarelleDabBrushEnabled`, `aquarelleColorMode`, `cycleAquarelleColorMode`, `aquarelleAutoColorAccordionCollapsed`, `aquarelleAccordionIdForColorMode`), `view/PhysicsPaintAutoColorMenu.tsx` (menu-only wrapper), `view/PhysicsPaintAutoColorPanels.tsx` (shared panels, `activateAutoColorMode`, `autoColorSprayDisabled`, `autoColorDabDisabled`, `DabBrushPanel`, `AUTO_COLOR_SUB_TAB_LABELS`), `view/RightPanelColorModesTab.tsx` (sidebar Color-tab sub-tab variant), `view/ForegroundBackgroundSwatch.tsx` (FG thumb trigger `data-auto-color-trigger` / `data-color-source`) |
 | Bag + constants | `packages/efx-watercolor/src/payload/toStudioStroke.ts` (`AquarellePhotoTips`, `copyPhotoTips`, `PHOTO_TIPS_COUNT_MIN`, `PHOTO_TIPS_COUNT_MAX`, `PHOTO_TIPS_MAX_COLORS`, `PHOTO_SPRAY_DEFAULT_TEXTURE_ID = 'wc/default-oil-large'`, `toStudioStroke`) |
 | Codec validation | `packages/efx-watercolor/src/payload/codec.ts` (`isValidPhotoTips` optional jitter fields, `isValidTipColors`, pair present-iff, fresh clones) |
-| Brush gating + default dab image | `packages/efx-watercolor/src/playground/brushBridge.ts` (`normalizePhotoTips`, default mask attach in `resolveStrokeBrush`), `brushes.ts` (`Brush.photoTips`) |
+| Brush gating + default dab image | `packages/efx-watercolor/src/playground/brushBridge.ts` (`normalizePhotoTips`, default mask attach in `resolveStrokeBrush`, `isWatercolorResponseId`, `isDabBrushResponseId`), `bristles.ts` (`WATERCOLOR_RESPONSE_IDS`), `brushes.ts` (`Brush.photoTips`) |
 | Projected dab + pigment | `packages/efx-watercolor/src/playground/Engine.ts` (tip loop, presence-gated rotation/opacity jitter draws, `setTipColorSource`, `tipPigmentFor`, `coverRect` spread) |
 | Replay feed | `packages/efx-watercolor/src/adapter/engineAdapter.ts` (`resolveTipColorFeed`, configure install/clear) |
 | App state + UI | `app/src/components/physic-paint/view/aquarelleRecordState.ts` (`aquarellePhotoTips`, `setAquarellePhotoTips`, `aquarellePhotoTipsAvailable`, `registerAquarellePhotoTipSourceSink`, `pushAquarellePhotoTipSource`), `PhysicsPaintAutoColorPanels.tsx`, `PhysicsPaintAutoColorMenu.tsx`, `RightPanelColorModesTab.tsx`, `aquarelleParamVisibility.ts` |
