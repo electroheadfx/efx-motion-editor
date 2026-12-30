@@ -27,12 +27,21 @@
 //  placement compositor/bake, H peek, Photo Reference dialog Opacity stay
 //  untouched). `photoRevealFollowOpacityPercent` resolves the compositing
 //  value the Photo opacity row shows while following.
+//
+//  quick 261230-rcz — the Auto-color Photo source availability mirrors the
+//  Photo spray availability: a painted photo placement OR a frame-resolved
+//  document Photo Reference. The ONE helper
+//  `autoColorPhotoSourceAvailable` is shared by the render-body
+//  `autoColorPhotoAvailable` boolean and the two Auto-color sampling seams
+//  (through `effectiveAutoColorSource`); the sampler itself is unchanged.
 // ============================================================
 
 import type { AquarellePhotoSourcePlacement } from '@efxlab/efx-watercolor/payload';
 import type { PhotoReferenceTrack } from '../../../efx-paint/document/efxPaintDocument';
+import type { AutoColorSource } from '../../../lib/paintPreferences';
 import { getDocument } from '../../../stores/efxPaintStore';
 import { physicPaintStore } from '../../../stores/physicPaintStore';
+import { listPhotoObjectRows } from './aquarellePhotoDesignation';
 
 /**
  * The ONE pure placement builder shared by live base, peek and bake.
@@ -83,6 +92,34 @@ export function resolvePhotoReferencePlacementAt(
   const verdict = physicPaintStore.getReferenceSourceFrameVerdict(layerId, frame);
   if (verdict === null) return null;
   return photoReferencePlacement(track, verdict.ref, projectWidth);
+}
+
+/**
+ * quick 261230-rcz: the Auto-color Photo source availability mirrors the Photo
+ * spray availability — a painted photo placement OR a frame-resolved document
+ * Photo Reference (`resolvePhotoReferencePlacementAt`). Fail-closed: no
+ * placement and no resolved reference is false; a reference without a frame
+ * verdict stays unavailable.
+ */
+export function autoColorPhotoSourceAvailable(
+  frame: number,
+  layerId: string | undefined,
+  projectWidth: number,
+): boolean {
+  return (
+    listPhotoObjectRows(frame).length > 0 ||
+    (layerId !== undefined &&
+      resolvePhotoReferencePlacementAt(layerId, frame, projectWidth) !== null)
+  );
+}
+
+/**
+ * quick 261230-rcz: the ONE effective-source law shared by the press seam and
+ * the move seam — a requested 'photo' source downgrades to 'canvas' only when
+ * the key has no photo source.
+ */
+export function effectiveAutoColorSource(requested: AutoColorSource, photoAvailable: boolean): AutoColorSource {
+  return requested === 'photo' && !photoAvailable ? 'canvas' : requested;
 }
 
 /**

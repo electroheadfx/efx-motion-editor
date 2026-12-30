@@ -2508,7 +2508,7 @@ describe('quick 261228-jgk reference-first photo source wiring (Studio)', () => 
     expect(studio).toContain(
       'resolvePhotoReferencePlacementAt(launch.layerId, plan.frame + frame, launch.width ?? DEFAULT_PHYSICS_PAINT_CANVAS_WIDTH)',
     );
-    expect(studio).toContain("import { photoRevealFollowOpacityPercent, resolvePhotoReferencePlacementAt } from './view/aquarellePhotoSource';");
+    expect(studio).toContain("import { autoColorPhotoSourceAvailable, effectiveAutoColorSource, photoRevealFollowOpacityPercent, resolvePhotoReferencePlacementAt } from './view/aquarellePhotoSource';");
   });
 
   it('the lift-erase callback reads the ref-derived launch, never the render-state launch context', () => {
@@ -4245,20 +4245,24 @@ describe('261019-mj2 Task 3 direct-paint auto-key self-promotion', () => {
     expect(autoColorSlice).not.toContain('handleManualColorChanged');
   });
 
-  it('quick 261218-vgz UAT round 7: a key without a photo script defaults Auto-color to Canvas and greys Photo', () => {
-    // The hoisted flag (261230-7c0): true only when the current frame carries a photo placement.
-    expect(studio).toContain('const autoColorPhotoAvailable = listPhotoObjectRows(currentFrame).length > 0;');
-    // The sampling handler falls back to the canvas source when the key has no photo script.
+  it('quick 261218-vgz UAT round 7 + quick 261230-rcz: the Photo source availability mirrors Photo spray and a key without a photo source defaults Auto-color to Canvas', () => {
+    // The hoisted flag (261230-7c0 / rcz): a painted placement OR a frame-resolved Photo Reference.
+    expect(studio).toContain('const autoColorPhotoAvailable = autoColorPhotoSourceAvailable(currentFrame, launchContext?.layerId, projectCanvasWidth);');
+    // The sampling handler falls back to the canvas source when the key has no photo source.
     const autoColorSlice = section(
       studio,
       'const handleAquarelleAutoColorSample = useCallback(',
       'const handleToggleAquarellePicker = useCallback(',
     );
-    expect(autoColorSlice).toContain("requestedSource === 'photo' && listPhotoObjectRows(currentFrame).length === 0");
-    expect(autoColorSlice).toContain("? 'canvas'");
+    expect(countOccurrences(autoColorSlice, 'effectiveAutoColorSource(')).toBe(2);
+    expect(countOccurrences(autoColorSlice, 'autoColorPhotoSourceAvailable(currentFrame, launchContextRef.current?.layerId, projectCanvasWidth),')).toBe(2);
+    expect(countOccurrences(autoColorSlice, 'listPhotoObjectRows(')).toBe(0);
     expect(autoColorSlice).toContain('source: effectiveSource,');
     // The tool rail bundle threads the flag to the tools-rail swatch.
     expect(studio).toContain('photoSourceAvailable: autoColorPhotoAvailable,');
+    // ONE helper feeds the render body and both seams.
+    expect(countOccurrences(studio, 'autoColorPhotoSourceAvailable(')).toBe(3);
+    expect(countOccurrences(studio, 'effectiveAutoColorSource(')).toBe(2);
   });
 
   it('quick 261227-ikj: continuous Auto-color threads move/end capture seams without consuming the move', () => {

@@ -18,6 +18,8 @@ const state = vi.hoisted(() => ({
   document: null as unknown,
   referenceVerdict: null as unknown,
   verdictCalls: [] as Array<{ layerId: string; frame: number }>,
+  photoRows: [] as unknown[],
+  photoRowFrames: [] as number[],
 }));
 
 vi.mock('../../../stores/efxPaintStore', () => ({
@@ -33,9 +35,21 @@ vi.mock('../../../stores/physicPaintStore', () => ({
   },
 }));
 
+// quick 261230-rcz: the Auto-color Photo availability mirrors the Photo spray
+// availability — a painted placement (listPhotoObjectRows) OR a frame-resolved
+// Photo Reference (resolvePhotoReferencePlacementAt).
+vi.mock('./aquarellePhotoDesignation', () => ({
+  listPhotoObjectRows: (frame: number) => {
+    state.photoRowFrames.push(frame);
+    return state.photoRows;
+  },
+}));
+
 import type { PhotoReferenceTrack } from '../../../efx-paint/document/efxPaintDocument';
 import type { AquarellePhotoSourcePlacement } from '@efxlab/efx-watercolor/payload';
 import {
+  autoColorPhotoSourceAvailable,
+  effectiveAutoColorSource,
   photoPrintBasePlacements,
   photoReferencePlacement,
   photoRevealFollowOpacityPercent,
@@ -69,12 +83,16 @@ beforeEach(() => {
   state.document = null;
   state.referenceVerdict = null;
   state.verdictCalls = [];
+  state.photoRows = [];
+  state.photoRowFrames = [];
 });
 
 afterEach(() => {
   state.document = null;
   state.referenceVerdict = null;
   state.verdictCalls = [];
+  state.photoRows = [];
+  state.photoRowFrames = [];
 });
 
 describe('resolvePhotoReferencePlacementAt (quick 261228-jgk)', () => {
@@ -213,5 +231,52 @@ describe('photoRevealFollowOpacityPercent (quick 261228-qv5)', () => {
 
   it('returns null when nothing resolves', () => {
     expect(photoRevealFollowOpacityPercent(null, [])).toBeNull();
+  });
+});
+
+describe('autoColorPhotoSourceAvailable + effectiveAutoColorSource (quick 261230-rcz)', () => {
+  it('true on a painted placement — listPhotoObjectRows is asked for the frame', () => {
+    state.photoRows = [{ photoId: 1 }];
+    expect(autoColorPhotoSourceAvailable(5, 'layer-1', 1920)).toBe(true);
+    expect(state.photoRowFrames).toEqual([5]);
+  });
+
+  it('true on a frame-resolved document Photo Reference without any placement', () => {
+    state.document = { photoReference: makeTrack() };
+    state.referenceVerdict = makeVerdict();
+    expect(autoColorPhotoSourceAvailable(5, 'layer-1', 1920)).toBe(true);
+    expect(state.verdictCalls).toEqual([{ layerId: 'layer-1', frame: 5 }]);
+  });
+
+  it('fails closed: neither placement nor reference', () => {
+    expect(autoColorPhotoSourceAvailable(5, 'layer-1', 1920)).toBe(false);
+  });
+
+  it('fails closed: a reference without a frame verdict', () => {
+    state.document = { photoReference: makeTrack() };
+    state.referenceVerdict = null;
+    expect(autoColorPhotoSourceAvailable(5, 'layer-1', 1920)).toBe(false);
+  });
+
+  it('fails closed: no layerId, or an invalid projectWidth (0, negative, non-finite)', () => {
+    state.document = { photoReference: makeTrack() };
+    state.referenceVerdict = makeVerdict();
+    expect(autoColorPhotoSourceAvailable(5, undefined, 1920)).toBe(false);
+    for (const bad of [0, -5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(autoColorPhotoSourceAvailable(5, 'layer-1', bad), String(bad)).toBe(false);
+    }
+  });
+
+  it('a painted placement answers true even with an invalid width and no layer', () => {
+    state.photoRows = [{ photoId: 1 }];
+    expect(autoColorPhotoSourceAvailable(5, undefined, 0)).toBe(true);
+    expect(autoColorPhotoSourceAvailable(5, 'layer-1', Number.NaN)).toBe(true);
+  });
+
+  it('effectiveAutoColorSource downgrades photo to canvas only when no photo source exists', () => {
+    expect(effectiveAutoColorSource('photo', true)).toBe('photo');
+    expect(effectiveAutoColorSource('photo', false)).toBe('canvas');
+    expect(effectiveAutoColorSource('canvas', true)).toBe('canvas');
+    expect(effectiveAutoColorSource('canvas', false)).toBe('canvas');
   });
 });

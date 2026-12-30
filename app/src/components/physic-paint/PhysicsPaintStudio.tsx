@@ -122,7 +122,7 @@ import { aquarelleAutoColorEnabled, aquarelleAutoColorGridPx, aquarelleAutoColor
 import { useAquarelleColorPicker } from './hooks/useAquarelleColorPicker';
 import { useAquarellePhotoPeek } from './hooks/useAquarellePhotoPeek';
 import { createPhotoPickSampler, createPlacementPickSampler } from './view/aquarellePhotoPick';
-import { photoRevealFollowOpacityPercent, resolvePhotoReferencePlacementAt } from './view/aquarellePhotoSource';
+import { autoColorPhotoSourceAvailable, effectiveAutoColorSource, photoRevealFollowOpacityPercent, resolvePhotoReferencePlacementAt } from './view/aquarellePhotoSource';
 import {
   DOCUMENT_PHOTO_DESIGNATION,
   aquarellePhotoDesignation,
@@ -3065,12 +3065,12 @@ export function PhysicsPaintStudio() {
     autoColorAnchorRef.current = resamplePx > 0 ? { x: event.clientX, y: event.clientY } : null;
     // A fresh press starts a fresh stroke: no stale deferred colour survives.
     autoColorPendingColorRef.current = null;
-    // quick 261218-vgz UAT round 7: a key without a photo script defaults the
-    // sample source to the canvas (the Photo option is greyed in the menu).
+    // quick 261230-rcz: the effective source mirrors the Photo spray availability — a painted placement OR a frame-resolved Photo Reference; without one the requested Photo source downgrades to Canvas.
     const requestedSource = aquarelleAutoColorSource.peek();
-    const effectiveSource = requestedSource === 'photo' && listPhotoObjectRows(currentFrame).length === 0
-      ? 'canvas'
-      : requestedSource;
+    const effectiveSource = effectiveAutoColorSource(
+      requestedSource,
+      autoColorPhotoSourceAvailable(currentFrame, launchContextRef.current?.layerId, projectCanvasWidth),
+    );
     const hex = sampleAquarelleStackColorGrid({
       stack,
       clientX: event.clientX,
@@ -3115,10 +3115,12 @@ export function PhysicsPaintStudio() {
     if (isPlaying) return;
     if (aquarelleActiveTool.peek() === 'lift' || (event.pointerType === 'pen' && (event.buttons & 32) === 32)) return;
     if (vectorPathSession.vectorPenActive.peek() || vectorPathSession.pathEditMutationId.peek() !== null) return;
+    // quick 261230-rcz: the effective source mirrors the Photo spray availability — a painted placement OR a frame-resolved Photo Reference; without one the requested Photo source downgrades to Canvas.
     const requestedSource = aquarelleAutoColorSource.peek();
-    const effectiveSource = requestedSource === 'photo' && listPhotoObjectRows(currentFrame).length === 0
-      ? 'canvas'
-      : requestedSource;
+    const effectiveSource = effectiveAutoColorSource(
+      requestedSource,
+      autoColorPhotoSourceAvailable(currentFrame, launchContextRef.current?.layerId, projectCanvasWidth),
+    );
     const gridPx = aquarelleAutoColorGridPx.peek();
     const coalesced = event.getCoalescedEvents?.() ?? [];
     const batch = coalesced.length > 0 ? coalesced : [event];
@@ -8231,10 +8233,14 @@ export function PhysicsPaintStudio() {
   // 261230-7c0: the tools-rail FG swatch owns the Auto-color menu trigger, so
   // the photo-source flag and the follow-opacity percent hoist above the tool
   // rail bundle (they no longer ride the Studio view).
-  // quick 261218-vgz UAT round 7: the Auto-color Photo source needs a photo
-  // script on the current key — without one the menu greys Photo out and
-  // Canvas reads as the default.
-  const autoColorPhotoAvailable = listPhotoObjectRows(currentFrame).length > 0;
+  // quick 261230-rcz: the Auto-color Photo source availability mirrors the
+  // Photo spray availability — a painted placement OR a frame-resolved Photo
+  // Reference. The memo deps below already carry `autoColorPhotoAvailable`,
+  // and the render body already voids `efxPaintVersion.value` +
+  // `aquarelleStrokesRevision.value`, so reference edits re-render the Studio
+  // and re-evaluate this line. Without a photo source the menu greys Photo
+  // out and Canvas reads as the default.
+  const autoColorPhotoAvailable = autoColorPhotoSourceAvailable(currentFrame, launchContext?.layerId, projectCanvasWidth);
   // quick 261228-qv5: the compositing opacity percent shown by the Auto-color
   // Photo opacity row while following — the resolved reference placement
   // first, else the last recorded placement, else null. The two void reads

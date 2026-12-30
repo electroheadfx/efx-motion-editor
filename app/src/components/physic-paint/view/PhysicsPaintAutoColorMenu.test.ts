@@ -592,6 +592,21 @@ describe('quick 261218-qrc PhysicsPaintAutoColorMenu', () => {
     expect(buttonByText(available, 'Photo').props?.['aria-pressed']).toBe(true);
     expect(buttonByText(available, 'Photo').props?.title).toBe('Sample the photo only');
   });
+
+  // quick 261230-rcz: the availability helper now answers true for a
+  // reference-only key (a frame-resolved Photo Reference with no painted
+  // placement) — that true flows here as `photoSourceAvailable`.
+  it('quick 261230-rcz: the Photo source enables on a reference-only key (photoSourceAvailable true)', () => {
+    setAquarelleAutoColorEnabled(true);
+    setAquarelleAutoColorGridPx(4);
+    setAquarelleAutoColorSource('photo');
+    setAquarelleAutoColorMenuOpen(true);
+    const nodes = collect(PhysicsPaintAutoColorMenu({ disabled: false, photoSourceAvailable: true }));
+    const photoButton = buttonByText(nodes, 'Photo');
+    expect(photoButton.props?.disabled).toBe(false);
+    expect(photoButton.props?.['aria-pressed']).toBe(true);
+    expect(photoButton.props?.title).toBe('Sample the photo only');
+  });
 });
 
 // 261229-srh — activation + collapse laws: the active mode's accordion is
