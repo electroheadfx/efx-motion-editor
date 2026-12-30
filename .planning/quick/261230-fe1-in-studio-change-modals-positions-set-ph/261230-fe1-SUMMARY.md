@@ -56,21 +56,21 @@ requirements-completed: []
 
 coverage:
   - id: D1
-    description: "Photo Reference dialog first-opens centred in the Studio window (both axes, from its own rendered size) via the shared windowCenterSeatOffset helper"
+    description: "Photo Reference dialog first-opens beside the canvas action stack, vertically centred in the canvas region (height only, from its own rendered size) via the shared rightCanvasCenterSeatOffset helper"
     verification:
       - kind: unit
         ref: "app/src/components/physic-paint/view/PhysicsPaintPhotoReferenceDialog.test.ts#dialog position memory + first-open seat"
         status: pass
     human_judgment: true
-    rationale: "Seat is visual layout in the live app — live UAT (artist screenshots) confirms the card opens centred; the source-grep test only pins the shared helper call and absence of the retired canvas seat."
+    rationale: "Seat is visual layout in the live app — APPROVED (artist) live UAT 2026-12-30 after UAT round 1 (window-centred → beside the canvas action stack, vertically centred); the source-grep test pins the shared helper call and the seat law."
   - id: D2
-    description: "Document sound modal first-opens at the same window-centred seat via the shared windowCenterSeatOffset helper"
+    description: "Document sound modal first-opens at the same seat via the shared rightCanvasCenterSeatOffset helper"
     verification:
       - kind: unit
-        ref: "app/src/components/physic-paint/view/PhysicsPaintAudioModalView.test.ts#quick 261230-fe1 — sound modal first-open seat is the shared window-centre law with session memory"
+        ref: "app/src/components/physic-paint/view/PhysicsPaintAudioModalView.test.ts#quick 261230-fe1 — sound modal first-open seat is the shared right-canvas centre-height law with session memory"
         status: pass
     human_judgment: true
-    rationale: "Seat is visual layout in the live app — live UAT (artist screenshots) confirms the same centred seat as the Photo Reference card."
+    rationale: "Seat is visual layout in the live app — APPROVED (artist) live UAT 2026-12-30; same seat as the Photo Reference card."
   - id: D3
     description: "Opening the Photo Reference dialog closes the Document sound modal (openReferenceDialog clears audioModalTarget)"
     verification:
@@ -78,7 +78,7 @@ coverage:
         ref: "app/src/components/physic-paint/PhysicsPaintStudio.test.ts#auto-switches Visibility on when the dialog opens with a selected source (quick 261218-vgz UAT round 4)"
         status: pass
     human_judgment: true
-    rationale: "Live interaction behaviour (opening one card visibly closes the other) — artist live UAT confirms; the source-grep pins the openReferenceDialog body."
+    rationale: "Live interaction behaviour (opening one card visibly closes the other) — APPROVED (artist) live UAT 2026-12-30; the source-grep pins the openReferenceDialog body."
   - id: D4
     description: "Opening the Document sound modal from every entry point (canvas-stack toggle, sidebar Audio row click, timeline sound-band dblclick) closes the Photo Reference dialog through closeReferenceDialog"
     verification:
@@ -86,7 +86,7 @@ coverage:
         ref: "app/src/components/physic-paint/PhysicsPaintStudio.test.ts#header launcher auto-selects the first clip (empty state at zero); dblclick targets the clip"
         status: pass
     human_judgment: true
-    rationale: "Live interaction behaviour from three entry points — artist live UAT confirms each path closes the reference dialog."
+    rationale: "Live interaction behaviour from three entry points — APPROVED (artist) live UAT 2026-12-30; each path closes the reference dialog."
   - id: D5
     description: "Three focused source-grep test files updated to the new laws and green; tsc --noEmit clean"
     verification:
@@ -165,21 +165,21 @@ None - no external service configuration required.
 - `grep -n "windowCenterSeatOffset"` — definition in floatingDialogWindowSeat.ts + import and call in each dialog view.
 - `grep -nE "openAudioModal|audioModalTarget\.value = null" PhysicsPaintStudio.tsx` — shared opener + three call sites + null clears (toggle close branch, audioModal.onClose, openReferenceDialog).
 
-## Live UAT — artist PENDING (screenshots)
+## Artist live-UAT — APPROVED (artist live UAT 2026-12-30)
 
-Automated verification is not live UAT. Every acceptance row below is **PENDING** — awaiting the artist's live check in the running app (the executor did not run the dev server).
+Automated verification is not live UAT. Every acceptance row below is **APPROVED** — confirmed by the artist in the live app on 2026-12-30 (artist confirmation: "approbated UAT"), after one live-UAT follow-up round (UAT round 1, below).
 
 | # | Scenario | Expected | Status |
 |---|---|---|---|
-| 1 | Open Photo Reference from the canvas-stack camera icon | card shows beside the canvas action stack, vertically centred in the canvas region (height only — not centred on width) | PENDING |
-| 2 | Open Document sound | its card opens at the same seat (beside the canvas action stack, vertically centred) | PENDING |
-| 3 | With the reference dialog open, click the Document sound button | the reference dialog closes and the sound modal opens | PENDING |
-| 4 | With the sound modal open, click the camera icon | the sound modal closes and the reference dialog opens | PENDING |
-| 5 | With the reference dialog open, click a sidebar Audio row | the reference dialog closes and the sound modal opens on that clip | PENDING |
-| 6 | With the reference dialog open, dblclick a timeline sound band | the reference dialog closes and the sound modal opens on that clip | PENDING |
-| 7 | Drag either card, close, reopen | the dragged position is remembered | PENDING |
+| 1 | Open Photo Reference from the canvas-stack camera icon | card shows beside the canvas action stack, vertically centred in the canvas region (height only — not centred on width) | APPROVED |
+| 2 | Open Document sound | its card opens at the same seat (beside the canvas action stack, vertically centred) | APPROVED |
+| 3 | With the reference dialog open, click the Document sound button | the reference dialog closes and the sound modal opens | APPROVED |
+| 4 | With the sound modal open, click the camera icon | the sound modal closes and the reference dialog opens | APPROVED |
+| 5 | With the reference dialog open, click a sidebar Audio row | the reference dialog closes and the sound modal opens on that clip | APPROVED |
+| 6 | With the reference dialog open, dblclick a timeline sound band | the reference dialog closes and the sound modal opens on that clip | APPROVED |
+| 7 | Drag either card, close, reopen | the dragged position is remembered | APPROVED |
 
-- Live UAT status: **PENDING** (7 rows).
+- Live UAT status: **APPROVED** (7/7 rows) — artist live UAT 2026-12-30.
 - Deterministic pre-UAT state: all gates green (three focused test files 654/654; tsc --noEmit clean).
 
 ### UAT round 1 (artist, 2026-12-30) — seat law revised
@@ -192,15 +192,15 @@ Artist feedback (screenshot): both cards must open near the canvas action stack 
 ## Next Phase Readiness
 
 - Window-centred first-open seats + mutual exclusion wired end to end; session drag memory and drag clamps unchanged; no persisted state, no new dependency, no CSS layout change beyond the seat comment.
-- Open: artist live UAT rows (above) via screenshots.
+- Open: none — artist live UAT APPROVED 2026-12-30 (7/7 rows).
 
 ---
 *Phase: 261230-fe1-in-studio-change-modals-positions-set-ph*
-*Completed: 2026-12-30 — live UAT PENDING (artist)*
+*Completed: 2026-12-30 — live UAT APPROVED (artist) 2026-12-30 (7/7 rows)*
 
 ## Self-Check: PASSED
 
 - Created files exist: 1/1 (`floatingDialogWindowSeat.ts`); modified files exist (`PhysicsPaintPhotoReferenceDialog.tsx`, `PhysicsPaintAudioModalView.tsx`, `PhysicsPaintStudio.tsx`, the three test files, `physicsPaintStudio.css`).
 - Commits exist as ancestors of HEAD: 2/2 (`dae817d1d`, `4e46a4832`).
 - Measured commit count matches frontmatter: `git rev-list --count 2cf8ba67abd1ee7cd12fedccba728db2768efdc8..HEAD` = 2; `plan_head_after` = `4e46a483284038b485e11e6727e1804bb601a9a4`.
-- Coverage block classified by `gsd_run query uat.classify-coverage`: exit 0, JSON, `missing_block: false`, `errors: []`, 5 entries (D5 auto-passed; D1–D4 `human_judgment: true` with rationales — live UAT rows PENDING).
+- Coverage block classified by `gsd_run query uat.classify-coverage`: exit 0, JSON, `missing_block: false`, `errors: []`, 5 entries (D5 auto-passed; D1–D4 `human_judgment: true` with rationales — live UAT rows APPROVED 2026-12-30).
