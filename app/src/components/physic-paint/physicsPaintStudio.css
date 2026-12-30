@@ -2394,9 +2394,18 @@ button.destructive {
    moved into the parent top-pane Color tab. The panel wrapper reuses the
    outer tab panel's 15 px rhythm so the Color picker keeps its exact
    spacing. */
+/* 261230-7c0 UAT round 6 (artist): the Color tab packs the sub-tab row to
+   the top — 5 px top space, no strip hairline (`border-bottom: 0`), 10 px
+   under the row (the panel gap override below). */
+.physics-paint-options-tab-panel:has(.physics-paint-color-mode-tabs) {
+  padding-top: 5px;
+  gap: 10px;
+}
+
 .physics-paint-options-tabs.physics-paint-color-mode-tabs {
   height: 35px;
   padding: 0;
+  border-bottom: 0;
 }
 
 .physics-paint-options-tabs.physics-paint-color-mode-tabs .physics-paint-color-mode-tab {

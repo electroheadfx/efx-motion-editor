@@ -299,7 +299,10 @@ therefore changes both Auto-color and Photo spray.
   sub-tab variant drops its per-tab border box — flat text labels on the
   strip hairline, the SELECTED sub-tab label reads orange #f5a623
   (`.physics-paint-options-tab.physics-paint-color-mode-tab.active` border
-  transparent + orange text).
+  transparent + orange text). Round 6: the row packs to the top of the Color
+  tab card — 5 px top (`padding-top`), no strip hairline (`border-bottom: 0`
+  on `.physics-paint-color-mode-tabs`), 10 px under the row (`.physics-paint-
+  options-tab-panel:has(.physics-paint-color-mode-tabs)` gap override).
   No
   collapse: the active sub-tab follows
   `aquarelleAccordionIdForColorMode(aquarelleColorMode())` and clicking an
