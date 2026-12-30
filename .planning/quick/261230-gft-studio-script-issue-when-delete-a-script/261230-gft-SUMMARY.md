@@ -200,3 +200,20 @@ On the stuck project, recovery still failed closed: the pre-delete document had 
 - Commits: 181120879, ba9993159, 9d3e24b68 are ancestors of HEAD.
 - Coverage block: validated via `gsd_run query uat.classify-coverage`.
 - Measured: `git rev-list --count 76c70f6c7..HEAD` = 3 commits (plan_head_before 76c70f6c7…, plan_head_after 9d3e24b68…).
+
+## Follow-up fix 3 — launch context lost on the Studio realm (same day, live UAT round 4)
+
+On the still-stuck project, Studio relaunch showed the Rust scan guard error **"Action transaction recovery required before ordinary scan"** and no scripts listed — the startup recovery (discover → recover → settle → acknowledge) never ran. Root-cause chain confirmed by code reading:
+
+- **Stale render closure in the Scripts controller ports** — `PhysicsPaintStudio.tsx` passed `getLaunchContext: () => launchContext` (render-state closure) into `useRotoScriptLibraryController` / `useRotoPlayScriptController` / `usePhysicsPaintLaunchIntegration`. `onSettledLaunchContext` → `updateProjectContext(context)` runs synchronously after `setLaunchContext(...)` but BEFORE the re-render, so the port still saw the previous value (null at boot): the `referencedActionDeletion.recoverBeforeAvailability` adapter gate resolved through `getLaunchContext()?.project?.scriptLibraryAuthority` to undefined, `ensureRecovery` was skipped, `lastAutoHydratedKey = contextKey`, and the scan hit the Rust guard. All three ports now read `launchContextRef.current` (the ref is already written synchronously inside the `setLaunchContext` functional updater).
+- **Rust `PhysicsPaintProjectContext` dropped `scriptLibraryAuthority`** — the struct (no `deny_unknown_fields`) declared name/saved/contextId/projectId only, so serde silently stripped the opaque capability from the native launch path (the `physic-paint:launch` event and `get_physics_paint_launch_context` invoke). Field added with `#[serde(rename = "scriptLibraryAuthority", ...)]`; round-trip test added (`physics_paint_launch_context_round_trips_the_script_library_authority`). Same defect family as the documented `projectId` fix (quick-261023-l35).
+- **Dead boot seeding in `main.tsx`** — `registerPhysicPaintStudioLaunchAuthority(parsePhysicsPaintLaunchContext(window.location))` parsed to null on the native URL, which carries FLAT params (`?operationId=…&layerId=…&projectContextId=…`), not the browser `?context=<json>` envelope. `main.tsx` now falls back to an identity seed built from the flat params, and `registerPhysicPaintStudioLaunchAuthority` accepts a widened `PhysicPaintStudioLaunchAuthoritySeed` type. `onSettledLaunchContext` ALSO re-seeds `activeLaunchOperationByLayer` + `projectStore.projectContextId` from the real settled context (the two keys the recovery settle's stale guard validates against).
+- **Recovery gate behind the hydration pin** — `updateProjectContext` returned on `lastAutoHydratedKey === contextKey` BEFORE the recovery gate, so a later context update carrying the authority never recovered (and after a late recovery the post-recovery scan would be skipped). The gate now runs before the pin, and `ensureRecovery`'s success branch resets `lastAutoHydratedKey = null` so the scan re-runs after a late recovery (the memoized `lastRecoveredContextKey` short-circuit is untouched).
+
+Tests: Studio source pins (ref-based `getLaunchContext`/`peekLaunchContext` ports, `registerPhysicPaintStudioLaunchAuthority(context)` ordering inside `onSettledLaunchContext`) + `physicsPaintRotoScriptLibrary.test.ts` — 'runs the recovery gate on a later context update after a gate-less first pass (quick 261230-gft follow-up 3)'.
+
+Verification:
+- `pnpm --filter efx-motion-editor run typecheck` — clean.
+- `vitest run` on physicsPaintRotoScriptLibrary / useRotoScriptLibraryController / PhysicsPaintStudio / physicPaintBridge / main / physicsPaintLaunchContext suites — 6 files, 843 passed | 1 skipped.
+- `cargo test --manifest-path app/src-tauri/Cargo.toml --lib physics_paint_launch` — 7 passed (incl. the new authority round-trip).
+- Artist live UAT rows remain PENDING (reopen the stuck project in Studio: recovery must run and the 3 scripts must list).
