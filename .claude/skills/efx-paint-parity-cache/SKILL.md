@@ -1,6 +1,6 @@
 ---
 name: efx-paint-parity-cache
-description: EFX paint live/committed parity, bake and sheet cache — per-stroke seeds (strokeRandomForMutationId), KEY = CACHE (a key opens on its committed image and strokes are NEVER replayed), the sheet cache (captureSheet/restoreSheet, last-touch ages, 3-frame/256 MB LRU), the underlay vs restored-sheet rules, the capture merge (coverage-composite vs base:null, the dab law over photo frames — never a photo-under-sheet pigment-alpha blend), re-render adoption (onSheet → adoptSheet), first-paint pickup parity and cache cost, and recover-the-durable-base before every script edit. Keywords: live vs committed, parity, re-render, bake, replay, KEY=CACHE, sheet cache, capture merge, coverage-composite, underlay, pickup, first paint, per-stroke seed, stroke script, durable base, undo, adoptSheet, canvas sheet, cached base, corner tip hold, live-only hold, scripted feed identity, SolidTuning bake pass-through, tuningCacheTerm, tipOffset replay, zero-base floor, pow(0,0). Load before touching the bake path, the sheet/cache lifecycle, capture, per-stroke seeds, the SolidTuning bake seam, or any script-edit base recovery. Photo placements: Skill("efx-paint-photo-placement"); decal relief: Skill("efx-paint-decal-relief"); editor display: Skill("efx-paint-editor-composite"); auto-color: Skill("efx-paint-auto-color").
+description: EFX paint live/committed parity, bake and sheet cache — per-stroke seeds (strokeRandomForMutationId), KEY = CACHE (a key opens on its committed image and strokes are NEVER replayed), the sheet cache (captureSheet/restoreSheet, last-touch ages, 3-frame/256 MB LRU), the underlay vs restored-sheet rules, the capture merge (coverage-composite vs base:null, the dab law over photo frames — never a photo-under-sheet pigment-alpha blend), re-render adoption (onSheet → adoptSheet), first-paint pickup parity and cache cost, and recover-the-durable-base before every script edit. Keywords: live vs committed, parity, re-render, bake, replay, KEY=CACHE, sheet cache, capture merge, coverage-composite, underlay, pickup, first paint, per-stroke seed, stroke script, durable base, undo, adoptSheet, canvas sheet, cached base, corner tip hold, live-only hold, scripted feed identity, SolidTuning bake pass-through, tuningCacheTerm, tipOffset replay, zero-base floor, pow(0,0), one resolved base, placeholder display fallback, key payload base, resolveAquarelleBaseFrame, AQUARELLE_PLACEHOLDER_MAX_BYTES, physicalSourceKeyPayloadFrame, getKeyPayloadFrame. Load before touching the bake path, the sheet/cache lifecycle, capture, per-stroke seeds, the SolidTuning bake seam, or any script-edit base recovery. Photo placements: Skill("efx-paint-photo-placement"); decal relief: Skill("efx-paint-decal-relief"); editor display: Skill("efx-paint-editor-composite"); auto-color: Skill("efx-paint-auto-color").
 ---
 
 # EFX Paint — live/committed parity and the sheet cache
@@ -116,6 +116,31 @@ reference).
    the u16 domain 0..TIP_OFFSET_MAX to the shipped 1; the Studio row caps its
    slider at the working canvas extent) — the STROKE snapshot is the replay
    authority, exactly like `textureId` / `textureRotation`.
+9. **ONE resolved base for the live underlay and the capture pin (quick
+   261230-oqo).** The Studio underlay URL and the capture merge pin MUST
+   resolve the same committed base frame. A display lookup can return a
+   ≤256-byte transparent placeholder (settle-commit placeholder, stale
+   generated source, or a null lookup) while the key payload holds the real
+   paint; the capture pin already prefers the key payload (`displayUsable` /
+   `aquarelleKeyPayloadRef`, `PhysicsPaintStudio.tsx` L11324-11353), but the
+   reference loader painted the bare display bytes — the live underlay failed
+   `isFullyOpaqueRaster` and the Studio showed `fond x t_sheet` (pale) while
+   the commit merged `t' = t_sheet x t_base^(1 - cover)` (denser editor
+   cache). The resolver `resolveAquarelleBaseFrame(displayFrame,
+   keyPayloadFrame, placeholderMaxBytesExclusive =
+   AQUARELLE_PLACEHOLDER_MAX_BYTES)` (`roto/aquarelleFrameBytes.ts`, the ONE
+   home of the threshold 256) orders: usable display (> threshold) → usable
+   key payload (> threshold) → the display frame as-is (a reference-only
+   record never throws — `hasUsableFrameBytes` is the one guard). The loader
+   (`useRotoReferenceController.ts`) takes the optional `getKeyPayloadFrame`
+   callback (wired by `loadCachedRotoReferenceFrame` through
+   `physicalSourceKeyPayloadFrame(currentInput.getPhysicalRenderSource(frame))`
+   — loop-placeholder rejected, no generated-staleness filter) and uses ONE
+   `baseFrame` for the paint bytes, the content token
+   (`baseFrame.contentRevision`) and the repaint base; `explicitBytes` still
+   overrides only the painted bytes. Without the option the loader behaves as
+   before. The Studio imports `AQUARELLE_PLACEHOLDER_MAX_BYTES` from
+   `roto/aquarelleFrameBytes.ts`; the capture pin text is unchanged.
 
 ## Sheet cache, seams and caveats
 
@@ -135,5 +160,15 @@ and the first-visit residual).
   pre-stroke); an absent bag reproduces the engine defaults; a recorded
   `tipOffset` replays the same offset gather permutation live and in every
   re-bake, and a lift never carries one
+- one resolved base (quick 261230-oqo): `aquarelleFrameBytes.test.ts` pins
+  the resolver precedence (usable display > usable payload > display as-is,
+  threshold 256, reference-only no-throw); `useRotoReferenceController.test.ts`
+  pins a placeholder display + usable key payload painting the payload URL as
+  the live underlay (repaint base + content token from the payload), the
+  display-wins case, the dirty restore, the `explicitBytes` override and
+  `physicalSourceKeyPayloadFrame`; a live UAT row: paint a wash in the
+  Studio, close/return to the editor — the committed cache keeps the Studio
+  density (paper texture shows through), re-open the key — same density
+  (KEY = CACHE)
 - a probe scene for the touched surface through the real engine, plus a live
   UAT row naming the exact surface (live / committed / re-render)
