@@ -19,7 +19,7 @@ import { PAINT_SIZE_MAX_PX, PAINT_SIZE_MIN_PX } from '../engine/aquarelleBrushSi
 import { commitAquarelleSelectionParam } from './aquarellePaintControls';
 import { WatercolorModuleSection } from './WatercolorModuleSection';
 import { TipOffsetRow } from './TipOffsetRow';
-import { RightPanelColorTab } from './RightPanelColorTab';
+import { RightPanelColorModesTab } from './RightPanelColorModesTab';
 import { RightPanelBrushTab } from './RightPanelBrushTab';
 import { RightPanelLightTab } from './RightPanelLightTab';
 import { RightPanelPaperTab } from './RightPanelPaperTab';
@@ -34,6 +34,14 @@ import {
 } from './rightPanelTabDetach';
 import type { StudioBackgroundMode } from '../engine/physicsPaintStudioSettings';
 import type { LightSettings, SolidTuning } from '@efxlab/efx-watercolor';
+import { AUTO_COLOR_SUB_TAB_LABELS } from './PhysicsPaintAutoColorPanels';
+import {
+  aquarelleAccordionIdForColorMode,
+  aquarelleAutoColorEnabled,
+  aquarelleColorMode,
+  aquarellePhotoRevealEnabled,
+  aquarellePhotoSprayEnabled,
+} from './aquarelleAutoColor';
 
 export interface PhysicsPaintPlayWiggleSettings {
   strokeDeformation: number;
@@ -58,6 +66,14 @@ export interface PhysicsPaintRightPanelProps {
   onColorChange: (color: string, opacity: number) => void;
   /** 261024-p5q UAT: one commit per picker gesture — edits the selected strokes. */
   onColorCommit?: (color: string, opacity: number) => void;
+  /** 261230-7c0: forwarded to the Color tab sub-tab variant (the shared
+   *  AutoColorPanel's Photo source gate). Defaults true — every existing
+   *  caller keeps its behavior. */
+  photoSourceAvailable?: boolean;
+  /** 261230-7c0: forwarded to the Photo reveal / Photo spray panels (the
+   *  compositing opacity shown while the override follows, resolved by the
+   *  Studio, null when nothing resolves). */
+  photoRevealFollowOpacity?: number | null;
   onOnionChange: (onion: PhysicsPaintOnionState) => void;
   onPlayWiggleChange: (wiggle: PhysicsPaintPlayWiggleSettings) => void;
   /** History actions — routed from the tool rail; the retired top-pane Actions tab is gone (261018-cy1). */
@@ -225,6 +241,8 @@ export function PhysicsPaintRightPanel({
   playWiggle,
   onColorChange,
   onColorCommit,
+  photoSourceAvailable = true,
+  photoRevealFollowOpacity = null,
   onOnionChange,
   onPlayWiggleChange,
   trackName,
@@ -254,6 +272,15 @@ export function PhysicsPaintRightPanel({
   onSolidTuningCommit,
 }: PhysicsPaintRightPanelProps) {
   recordPhysicsPaintPerformanceCounter('render.rightPanelImpl');
+  // 261230-7c0: the top-pane Color tab label follows the active colour mode
+  // (38-11 signal-bypasses-memo — the render-body reads subscribe the memoized
+  // panel to the colour-mode signals). The three passive void reads keep the
+  // label subscribed even when the mode helper short-circuits.
+  void aquarelleAutoColorEnabled.value;
+  void aquarellePhotoRevealEnabled.value;
+  void aquarellePhotoSprayEnabled.value;
+  const colorModeTabLabel =
+    AUTO_COLOR_SUB_TAB_LABELS[aquarelleAccordionIdForColorMode(aquarelleColorMode())];
   // 49-06 (S5): the selected Bg clip id drives the Background-tab exclusivity.
   // The signal read subscribes this memoized panel to selection changes (the
   // 38-11 signal-bypasses-memo pattern) so a rail click flips the section.
@@ -454,7 +481,7 @@ export function PhysicsPaintRightPanel({
                 onClick={() => setTopPaneTab(tab)}
                 {...tabDetachHandlers('top', tab)}
               >
-                {TOP_PANE_TAB_LABELS[tab]}
+                {tab === 'color' ? colorModeTabLabel : TOP_PANE_TAB_LABELS[tab]}
               </button>
             ))}
           </div>
@@ -500,12 +527,14 @@ export function PhysicsPaintRightPanel({
             </div>
           ) : (
           <div class="physics-paint-options-tab-panel physics-paint-single-tab-panel">
-            <RightPanelColorTab
+            <RightPanelColorModesTab
               color={color}
               opacity={aquarelleParams.value.load}
               disabled={engineControlsDisabled}
               onColorChange={onColorChange}
               onColorCommit={onColorCommit}
+              photoSourceAvailable={photoSourceAvailable}
+              photoRevealFollowOpacity={photoRevealFollowOpacity}
             />
           </div>
           )}

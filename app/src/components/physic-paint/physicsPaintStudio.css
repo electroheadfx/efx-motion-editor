@@ -2356,6 +2356,67 @@ button.destructive {
   box-shadow: none;
 }
 
+/* 261230-7c0: the right-sidebar Color tab sub-tab variant — an icon-only
+   28 px tab row (Color | Auto color | Photo reveal | Photo spray). The active
+   tab wears the #365ed6 / #6f90ff selection pair (the segmented-button active
+   look). The panel wrapper reuses the outer tab panel's 15 px rhythm so the
+   Color picker keeps its exact spacing (the outer panel's gap spaces the tab
+   row above the panel; no extra margin here). */
+.physics-paint-color-mode-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.physics-paint-color-mode-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: #7e8894;
+  cursor: pointer;
+  transition: color 160ms ease, background 160ms ease, border-color 160ms ease;
+}
+
+.physics-paint-color-mode-tab .physics-paint-auto-color-color-dot {
+  width: 14px;
+  height: 14px;
+}
+
+.physics-paint-color-mode-tab:hover:not(:disabled) {
+  border-color: transparent;
+  background: rgba(255, 255, 255, 0.06);
+  color: #c6cfd8;
+}
+
+.physics-paint-color-mode-tab:focus-visible {
+  outline: 2px solid #f5a623;
+  outline-offset: -2px;
+}
+
+.physics-paint-color-mode-tab:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.physics-paint-color-mode-tab.active {
+  border-color: #6f90ff;
+  background: #365ed6;
+  color: #ffffff;
+}
+
+.physics-paint-color-mode-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  min-width: 0;
+}
+
 .physics-paint-auto-color-accordion-body-inner .physics-paint-mini-color-box-wrap {
   height: 116px;
   border-radius: 8px;

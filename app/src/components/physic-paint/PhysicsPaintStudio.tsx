@@ -8497,7 +8497,7 @@ export function PhysicsPaintStudio() {
     }
     void aquarelleAppearanceCommitRef.current?.(ids, { color });
   }, []);
-  const rightPanel = rightPanelPropsMemo.resolve([settings.color, settings.background, settings.grainStrength, settings.grainScale, settings.paperEmboss, onion, isPlaying, staticControlsLocked, rotoLegacyInterpolationSettings, setOnion, updatePanelMotion, rotoScriptLibrary, rotoPlayScript, rotoScript, playButtonRef, selectedLoopClip, selectedKeyRailInspector, effectiveLinkedGroupIndex, linkedRotoGroups.length, handlePreviousLinkedGroup, handleNextLinkedGroup, handleGoToLinkedGroup, handleOpenRotoLoopEdit, handleCloseRotoLoopClip, handleOpenRotoKeyRailCycleEdit, handleCloseRotoKeyRail, handleScriptRowActivate, handleSelectedScriptLoadAndApply, setLastError, launchContext?.layerId, efxPaintVersion.value, setApplyMessage, selectedBackgroundClipId, backgroundClipSectionPortsRef, audioSectionPortsRef, rightPanelToolTab, handlePaperIdChange, handleBackgroundChange, handleGrainStrengthChange, handleGrainScaleChange, handlePaperEmbossChange, handleBrushSizeChange, handleRightPanelColorCommit, handleManualColorChanged, undo, redo, clearActiveSource, aquarelleSolidTuning.value, aquarelleStrokesRevision.value, projectCanvasWidth], () => {
+  const rightPanel = rightPanelPropsMemo.resolve([settings.color, settings.background, settings.grainStrength, settings.grainScale, settings.paperEmboss, onion, isPlaying, staticControlsLocked, rotoLegacyInterpolationSettings, setOnion, updatePanelMotion, rotoScriptLibrary, rotoPlayScript, rotoScript, playButtonRef, selectedLoopClip, selectedKeyRailInspector, effectiveLinkedGroupIndex, linkedRotoGroups.length, handlePreviousLinkedGroup, handleNextLinkedGroup, handleGoToLinkedGroup, handleOpenRotoLoopEdit, handleCloseRotoLoopClip, handleOpenRotoKeyRailCycleEdit, handleCloseRotoKeyRail, handleScriptRowActivate, handleSelectedScriptLoadAndApply, setLastError, launchContext?.layerId, efxPaintVersion.value, setApplyMessage, selectedBackgroundClipId, backgroundClipSectionPortsRef, audioSectionPortsRef, rightPanelToolTab, handlePaperIdChange, handleBackgroundChange, handleGrainStrengthChange, handleGrainScaleChange, handlePaperEmbossChange, handleBrushSizeChange, handleRightPanelColorCommit, handleManualColorChanged, undo, redo, clearActiveSource, aquarelleSolidTuning.value, aquarelleStrokesRevision.value, projectCanvasWidth, autoColorPhotoAvailable, photoRevealFollowOpacity], () => {
     // 47-03 TML-04: the Track section always shows the ACTIVE track — the
     // document's activeTrackId authority (not the launch track) — so a
     // row-header click re-resolves the memo through efxPaintVersion and the
@@ -8587,7 +8587,11 @@ export function PhysicsPaintStudio() {
       handleManualColorChanged(color);
       paintStore.setForeground(color);
     },
+    // 261230-7c0: the Color tab sub-tab variant's shared panel ports — the
+    // Auto color Photo source gate and the Photo opacity follow readout.
     onColorCommit: handleRightPanelColorCommit,
+    photoSourceAvailable: autoColorPhotoAvailable,
+    photoRevealFollowOpacity,
     onOnionChange: setOnion,
     onPlayWiggleChange: updatePanelMotion,
     // UI checklist row 6 Actions tab: Undo | Redo | Clear frame — required by

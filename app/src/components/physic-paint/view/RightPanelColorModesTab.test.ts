@@ -169,6 +169,10 @@ beforeEach(() => {
 
 describe('261230-7c0 RightPanelColorModesTab sub-tab row', () => {
   it('renders one icon-only Color modes tablist with four tabs in order and the color panel by default', () => {
+    // GREEN fixture fix (261230-7c0 deviation): the whole row is enabled here,
+    // so the Photo spray gate needs photo tips availability (the spray-gate
+    // case below pins the default-off state).
+    aquarellePhotoTipsAvailable.value = true;
     const onColorChange = vi.fn();
     const onColorCommit = vi.fn();
     const nodes = renderModesTab({ color: '#103c65', opacity: 0.4, onColorChange, onColorCommit });

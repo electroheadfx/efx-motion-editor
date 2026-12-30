@@ -49,7 +49,7 @@ import { PAINT_SIZE_MAX_PX, PAINT_SIZE_MIN_PX } from '../engine/aquarelleBrushSi
 import { commitAquarelleSelectionParam } from './aquarellePaintControls';
 import { WatercolorModuleSection } from './WatercolorModuleSection';
 import { SliderStepper } from '../../shared/SliderStepper';
-import { RightPanelColorTab } from './RightPanelColorTab';
+import { RightPanelColorModesTab } from './RightPanelColorModesTab';
 import { RightPanelBrushTab } from './RightPanelBrushTab';
 import { RightPanelPaperTab } from './RightPanelPaperTab';
 import { RightPanelLightTab } from './RightPanelLightTab';
@@ -335,12 +335,14 @@ function detachedTabContent(
   if (detached.group === 'top') {
     if (detached.tab === 'color') {
       return (
-        <RightPanelColorTab
+        <RightPanelColorModesTab
           color={panel.color}
           opacity={aquarelleParams.value.load}
           disabled={panel.engineControlsDisabled}
           onColorChange={panel.onColorChange}
           onColorCommit={panel.onColorCommit}
+          photoSourceAvailable={panel.photoSourceAvailable}
+          photoRevealFollowOpacity={panel.photoRevealFollowOpacity}
         />
       );
     }
