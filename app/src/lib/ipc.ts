@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import { base64ToBytes, bytesToBase64 } from './webpBytes';
+import { base64ToBytes, bytesToBase64, toTransportPayload } from './webpBytes';
 import type { ProjectData, MceProject } from '../types/project';
 import type { ImageInfo, ImportResult } from '../types/image';
 import type { PersistedRotoScriptAnyV1, PersistedRotoScriptV1 } from '../components/physic-paint/roto/physicsPaintRotoScriptSchema';
@@ -220,7 +220,20 @@ export async function scriptLibraryPrepareActionTransaction(
   authority: string,
   request: PhysicPaintActionTransactionPrepareRequest,
 ): Promise<PhysicPaintActionTransactionResult> {
-  const result = await invokeClosedActionTransaction('script_library_prepare_action_transaction', { authority, request });
+  // quick 261230-gft: invoke serializes its args as JSON, which turns the
+  // runtime document's real-key `bytes` (Uint8Array) into index objects
+  // (`{"0":82,...}`). Rust `canonical_records` reads `payload.bytes` as the
+  // canonical base64 string form (`validate_prepare_request` ->
+  // `canonical_physical_hash`), so the request crosses the wire through
+  // `toTransportPayload` (the same hop as `open_physics_paint_window` in
+  // physicPaintBridge.ts). This one site covers both the referenced-deletion
+  // prepare (`prepareReferencedActionDeletion`) and the undo/redo replay
+  // prepare (`createReferencedActionHistoryReplayOrchestrator`). Identity
+  // correlation below keeps reading the ORIGINAL untransformed request.
+  const result = await invokeClosedActionTransaction('script_library_prepare_action_transaction', {
+    authority,
+    request: toTransportPayload(request),
+  });
   if (result.state !== 'prepared' && result.state !== 'failed') {
     return actionTransactionFailure('malformed-response', 'Prepare command returned an invalid transaction state');
   }

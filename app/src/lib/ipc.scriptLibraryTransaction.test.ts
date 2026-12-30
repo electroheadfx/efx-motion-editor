@@ -8,6 +8,8 @@ import type {
   PhysicPaintActionTransactionAcknowledgeRequest,
   PhysicPaintActionTransactionPrepareRequest,
 } from '../types/physicPaint';
+import { testWebpBytes } from '../testUtils/testWebpBytes';
+import { bytesToBase64 } from './webpBytes';
 
 const invoke = vi.hoisted(() => vi.fn());
 
@@ -131,6 +133,50 @@ describe('script-library Action transaction IPC', () => {
       authority,
       request,
     });
+  });
+
+  it('transports the physical document bytes as base64 for the prepare command while correlating the original request', async () => {
+    const bytes = testWebpBytes('gft');
+    const base = prepareRequest();
+    const interpolation = { enabled: false, mode: 'duplicate' as const };
+    const loopClips: never[] = [];
+    const realKeyRecords = [{
+      kind: 'real-key' as const,
+      keyId: 'k1',
+      appFrame: 0,
+      payload: { frameIndex: 0, appFrame: 0, bytes, width: 2, height: 2 },
+    }];
+    const physicalDocument = {
+      ...base.target.physicalDocument,
+      realKeyRecords,
+      interpolation,
+      loopClips,
+      revision: buildPhysicPaintRotoPhysicalRevision(realKeyRecords, interpolation, loopClips),
+    };
+    const request: PhysicPaintActionTransactionPrepareRequest = {
+      ...base,
+      target: {
+        ...base.target,
+        physicalRevision: physicalDocument.revision,
+        physicalHash: buildPhysicPaintRotoProjectEquality(physicalDocument),
+        physicalDocument,
+      },
+    };
+    invoke.mockResolvedValueOnce({ schemaVersion: 1, state: 'prepared', ...request });
+
+    await expect(scriptLibraryPrepareActionTransaction(authority, request)).resolves.toEqual({
+      schemaVersion: 1,
+      state: 'prepared',
+      ...request,
+    });
+
+    const invoked = invoke.mock.calls[0][1] as {
+      authority: string;
+      request: { target: { physicalDocument: { realKeyRecords: Array<{ payload: { bytes: unknown } }> } } };
+    };
+    expect(invoked.authority).toBe(authority);
+    expect(invoked.request.target.physicalDocument.realKeyRecords[0].payload.bytes).toBe(bytesToBase64(bytes));
+    expect(request.target.physicalDocument.realKeyRecords[0].payload.bytes).toBeInstanceOf(Uint8Array);
   });
 
   it('discovers no journal or one exact recoverable durable record without a token guess', async () => {
