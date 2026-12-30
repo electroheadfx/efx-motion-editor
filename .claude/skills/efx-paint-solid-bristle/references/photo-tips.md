@@ -30,6 +30,24 @@ colour mode was rejected by the artist's live UAT; see the Dab brush section):
 - `aquarelleColorMode(): 'photo' | 'spray' | 'auto' | 'normal'` — precedence
   **reveal > spray > auto** (`photo` wins when reveal is ON, then `spray`,
   then `auto`, else `normal`). The Dab brush is NOT a colour mode.
+- **Paint-tab dab group lock** (quick 261230-rcz): the "Dab brush" group in
+  `view/AquarelleGlobalsPanel.tsx` is native-disabled while the colour mode
+  is Photo spray or Photo reveal — the spray drives the dab itself (its tips
+  are photo-coloured) and the photo print does not use it; the three seams'
+  dab gate stays normal|auto only (below, unchanged). The panel reads the
+  three mode signals with narrow reads (`aquarellePhotoRevealEnabled.value`,
+  `aquarellePhotoSprayEnabled.value`, `aquarelleAutoColorEnabled.value`) and
+  derives the mode through the ONE pure precedence
+  `aquarelleColorModeFrom(reveal, spray, auto)` (reveal -> `'photo'`; else
+  spray -> `'spray'`; else auto -> `'auto'`; else `'normal'`) —
+  `aquarelleColorMode()` delegates to it with `.peek()` reads, so never call
+  `aquarelleColorMode()` in the render body (it would not subscribe). The
+  switch and the five sliders carry `disabled` plus a row-wrapper `title`
+  (no standing warning line): `Photo spray — the spray uses the dab with
+  photo colour` / `Photo reveal — the photo print does not use the dab`. The
+  lock is display-only: the toggle and the five `aquarellePhotoTips` values
+  are never written — leaving the mode re-enables the group with its
+  remembered state.
 - Exclusivity: Auto-color ON clears reveal and spray (before the
   compare-then-write early return); entering reveal clears spray (never writes
   stored Auto-color state); entering spray clears reveal and turns Auto-color
@@ -71,6 +89,17 @@ colour mode was rejected by the artist's live UAT; see the Dab brush section):
   Without a photo the Photo spray bag, the live brush binding, the snapshot
   gate and the press seam all drop to the neutral single-tip path — no silent
   single-colour tips. The Dab brush NEVER consults it (no photo requirement).
+  - **Auto-color Photo source availability mirrors it** (quick 261230-rcz):
+    `autoColorPhotoSourceAvailable(frame, layerId, projectWidth)` in
+    `view/aquarellePhotoSource.ts` — `listPhotoObjectRows(frame).length > 0
+    || (layerId !== undefined && resolvePhotoReferencePlacementAt(layerId,
+    frame, projectWidth) !== null)`, fail-closed — is the ONE law shared by
+    the render-body `autoColorPhotoAvailable` (-> `photoSourceAvailable` ->
+    the AutoColorPanel Photo button) and the two Auto-color sampling seams
+    via `effectiveAutoColorSource(requested, photoAvailable)` (`'photo'`
+    downgrades to `'canvas'` only when no photo source exists). The sampler
+    (`createPhotoPickSampler(..., { includeHiddenReference: true })`) is
+    unchanged; a reference-only key now enables the Photo source.
 
 ## The bag (payload)
 
@@ -377,13 +406,19 @@ palette colour.
   no photo requirement (the panel never reads `aquarellePhotoTipsAvailable`).
   It holds `<RuleSectionHeader text="Dab brush" />`, one `GlobalSwitch`
   (`label="Dab brush"`, `testId="aquarelle-dab-brush-toggle"`, role="switch",
-  `aria-checked`), then five `GlobalSlider` rows bound to the shared
-  `aquarellePhotoTips` state: Dabs 2..8 (`PHOTO_TIPS_COUNT_MIN` ..
-  `PHOTO_TIPS_COUNT_MAX`, default 5), Spread 0..100 % (default 50 %), Size
-  jitter (default 40 %), Rotation jitter (default 100 %), Opacity jitter
-  (default 100 %); the four jitters display `Math.round(field * 100)` and
-  write `value / 100`; all five are disabled while the toggle is OFF
-  (`disabled={!dabBrushOn}`), onChange only (write `setAquarellePhotoTips`).
+  `aria-checked`, `disabled={dabModeLocked}`, `title={dabModeLockedTitle}`),
+  then five `GlobalSlider` rows bound to the shared `aquarellePhotoTips`
+  state: Dabs 2..8 (`PHOTO_TIPS_COUNT_MIN` .. `PHOTO_TIPS_COUNT_MAX`,
+  default 5), Spread 0..100 % (default 50 %), Size jitter (default 40 %),
+  Rotation jitter (default 100 %), Opacity jitter (default 100 %); the four
+  jitters display `Math.round(field * 100)` and write `value / 100`; all
+  five are disabled while the toggle is OFF or the colour mode locks the
+  group (`disabled={!dabBrushOn || dabModeLocked}`), carry
+  `title={dabModeLockedTitle}`, onChange only (write
+  `setAquarellePhotoTips`). `GlobalSlider` and `GlobalSwitch` gained an
+  optional `title?: string` applied to the row wrapper div (`SliderStepper`
+  has no `title` prop); the lock and its exact titles are in the colour-modes
+  section (quick 261230-rcz).
   Hidden on the default context (Medium tool + null tip →
   `isDabBrushResponseId('', 'brush') === false`). The former fifth colour-mode
   surfaces are gone: no `'dab'` accordion / sub-tab / FG cue / right-panel

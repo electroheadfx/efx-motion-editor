@@ -1,6 +1,6 @@
 ---
 name: efx-paint-auto-color
-description: EFX Studio Auto-color — press-time colour sampling for the brush (palette toggle, 2/4/16 px grid, Canvas vs Photo sample source, persisted prefs), the photo colour-reference law (a PAINTED photo placement: where the sheet has no pigment the placement's graded SOURCE pixel answers — createPlacementPickSampler — for the picker and the Auto-color canvas source, paint on top still wins; the Auto-color Photo source reads the colour-reference placement source where the placement has a pixel; the document Photo Reference sampler createPhotoPickSampler, photoPixelAt, source-image pixels × the track colour grade, transparent photo pixel = no photo pixel), the per-key photo designation chain (aquarellePhotoDesignation map, DOCUMENT_PHOTO_DESIGNATION sentinel 0, first placement default), continuous re-sample (coalesced pointer events, per-sample live pigment, colour merge lerp, colorStops), and the pick/pipette seam. Keywords: auto-color, auto color, autocolor, sample color at press, grid sample, 2 4 16 px, sampleAquarelleStackColorGrid, aquarelleAutoColorEnabled, aquarelleAutoColorGridPx, aquarelleAutoColorSource, canvas source, photo source, painted placement composite, painted image colour, createPhotoPickSampler, createPlacementPickSampler, placementSampler, placementFromPhotoEvent, photoPicker, photoSampler, designated photo, colour reference, getColourReferencePhotoEvent, colour grade, hue, saturation, contrast, exposure, aquarellePhotoPick, aquarellePhotoDesignation, pick, pipette, eyedropper, live pigment, continuous re-sample, re-sample, autoColorResamplePx, autoColorResampleDue, coalesced events, getCoalescedEvents, onSamplePigment, setAquarelleLiveSampleColor, per-sample pigment, pigFrom, pigTo, ramp, colour merge, blend, lerpAutoColorHex, colorStops, pushAquarelleColorStop, registerAquarelleColorStopSink, pendingSampleCount, resolveStrokeColorFeed, uPigmentStep, bristleCarrierCoeffs, bristle carrier step, pigment step, photo reveal mode, aquarellePhotoRevealEnabled, cycleAquarelleColorMode, aquarelleColorMode, colour mode cycle, mode exclusivity, hold to show photo, aquarellePhotoPeekHeld, ForegroundBackgroundSwatch, ImagePlus, SprayCan, Image, 288 px menu, photoPrint, resolvePhotoReferencePlacementAt, photoBaseReference, printPress, PRINT_PRESS_FULL, uEdgePress, accordion, accordions, aria-expanded, data-open, data-accordion, Color accordion, Auto color accordion, Photo reveal accordion, Photo spray accordion, collapsed meta, FG thumb trigger, foreground thumb, data-auto-color-trigger, aria-haspopup, one background, menu wrapper, PhysicsPaintAutoColorMenu, PhysicsPaintAutoColorPanels, activateAutoColorMode, autoColorSprayDisabled, AUTO_COLOR_SUB_TAB_LABELS, RightPanelColorModesTab, Color modes tablist, sidebar Color sub-tabs, data-color-mode, top-pane label follows, MiniColorPickerBody, photoRevealOpacity, normalizeAutoColorPhotoRevealOpacity, aquarellePhotoRevealOpacity, setAquarellePhotoRevealOpacity, Photo opacity, photoRevealFollowOpacity, photoRevealFollowOpacityPercent, Default reset, photo tips, Photo tips, photo spray, Photo spray, photoTips, tipColors, rotationJitter, opacityJitter, tip colour source, four-accordion dropdown, four colour modes, Photo spray accordion, Dab brush, dab brush, dab brush toggle, aquarelle-param-group-dabBrush, aquarelle-dab-brush-toggle, AquarelleGlobalsPanel, aquarelleDabBrushEnabled, setAquarelleDabBrushEnabled, isDabBrushResponseId, isWatercolorResponseId, WATERCOLOR_RESPONSE_IDS, photoSprayArmed, setPhotoSprayArmed, dab record gate, dab per response, per-response dab memory, response session memory, AquarelleResponseMemoryEntry, AQUARELLE_PHOTO_TIPS_DEFAULTS, resetAquarelleDabBrushDefaults, first visit dab defaults, Paint-tab Reset dab defaults, scripts keep the dab, photoTips fresh copy. Load before touching auto-color sampling, the photo colour reference, the pick sampler, continuous re-sample, colorStops, Photo spray, or the independent Dab brush toggle.
+description: EFX Studio Auto-color — press-time colour sampling for the brush (palette toggle, 2/4/16 px grid, Canvas vs Photo sample source, persisted prefs), the photo colour-reference law (a PAINTED photo placement: where the sheet has no pigment the placement's graded SOURCE pixel answers — createPlacementPickSampler — for the picker and the Auto-color canvas source, paint on top still wins; the Auto-color Photo source reads the colour-reference placement source where the placement has a pixel; the document Photo Reference sampler createPhotoPickSampler, photoPixelAt, source-image pixels × the track colour grade, transparent photo pixel = no photo pixel), the per-key photo designation chain (aquarellePhotoDesignation map, DOCUMENT_PHOTO_DESIGNATION sentinel 0, first placement default), continuous re-sample (coalesced pointer events, per-sample live pigment, colour merge lerp, colorStops), and the pick/pipette seam. Keywords: auto-color, auto color, autocolor, sample color at press, grid sample, 2 4 16 px, sampleAquarelleStackColorGrid, aquarelleAutoColorEnabled, aquarelleAutoColorGridPx, aquarelleAutoColorSource, canvas source, photo source, painted placement composite, painted image colour, createPhotoPickSampler, createPlacementPickSampler, placementSampler, placementFromPhotoEvent, photoPicker, photoSampler, designated photo, colour reference, getColourReferencePhotoEvent, colour grade, hue, saturation, contrast, exposure, aquarellePhotoPick, aquarellePhotoDesignation, pick, pipette, eyedropper, live pigment, continuous re-sample, re-sample, autoColorResamplePx, autoColorResampleDue, coalesced events, getCoalescedEvents, onSamplePigment, setAquarelleLiveSampleColor, per-sample pigment, pigFrom, pigTo, ramp, colour merge, blend, lerpAutoColorHex, colorStops, pushAquarelleColorStop, registerAquarelleColorStopSink, pendingSampleCount, resolveStrokeColorFeed, uPigmentStep, bristleCarrierCoeffs, bristle carrier step, pigment step, photo reveal mode, aquarellePhotoRevealEnabled, cycleAquarelleColorMode, aquarelleColorMode, colour mode cycle, mode exclusivity, hold to show photo, aquarellePhotoPeekHeld, ForegroundBackgroundSwatch, ImagePlus, SprayCan, Image, 288 px menu, photoPrint, resolvePhotoReferencePlacementAt, photoBaseReference, printPress, PRINT_PRESS_FULL, uEdgePress, accordion, accordions, aria-expanded, data-open, data-accordion, Color accordion, Auto color accordion, Photo reveal accordion, Photo spray accordion, collapsed meta, FG thumb trigger, foreground thumb, data-auto-color-trigger, aria-haspopup, one background, menu wrapper, PhysicsPaintAutoColorMenu, PhysicsPaintAutoColorPanels, activateAutoColorMode, autoColorSprayDisabled, AUTO_COLOR_SUB_TAB_LABELS, RightPanelColorModesTab, Color modes tablist, sidebar Color sub-tabs, data-color-mode, top-pane label follows, MiniColorPickerBody, photoRevealOpacity, normalizeAutoColorPhotoRevealOpacity, aquarellePhotoRevealOpacity, setAquarellePhotoRevealOpacity, Photo opacity, photoRevealFollowOpacity, photoRevealFollowOpacityPercent, Default reset, photo tips, Photo tips, photo spray, Photo spray, photoTips, tipColors, rotationJitter, opacityJitter, tip colour source, four-accordion dropdown, four colour modes, Photo spray accordion, Dab brush, dab brush, dab brush toggle, aquarelle-param-group-dabBrush, aquarelle-dab-brush-toggle, AquarelleGlobalsPanel, aquarelleDabBrushEnabled, setAquarelleDabBrushEnabled, isDabBrushResponseId, isWatercolorResponseId, WATERCOLOR_RESPONSE_IDS, photoSprayArmed, setPhotoSprayArmed, dab record gate, dab per response, per-response dab memory, response session memory, AquarelleResponseMemoryEntry, AQUARELLE_PHOTO_TIPS_DEFAULTS, resetAquarelleDabBrushDefaults, first visit dab defaults, Paint-tab Reset dab defaults, scripts keep the dab, photoTips fresh copy, autoColorPhotoSourceAvailable, effectiveAutoColorSource, Photo source availability mirrors Photo spray (painted placement OR frame-resolved Photo Reference), reference-only Auto-color Photo source, aquarelleColorModeFrom, dab group locked in Photo spray / Photo reveal. Load before touching auto-color sampling, the photo colour reference, the pick sampler, continuous re-sample, colorStops, Photo spray, or the independent Dab brush toggle.
 ---
 
 # EFX Studio — Auto-color and the photo colour reference
@@ -61,6 +61,24 @@ and paints the whole stroke in it. Continuous re-sample is opt-in (quick
     transparent pixel (alpha < `PICK_MIN_ALPHA`) → null. The Background clip
     has no grade. The explicit "Document photo" row (designation 0) keeps
     this document chain — `getColourReferencePhotoEvent` returns null.
+  - **Availability mirrors Photo spray** (quick 261230-rcz): ONE helper
+    `autoColorPhotoSourceAvailable(frame, layerId, projectWidth)`
+    (`view/aquarellePhotoSource.ts`) — a painted photo placement
+    (`listPhotoObjectRows(frame).length > 0`) OR a frame-resolved document
+    Photo Reference (`resolvePhotoReferencePlacementAt(layerId, frame,
+    projectWidth) !== null`), fail-closed — is shared by the render-body
+    `autoColorPhotoAvailable` (fed to `photoSourceAvailable` → the
+    AutoColorPanel Photo button) and the two Auto-color sampling seams (the
+    press and pointermove handlers) via
+    `effectiveAutoColorSource(requested, photoAvailable)`, which downgrades
+    a requested `'photo'` source to `'canvas'` only when no photo source
+    exists. A reference-only key (no painted placement, the document Photo
+    Reference resolving at the frame) now enables the Photo source. The
+    sampler (`createPhotoPickSampler(..., { includeHiddenReference: true })`)
+    and the memo dep arrays are unchanged — the render body voids
+    `efxPaintVersion.value` + `aquarelleStrokesRevision.value` and
+    `autoColorPhotoAvailable` was already a dep of both memos; the Photo
+    spray gate (`photoTipsPhotoAvailable`) is untouched.
 - **The colour-reference chain** (`getColourReferencePhotoEvent(playFrame)`,
   `view/aquarellePhotoDesignation.ts`):
   1. an explicit per-key designation (`aquarellePhotoDesignation`:
@@ -324,7 +342,11 @@ every tip keeps the stroke's base pigment.
   'Sample size' / 'Sample source' over the `physics-paint-auto-color-segmented-track`
   equal segments (active #365ed6; a segmented option click keeps the menu
   open), plus the Re-sample stepper (disabled only by the component
-  `disabled` / source unavailable); Photo reveal — the Photo opacity row +
+  `disabled` / source unavailable); the Photo segment is native-disabled
+  with title `No photo script on this key` only when `photoSourceAvailable`
+  is false — true for a painted placement OR a frame-resolved document Photo
+  Reference (quick 261230-rcz: a reference-only key enables the Photo
+  source); Photo reveal — the Photo opacity row +
   full-width Default reset; Photo spray — the 261229-fu7 spray sliders (dabs,
   spread, size / rotation / opacity jitter) AND — orb 2 (2026-12-29) — the
   SAME shared Photo opacity row + Default reset (Cmd + drag on the spray
@@ -401,6 +423,14 @@ every tip keeps the stroke's base pigment.
   `PhotoRevealPanel`, `PhotoSprayPanel`, `activateAutoColorMode`,
   `autoColorSprayDisabled`, `AUTO_COLOR_SUB_TAB_LABELS`) — one panel
   implementation mounted in the menu and the sidebar.
+- **Paint-tab dab group lock (quick 261230-rcz)** — the Paint tab's "Dab
+  brush" group (`view/AquarelleGlobalsPanel.tsx`) is native-disabled in Photo
+  spray / Photo reveal (toggle + five sliders, row-wrapper titles, the dab
+  state untouched; the precedence is the ONE
+  `aquarelleColorModeFrom(reveal, spray, auto)` and the panel subscribes to
+  the three mode signals with narrow reads). The law and the exact titles
+  live in `Skill("efx-paint-solid-bristle")` `references/photo-tips.md`
+  (colour-modes + Dab brush sections).
 - **Photo opacity row + Default reset (quick 261228-qv5)** — the Photo reveal
   accordion hosts a `SliderStepper` (with `studioBar`) label "Photo opacity",
   ariaLabel "Photo reveal opacity override", min 0, max 100, step 1,
