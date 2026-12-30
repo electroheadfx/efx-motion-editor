@@ -126,6 +126,10 @@ vi.mock('lucide-preact', () => {
     ChevronDown: Icon,
     ChevronRight: Icon,
     Search: Icon,
+    // 261230-7c0: the Color tab sub-tab row (RightPanelColorModesTab) glyphs.
+    Image: Icon,
+    ImagePlus: Icon,
+    SprayCan: Icon,
   };
 });
 

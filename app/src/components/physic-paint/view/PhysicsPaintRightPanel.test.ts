@@ -30,6 +30,11 @@ import {
   setScriptStrokeSelection,
 } from './scriptStrokeEdition';
 import type { ScriptStrokeAppearancePatch } from './strokeSettingsModel';
+import {
+  setAquarelleAutoColorEnabled,
+  setAquarellePhotoRevealEnabled,
+  setAquarellePhotoSprayEnabled,
+} from './aquarelleAutoColor';
 
 type AnyVNode = VNode<Record<string, any>>;
 
@@ -162,6 +167,10 @@ vi.mock('lucide-preact', () => {
     ChevronDown: Icon,
     ChevronRight: Icon,
     Search: Icon,
+    // 261230-7c0: the Color tab sub-tab row (RightPanelColorModesTab) glyphs.
+    Image: Icon,
+    ImagePlus: Icon,
+    SprayCan: Icon,
   };
 });
 // The Background Clip section is signals-driven (useSignal only); the harness
@@ -1222,6 +1231,40 @@ describe('Physics Paint Memory gauge (quick-261023-ors)', () => {
     tree = renderMemoryTab(section);
     expect(section.ports.clearRail).toHaveBeenCalledTimes(1);
     expect(textContent(tree)).not.toContain('Clear every script on the active rail');
+  });
+});
+
+// 261230-7c0: the top-pane Color tab label follows the active colour mode
+// (the same aquarelleAccordionIdForColorMode(aquarelleColorMode()) source as
+// the Auto-color menu accordions and the sidebar sub-tabs).
+describe('261230-7c0 — the Color top-pane label follows the colour mode', () => {
+  afterEach(() => {
+    setAquarelleAutoColorEnabled(false);
+    setAquarellePhotoRevealEnabled(false);
+    setAquarellePhotoSprayEnabled(false);
+    activeModule.value = 'watercolor';
+  });
+
+  it('reads Color by default and follows Auto color / Photo reveal / Photo spray', () => {
+    activeModule.value = 'watercolor';
+    setAquarelleAutoColorEnabled(false);
+    setAquarellePhotoRevealEnabled(false);
+    setAquarellePhotoSprayEnabled(false);
+
+    let tree = renderPanel(baseProps());
+    expect(topPaneTabLabels(tree)).toEqual(['Color', 'Brush', 'Paper', 'Render']);
+
+    setAquarelleAutoColorEnabled(true);
+    tree = renderPanel(baseProps());
+    expect(topPaneTabLabels(tree)).toEqual(['Auto color', 'Brush', 'Paper', 'Render']);
+
+    setAquarellePhotoRevealEnabled(true);
+    tree = renderPanel(baseProps());
+    expect(topPaneTabLabels(tree)).toEqual(['Photo reveal', 'Brush', 'Paper', 'Render']);
+
+    setAquarellePhotoSprayEnabled(true);
+    tree = renderPanel(baseProps());
+    expect(topPaneTabLabels(tree)).toEqual(['Photo spray', 'Brush', 'Paper', 'Render']);
   });
 });
 

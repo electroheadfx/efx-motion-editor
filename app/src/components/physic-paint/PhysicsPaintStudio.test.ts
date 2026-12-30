@@ -2563,6 +2563,22 @@ describe('quick 261228-qv5 photoRevealFollowOpacity thread (Studio)', () => {
     expect(studioView).not.toContain('autoColorPhotoAvailable, photoRevealFollowOpacity,');
     expect(studioView).not.toContain('photoSourceAvailable={autoColorPhotoAvailable}');
   });
+
+  it('261230-7c0: threads photoSourceAvailable and photoRevealFollowOpacity into the right-panel bundle and deps', () => {
+    const start = studio.indexOf('const rightPanel = rightPanelPropsMemo.resolve(');
+    expect(start).toBeGreaterThan(-1);
+    const end = studio.indexOf('const viewModel = usePhysicsPaintStudioViewModel', start);
+    expect(end).toBeGreaterThan(start);
+    const panelSlice = studio.slice(start, end);
+    const depsLine = panelSlice.split('\n')[0] ?? '';
+    expect(depsLine).toContain('autoColorPhotoAvailable');
+    expect(depsLine).toContain('photoRevealFollowOpacity');
+    const commitAt = panelSlice.indexOf('onColorCommit: handleRightPanelColorCommit,');
+    expect(commitAt).toBeGreaterThan(-1);
+    const propSlice = panelSlice.slice(commitAt, commitAt + 200);
+    expect(propSlice).toContain('photoSourceAvailable: autoColorPhotoAvailable,');
+    expect(propSlice).toContain('photoRevealFollowOpacity,');
+  });
 });
 
 describe('261229-srh onManualColorChange thread (Studio)', () => {
