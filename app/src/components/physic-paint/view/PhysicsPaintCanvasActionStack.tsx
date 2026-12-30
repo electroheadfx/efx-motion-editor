@@ -1,7 +1,6 @@
 import type { ReadonlySignal } from '@preact/signals';
 import { AudioWaveform, Camera } from 'lucide-preact';
 import type { PaintHistoryAvailability } from '../types/paintCore';
-import { PhysicsPaintAutoColorButton } from './PhysicsPaintAutoColorButton';
 import {
   PhysicsPaintHistoryGroup,
   TopBarDryButton,
@@ -16,14 +15,16 @@ import {
  * `.physics-paint-canvas-action-stack`).
  *
  * quick 261218-qrc: the stack also seats the Photo reference button (camera,
- * third child — after the history group) and the Auto-color mini dropdown
- * (before Dry), so the canvas owns every editing action. The camera button
- * replaced the retired track-strip camera; the Auto-color controls left the
- * right-sidebar Color tab.
+ * third child — after the history group), so the canvas owns every editing
+ * action. The camera button replaced the retired track-strip camera.
  *
  * quick 261218-vgz UAT round 6: the Document sound button (AudioWaveform,
  * fourth child — right under Photo reference) replaced the timeline strip's
  * launcher; it toggles the Document sound modal.
+ *
+ * 261230-7c0: the Auto-color trigger left the stack for the tools-rail FG
+ * swatch — the stack's five children are Re-render, the Undo/Redo pair,
+ * Photo reference, Document sound and Flash-dry.
  *
  * The quartet used to lead the top-bar settings cluster; the canvas owns its
  * chrome now. Every leaf is the shipped one — testids, aria-labels, titles and
@@ -60,15 +61,6 @@ export interface PhysicsPaintCanvasActionStackProps {
   /** The Document sound modal is open — orange icon, click closes it (toggle). */
   soundOpen?: boolean;
   onOpenSound?: () => void;
-  /** quick 261218-vgz UAT round 7: false when the current key carries no photo
-   *  script — the Auto-color menu greys its Photo source to Canvas default. */
-  photoSourceAvailable?: boolean;
-  /** quick 261228-qv5 — the compositing opacity percent shown by the Auto-color
-   *  Photo opacity row while following, resolved by the Studio. */
-  photoRevealFollowOpacity?: number | null;
-  /** 261229-srh — the Auto-color Color accordion's manual-colour seam: live
-   *  picks route through the Studio wrapper (deactivate Auto-color + set color). */
-  onManualColorChange?: (color: string) => void;
 }
 
 export function PhysicsPaintCanvasActionStack({
@@ -85,9 +77,6 @@ export function PhysicsPaintCanvasActionStack({
   hasSound,
   soundOpen,
   onOpenSound,
-  photoSourceAvailable,
-  photoRevealFollowOpacity,
-  onManualColorChange,
 }: PhysicsPaintCanvasActionStackProps) {
   const busyNow = busy?.value === true;
   const gated = disabled || busyNow;
@@ -132,7 +121,6 @@ export function PhysicsPaintCanvasActionStack({
       >
         <AudioWaveform size={16} aria-hidden="true" />
       </button>
-      <PhysicsPaintAutoColorButton disabled={gated} photoSourceAvailable={photoSourceAvailable} photoRevealFollowOpacity={photoRevealFollowOpacity} onManualColorChange={onManualColorChange} />
       <TopBarDryButton disabled={gated} />
     </div>
   );

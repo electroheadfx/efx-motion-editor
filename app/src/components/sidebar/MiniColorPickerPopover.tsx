@@ -19,7 +19,7 @@
 //
 //  261229-srh: the picker surface (HSV box + hue strip) is shared
 //  as `MiniColorPickerBody` — the popover and the Auto-color Color
-//  accordion (PhysicsPaintAutoColorButton) both render it. The
+//  accordion (PhysicsPaintAutoColorMenu) both render it. The
 //  accordion passes no onBoxRelease; the popover passes onClose.
 // ============================================================
 

@@ -1,9 +1,9 @@
 // ============================================================
 //  Quick 261217-lze — Auto-color state.
 //
-//  The toggle + grid size + sample source shared by the canvas-toolbar
-//  dropdown (`PhysicsPaintAutoColorButton`, in the canvas action stack) and
-//  the Studio press handler. Runtime state is module-level signals
+//  The toggle + grid size + sample source shared by the Auto-color menu
+//  dropdown (`PhysicsPaintAutoColorMenu`, opened from the tools-rail FG
+//  swatch) and the Studio press handler. Runtime state is module-level signals
 //  (efx-preact-reactivity rule 2); persistence lives in
 //  `lib/paintPreferences.ts` (`autoColorEnabled` / `autoColorGridPx` /
 //  `autoColorSource`). Every setter is compare-then-write (rule 3).

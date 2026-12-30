@@ -8191,6 +8191,25 @@ export function PhysicsPaintStudio() {
     selectedLoopClipId,
     selectedRotoKeyRail,
   ]);
+  // 261230-7c0: the tools-rail FG swatch owns the Auto-color menu trigger, so
+  // the photo-source flag and the follow-opacity percent hoist above the tool
+  // rail bundle (they no longer ride the Studio view).
+  // quick 261218-vgz UAT round 7: the Auto-color Photo source needs a photo
+  // script on the current key — without one the menu greys Photo out and
+  // Canvas reads as the default.
+  const autoColorPhotoAvailable = listPhotoObjectRows(currentFrame).length > 0;
+  // quick 261228-qv5: the compositing opacity percent shown by the Auto-color
+  // Photo opacity row while following — the resolved reference placement
+  // first, else the last recorded placement, else null. The two void reads
+  // register the subscriptions (reference edits + recorded photo placements).
+  const photoRevealFollowOpacity = (() => {
+    void efxPaintVersion.value;
+    void aquarelleStrokesRevision.value;
+    return photoRevealFollowOpacityPercent(
+      launchContext ? resolvePhotoReferencePlacementAt(launchContext.layerId, currentFrame, projectCanvasWidth) : null,
+      getRecordedAquarellePhotoEvents(),
+    );
+  })();
   // 38-11: the tool rail props assemble behind the identity memo — the
   // single-line deps array below enumerates exactly the values the build
   // references (38.1 onion-projection idiom); it contains no frame-derived
@@ -8199,12 +8218,18 @@ export function PhysicsPaintStudio() {
   // identity (never .value-cached), so signal-driven updates keep flowing.
   // 261210-p1l: the hook's stable cursor-free Motion boundaries gate rides
   // the memo by identity; the rail leaf reads .value — this body never does.
-  const toolRail = toolRailPropsMemo.resolve([staticControlsLocked, clearActiveSource, watercolorMoveAvailable, rotoTimelineActions.motionBoundariesAvailable, handleManualColorChanged, handleToggleMotionBoundaries], () => ({
+  // 261230-7c0: the tools-rail swatch's Auto-color seams (manual-colour
+  // wrapper, photo-source flag, follow-opacity percent, operation-in-flight
+  // latch) ride this bundle too; the latch passes by identity.
+  const toolRail = toolRailPropsMemo.resolve([staticControlsLocked, clearActiveSource, watercolorMoveAvailable, rotoTimelineActions.motionBoundariesAvailable, handleManualColorChanged, autoColorPhotoAvailable, photoRevealFollowOpacity, operationInFlight, handleToggleMotionBoundaries], () => ({
     selectAvailable: watercolorMoveAvailable,
     motionBoundariesAvailable: rotoTimelineActions.motionBoundariesAvailable,
     disabled: staticControlsLocked,
     onClearFrame: clearActiveSource,
-    onActiveColorChanged: handleManualColorChanged,
+    onManualColorChange: handleManualColorChanged,
+    photoSourceAvailable: autoColorPhotoAvailable,
+    photoRevealFollowOpacity,
+    operationInFlight,
     onToggleMotionBoundaries: handleToggleMotionBoundaries,
   }));
   // 38-11: the right panel props assemble behind the identity memo — the
@@ -14145,25 +14170,6 @@ export function PhysicsPaintStudio() {
       open: audioModalTarget.value !== null,
       onOpenSound: toggleDocumentSoundModal,
     },
-    // quick 261218-vgz UAT round 7: the Auto-color Photo source needs a photo
-    // script on the current key — without one the menu greys Photo out and
-    // Canvas reads as the default.
-    autoColorPhotoAvailable: listPhotoObjectRows(currentFrame).length > 0,
-    // quick 261228-qv5: the compositing opacity percent shown by the Auto-color
-    // Photo opacity row while following — the resolved reference placement
-    // first, else the last recorded placement, else null. The two void reads
-    // register the subscriptions (reference edits + recorded photo placements).
-    photoRevealFollowOpacity: (() => {
-      void efxPaintVersion.value;
-      void aquarelleStrokesRevision.value;
-      return photoRevealFollowOpacityPercent(
-        launchContext ? resolvePhotoReferencePlacementAt(launchContext.layerId, currentFrame, projectCanvasWidth) : null,
-        getRecordedAquarellePhotoEvents(),
-      );
-    })(),
-    // 261229-srh: the Auto-color Color accordion's manual-colour seam — live
-    // picks route through the Studio wrapper (deactivate Auto-color + set color).
-    onManualColorChange: handleManualColorChanged,
     backgroundPicker: {
       open: backgroundPicker.open.value,
       images: backgroundPicker.images.value,

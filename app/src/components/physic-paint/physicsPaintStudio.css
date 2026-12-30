@@ -1637,74 +1637,17 @@ button.destructive {
   border-color: #fbbf24;
 }
 
-/* quick 261218-qrc: the Auto-color mini dropdown — anchored to its trigger
-   inside the right-edge stack, opening to the LEFT of the stack and
-   vertically centred on the trigger. Orange while Auto-color is ON. */
-.physics-paint-auto-color-anchor {
-  position: relative;
-  display: inline-flex;
-}
-
-.physics-paint-icon-button.physics-paint-auto-color-button.is-on {
-  color: #f59e0b;
-  border-color: #f59e0b;
-}
-
-.physics-paint-icon-button.physics-paint-auto-color-button.is-on:hover:not(:disabled) {
-  color: #fbbf24;
-  border-color: #fbbf24;
-}
-
-/* quick 261227-qi8: the photo-reveal mode cue on the Auto-color trigger
-   (sky) — placed after the .is-on rules so the reveal cue wins when both
-   classes are present (the auto-color pref stays ON while reveal is ON). */
-.physics-paint-icon-button.physics-paint-auto-color-button.is-photo-reveal {
-  color: #38bdf8;
-  border-color: #38bdf8;
-}
-
-.physics-paint-icon-button.physics-paint-auto-color-button.is-photo-reveal:hover:not(:disabled) {
-  color: #7dd3fc;
-  border-color: #7dd3fc;
-}
-
-/* 261229-m9x: the Photo spray mode cue on the Auto-color trigger (violet) —
-   placed after the is-photo-reveal rules (the reveal cue still wins the
-   trigger when both modes are armed). */
-.physics-paint-icon-button.physics-paint-auto-color-button.is-photo-spray {
-  color: #a78bfa;
-  border-color: #a78bfa;
-}
-
-.physics-paint-icon-button.physics-paint-auto-color-button.is-photo-spray:hover:not(:disabled) {
-  color: #c084fc;
-  border-color: #c084fc;
-}
-
+/* 261230-7c0: the Auto-color menu — anchored to the tools-rail FG swatch,
+   opening to the RIGHT of the rail and vertically centred on the trigger.
+   Positioning/width only: the `.physics-paint-auto-color-accordions` card is
+   the single visible surface. */
 .physics-paint-auto-color-menu {
   position: absolute;
-  right: calc(100% + 10px);
+  left: calc(100% + 10px);
   top: 50%;
   transform: translateY(-50%);
   z-index: 80;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
   width: 288px;
-  padding: 8px 10px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 12px;
-  background: rgba(24, 26, 30, 0.96);
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
-}
-
-/* 261218-qrc UAT fix: while the Auto-color dropdown is open the stack paints
-   above the floating dialogs (Photo Reference / Play Script 70, confirm
-   overlays 72) — the stack's stacking context (z-index 10 + transform) would
-   otherwise trap the menu's z-index 80 beneath them. Closed, the stack
-   returns to 10. */
-.physics-paint-canvas-action-stack:has(.physics-paint-auto-color-menu) {
-  z-index: 90;
 }
 
 .physics-paint-canvas-toast {

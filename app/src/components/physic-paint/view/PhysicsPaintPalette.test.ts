@@ -606,7 +606,7 @@ describe('native-approved Physics Paint palette behavior', () => {
 });
 
 // Quick 261218-qrc — the Auto-color controls left the Color tab for the
-// canvas action stack's mini dropdown (PhysicsPaintAutoColorButton).
+// tools-rail FG swatch's Auto-color menu (PhysicsPaintAutoColorMenu, 261230-7c0).
 describe('Color tab carries no auto-color surface (quick 261218-qrc)', () => {
   const colorTab = readFileSync(resolve(__dirname, './RightPanelColorTab.tsx'), 'utf8');
 

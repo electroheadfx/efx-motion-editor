@@ -86,7 +86,10 @@ export function WatercolorRail({
   selectAvailable,
   motionBoundariesAvailable,
   onClearFrame,
-  onActiveColorChanged,
+  onManualColorChange,
+  photoSourceAvailable = true,
+  photoRevealFollowOpacity = null,
+  operationInFlight,
   onToggleMotionBoundaries,
 }: {
   disabled: boolean;
@@ -95,7 +98,20 @@ export function WatercolorRail({
   /** 261210-p1l: the active rail's cursor-free motion gate; the leaf reads .value. */
   motionBoundariesAvailable: ReadonlySignal<boolean>;
   onClearFrame: () => void;
-  onActiveColorChanged?: (color: string) => void;
+  /** 261230-7c0 — the Color accordion manual-colour seam: every live pick
+   *  routes through the Studio wrapper (deactivate Auto-color + set color). */
+  onManualColorChange?: (color: string) => void;
+  /** quick 261218-vgz UAT round 7: false when the current key carries no photo
+   *  script (no photo placement) — the Photo source greys out and Canvas is
+   *  the default. */
+  photoSourceAvailable?: boolean;
+  /** quick 261228-qv5 — the compositing opacity percent shown by the Photo
+   *  opacity row while following, resolved by the Studio, null when nothing
+   *  resolves. */
+  photoRevealFollowOpacity?: number | null;
+  /** 261230-7c0 — operation-in-flight latch gating the swatch trigger
+   *  (disabled = railDisabled || operationInFlight?.value === true). */
+  operationInFlight?: ReadonlySignal<boolean>;
   /** 261107: deploy the motion lane + re-select the last animated property. */
   onToggleMotionBoundaries: () => void;
 }) {
@@ -125,6 +141,8 @@ export function WatercolorRail({
   // it is up (a narrow leaf subscription; the modal owns its own state).
   const memoryOpen = aquarelleMemoryModalOpen.value;
   const railDisabled = disabled;
+  // 261230-7c0: the swatch trigger also disables while an operation is in flight.
+  const swatchDisabled = railDisabled || operationInFlight?.value === true;
   const clearItem = PHYSICS_PAINT_TOOL_RAIL_ITEMS.find((item) => item.id === 'clear-frame')!;
   return (
     <nav class="physics-paint-tool-rail" aria-label="Water color tools">
@@ -249,7 +267,12 @@ export function WatercolorRail({
         <img src={clearItem.icon} alt="" aria-hidden="true" />
       </button>
       <div style={{ marginTop: '8px' }}>
-        <ForegroundBackgroundSwatch onActiveColorChanged={onActiveColorChanged} />
+        <ForegroundBackgroundSwatch
+          onManualColorChange={onManualColorChange}
+          photoSourceAvailable={photoSourceAvailable}
+          photoRevealFollowOpacity={photoRevealFollowOpacity}
+          disabled={swatchDisabled}
+        />
       </div>
       {/* 2026-12-07: the Memory sheet's ONE entry point — pinned to the bottom
           of the rail. Re-clicking toggles it closed (the artist's ruling);
@@ -287,8 +310,20 @@ export interface PhysicsPaintToolRailProps {
   motionBoundariesAvailable: ReadonlySignal<boolean>;
   disabled?: boolean;
   onClearFrame: () => void;
-  /** Fired after a swatch swap/promote with the new foreground hex so the engine color follows. */
-  onActiveColorChanged?: (color: string) => void;
+  /** 261230-7c0 — the Color accordion manual-colour seam: every live pick
+   *  routes through the Studio wrapper (deactivate Auto-color + set color). */
+  onManualColorChange?: (color: string) => void;
+  /** quick 261218-vgz UAT round 7: false when the current key carries no photo
+   *  script (no photo placement) — the Photo source greys out and Canvas is
+   *  the default. */
+  photoSourceAvailable?: boolean;
+  /** quick 261228-qv5 — the compositing opacity percent shown by the Photo
+   *  opacity row while following, resolved by the Studio, null when nothing
+   *  resolves. */
+  photoRevealFollowOpacity?: number | null;
+  /** 261230-7c0 — operation-in-flight latch gating the swatch trigger
+   *  (disabled = railDisabled || operationInFlight?.value === true). */
+  operationInFlight?: ReadonlySignal<boolean>;
   /** 261107: deploy the motion lane + re-select the last animated property. */
   onToggleMotionBoundaries: () => void;
 }
@@ -303,7 +338,10 @@ function PhysicsPaintToolRailImpl({
   motionBoundariesAvailable,
   disabled = false,
   onClearFrame,
-  onActiveColorChanged,
+  onManualColorChange,
+  photoSourceAvailable,
+  photoRevealFollowOpacity,
+  operationInFlight,
   onToggleMotionBoundaries,
 }: PhysicsPaintToolRailProps) {
   recordPhysicsPaintPerformanceCounter('render.toolRailImpl');
@@ -315,7 +353,10 @@ function PhysicsPaintToolRailImpl({
       selectAvailable={selectAvailable}
       motionBoundariesAvailable={motionBoundariesAvailable}
       onClearFrame={onClearFrame}
-      onActiveColorChanged={onActiveColorChanged}
+      onManualColorChange={onManualColorChange}
+      photoSourceAvailable={photoSourceAvailable}
+      photoRevealFollowOpacity={photoRevealFollowOpacity}
+      operationInFlight={operationInFlight}
       onToggleMotionBoundaries={onToggleMotionBoundaries}
     />
   );

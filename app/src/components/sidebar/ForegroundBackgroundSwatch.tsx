@@ -4,23 +4,25 @@ import {Image, ImagePlus, SprayCan} from 'lucide-preact';
 import {paintStore} from '../../stores/paintStore';
 import {
   aquarelleAutoColorEnabled,
+  aquarelleAutoColorMenuOpen,
   aquarelleAutoColorSource,
   aquarellePhotoRevealEnabled,
   aquarellePhotoSprayEnabled,
+  setAquarelleAutoColorMenuOpen,
 } from '../physic-paint/view/aquarelleAutoColor';
-import {MiniColorPickerPopover, type MiniColorPickerTarget} from './MiniColorPickerPopover';
+import {MiniColorPickerPopover} from './MiniColorPickerPopover';
+import {PhysicsPaintAutoColorMenu} from '../physic-paint/view/PhysicsPaintAutoColorMenu';
 
 /**
  * Photoshop-style foreground/background swatch (quick-261004-hwa).
  *
  * Two overlapping squares: back (background) offset down-right behind,
- * front (foreground) on top offset up-left. Front is the active picker target.
- * Session-only colors — no persistence, no second picker.
+ * front (foreground) on top offset up-left. Session-only colors — no
+ * persistence.
  *
- * 261210-fzs: clicking either square opens the mini color-picker callout
- * (MiniColorPickerPopover) anchored beside the swatch — a miniature of the
- * Color tab targeting that square. Picks apply LIVE; a box release selects
- * and closes. The background click no longer promotes to the foreground.
+ * 261210-fzs: clicking the background square opens the mini color-picker
+ * callout (MiniColorPickerPopover) anchored beside the swatch. Picks apply
+ * LIVE; a box release selects and closes.
  *
  * 261228-fmr + 261229-orb: the foreground square doubles as the colour-source
  * thumb. `data-color-source` carries `manual | canvas | photo | reveal | spray`
@@ -29,12 +31,34 @@ import {MiniColorPickerPopover, type MiniColorPickerTarget} from './MiniColorPic
  * FG colour and the shipped title; the icon states paint a `#1f2937` chip with
  * one Lucide glyph — `Image` (#f59e0b) for both Auto-color sources (canvas and
  * photo), `ImagePlus` (#38bdf8) for Photo reveal, `SprayCan` (#a78bfa) for
- * Photo spray — and a mode-naming title. The background square, its title and
- * the mini picker mount are unchanged.
+ * Photo spray — and a mode-naming title.
+ *
+ * 261230-7c0: the foreground square is the Auto-color menu trigger — it
+ * toggles `aquarelleAutoColorMenuOpen` (`data-auto-color-trigger`,
+ * `aria-haspopup="menu"`, `aria-expanded`) and never opens the mini picker;
+ * the host mounts `PhysicsPaintAutoColorMenu` beside the swatch. The
+ * background square, its title and the mini picker mount are unchanged.
  */
-export function ForegroundBackgroundSwatch({ onActiveColorChanged }: {
-  /** Called with the new foreground hex after a foreground picker move so the engine's brush color can follow. */
-  onActiveColorChanged?: (color: string) => void;
+export function ForegroundBackgroundSwatch({
+  onManualColorChange,
+  photoSourceAvailable = true,
+  photoRevealFollowOpacity = null,
+  disabled = false,
+}: {
+  /** 261229-srh — the Color accordion manual-colour seam: every live pick
+   *  routes through the Studio wrapper (deactivate Auto-color + set color). */
+  onManualColorChange?: (color: string) => void;
+  /** quick 261218-vgz UAT round 7: false when the current key carries no photo
+   *  script (no photo placement) — the Photo source greys out and Canvas is
+   *  the default. */
+  photoSourceAvailable?: boolean;
+  /** quick 261228-qv5 — the compositing opacity percent shown by the Photo
+   *  opacity row while following, resolved by the Studio, null when nothing
+   *  resolves. */
+  photoRevealFollowOpacity?: number | null;
+  /** 261230-7c0 — native disabled gate from the tools rail (rail disabled or
+   *  an operation in flight). */
+  disabled?: boolean;
 } = {}) {
   const fg = paintStore.foregroundColor.value;
   const bg = paintStore.backgroundColorSwatch.value;
@@ -45,6 +69,7 @@ export function ForegroundBackgroundSwatch({ onActiveColorChanged }: {
   const autoColorSource = aquarelleAutoColorSource.value;
   const photoReveal = aquarellePhotoRevealEnabled.value;
   const photoSpray = aquarellePhotoSprayEnabled.value;
+  const menuOpen = aquarelleAutoColorMenuOpen.value;
   const colorSource: 'manual' | 'canvas' | 'photo' | 'reveal' | 'spray' = photoReveal
     ? 'reveal'
     : photoSpray
@@ -55,7 +80,7 @@ export function ForegroundBackgroundSwatch({ onActiveColorChanged }: {
           : 'canvas'
         : 'manual';
   // 261210-fzs (D-fzs-05): which square owns the open mini picker (null = closed).
-  const pickerTarget = useSignal<MiniColorPickerTarget | null>(null);
+  const pickerTarget = useSignal<'bg' | null>(null);
 
   // useCallback-stable so the popover's outside-click effect dep never re-fires.
   const closePicker = useCallback(() => {
@@ -63,16 +88,10 @@ export function ForegroundBackgroundSwatch({ onActiveColorChanged }: {
   }, [pickerTarget]);
 
   const handlePickerColor = useCallback((color: string) => {
-    if (pickerTarget.peek() === 'fg') {
-      // FG rides the Color-tab seam: swatch + engine brush color follow.
-      paintStore.setForeground(color);
-      onActiveColorChanged?.(color);
-    } else if (pickerTarget.peek() === 'bg') {
-      // D-fzs-04: a BG pick writes ONLY the back swatch — brush color,
-      // settings.color, and the foreground square never move.
-      paintStore.setBackground(color);
-    }
-  }, [pickerTarget, onActiveColorChanged]);
+    // D-fzs-04: a BG pick writes ONLY the back swatch — brush color,
+    // settings.color, and the foreground square never move.
+    paintStore.setBackground(color);
+  }, []);
 
   const squareBase: Record<string, string> = {
     width: '24px',
@@ -118,11 +137,16 @@ export function ForegroundBackgroundSwatch({ onActiveColorChanged }: {
           pickerTarget.value = 'bg';
         }}
       />
-      {/* Foreground slot — on top, offset up-left; white border marks it as the active/picker target */}
+      {/* Foreground slot — on top, offset up-left; white border marks it as the
+          colour-source thumb and the Auto-color menu trigger */}
       <button
         type="button"
         class="absolute"
         data-color-source={colorSource}
+        data-auto-color-trigger="true"
+        aria-haspopup="menu"
+        aria-expanded={menuOpen}
+        disabled={disabled}
         style={{
           ...squareBase,
           ...(colorSource === 'manual'
@@ -140,31 +164,38 @@ export function ForegroundBackgroundSwatch({ onActiveColorChanged }: {
         }}
         title={
           colorSource === 'manual'
-            ? 'Foreground color — click to open the mini color picker; press X to swap, D to reset'
+            ? 'Foreground color — click to open the Auto-color menu; press X to swap, D to reset'
             : colorSource === 'canvas'
-              ? 'Auto-color (canvas) — click to open the mini color picker; pick a color to return to manual color'
+              ? 'Auto-color (canvas) — click to open the Auto-color menu'
               : colorSource === 'photo'
-                ? 'Auto-color (photo) — click to open the mini color picker; pick a color to return to manual color'
+                ? 'Auto-color (photo) — click to open the Auto-color menu'
                 : colorSource === 'reveal'
                   ? 'Photo reveal — press R to return to paint'
                   : 'Photo spray — press R to return to paint'
         }
         onClick={() => {
-          pickerTarget.value = 'fg';
+          setAquarelleAutoColorMenuOpen(!menuOpen);
         }}
       >
         {sourceIcon}
       </button>
-      {/* 261210-fzs: one callout, re-seeded per target via the keyed remount. */}
+      {/* 261210-fzs: one callout for the background square. */}
       {pickerTarget.value !== null && (
         <MiniColorPickerPopover
           key={pickerTarget.value}
           target={pickerTarget.value}
-          initialColor={pickerTarget.value === 'fg' ? fg : bg}
+          initialColor={bg}
           onColorChange={handlePickerColor}
           onClose={closePicker}
         />
       )}
+      {/* 261230-7c0: the four-accordion Auto-color menu mounts beside the swatch. */}
+      <PhysicsPaintAutoColorMenu
+        disabled={disabled}
+        photoSourceAvailable={photoSourceAvailable}
+        photoRevealFollowOpacity={photoRevealFollowOpacity}
+        onManualColorChange={onManualColorChange}
+      />
     </div>
   );
 }
