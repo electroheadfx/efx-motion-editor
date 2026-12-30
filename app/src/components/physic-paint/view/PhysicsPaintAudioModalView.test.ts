@@ -290,10 +290,10 @@ describe('PhysicsPaintAudioModalView In/Out audio time + max-time (261010-bkv)',
   });
 });
 
-describe('quick 261230-fe1 — sound modal first-open seat is the shared window-centre law with session memory', () => {
-  it('seats the card centred in the window via the shared helper and translates on open', () => {
-    expect(source).toContain("import { windowCenterSeatOffset } from './floatingDialogWindowSeat';");
-    expect(source).toContain('rememberedAudioOffset = windowCenterSeatOffset(surface);');
+describe('quick 261230-fe1 — sound modal first-open seat is the shared right-canvas centre-height law with session memory', () => {
+  it('seats the card beside the canvas action stack, vertically centred via the shared helper and translates on open', () => {
+    expect(source).toContain("import { rightCanvasCenterSeatOffset } from './floatingDialogSeat';");
+    expect(source).toContain('rememberedAudioOffset = rightCanvasCenterSeatOffset(surface);');
     expect(source).not.toContain('CANVAS_SEAT_PADDING_PX');
     expect(source).not.toContain('leftCanvasSeatOffset');
     expect(source).toContain('useLayoutEffect(() => {');

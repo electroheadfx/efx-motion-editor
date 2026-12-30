@@ -171,8 +171,8 @@ Automated verification is not live UAT. Every acceptance row below is **PENDING*
 
 | # | Scenario | Expected | Status |
 |---|---|---|---|
-| 1 | Open Photo Reference from the canvas-stack camera icon | card shows in the middle of the Studio window (both axes) | PENDING |
-| 2 | Open Document sound | its card opens at the same centred seat | PENDING |
+| 1 | Open Photo Reference from the canvas-stack camera icon | card shows beside the canvas action stack, vertically centred in the canvas region (height only — not centred on width) | PENDING |
+| 2 | Open Document sound | its card opens at the same seat (beside the canvas action stack, vertically centred) | PENDING |
 | 3 | With the reference dialog open, click the Document sound button | the reference dialog closes and the sound modal opens | PENDING |
 | 4 | With the sound modal open, click the camera icon | the sound modal closes and the reference dialog opens | PENDING |
 | 5 | With the reference dialog open, click a sidebar Audio row | the reference dialog closes and the sound modal opens on that clip | PENDING |
@@ -181,6 +181,13 @@ Automated verification is not live UAT. Every acceptance row below is **PENDING*
 
 - Live UAT status: **PENDING** (7 rows).
 - Deterministic pre-UAT state: all gates green (three focused test files 654/654; tsc --noEmit clean).
+
+### UAT round 1 (artist, 2026-12-30) — seat law revised
+
+Artist feedback (screenshot): both cards must open near the canvas action stack like the earlier right-canvas seat — centred on height only, NOT centred on width.
+- `floatingDialogWindowSeat.ts` → `floatingDialogSeat.ts`, exporting `rightCanvasCenterSeatOffset(surface)`: x = right edge of the canvas region just left of `.physics-paint-canvas-action-stack` (`stackRect.left - 8`, fallback `canvasRect.right - 16`) minus the surface width; y = vertically centred in the canvas region (`canvasRect.top + (canvasRect.height - surfaceRect.height) / 2`, clamped >= canvasRect.top).
+- Both dialog views, the CSS seat comment and the two source-grep seat tests updated to the new helper name/law; mutual exclusion unchanged.
+- Gates re-run: three focused test files 654/654; tsc --noEmit clean.
 
 ## Next Phase Readiness
 

@@ -11,7 +11,7 @@ import {
 import type { ReferencePaintPresentation } from './referencePaintPresentation';
 import type { PhotoObjectRow } from './aquarellePhotoDesignation';
 import type { BlendMode } from '../../../efx-paint/document/efxPaintDocument';
-import { windowCenterSeatOffset } from './floatingDialogWindowSeat';
+import { rightCanvasCenterSeatOffset } from './floatingDialogSeat';
 
 /**
  * 50-UAT (modal redesign): the floating `Photo Reference` dialog — a MOVABLE
@@ -49,8 +49,9 @@ import { windowCenterSeatOffset } from './floatingDialogWindowSeat';
  * The floating card's last dragged offset — session memory. Closing/reopening
  * — or unmounting while the source picker steps aside — reopens the card
  * where the user last left it. null = never dragged: the first open seats the
- * card centred in the window (the shared `windowCenterSeatOffset` law,
- * quick 261230-fe1).
+ * card right inside the canvas region, beside the canvas action stack, and
+ * vertically centred in the canvas region (the shared
+ * `rightCanvasCenterSeatOffset` law, quick 261230-fe1).
  */
 let rememberedOffset: { x: number; y: number } | null = null;
 
@@ -126,14 +127,15 @@ export function PhysicsPaintPhotoReferenceDialog({
     return undefined;
   }, [open]);
 
-  // Position before paint: first open seats the card centred in the window
-  // (no centre flash); every later open re-applies the remembered drag offset.
+  // Position before paint: first open seats the card beside the canvas action
+  // stack, vertically centred in the canvas region (no flash); every later
+  // open re-applies the remembered drag offset.
   useLayoutEffect(() => {
     if (!open) return undefined;
     const surface = surfaceRef.current;
     if (!surface) return undefined;
     if (rememberedOffset === null) {
-      rememberedOffset = windowCenterSeatOffset(surface);
+      rememberedOffset = rightCanvasCenterSeatOffset(surface);
       if (rememberedOffset) dragOffsetRef.current = rememberedOffset;
     }
     if (rememberedOffset) {

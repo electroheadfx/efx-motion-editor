@@ -1627,28 +1627,29 @@ describe('quick 261218-vgz — PhysicsPaintPhotoReferenceDialog accordions, geom
 });
 
 describe('dialog position memory + first-open seat', () => {
-  it('remembers the dragged offset across close/reopen and seats first open centred in the window', () => {
+  it('remembers the dragged offset across close/reopen and seats first open beside the canvas action stack, vertically centred', () => {
     const dialogSource = readFileSync(
       fileURLToPath(new URL('./PhysicsPaintPhotoReferenceDialog.tsx', import.meta.url)),
       'utf8',
     );
     // Session memory of the last dragged offset; the first open seats the card
-    // centred in the window via the shared windowCenterSeatOffset law
-    // (quick 261230-fe1, measured before paint).
+    // right inside the canvas region beside the canvas action stack, vertically
+    // centred in the canvas region, via the shared rightCanvasCenterSeatOffset
+    // law (quick 261230-fe1, measured before paint).
     expect(dialogSource).toContain('let rememberedOffset: { x: number; y: number } | null = null;');
     expect(dialogSource).toContain('rememberedOffset = dragOffsetRef.current;');
     expect(dialogSource).toContain('useLayoutEffect(() => {');
-    expect(dialogSource).toContain('rememberedOffset = windowCenterSeatOffset(surface);');
-    expect(dialogSource).toContain("from './floatingDialogWindowSeat'");
+    expect(dialogSource).toContain('rememberedOffset = rightCanvasCenterSeatOffset(surface);');
+    expect(dialogSource).toContain("from './floatingDialogSeat'");
     expect(dialogSource).not.toContain('CANVAS_SEAT_PADDING_PX');
-    expect(dialogSource).not.toContain('rightCanvasSeatOffset');
     expect(dialogSource).not.toContain("document.querySelector('.physics-paint-canvas-region')");
-    // quick 261230-fe1: the shared helper centres the card on both axes from
-    // its own rendered size (the retired canvas-corner seat is gone).
-    const seatSource = readFileSync(fileURLToPath(new URL('./floatingDialogWindowSeat.ts', import.meta.url)), 'utf8');
-    expect(seatSource).toContain('export function windowCenterSeatOffset(surface: HTMLElement)');
-    expect(seatSource).toContain('(window.innerWidth - surfaceRect.width) / 2');
-    expect(seatSource).toContain('(window.innerHeight - surfaceRect.height) / 2');
+    // quick 261230-fe1: the shared helper seats the card left of the canvas
+    // action stack and centres it on height only (never on width).
+    const seatSource = readFileSync(fileURLToPath(new URL('./floatingDialogSeat.ts', import.meta.url)), 'utf8');
+    expect(seatSource).toContain('export function rightCanvasCenterSeatOffset(surface: HTMLElement)');
+    expect(seatSource).toContain("document.querySelector('.physics-paint-canvas-action-stack')");
+    expect(seatSource).toContain('(canvasRect.height - surfaceRect.height) / 2');
+    expect(seatSource).not.toContain('window.innerWidth');
     // Close keeps the offset — handleClose no longer zeroes the drag ref.
     const closeStart = dialogSource.indexOf('const handleClose = () => {');
     expect(closeStart).toBeGreaterThan(-1);

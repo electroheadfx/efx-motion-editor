@@ -8,7 +8,7 @@ import { audioPeaksCache } from '../../../lib/audioPeaksCache';
 import { audioWaveformGain, setAudioWaveformGain } from '../../../lib/audioWaveformGain';
 import type { PhysicsPaintAudioController, SoundFadeCurve } from './physicsPaintAudioController';
 import { isPhysicsPaintShortcutTarget } from './physicsPaintStudioKeyboard';
-import { windowCenterSeatOffset } from './floatingDialogWindowSeat';
+import { rightCanvasCenterSeatOffset } from './floatingDialogSeat';
 
 /**
  * 52.5-01b — the floating `Document sound` dialog (D-05 single control
@@ -112,8 +112,9 @@ const FADE_CURVE_OPTIONS: readonly SoundFadeCurve[] = ['linear', 'exponential', 
 /** The floating card's last dragged offset for THIS Studio session. Closing/
  *  reopening — or unmounting while the source picker steps aside — reopens the
  *  card where the user last left it. null = never dragged: the first open
- *  seats the card centred in the window — the SAME shared
- *  `windowCenterSeatOffset` law as the Photo Reference dialog (quick
+ *  seats the card right inside the canvas region, beside the canvas action
+ *  stack, and vertically centred in the canvas region — the SAME shared
+ *  `rightCanvasCenterSeatOffset` law as the Photo Reference dialog (quick
  *  261230-fe1). */
 let rememberedAudioOffset: { x: number; y: number } | null = null;
 
@@ -149,15 +150,16 @@ export function PhysicsPaintAudioModalView({
   const previousOpen = useRef(false);
 
   // quick 261230-fe1: position before paint — the first open seats the card
-  // centred in the window (the shared `windowCenterSeatOffset` law); every
-  // later open re-applies the remembered session offset (the drag offset
-  // survives close, mirroring the Photo Reference dialog's position memory).
+  // beside the canvas action stack, vertically centred in the canvas region
+  // (the shared `rightCanvasCenterSeatOffset` law); every later open
+  // re-applies the remembered session offset (the drag offset survives close,
+  // mirroring the Photo Reference dialog's position memory).
   useLayoutEffect(() => {
     if (!open) return undefined;
     const surface = surfaceRef.current;
     if (!surface) return undefined;
     if (rememberedAudioOffset === null) {
-      rememberedAudioOffset = windowCenterSeatOffset(surface);
+      rememberedAudioOffset = rightCanvasCenterSeatOffset(surface);
       if (rememberedAudioOffset) dragOffsetRef.current = rememberedAudioOffset;
     }
     if (rememberedAudioOffset) {

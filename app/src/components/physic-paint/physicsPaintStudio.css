@@ -7377,9 +7377,10 @@ button.destructive {
 
 /* quick 261230-fe1: BOTH floating cards (Photo Reference and Document sound)
    are seated ABSOLUTELY at the dialog layer's top-left and moved by
-   translate() from the shared windowCenterSeatOffset law — first-open centred
-   in the window on both axes — so a height change (an accordion opening)
-   grows the card DOWNWARD while its top edge stays pinned. */
+   translate() from the shared rightCanvasCenterSeatOffset law — first-open
+   right inside the canvas region beside the canvas action stack, vertically
+   centred in the canvas region (height only) — so a height change (an
+   accordion opening) grows the card DOWNWARD while its top edge stays pinned. */
 .physics-paint-photo-reference-dialog .physics-paint-photo-reference-surface {
   position: absolute;
   left: 0;
