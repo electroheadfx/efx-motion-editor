@@ -27,6 +27,7 @@ import {
   aquarelleAutoColorResamplePx,
   aquarelleAutoColorSource,
   aquarelleColorMode,
+  aquarelleColorModeFrom,
   aquarelleDabBrushEnabled,
   aquarellePhotoRevealEnabled,
   aquarellePhotoRevealOpacity,
@@ -843,5 +844,41 @@ describe('aquarelleDabBrushEnabled (quick 261230-llr)', () => {
     expect(Object.keys(saved).sort()).toEqual(['enabled', 'gridPx', 'photoRevealOpacity', 'resamplePx', 'source']);
     expect('aquarelleDabBrushEnabled' in saved).toBe(false);
     expect('dab' in saved).toBe(false);
+  });
+});
+
+// quick 261230-rcz — the ONE colour-mode precedence as a pure boolean fold so
+// a render body can subscribe to the three mode signals with narrow .value
+// reads and still derive the mode through the one law.
+describe('quick 261230-rcz — aquarelleColorModeFrom (the ONE colour-mode precedence)', () => {
+  it('the 8-combination table: reveal > spray > auto > normal', () => {
+    expect(aquarelleColorModeFrom(false, false, false)).toBe('normal');
+    expect(aquarelleColorModeFrom(false, false, true)).toBe('auto');
+    expect(aquarelleColorModeFrom(false, true, false)).toBe('spray');
+    expect(aquarelleColorModeFrom(false, true, true)).toBe('spray');
+    expect(aquarelleColorModeFrom(true, false, false)).toBe('photo');
+    expect(aquarelleColorModeFrom(true, false, true)).toBe('photo');
+    expect(aquarelleColorModeFrom(true, true, false)).toBe('photo');
+    expect(aquarelleColorModeFrom(true, true, true)).toBe('photo');
+  });
+
+  it('aquarelleColorMode() delegates to aquarelleColorModeFrom with the peeked signals', () => {
+    const fromPeek = () =>
+      aquarelleColorModeFrom(
+        aquarellePhotoRevealEnabled.peek(),
+        aquarellePhotoSprayEnabled.peek(),
+        aquarelleAutoColorEnabled.peek(),
+      );
+    expect(aquarelleColorMode()).toBe('normal');
+    expect(aquarelleColorMode()).toBe(fromPeek());
+    aquarelleAutoColorEnabled.value = true;
+    expect(aquarelleColorMode()).toBe('auto');
+    expect(aquarelleColorMode()).toBe(fromPeek());
+    aquarellePhotoSprayEnabled.value = true;
+    expect(aquarelleColorMode()).toBe('spray');
+    expect(aquarelleColorMode()).toBe(fromPeek());
+    aquarellePhotoRevealEnabled.value = true;
+    expect(aquarelleColorMode()).toBe('photo');
+    expect(aquarelleColorMode()).toBe(fromPeek());
   });
 });

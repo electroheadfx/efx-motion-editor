@@ -36,6 +36,7 @@
  * Render tests materialize the vnode tree (no DOM environment).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { effect } from '@preact/signals';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -92,7 +93,6 @@ import {
 import {
   aquarelleColorMode,
   aquarelleDabBrushEnabled,
-  aquarellePhotoSprayEnabled,
   setAquarelleAutoColorEnabled,
   setAquarelleDabBrushEnabled,
   setAquarellePhotoRevealEnabled,
@@ -1842,6 +1842,27 @@ describe('quick 261230-llr — the Paint-tab Dab brush group', () => {
     );
   }
 
+  // quick 261230-rcz: the raw GlobalSwitch vnode (its props drive the lock) and
+  // the materialized row-wrapper titles (disabled + title nodes in the group).
+  function dabToggleRaw(): TestVNode | undefined {
+    const group = dabGroupRaw();
+    if (group === undefined) return undefined;
+    return [...walk(group)].find(
+      (node) => node.props?.['testId'] === 'aquarelle-dab-brush-toggle',
+    );
+  }
+
+  function groupTitles(tree: TestVNode): string[] {
+    const group = findTestId(tree, 'aquarelle-param-group-dabBrush');
+    if (group === undefined) return [];
+    const titles: string[] = [];
+    for (const node of walk(group)) {
+      const title = node.props?.['title'];
+      if (typeof title === 'string') titles.push(title);
+    }
+    return titles;
+  }
+
   function dabSliders(): TestVNode[] {
     const group = dabGroupRaw();
     if (group === undefined) return [];
@@ -1894,20 +1915,129 @@ describe('quick 261230-llr — the Paint-tab Dab brush group', () => {
 
   it('clicking the switch flips the independent toggle without touching the colour mode or persisting', async () => {
     aquarelleSelectedTipId.value = 'bristle-round';
-    setAquarellePhotoSprayEnabled(true);
+    // quick 261230-rcz: Photo spray locks the group — the flip runs in Solid
+    // color (normal); the colour mode is never written by the toggle.
     prefsBridge.save.mockClear();
     const toggle = findTestId(renderPanel(), 'aquarelle-dab-brush-toggle');
     expect(toggle!.props?.['aria-checked'], 'OFF before the click').toBe('false');
     (toggle!.props?.['onClick'] as () => void)();
     expect(aquarelleDabBrushEnabled.value, 'the independent toggle writes its own signal').toBe(true);
-    expect(aquarellePhotoSprayEnabled.value, 'spray stays ON').toBe(true);
-    expect(aquarelleColorMode(), 'the colour mode is untouched').toBe('spray');
+    expect(aquarelleColorMode(), 'the colour mode is untouched').toBe('normal');
     await Promise.resolve();
     expect(prefsBridge.save, 'the toggle never persists a pref').not.toHaveBeenCalled();
     const again = findTestId(renderPanel(), 'aquarelle-dab-brush-toggle');
     expect(again!.props?.['aria-checked'], 'the re-render shows ON').toBe('true');
     (again!.props?.['onClick'] as () => void)();
     expect(aquarelleDabBrushEnabled.value, 'a second click turns it back OFF').toBe(false);
+  });
+
+  it('locks the group and the five sliders in Photo spray with the title, keeping the remembered state', () => {
+    aquarelleSelectedTipId.value = 'bristle-round';
+    setAquarelleDabBrushEnabled(true);
+    setAquarellePhotoTips({ count: 7 });
+    setAquarellePhotoSprayEnabled(true);
+    const sprayTitle = 'Photo spray — the spray uses the dab with photo colour';
+    const tree = renderPanel();
+    expect(dabToggleRaw()!.props?.['title'], 'the raw switch carries the title').toBe(sprayTitle);
+    expect(dabToggleRaw()!.props?.['disabled'], 'the raw switch is locked').toBe(true);
+    expect(findTestId(tree, 'aquarelle-dab-brush-toggle')!.props?.['disabled'], 'the native button is disabled').toBe(true);
+    expect(dabSliders(), 'the five sliders still render').toHaveLength(5);
+    for (const slider of dabSliders()) {
+      expect(slider.props?.['title'], `${String(slider.props?.['label'])} title`).toBe(sprayTitle);
+      expect(slider.props?.['disabled'], `${String(slider.props?.['label'])} locked`).toBe(true);
+    }
+    const titles = groupTitles(tree);
+    expect(titles.length, 'one switch row + five slider rows').toBe(6);
+    for (const title of titles) expect(title).toBe(sprayTitle);
+    expect(aquarelleDabBrushEnabled.value, 'nothing written').toBe(true);
+    expect(aquarellePhotoTips.value.count, 'the five values are untouched').toBe(7);
+    setAquarellePhotoSprayEnabled(false);
+    const after = renderPanel();
+    expect(findTestId(after, 'aquarelle-dab-brush-toggle')!.props?.['disabled'], 'leaving spray re-enables the switch').toBe(false);
+    expect(groupTitles(after), 'no title once unlocked').toEqual([]);
+    for (const slider of dabSliders()) {
+      expect(slider.props?.['disabled'], `${String(slider.props?.['label'])} re-enabled`).toBe(false);
+    }
+    expect(aquarelleDabBrushEnabled.value, 'the toggle state is remembered').toBe(true);
+    expect(aquarellePhotoTips.value.count, 'the values are remembered').toBe(7);
+  });
+
+  it('locks the group in Photo reveal with its own title and re-enables on leaving', () => {
+    aquarelleSelectedTipId.value = 'bristle-round';
+    setAquarelleDabBrushEnabled(true);
+    setAquarellePhotoTips({ count: 6 });
+    setAquarellePhotoRevealEnabled(true);
+    const revealTitle = 'Photo reveal — the photo print does not use the dab';
+    const tree = renderPanel();
+    expect(dabToggleRaw()!.props?.['title'], 'the raw switch carries the title').toBe(revealTitle);
+    expect(dabToggleRaw()!.props?.['disabled'], 'the raw switch is locked').toBe(true);
+    expect(findTestId(tree, 'aquarelle-dab-brush-toggle')!.props?.['disabled'], 'the native button is disabled').toBe(true);
+    for (const slider of dabSliders()) {
+      expect(slider.props?.['title'], `${String(slider.props?.['label'])} title`).toBe(revealTitle);
+      expect(slider.props?.['disabled'], `${String(slider.props?.['label'])} locked`).toBe(true);
+    }
+    const titles = groupTitles(tree);
+    expect(titles.length, 'one switch row + five slider rows').toBe(6);
+    for (const title of titles) expect(title).toBe(revealTitle);
+    expect(aquarelleDabBrushEnabled.value, 'nothing written').toBe(true);
+    expect(aquarellePhotoTips.value.count, 'the five values are untouched').toBe(6);
+    setAquarellePhotoRevealEnabled(false);
+    const after = renderPanel();
+    expect(findTestId(after, 'aquarelle-dab-brush-toggle')!.props?.['disabled'], 'leaving reveal re-enables the switch').toBe(false);
+    expect(groupTitles(after), 'no title once unlocked').toEqual([]);
+    expect(aquarelleDabBrushEnabled.value, 'the toggle state is remembered').toBe(true);
+    expect(aquarellePhotoTips.value.count, 'the values are remembered').toBe(6);
+  });
+
+  it('stays interactive with no title in Solid color and Auto color', () => {
+    aquarelleSelectedTipId.value = 'bristle-round';
+    const tree = renderPanel();
+    expect(findTestId(tree, 'aquarelle-dab-brush-toggle')!.props?.['disabled'], 'normal: the switch is interactive').toBe(false);
+    expect(dabToggleRaw()!.props?.['title'], 'normal: no title').toBeUndefined();
+    expect(groupTitles(tree), 'normal: no titled row').toEqual([]);
+    for (const slider of dabSliders()) {
+      expect(slider.props?.['title'], 'normal: no slider title').toBeUndefined();
+      expect(slider.props?.['disabled'], `${String(slider.props?.['label'])} follows !dabBrushOn`).toBe(true);
+    }
+    setAquarelleAutoColorEnabled(true);
+    expect(aquarelleColorMode()).toBe('auto');
+    const autoTree = renderPanel();
+    expect(findTestId(autoTree, 'aquarelle-dab-brush-toggle')!.props?.['disabled'], 'auto: the switch is interactive').toBe(false);
+    expect(dabToggleRaw()!.props?.['title'], 'auto: no title').toBeUndefined();
+    expect(groupTitles(autoTree), 'auto: no titled row').toEqual([]);
+    setAquarelleDabBrushEnabled(true);
+    for (const slider of dabSliders()) {
+      expect(slider.props?.['disabled'], `${String(slider.props?.['label'])} enabled while ON in auto`).toBe(false);
+    }
+  });
+
+  it('subscribes to the three colour-mode signals so a mode change re-renders the panel', () => {
+    aquarelleSelectedTipId.value = 'bristle-round';
+    let runs = 0;
+    let tree: TestVNode | undefined;
+    const dispose = effect(() => {
+      tree = renderPanel();
+      runs += 1;
+    });
+    try {
+      expect(runs, 'initial render').toBe(1);
+      setAquarellePhotoSprayEnabled(true);
+      expect(runs, 'spray ON re-renders once').toBe(2);
+      expect(findTestId(tree!, 'aquarelle-dab-brush-toggle')!.props?.['disabled'], 'spray locks the switch').toBe(true);
+      setAquarellePhotoSprayEnabled(true);
+      expect(runs, 'a same-value write never re-renders').toBe(2);
+      setAquarellePhotoSprayEnabled(false);
+      expect(runs, 'spray OFF re-renders').toBe(3);
+      setAquarelleAutoColorEnabled(true);
+      expect(runs, 'auto ON re-renders').toBe(4);
+      expect(findTestId(tree!, 'aquarelle-dab-brush-toggle')!.props?.['disabled'], 'auto unlocks the switch').toBe(false);
+      setAquarellePhotoRevealEnabled(true);
+      expect(runs, 'reveal ON re-renders').toBe(5);
+      expect(findTestId(tree!, 'aquarelle-dab-brush-toggle')!.props?.['disabled'], 'reveal locks the switch').toBe(true);
+      expect(groupTitles(tree!), 'the reveal title lands').toContain('Photo reveal — the photo print does not use the dab');
+    } finally {
+      dispose();
+    }
   });
 
   it('enables the five sliders with the toggle ON and writes the shared aquarellePhotoTips state', () => {

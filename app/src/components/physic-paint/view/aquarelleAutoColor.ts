@@ -162,10 +162,26 @@ export function setAquarelleDabBrushEnabled(next: boolean): void {
  */
 export type AquarelleColorMode = 'photo' | 'spray' | 'auto' | 'normal';
 
+/**
+ * quick 261230-rcz: the ONE colour-mode precedence as a pure boolean fold
+ * (reveal -> 'photo'; else spray -> 'spray'; else auto -> 'auto'; else
+ * 'normal'). `aquarelleColorMode()` delegates with `.peek()` reads; a render
+ * body subscribes to the three mode signals with narrow `.value` reads and
+ * still derives the mode through this same law.
+ */
+export function aquarelleColorModeFrom(reveal: boolean, spray: boolean, auto: boolean): AquarelleColorMode {
+  if (reveal) return 'photo';
+  if (spray) return 'spray';
+  return auto ? 'auto' : 'normal';
+}
+
+/** The four colour modes (reveal > spray > auto > normal), delegated to `aquarelleColorModeFrom`. */
 export function aquarelleColorMode(): AquarelleColorMode {
-  if (aquarellePhotoRevealEnabled.peek()) return 'photo';
-  if (aquarellePhotoSprayEnabled.peek()) return 'spray';
-  return aquarelleAutoColorEnabled.peek() ? 'auto' : 'normal';
+  return aquarelleColorModeFrom(
+    aquarellePhotoRevealEnabled.peek(),
+    aquarellePhotoSprayEnabled.peek(),
+    aquarelleAutoColorEnabled.peek(),
+  );
 }
 
 /** 261229-srh — the accordions of the Auto-color popup (four again, quick 261230-llr). */
