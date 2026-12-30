@@ -4,11 +4,11 @@ milestone: v2.2.1
 current_phase: 67
 current_phase_name: Relief, Grain & Light Response
 status: verifying
-stopped_at: Completed quick task 261229-srh — UAT APPROVED (artist) 2026-12-30
-last_updated: "2026-12-30T05:31:07.193Z"
+stopped_at: Completed quick task 261230-7c0 — UAT APPROVED (artist) 2026-12-30
+last_updated: "2026-12-30T06:17:59.000Z"
 last_activity: 2026-12-30
-last_activity_desc: "Auto-color popup accordions — quick 261229-srh: 3-tab strip -> four Photo-Reference-style accordions (Color | Auto color | Photo reveal | Photo spray) + first Color accordion with the mini palette (MiniColorPickerBody); opening an accordion activates its mode; UAT APPROVED (artist) 2026-12-30 (7/7 rows). Previous: Photo spray/reveal follow-up — quick 261229-orb UAT APPROVED (artist) 2026-12-29 (8/8 rows) + same-UAT follow-up fixes orb-2 (5577105ae — legible 3-tab icons, Medium print composites over paint, spray Cmd plain print) and photo opacity = brush opacity (5a4918fc2); Photo spray follow-up — quick 261229-m9x UAT APPROVED (artist) 2026-12-29 (8/8 rows); Medium photo tips UAT APPROVED (artist) 2026-12-29 — quick 261229-fu7 (7/7 rows); roto capture guard textureRotation fix 939da0444; Photo reveal opacity override UAT APPROVED (artist) 2026-12-28 — quick 261228-qv5 (12/12 rows)"
-state_head: 4f2c0d96a3c3b39f87fc88cd11517a5739305654
+last_activity_desc: "Auto-color dropdown follow-up — quick 261230-7c0: one-background Auto-color menu (accordions card is the single surface), FG-thumb trigger (canvas action-stack seat removed; BG keeps its mini picker), right-sidebar Color-tab sub-tab variant (Solid color | Auto color | Photo reveal | Photo spray) with the mode glyph+label in the parent tab; UAT APPROVED (artist) 2026-12-30 (7/7 rows) after 7 live-UAT follow-up rounds (cee553d22..b8f40e405 — labelled text sub-tabs, R cycle Solid color -> Auto color -> Photo reveal -> Photo spray, tab chrome #b0b0b0, flat borderless sub-tabs with orange selected label, strip 18 px / tab 20 px). Previous: Auto-color popup accordions — quick 261229-srh: 3-tab strip -> four Photo-Reference-style accordions (Color | Auto color | Photo reveal | Photo spray) + first Color accordion with the mini palette (MiniColorPickerBody); opening an accordion activates its mode; UAT APPROVED (artist) 2026-12-30 (7/7 rows). Previous: Photo spray/reveal follow-up — quick 261229-orb UAT APPROVED (artist) 2026-12-29 (8/8 rows) + same-UAT follow-up fixes orb-2 (5577105ae — legible 3-tab icons, Medium print composites over paint, spray Cmd plain print) and photo opacity = brush opacity (5a4918fc2); Photo spray follow-up — quick 261229-m9x UAT APPROVED (artist) 2026-12-29 (8/8 rows); Medium photo tips UAT APPROVED (artist) 2026-12-29 — quick 261229-fu7 (7/7 rows); roto capture guard textureRotation fix 939da0444; Photo reveal opacity override UAT APPROVED (artist) 2026-12-28 — quick 261228-qv5 (12/12 rows)"
+state_head: b8f40e4050c4c4de1d2e44852b98cd09f1eeefd1
 progress:
   total_phases: 3
   completed_phases: 2
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-12-17 after Phase 66 completed)
 Phase: 67 (Relief, Grain & Light Response) — EXECUTING
 Plan: 11 of 11
 Status: Phase complete — ready for verification
-Last activity: 2026-12-30 - Completed quick task 261230-7c0: Auto-color dropdown follow-up — one background, FG-thumb trigger, right-sidebar Color-tab sub-tab variant (261229-srh follow-up)
+Last activity: 2026-12-30 - Completed quick task 261230-7c0: Auto-color dropdown follow-up — one background, FG-thumb trigger, right-sidebar Color-tab sub-tab variant (261229-srh follow-up); UAT APPROVED (artist) 2026-12-30 (7/7 rows)
 
 
 ## Performance Metrics
@@ -909,7 +909,7 @@ Items acknowledged and carried forward from previous milestone close:
 | 261229-m9x | Photo spray follow-up — 3rd Auto-color tab + 4-mode R cycle, rotation/opacity jitter on the photoTips bag, reference-photo availability, oil-large dab image; UAT APPROVED (artist) 2026-12-29 (8/8 rows) | 2026-12-29 | 86f260ed1 | [261229-m9x-photo-spray-follow-up-uat-approved-26122](./quick/261229-m9x-photo-spray-follow-up-uat-approved-26122/) |
 | 261229-orb | Photo spray/reveal follow-up — 260 px 3-tab dropdown icons, swatch Image/ImagePlus/SprayCan, Shift relief dig, inverted watercolor Cmd reveal, 100% H peek; UAT APPROVED (artist) 2026-12-29 (8/8 rows) + follow-up fixes 5577105ae (orb-2: legible icons, Medium print over paint, spray Cmd print) + 5a4918fc2 (photo opacity = brush opacity) | 2026-12-29 | b03bc05f0 | [261229-orb-photo-spray-photo-reveal-follow-up-uat-2](./quick/261229-orb-photo-spray-photo-reveal-follow-up-uat-2/) |
 | 261229-srh | Auto-color popup: 3-tab strip -> four Photo-Reference-style accordions + first Color accordion (mini palette); opening an accordion activates its mode; UAT APPROVED (artist) 2026-12-30 (7/7 rows) | 2026-12-29 | 41adc944f | [261229-srh-auto-color-popup-accordions-beads-efx-mo](./quick/261229-srh-auto-color-popup-accordions-beads-efx-mo/) |
-| 261230-7c0 | Auto-color dropdown follow-up — one background, FG-thumb trigger, right-sidebar Color-tab sub-tab variant (261229-srh follow-up) | 2026-12-30 | 4f2c0d96a | [261230-7c0-auto-color-dropdown-follow-up-261229-srh](./quick/261230-7c0-auto-color-dropdown-follow-up-261229-srh/) |
+| 261230-7c0 | Auto-color dropdown follow-up — one background, FG-thumb trigger, right-sidebar Color-tab sub-tab variant (261229-srh follow-up); UAT APPROVED (artist) 2026-12-30 (7/7 rows) + 7 live-UAT polish rounds (cee553d22..b8f40e405) | 2026-12-30 | 4f2c0d96a | [261230-7c0-auto-color-dropdown-follow-up-261229-srh](./quick/261230-7c0-auto-color-dropdown-follow-up-261229-srh/) |
 
 ## Roadmap Evolution
 
