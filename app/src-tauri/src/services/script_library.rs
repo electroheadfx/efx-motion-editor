@@ -1376,19 +1376,48 @@ fn canonical_records(records: &[Value]) -> Result<String, String> {
             .get("appFrame")
             .and_then(Value::as_f64)
             .ok_or("Target physical document payload appFrame is malformed")?;
-        let bytes_encoded = payload
-            .get("bytes")
-            .and_then(Value::as_str)
-            .ok_or("Target physical document payload bytes is malformed")?;
-        let bytes = decode_base64(bytes_encoded)
-            .map_err(|_| "Target physical document payload bytes is malformed".to_string())?;
+        // quick 261230-gft: mirror the TS `encodeCanonicalRecordPayloadTerm`
+        // (physicsPaintRotoPhysicalModel.ts): a payload carrying `media` (a
+        // package frame reference — relativePath + digest, no `bytes` member)
+        // canonicalizes to the `m<enc(relativePath)><enc(digest)>;` carrier
+        // term, byte-identical to the TS encoder, and media wins when both
+        // carriers appear. Without this branch a reference-only record hit the
+        // same "payload bytes is malformed" error as the JSON transport bug;
+        // the base64-bytes branch stays byte-for-byte as it was.
+        let payload_term = match payload.get("media") {
+            Some(media) => {
+                let relative_path = media
+                    .get("relativePath")
+                    .and_then(Value::as_str)
+                    .ok_or("Target physical document payload media is malformed")?;
+                let digest = media
+                    .get("digest")
+                    .and_then(Value::as_str)
+                    .ok_or("Target physical document payload media is malformed")?;
+                format!(
+                    "m{}{};",
+                    canonical_string(relative_path),
+                    canonical_string(digest)
+                )
+            }
+            None => {
+                let bytes_encoded = payload
+                    .get("bytes")
+                    .and_then(Value::as_str)
+                    .ok_or("Target physical document payload bytes is malformed")?;
+                let bytes = decode_base64(bytes_encoded).map_err(|_| {
+                    "Target physical document payload bytes is malformed".to_string()
+                })?;
+                canonical_bytes_payload(&bytes)
+            }
+        };
         let width = payload.get("width").and_then(Value::as_f64);
         let height = payload.get("height").and_then(Value::as_f64);
         encoded.push_str(&canonical_string(key_id));
         encoded.push_str(&canonical_number(app_frame));
         encoded.push_str(&canonical_number(frame_index));
         encoded.push_str(&canonical_number(payload_app_frame));
-        encoded.push_str(&canonical_bytes_payload(&bytes));
+        encoded.push_str(&payload_term);
         encoded.push_str(&canonical_optional_number(width));
         encoded.push_str(&canonical_optional_number(height));
     }
@@ -3404,6 +3433,39 @@ mod tests {
         // canonical form is base64, so a JSON number array must be rejected.
         let document = physical_document(json!([116, 101, 115, 116]));
         assert!(canonical_physical_hash(&document).is_err());
+    }
+
+    #[test]
+    fn canonical_physical_hash_accepts_media_reference_records() {
+        // quick 261230-gft: reference-only records carry `media` and no
+        // `bytes`; the TS encoder emits the `m<enc(relativePath)><enc(digest)>;`
+        // carrier term. Without the Rust mirror the prepare failed with the
+        // same "payload bytes is malformed" error as the JSON transport bug.
+        let digest = "a".repeat(64);
+        let mut document = physical_document(json!("dGVzdA=="));
+        document["realKeyRecords"][0]["payload"] = json!({
+            "frameIndex": 0.0,
+            "appFrame": 0.0,
+            "media": {
+                "relativePath": "frames/layer-1/k1.webp",
+                "digest": digest
+            },
+            "width": 2.0,
+            "height": 2.0
+        });
+        let first = canonical_physical_hash(&document).expect("media reference must parse");
+        let second = canonical_physical_hash(&document).expect("media reference must parse");
+        assert_eq!(first, second, "hash must be deterministic");
+        let source = canonical_physical_source(&document).expect("media reference must parse");
+        let expected_term = format!(
+            "m{}{};",
+            canonical_string("frames/layer-1/k1.webp"),
+            canonical_string(&digest)
+        );
+        assert!(
+            source.contains(&expected_term),
+            "media carrier term must appear in the canonical source"
+        );
     }
 
     // ---- 261030-ey9: motion rotation/scale are conditional canonical terms ----
