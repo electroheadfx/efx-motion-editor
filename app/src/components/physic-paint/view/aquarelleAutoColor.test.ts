@@ -27,6 +27,7 @@ import {
   aquarelleAutoColorResamplePx,
   aquarelleAutoColorSource,
   aquarelleColorMode,
+  aquarelleDabBrushEnabled,
   aquarellePhotoRevealEnabled,
   aquarellePhotoRevealOpacity,
   aquarellePhotoSprayEnabled,
@@ -40,6 +41,7 @@ import {
   setAquarelleAutoColorGridPx,
   setAquarelleAutoColorResamplePx,
   setAquarelleAutoColorSource,
+  setAquarelleDabBrushEnabled,
   setAquarellePhotoRevealEnabled,
   setAquarellePhotoRevealOpacity,
   setAquarellePhotoSprayEnabled,
@@ -51,6 +53,9 @@ beforeEach(() => {
   setAquarelleAutoColorEnabled(false);
   setAquarellePhotoRevealEnabled(false);
   setAquarellePhotoSprayEnabled(false);
+  // quick 261230-jsj: RED-run guard (the dab export lands with the
+  // implementation) — keeps the reset a no-op before the export exists.
+  if (typeof setAquarelleDabBrushEnabled === 'function') setAquarelleDabBrushEnabled(false);
   setAquarelleAutoColorGridPx(4);
   setAquarelleAutoColorSource('canvas');
   setAquarelleAutoColorResamplePx(0);
@@ -331,7 +336,7 @@ describe('aquarellePhotoRevealEnabled (quick 261227-qi8)', () => {
     }
   });
 
-  it('cycleAquarelleColorMode walks normal -> auto -> photo -> spray -> normal (261230-7c0 UAT round 1)', async () => {
+  it('cycleAquarelleColorMode walks normal -> auto -> photo -> spray -> dab -> normal (quick 261230-jsj)', async () => {
     prefsBridge.save.mockResolvedValue(undefined);
     expect(aquarelleColorMode()).toBe('normal');
     // normal -> auto: sets + persists Auto-color.
@@ -360,8 +365,19 @@ describe('aquarellePhotoRevealEnabled (quick 261227-qi8)', () => {
     expect(aquarelleColorMode()).toBe('spray');
     await vi.waitFor(() => expect(prefsBridge.save).toHaveBeenCalledTimes(2));
     expect(prefsBridge.save).toHaveBeenLastCalledWith({ enabled: false, gridPx: 4, source: 'canvas', resamplePx: 0, photoRevealOpacity: null });
-    // spray -> normal: clears spray, no persist.
+    // spray -> dab: the dab setter clears spray (auto already OFF -> no persist).
     cycleAquarelleColorMode();
+    expect(aquarelleDabBrushEnabled.peek()).toBe(true);
+    expect(aquarellePhotoSprayEnabled.peek()).toBe(false);
+    expect(aquarellePhotoRevealEnabled.peek()).toBe(false);
+    expect(aquarelleAutoColorEnabled.peek()).toBe(false);
+    expect(aquarelleColorMode()).toBe('dab');
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(prefsBridge.save).toHaveBeenCalledTimes(2);
+    // dab -> normal: clears dab, no persist.
+    cycleAquarelleColorMode();
+    expect(aquarelleDabBrushEnabled.peek()).toBe(false);
     expect(aquarellePhotoSprayEnabled.peek()).toBe(false);
     expect(aquarellePhotoRevealEnabled.peek()).toBe(false);
     expect(aquarelleAutoColorEnabled.peek()).toBe(false);
@@ -369,10 +385,11 @@ describe('aquarellePhotoRevealEnabled (quick 261227-qi8)', () => {
     await Promise.resolve();
     await Promise.resolve();
     expect(prefsBridge.save).toHaveBeenCalledTimes(2);
-    // normal -> auto again: the cycle closes.
+    // normal -> auto again: the cycle closes and persists once more.
     cycleAquarelleColorMode();
     expect(aquarelleAutoColorEnabled.peek()).toBe(true);
     expect(aquarelleColorMode()).toBe('auto');
+    await vi.waitFor(() => expect(prefsBridge.save).toHaveBeenCalledTimes(3));
   });
 
   it('cycle from auto lands on photo reveal and keeps the stored Auto-color ON (reveal clears spray only)', async () => {
@@ -528,7 +545,7 @@ describe('aquarelleAutoColorAccordionCollapsed (quick 261229-srh)', () => {
     }
   });
 
-  it('aquarelleAccordionIdForColorMode maps the four colour modes to the four accordions', async () => {
+  it('aquarelleAccordionIdForColorMode maps the five colour modes to the five accordions', async () => {
     vi.resetModules();
     const fresh = await import('./aquarelleAutoColor');
     const mapFor = (fresh as Record<string, unknown>).aquarelleAccordionIdForColorMode;
@@ -536,6 +553,7 @@ describe('aquarelleAutoColorAccordionCollapsed (quick 261229-srh)', () => {
     const map = mapFor as (mode: string) => string;
     expect(map('photo')).toBe('reveal');
     expect(map('spray')).toBe('spray');
+    expect(map('dab')).toBe('dab');
     expect(map('auto')).toBe('auto');
     expect(map('normal')).toBe('color');
   });
@@ -735,5 +753,106 @@ describe('aquarellePhotoSprayEnabled (261229-m9x)', () => {
     expect(Object.keys(saved).sort()).toEqual(['enabled', 'gridPx', 'photoRevealOpacity', 'resamplePx', 'source']);
     expect('aquarellePhotoSprayEnabled' in saved).toBe(false);
     expect('photoSpray' in saved).toBe(false);
+  });
+});
+
+// quick 261230-jsj — the Dab brush colour mode: session-only signal, exclusive
+// with reveal / spray / Auto-color, never persisted, plus the five-mode law.
+describe('aquarelleDabBrushEnabled (quick 261230-jsj)', () => {
+  it('defaults false and setAquarelleDabBrushEnabled is compare-then-write', async () => {
+    vi.resetModules();
+    const fresh = await import('./aquarelleAutoColor');
+    expect(fresh.aquarelleDabBrushEnabled.peek()).toBe(false);
+    let writes = 0;
+    const unsubscribe = fresh.aquarelleDabBrushEnabled.subscribe(() => {
+      writes += 1;
+    });
+    // subscribe() runs its effect once on registration — the baseline is the
+    // count AFTER subscribing; only a real value change may move it.
+    const baseline = writes;
+    try {
+      fresh.setAquarelleDabBrushEnabled(true);
+      expect(fresh.aquarelleDabBrushEnabled.peek()).toBe(true);
+      expect(writes - baseline, 'a real change notifies once').toBe(1);
+      fresh.setAquarelleDabBrushEnabled(true);
+      expect(writes - baseline, 'a same-value write never notifies').toBe(1);
+      fresh.setAquarelleDabBrushEnabled(false);
+      expect(writes - baseline, 'clearing notifies once').toBe(2);
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  it('aquarelleColorMode precedence: reveal > spray > dab > auto', () => {
+    expect(aquarelleColorMode()).toBe('normal');
+    aquarelleAutoColorEnabled.value = true;
+    expect(aquarelleColorMode()).toBe('auto');
+    aquarelleDabBrushEnabled.value = true;
+    expect(aquarelleColorMode()).toBe('dab');
+    aquarellePhotoSprayEnabled.value = true;
+    expect(aquarelleColorMode()).toBe('spray');
+    aquarellePhotoRevealEnabled.value = true;
+    expect(aquarelleColorMode()).toBe('photo');
+  });
+
+  it('entering dab clears reveal and spray and turns Auto-color OFF + persists once when auto was ON', async () => {
+    prefsBridge.save.mockResolvedValue(undefined);
+    setAquarelleAutoColorGridPx(16);
+    setAquarelleAutoColorSource('photo');
+    setAquarelleAutoColorEnabled(true);
+    setAquarellePhotoRevealEnabled(true);
+    expect(aquarelleAutoColorEnabled.peek()).toBe(true);
+    expect(aquarellePhotoRevealEnabled.peek()).toBe(true);
+    setAquarelleDabBrushEnabled(true);
+    expect(aquarelleDabBrushEnabled.peek()).toBe(true);
+    expect(aquarellePhotoRevealEnabled.peek()).toBe(false);
+    expect(aquarellePhotoSprayEnabled.peek()).toBe(false);
+    expect(aquarelleAutoColorEnabled.peek()).toBe(false);
+    expect(aquarelleColorMode()).toBe('dab');
+    await vi.waitFor(() => expect(prefsBridge.save).toHaveBeenCalledTimes(1));
+    expect(prefsBridge.save).toHaveBeenLastCalledWith({ enabled: false, gridPx: 16, source: 'photo', resamplePx: 0, photoRevealOpacity: null });
+  });
+
+  it('setAquarelleAutoColorEnabled(true), setAquarellePhotoRevealEnabled(true) and setAquarellePhotoSprayEnabled(true) each clear dab', () => {
+    prefsBridge.save.mockResolvedValue(undefined);
+    setAquarelleDabBrushEnabled(true);
+    setAquarelleAutoColorEnabled(true);
+    expect(aquarelleDabBrushEnabled.peek()).toBe(false);
+    expect(aquarelleColorMode()).toBe('auto');
+
+    setAquarelleDabBrushEnabled(true);
+    expect(aquarelleColorMode()).toBe('dab');
+    setAquarellePhotoRevealEnabled(true);
+    expect(aquarelleDabBrushEnabled.peek()).toBe(false);
+    expect(aquarelleColorMode()).toBe('photo');
+
+    setAquarelleDabBrushEnabled(true);
+    expect(aquarelleColorMode()).toBe('dab');
+    setAquarellePhotoSprayEnabled(true);
+    expect(aquarelleDabBrushEnabled.peek()).toBe(false);
+    expect(aquarelleColorMode()).toBe('spray');
+  });
+
+  it('a manual pick leaves dab with Auto-color OFF and queues no save', async () => {
+    prefsBridge.save.mockResolvedValue(undefined);
+    setAquarelleDabBrushEnabled(true);
+    expect(aquarelleAutoColorEnabled.peek()).toBe(false);
+    deactivateAquarelleAutoColorForManualPick();
+    expect(aquarelleDabBrushEnabled.peek()).toBe(false);
+    expect(aquarelleColorMode()).toBe('normal');
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(prefsBridge.save).not.toHaveBeenCalled();
+  });
+
+  it('persistAquarelleAutoColor keeps exactly the five existing keys while dab is ON (dab never persists)', async () => {
+    prefsBridge.save.mockResolvedValue(undefined);
+    setAquarelleDabBrushEnabled(true);
+    persistAquarelleAutoColor();
+    await vi.waitFor(() => expect(prefsBridge.save).toHaveBeenCalledTimes(1));
+    const saved = prefsBridge.save.mock.calls[0]![0] as unknown as Record<string, unknown>;
+    expect(Object.keys(saved).sort()).toEqual(['enabled', 'gridPx', 'photoRevealOpacity', 'resamplePx', 'source']);
+    expect('aquarelleDabBrushEnabled' in saved).toBe(false);
+    expect('dab' in saved).toBe(false);
   });
 });

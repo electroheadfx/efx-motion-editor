@@ -1,11 +1,12 @@
 import {useCallback} from 'preact/hooks';
 import {useSignal} from '@preact/signals';
-import {Image, ImagePlus, SprayCan} from 'lucide-preact';
+import {Image, ImagePlus, Paintbrush, SprayCan} from 'lucide-preact';
 import {paintStore} from '../../stores/paintStore';
 import {
   aquarelleAutoColorEnabled,
   aquarelleAutoColorMenuOpen,
   aquarelleAutoColorSource,
+  aquarelleDabBrushEnabled,
   aquarellePhotoRevealEnabled,
   aquarellePhotoSprayEnabled,
   setAquarelleAutoColorMenuOpen,
@@ -31,7 +32,9 @@ import {PhysicsPaintAutoColorMenu} from '../physic-paint/view/PhysicsPaintAutoCo
  * FG colour and the shipped title; the icon states paint a `#1f2937` chip with
  * one Lucide glyph — `Image` (#f59e0b) for both Auto-color sources (canvas and
  * photo), `ImagePlus` (#38bdf8) for Photo reveal, `SprayCan` (#a78bfa) for
- * Photo spray — and a mode-naming title.
+ * Photo spray — and a mode-naming title. quick 261230-jsj: `dab` joins the
+ * set (`Paintbrush` #f472b6) between spray and auto in precedence: reveal >
+ * spray > dab > auto.
  *
  * 261230-7c0: the foreground square is the Auto-color menu trigger — it
  * toggles `aquarelleAutoColorMenuOpen` (`data-auto-color-trigger`,
@@ -69,16 +72,19 @@ export function ForegroundBackgroundSwatch({
   const autoColorSource = aquarelleAutoColorSource.value;
   const photoReveal = aquarellePhotoRevealEnabled.value;
   const photoSpray = aquarellePhotoSprayEnabled.value;
+  const dabBrush = aquarelleDabBrushEnabled.value;
   const menuOpen = aquarelleAutoColorMenuOpen.value;
-  const colorSource: 'manual' | 'canvas' | 'photo' | 'reveal' | 'spray' = photoReveal
+  const colorSource: 'manual' | 'canvas' | 'photo' | 'reveal' | 'spray' | 'dab' = photoReveal
     ? 'reveal'
     : photoSpray
       ? 'spray'
-      : autoColorOn
-        ? autoColorSource === 'photo'
-          ? 'photo'
-          : 'canvas'
-        : 'manual';
+      : dabBrush
+        ? 'dab'
+        : autoColorOn
+          ? autoColorSource === 'photo'
+            ? 'photo'
+            : 'canvas'
+          : 'manual';
   // 261210-fzs (D-fzs-05): which square owns the open mini picker (null = closed).
   const pickerTarget = useSignal<'bg' | null>(null);
 
@@ -112,7 +118,9 @@ export function ForegroundBackgroundSwatch({
         ? <ImagePlus size={16} color="#38bdf8" aria-hidden="true" />
         : colorSource === 'spray'
           ? <SprayCan size={16} color="#a78bfa" aria-hidden="true" />
-          : null;
+          : colorSource === 'dab'
+            ? <Paintbrush size={16} color="#f472b6" aria-hidden="true" />
+            : null;
 
   return (
     <div
@@ -171,7 +179,9 @@ export function ForegroundBackgroundSwatch({
                 ? 'Auto-color (photo) — click to open the Auto-color menu'
                 : colorSource === 'reveal'
                   ? 'Photo reveal — press R to return to paint'
-                  : 'Photo spray — press R to return to paint'
+                  : colorSource === 'dab'
+                    ? 'Dab brush — press R to return to paint'
+                    : 'Photo spray — press R to return to paint'
         }
         onClick={() => {
           setAquarelleAutoColorMenuOpen(!menuOpen);
@@ -189,7 +199,7 @@ export function ForegroundBackgroundSwatch({
           onClose={closePicker}
         />
       )}
-      {/* 261230-7c0: the four-accordion Auto-color menu mounts beside the swatch. */}
+      {/* 261230-7c0: the five-accordion Auto-color menu mounts beside the swatch. */}
       <PhysicsPaintAutoColorMenu
         disabled={disabled}
         photoSourceAvailable={photoSourceAvailable}

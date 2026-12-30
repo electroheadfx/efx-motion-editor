@@ -55,6 +55,7 @@ import {
   baseIdForCloneId,
   brushGroupOf,
   copyPhotoTips,
+  isDabBrushResponseId,
   isSurfaceBristleResponseId,
   isTexturedBristleResponse,
   listRegisteredMaskIds,
@@ -2014,11 +2015,18 @@ export function snapshotAquarelleRecord(): {
   // Lift) plus the Photo spray colour mode AND the key's photo availability —
   // a photo-less key records the plain stroke (no silent single-colour tips,
   // spec §3 / row 7). The bag carries all five fields fresh from the state.
+  // quick 261230-jsj: the Dab brush colour mode records the same five-field
+  // bag through the dab gate (Medium surface responses + Watercolor
+  // responses, never under Lift) with NO photo availability requirement —
+  // the tip colours resolve from the stroke base colour.
+  const colorMode = aquarelleColorMode();
   const photoTips =
     aquarelleActiveTool.value !== 'lift' &&
-    isSurfaceBristleResponseId(selection.brushId) &&
-    aquarellePhotoTipsAvailable.value &&
-    aquarelleColorMode() === 'spray'
+    ((colorMode === 'spray' &&
+      isSurfaceBristleResponseId(selection.brushId) &&
+      aquarellePhotoTipsAvailable.value) ||
+      (colorMode === 'dab' &&
+        isDabBrushResponseId(selection.brushId, aquarelleActiveTool.value)))
       ? {
           count: aquarellePhotoTips.value.count,
           spread: aquarellePhotoTips.value.spread,

@@ -9,6 +9,8 @@
 //  Photo reveal | Photo spray) with the transient collapse state, the Color
 //  accordion's MiniColorPickerBody and studioBar SliderSteppers. The three
 //  mode panels live in the shared PhysicsPaintAutoColorPanels module.
+//  quick 261230-jsj — a fifth accordion (Dab brush) joins the card; the
+//  five-mode order is Color | Auto color | Photo reveal | Photo spray | Dab brush.
 //
 //  Node-env vnode pins (PhysicsPaintTextureMenu.test.ts idiom): hooks are
 //  mocked (useRef → {current: initial}, useEffect → no-op), the prefs bridge
@@ -18,7 +20,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ChevronDown, Image, ImagePlus, SprayCan } from 'lucide-preact';
+import { ChevronDown, Image, ImagePlus, Paintbrush, SprayCan } from 'lucide-preact';
 
 const prefsBridge = vi.hoisted(() => ({
   load: vi.fn(),
@@ -59,6 +61,7 @@ vi.mock('../../../lib/paintPreferences', async (importOriginal) => {
 import { PhysicsPaintAutoColorMenu } from './PhysicsPaintAutoColorMenu';
 import {
   AutoColorPanel,
+  DabBrushPanel,
   PhotoRevealPanel,
   PhotoSprayPanel,
 } from './PhysicsPaintAutoColorPanels';
@@ -72,6 +75,7 @@ import {
   aquarelleAutoColorMenuOpen,
   aquarelleAutoColorResamplePx,
   aquarelleAutoColorSource,
+  aquarelleDabBrushEnabled,
   aquarellePhotoRevealEnabled,
   aquarellePhotoRevealOpacity,
   aquarellePhotoSprayEnabled,
@@ -81,6 +85,7 @@ import {
   setAquarelleAutoColorMenuOpen,
   setAquarelleAutoColorResamplePx,
   setAquarelleAutoColorSource,
+  setAquarelleDabBrushEnabled,
   setAquarellePhotoRevealEnabled,
   setAquarellePhotoRevealOpacity,
   setAquarellePhotoSprayEnabled,
@@ -100,7 +105,7 @@ interface TestVNode {
 // 261230-7c0: the three mode panels moved into the shared
 // PhysicsPaintAutoColorPanels module — collect() expands panel vnodes the
 // way it expands children so per-accordion scopes keep seeing their controls.
-const PANEL_COMPONENTS = new Set<unknown>([AutoColorPanel, PhotoRevealPanel, PhotoSprayPanel]);
+const PANEL_COMPONENTS = new Set<unknown>([AutoColorPanel, PhotoRevealPanel, PhotoSprayPanel, DabBrushPanel]);
 
 function collect(node: unknown, out: TestVNode[] = []): TestVNode[] {
   if (node === null || node === undefined || typeof node === 'boolean') return out;
@@ -143,9 +148,9 @@ function buttonByText(nodes: TestVNode[], label: string): TestVNode {
 }
 
 // 261229-srh — accordion helpers (replace the tab-era tabs/tabByText/
-// leadingIcon/tabPanels helpers). All four panels are always mounted, so
+// leadingIcon/tabPanels helpers). All five panels are always mounted, so
 // every per-panel lookup is scoped to its accordion root.
-const ACCORDION_IDS = ['color', 'auto', 'reveal', 'spray'] as const;
+const ACCORDION_IDS = ['color', 'auto', 'reveal', 'spray', 'dab'] as const;
 
 function accordionOf(nodes: TestVNode[], id: string): TestVNode {
   const node = nodes.find(
@@ -233,6 +238,8 @@ beforeEach(() => {
   setAquarellePhotoRevealEnabled(false);
   setAquarellePhotoRevealOpacity(null);
   setAquarellePhotoSprayEnabled(false);
+  // quick 261230-jsj: RED-run guard (the dab export lands with the implementation).
+  if (typeof setAquarelleDabBrushEnabled === 'function') setAquarelleDabBrushEnabled(false);
   paintStore.setForeground('#103c65');
   aquarellePhotoTips.value = {
     count: 5,
@@ -262,7 +269,7 @@ describe('quick 261218-qrc PhysicsPaintAutoColorMenu', () => {
     expect(nodes.some((node) => node.props?.class === 'physics-paint-auto-color-anchor')).toBe(false);
   });
 
-  it('open menu renders the four-accordion card, the Auto color panel settings and the signal marks', () => {
+  it('open menu renders the five-accordion card, the Auto color panel settings and the signal marks', () => {
     setAquarelleAutoColorEnabled(true);
     setAquarelleAutoColorGridPx(4);
     setAquarelleAutoColorSource('canvas');
@@ -275,18 +282,24 @@ describe('quick 261218-qrc PhysicsPaintAutoColorMenu', () => {
     expect(menu!.props?.role).toBe('menu');
     expect(menu!.props?.['aria-label']).toBe('Auto-color options');
 
-    // 261229-srh: one accordion card holding four roots in fixed order.
+    // 261230-jsj: one accordion card holding five roots in fixed order.
     const card = nodes.find((node) => node.props?.class === 'physics-paint-auto-color-accordions');
     expect(card, 'accordion card renders').toBeDefined();
     const roots = nodes.filter((node) => node.props?.class === 'physics-paint-auto-color-accordion');
-    expect(roots).toHaveLength(4);
-    expect(roots.map((root) => root.props?.['data-accordion'])).toEqual(['color', 'auto', 'reveal', 'spray']);
+    expect(roots).toHaveLength(5);
+    expect(roots.map((root) => root.props?.['data-accordion'])).toEqual([
+      'color',
+      'auto',
+      'reveal',
+      'spray',
+      'dab',
+    ]);
 
     // Only the active mode's accordion is expanded; the rest are collapsed.
     expect(openIds(nodes)).toEqual(['auto']);
     expect(isOpen(nodes, 'auto')).toBe(true);
     expect(summaryOf(nodes, 'auto').props?.['aria-expanded']).toBe(true);
-    for (const id of ['color', 'reveal', 'spray'] as const) {
+    for (const id of ['color', 'reveal', 'spray', 'dab'] as const) {
       expect(isOpen(nodes, id)).toBe(false);
       expect(summaryOf(nodes, id).props?.['aria-expanded']).toBe(false);
     }
@@ -296,6 +309,7 @@ describe('quick 261218-qrc PhysicsPaintAutoColorMenu', () => {
     expect(summaryLabelOf(nodes, 'auto')).toBe('Auto color');
     expect(summaryLabelOf(nodes, 'reveal')).toBe('Photo reveal');
     expect(summaryLabelOf(nodes, 'spray')).toBe('Photo spray');
+    expect(summaryLabelOf(nodes, 'dab')).toBe('Dab brush');
 
     // 261229-srh: Color leads with the 14 px foreground dot, the modes with
     // their 14 px aria-hidden icons.
@@ -321,6 +335,11 @@ describe('quick 261218-qrc PhysicsPaintAutoColorMenu', () => {
     expect(sprayIcon.props?.size).toBe(14);
     expect(sprayIcon.props?.color).toBe('#a78bfa');
     expect(sprayIcon.props?.['aria-hidden']).toBe('true');
+    const dabIcon = leadIconOf(nodes, 'dab');
+    expect(dabIcon.type).toBe(Paintbrush);
+    expect(dabIcon.props?.size).toBe(14);
+    expect(dabIcon.props?.color).toBe('#f472b6');
+    expect(dabIcon.props?.['aria-hidden']).toBe('true');
 
     // Every summary carries a 12 px ChevronDown with its class, aria-hidden.
     for (const id of ACCORDION_IDS) {
@@ -341,11 +360,11 @@ describe('quick 261218-qrc PhysicsPaintAutoColorMenu', () => {
     expect(colorMeta, 'Color hex meta renders while collapsed').toBeDefined();
     expect(textOf(colorMeta!)).toBe(paintStore.foregroundColor.peek());
 
-    // All four panels always render (CSS-collapsed), each with body + body-inner.
+    // All five panels always render (CSS-collapsed), each with body + body-inner.
     const panels = nodes.filter(
       (node) => node.props?.class === 'physics-paint-auto-color-accordion-panel',
     );
-    expect(panels).toHaveLength(4);
+    expect(panels).toHaveLength(5);
     for (const root of roots) {
       const scope = collect(root);
       expect(scope.some((node) => node.props?.class === 'physics-paint-auto-color-accordion-panel')).toBe(true);
@@ -519,7 +538,7 @@ describe('quick 261218-qrc PhysicsPaintAutoColorMenu', () => {
       expect(summaryOf(nodes, id).props?.disabled).toBe(true);
     }
     const menuButtons = nodes.filter((node) => node.type === 'button');
-    expect(menuButtons.length, 'four summaries + three sizes + two sources + two Default resets').toBe(11);
+    expect(menuButtons.length, 'five summaries + three sizes + two sources + two Default resets').toBe(12);
     for (const button of menuButtons) expect(button.props?.disabled).toBe(true);
     const slider = nodes.find((node) => node.props?.ariaLabel === 'Auto-color re-sample distance');
     expect(slider, 'Re-sample SliderStepper renders').toBeDefined();
@@ -812,14 +831,14 @@ describe('quick 261228-qv5 + 261229-srh Photo opacity row and Default reset', ()
     return node!;
   }
 
-  it('the closed menu renders no accordions; the open menu renders all four roots and opens the active mode', () => {
+  it('the closed menu renders no accordions; the open menu renders all five roots and opens the active mode', () => {
     const closed = collect(PhysicsPaintAutoColorMenu({ disabled: false }));
     expect(closed.some((node) => node.props?.class === 'physics-paint-auto-color-accordion')).toBe(false);
     expect(closed.some((node) => node.props?.['data-accordion'] !== undefined)).toBe(false);
 
     setAquarelleAutoColorMenuOpen(true);
     const open = collect(PhysicsPaintAutoColorMenu({ disabled: false }));
-    expect(open.filter((node) => node.props?.class === 'physics-paint-auto-color-accordion')).toHaveLength(4);
+    expect(open.filter((node) => node.props?.class === 'physics-paint-auto-color-accordion')).toHaveLength(5);
     expect(openIds(open)).toEqual(['color']);
 
     setAquarelleAutoColorEnabled(true);
@@ -961,7 +980,7 @@ describe('quick 261228-qv5 + 261229-srh Photo opacity row and Default reset', ()
   });
 
   it('pins the accordion markup, activation law and Photo opacity row in the component source', () => {
-    for (const literal of ['color', 'auto', 'reveal', 'spray']) {
+    for (const literal of ['color', 'auto', 'reveal', 'spray', 'dab']) {
       expect(
         (COMPONENT_SOURCE.match(new RegExp(`data-accordion="${literal}"`, 'g')) ?? []).length,
         `one data-accordion="${literal}"`,
@@ -982,6 +1001,12 @@ describe('quick 261228-qv5 + 261229-srh Photo opacity row and Default reset', ()
     expect(COMBINED_SOURCE).toContain('Auto color');
     expect(COMBINED_SOURCE).toContain('Photo reveal');
     expect(COMBINED_SOURCE).toContain('Photo spray');
+    // quick 261230-jsj: the fifth accordion — Dab brush.
+    expect(COMBINED_SOURCE).toContain('Dab brush');
+    expect(COMBINED_SOURCE).toContain('setAquarelleDabBrushEnabled(true)');
+    expect(COMBINED_SOURCE).toContain('autoColorDabDisabled');
+    expect(COMBINED_SOURCE).toContain('ariaLabel="Dab brush dabs"');
+    expect(COMBINED_SOURCE).toContain('ariaLabel="Dab brush opacity jitter"');
     expect(COMBINED_SOURCE).toContain('deactivateAquarelleAutoColorForManualPick');
     expect(COMBINED_SOURCE).toContain('setAquarellePhotoRevealEnabled(true)');
     expect(COMBINED_SOURCE).toContain('setAquarellePhotoSprayEnabled(true)');
@@ -1424,6 +1449,220 @@ describe('261229-srh studioBar SliderSteppers', () => {
     expect(sliders, '8 SliderSteppers across the four panels').toHaveLength(8);
     for (const slider of sliders) {
       expect(slider.props?.studioBar, `${String(slider.props?.ariaLabel)} studioBar`).toBe(true);
+    }
+  });
+});
+
+// quick 261230-jsj — the fifth accordion: Dab brush (no photo requirement;
+// Medium surface responses + Watercolor responses both qualify).
+describe('quick 261230-jsj Dab brush accordion and panel', () => {
+  function dabSummaryOf(nodes: TestVNode[]): TestVNode {
+    return summaryOf(nodes, 'dab');
+  }
+
+  function dabSlider(nodes: TestVNode[], ariaLabel: string): TestVNode {
+    const slider = nodes.find((node) => node.props?.ariaLabel === ariaLabel);
+    expect(slider, `${ariaLabel} SliderStepper renders`).toBeDefined();
+    return slider!;
+  }
+
+  const DAB_SLIDER_LABELS = [
+    'Dab brush dabs',
+    'Dab brush spread',
+    'Dab brush size jitter',
+    'Dab brush rotation jitter',
+    'Dab brush opacity jitter',
+  ];
+
+  it('the Dab brush summary is enabled WITHOUT photo availability on Medium and Watercolor tips, and disabled otherwise', () => {
+    setAquarelleAutoColorMenuOpen(true);
+    // Photo availability is false (beforeEach) — the dab has NO photo requirement.
+    expect(aquarellePhotoTipsAvailable.peek()).toBe(false);
+
+    // Medium tool + surface-bristle response -> enabled.
+    const brushMedium = collect(PhysicsPaintAutoColorMenu({ disabled: false }));
+    expect(dabSummaryOf(brushMedium).props?.disabled).toBe(false);
+
+    // Watercolor tool + watercolor response -> enabled.
+    aquarelleActiveTool.value = 'watercolor';
+    aquarelleSelectedTipId.value = 'round';
+    const watercolorTool = collect(PhysicsPaintAutoColorMenu({ disabled: false }));
+    expect(dabSummaryOf(watercolorTool).props?.disabled).toBe(false);
+
+    // Cross family: Medium tool + watercolor response -> disabled.
+    aquarelleActiveTool.value = 'brush';
+    const crossBrush = collect(PhysicsPaintAutoColorMenu({ disabled: false }));
+    expect(dabSummaryOf(crossBrush).props?.disabled).toBe(true);
+
+    // Cross family: Watercolor tool + surface-bristle response -> disabled.
+    aquarelleActiveTool.value = 'watercolor';
+    aquarelleSelectedTipId.value = 'bristle-round';
+    const crossWatercolor = collect(PhysicsPaintAutoColorMenu({ disabled: false }));
+    expect(dabSummaryOf(crossWatercolor).props?.disabled).toBe(true);
+
+    // Back to a valid pair.
+    aquarelleActiveTool.value = 'brush';
+    aquarelleSelectedTipId.value = 'bristle-round';
+
+    // Lift tool -> disabled.
+    aquarelleActiveTool.value = 'lift';
+    const lift = collect(PhysicsPaintAutoColorMenu({ disabled: false }));
+    expect(dabSummaryOf(lift).props?.disabled).toBe(true);
+    aquarelleActiveTool.value = 'brush';
+
+    // Null selected tip -> disabled.
+    aquarelleSelectedTipId.value = null;
+    const noTip = collect(PhysicsPaintAutoColorMenu({ disabled: false }));
+    expect(dabSummaryOf(noTip).props?.disabled).toBe(true);
+
+    // Non-dab tip ('pen') -> disabled.
+    aquarelleSelectedTipId.value = 'pen';
+    const nonDab = collect(PhysicsPaintAutoColorMenu({ disabled: false }));
+    expect(dabSummaryOf(nonDab).props?.disabled).toBe(true);
+
+    // Back to a valid pair -> enabled.
+    aquarelleSelectedTipId.value = 'bristle-round';
+    const back = collect(PhysicsPaintAutoColorMenu({ disabled: false }));
+    expect(dabSummaryOf(back).props?.disabled).toBe(false);
+
+    // Component disabled prop disables the summary.
+    const disabledProp = collect(PhysicsPaintAutoColorMenu({ disabled: true }));
+    expect(dabSummaryOf(disabledProp).props?.disabled).toBe(true);
+  });
+
+  it('the Dab brush panel exposes the five SliderStepper rows with labels, values and bounds (no Photo opacity row, no Default reset)', () => {
+    setAquarelleDabBrushEnabled(true);
+    setAquarelleAutoColorMenuOpen(true);
+    const nodes = collect(PhysicsPaintAutoColorMenu({ disabled: false }));
+    const dabScope = scoped(nodes, 'dab');
+
+    const dabs = dabSlider(dabScope, 'Dab brush dabs');
+    expect(dabs.props?.label).toBe('Dabs');
+    expect(dabs.props?.value).toBe(5);
+    expect(dabs.props?.min).toBe(2);
+    expect(dabs.props?.max).toBe(8);
+    expect(dabs.props?.step).toBe(1);
+    expect(dabs.props?.precision).toBe(0);
+    expect(dabs.props?.disabled).toBe(false);
+    expect(dabs.props?.studioBar).toBe(true);
+
+    const rows: Array<[string, string, number]> = [
+      ['Dab brush spread', 'Spread', 50],
+      ['Dab brush size jitter', 'Size jitter', 40],
+      ['Dab brush rotation jitter', 'Rotation jitter', 100],
+      ['Dab brush opacity jitter', 'Opacity jitter', 100],
+    ];
+    for (const [ariaLabel, label, value] of rows) {
+      const slider = dabSlider(dabScope, ariaLabel);
+      expect(slider.props?.label).toBe(label);
+      expect(slider.props?.value).toBe(value);
+      expect(slider.props?.min).toBe(0);
+      expect(slider.props?.max).toBe(100);
+      expect(slider.props?.step).toBe(1);
+      expect(slider.props?.precision).toBe(0);
+      expect(slider.props?.disabled).toBe(false);
+      expect(slider.props?.studioBar).toBe(true);
+    }
+
+    // Exactly the five dab rows — no Photo opacity override, no Default reset.
+    const dabRows = dabScope.filter(
+      (node) =>
+        typeof node.props?.ariaLabel === 'string' &&
+        (node.props.ariaLabel as string).startsWith('Dab brush '),
+    );
+    expect(dabRows).toHaveLength(5);
+    expect(dabScope.some((node) => node.props?.ariaLabel === 'Photo reveal opacity override')).toBe(false);
+    expect(
+      dabScope.some((node) => node.props?.class === 'physics-paint-auto-color-photo-opacity-reset'),
+    ).toBe(false);
+
+    // The values follow the signals on the next render.
+    aquarellePhotoTips.value = {
+      count: 3,
+      spread: 0.25,
+      sizeJitter: 0.1,
+      rotationJitter: 0.5,
+      opacityJitter: 0,
+    };
+    const next = collect(PhysicsPaintAutoColorMenu({ disabled: false }));
+    const nextScope = scoped(next, 'dab');
+    expect(dabSlider(nextScope, 'Dab brush dabs').props?.value).toBe(3);
+    expect(dabSlider(nextScope, 'Dab brush spread').props?.value).toBe(25);
+    expect(dabSlider(nextScope, 'Dab brush size jitter').props?.value).toBe(10);
+    expect(dabSlider(nextScope, 'Dab brush rotation jitter').props?.value).toBe(50);
+    expect(dabSlider(nextScope, 'Dab brush opacity jitter').props?.value).toBe(0);
+  });
+
+  it('the Dab brush row onChange calls setAquarellePhotoTips with the partial and never persists', async () => {
+    setAquarelleDabBrushEnabled(true);
+    setAquarelleAutoColorMenuOpen(true);
+    const nodes = collect(PhysicsPaintAutoColorMenu({ disabled: false }));
+    const dabScope = scoped(nodes, 'dab');
+
+    (dabSlider(dabScope, 'Dab brush dabs').props?.onChange as (value: number) => void)(7);
+    expect(aquarellePhotoTips.peek()).toEqual({
+      count: 7,
+      spread: 0.5,
+      sizeJitter: 0.4,
+      rotationJitter: 1,
+      opacityJitter: 1,
+    });
+    (dabSlider(dabScope, 'Dab brush spread').props?.onChange as (value: number) => void)(20);
+    expect(aquarellePhotoTips.peek().spread).toBe(0.2);
+    (dabSlider(dabScope, 'Dab brush size jitter').props?.onChange as (value: number) => void)(15);
+    expect(aquarellePhotoTips.peek().sizeJitter).toBe(0.15);
+    (dabSlider(dabScope, 'Dab brush rotation jitter').props?.onChange as (value: number) => void)(35);
+    expect(aquarellePhotoTips.peek().rotationJitter).toBe(0.35);
+    (dabSlider(dabScope, 'Dab brush opacity jitter').props?.onChange as (value: number) => void)(80);
+    expect(aquarellePhotoTips.peek().opacityJitter).toBe(0.8);
+    expect(aquarelleAutoColorMenuOpen.peek()).toBe(true);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(prefsBridge.save).not.toHaveBeenCalled();
+  });
+
+  it('clicking the Dab brush summary activates the dab mode (spray cleared, open dab accordion)', () => {
+    aquarellePhotoTipsAvailable.value = true;
+    setAquarellePhotoSprayEnabled(true);
+    setAquarelleAutoColorMenuOpen(true);
+    const nodes = collect(PhysicsPaintAutoColorMenu({ disabled: false }));
+    const dabSummary = dabSummaryOf(nodes);
+    expect(dabSummary.props?.['aria-expanded']).toBe(false);
+    const onClick = dabSummary.props?.onClick as () => void;
+    expect(onClick).toBeTypeOf('function');
+    onClick();
+    expect(aquarelleDabBrushEnabled.peek()).toBe(true);
+    expect(aquarellePhotoSprayEnabled.peek()).toBe(false);
+    expect(aquarelleAutoColorMenuOpen.peek()).toBe(true);
+
+    // Next render: only the Dab brush accordion is open.
+    const dabbed = collect(PhysicsPaintAutoColorMenu({ disabled: false }));
+    expect(openIds(dabbed)).toEqual(['dab']);
+    expect(summaryOf(dabbed, 'dab').props?.['aria-expanded']).toBe(true);
+    expect(isOpen(dabbed, 'spray')).toBe(false);
+  });
+
+  it('the Dab brush rows are natively disabled with the component disabled prop or on the Lift tool', () => {
+    setAquarelleDabBrushEnabled(true);
+    setAquarelleAutoColorMenuOpen(true);
+
+    const disabled = collect(PhysicsPaintAutoColorMenu({ disabled: true }));
+    for (const ariaLabel of DAB_SLIDER_LABELS) {
+      expect(dabSlider(scoped(disabled, 'dab'), ariaLabel).props?.disabled).toBe(true);
+    }
+
+    // Lift tool -> rows disabled by the dab gate.
+    aquarelleActiveTool.value = 'lift';
+    const lift = collect(PhysicsPaintAutoColorMenu({ disabled: false }));
+    for (const ariaLabel of DAB_SLIDER_LABELS) {
+      expect(dabSlider(scoped(lift, 'dab'), ariaLabel).props?.disabled).toBe(true);
+    }
+    aquarelleActiveTool.value = 'brush';
+
+    // Valid pair + enabled -> the rows follow.
+    const live = collect(PhysicsPaintAutoColorMenu({ disabled: false }));
+    for (const ariaLabel of DAB_SLIDER_LABELS) {
+      expect(dabSlider(scoped(live, 'dab'), ariaLabel).props?.disabled).toBe(false);
     }
   });
 });

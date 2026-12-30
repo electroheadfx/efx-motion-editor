@@ -3204,16 +3204,24 @@ export function PhysicsPaintStudio() {
     exitRailMotionEditing();
     toggleAquarellePickerLatched();
   }, []);
-  // 261229-fu7 / 261229-m9x: Photo spray — install the per-tip photo colour
-  // source at the press (the engine calls it once per emitted tip). Peek reads
-  // only: outside the Photo spray colour mode, on a photo-less key, or under
-  // Lift the seam pushes null and does zero DOM work, so the default path stays
+  // 261229-fu7 / 261229-m9x / 261230-jsj: Photo spray and Dab brush — install
+  // the per-tip colour source at the press (the engine calls it once per
+  // emitted tip). Dab brush carries the stroke base colour inline: the seam
+  // pushes `() => null` so the layer wrapper falls back to the stroke base
+  // hex (record option (a), zero codec change). Peek reads only: outside
+  // those colour modes, on a photo-less key (spray), or under Lift the seam
+  // pushes null and does zero DOM work, so the default path stays
   // byte-identical (no silent single-colour tips — the bag and the record drop
   // with it). Non-consuming — never preventDefault / stopPropagation /
   // setPointerCapture.
   const handleAquarellePhotoTipsPress = useCallback((_event: PointerEvent, _stack: HTMLElement): void => {
+    const mode = aquarelleColorMode();
+    if (mode === 'dab' && aquarelleActiveTool.peek() !== 'lift') {
+      pushAquarellePhotoTipSource(() => null);
+      return;
+    }
     if (
-      aquarelleColorMode() !== 'spray' ||
+      mode !== 'spray' ||
       !aquarellePhotoTipsAvailable.peek() ||
       aquarelleActiveTool.peek() === 'lift'
     ) {

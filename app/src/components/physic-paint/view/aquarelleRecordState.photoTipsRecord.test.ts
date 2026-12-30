@@ -14,6 +14,10 @@
 //  getRecordedAquarellePayload's fresh pair copies (3-field stays
 //  3-field, 5-field keeps its jitters) and
 //  restoreAquarelleRecordTimeline's fresh pair copies.
+//  quick 261230-jsj: the dab colour mode records the same five-field
+//  bag on the Medium surface responses AND the Watercolor responses
+//  (no photo / availability requirement), with the `() => null` source
+//  resolving to the stroke base colour per emitted tip.
 // ============================================================
 
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -29,6 +33,7 @@ import type { StudioPoint, StudioStroke } from '@efxlab/efx-paint-host/animation
 import {
   aquarellePhotoSprayEnabled,
   setAquarelleAutoColorEnabled,
+  setAquarelleDabBrushEnabled,
   setAquarellePhotoRevealEnabled,
   setAquarellePhotoSprayEnabled,
   aquarelleColorMode,
@@ -143,6 +148,8 @@ beforeEach(() => {
   setAquarellePhotoSprayEnabled(false);
   setAquarellePhotoRevealEnabled(false);
   setAquarelleAutoColorEnabled(false);
+  // quick 261230-jsj: RED-run guard (the dab export lands with the implementation).
+  if (typeof setAquarelleDabBrushEnabled === 'function') setAquarelleDabBrushEnabled(false);
   aquarellePhotoTips.value = { ...DEFAULT_PHOTO_TIPS };
   // 261229-fu7 review WR-01 / 261229-m9x: the effective gate is the spray
   // colour mode AND photo availability — the Studio echoes it from the key's
@@ -572,5 +579,133 @@ describe('261229-m9x restoreAquarelleRecordTimeline carries photoTips + tipColor
     const entry = findStrokeEntry(getRecordedAquarellePayloadTimeline(), 96002);
     expect(Object.prototype.hasOwnProperty.call(entry.engine, 'photoTips')).toBe(false);
     expect(Object.prototype.hasOwnProperty.call(entry.engine, 'tipColors')).toBe(false);
+  });
+});
+
+// quick 261230-jsj — the dab colour mode: the same five-field bag on the
+// Medium surface responses AND the Watercolor responses, no photo requirement.
+describe('quick 261230-jsj dab mode snapshot gate', () => {
+  it('records the five-field bag in dab mode on a Medium surface response WITHOUT photo availability', () => {
+    aquarellePhotoTipsAvailable.value = false;
+    aquarelleActiveTool.value = 'brush';
+    aquarelleSelectedTipId.value = 'bristle-round';
+    setAquarelleDabBrushEnabled(true);
+    expect(aquarelleColorMode()).toBe('dab');
+    expect(recordedPhotoTips()).toEqual({
+      count: 5,
+      spread: 0.5,
+      sizeJitter: 0.4,
+      rotationJitter: 1,
+      opacityJitter: 1,
+    });
+  });
+
+  it('records the bag in dab mode on the Watercolor tool + a watercolor response, and follows setAquarellePhotoTips', () => {
+    aquarellePhotoTipsAvailable.value = false;
+    aquarelleActiveTool.value = 'watercolor';
+    aquarelleSelectedTipId.value = 'round';
+    setAquarelleDabBrushEnabled(true);
+    expect(recordedPhotoTips()).toEqual({
+      count: 5,
+      spread: 0.5,
+      sizeJitter: 0.4,
+      rotationJitter: 1,
+      opacityJitter: 1,
+    });
+
+    setAquarellePhotoTips({ count: 7, spread: 0.2, sizeJitter: 0.8, rotationJitter: 0.5, opacityJitter: 0.3 });
+    expect(recordedPhotoTips()).toEqual({
+      count: 7,
+      spread: 0.2,
+      sizeJitter: 0.8,
+      rotationJitter: 0.5,
+      opacityJitter: 0.3,
+    });
+  });
+
+  it('drops the bag on cross-family pairs, pen, Lift, and keeps spray on the Medium family only', () => {
+    aquarellePhotoTipsAvailable.value = false;
+    setAquarelleDabBrushEnabled(true);
+
+    // Cross-family: Medium tool + watercolor response -> absent.
+    aquarelleActiveTool.value = 'brush';
+    aquarelleSelectedTipId.value = 'round';
+    expect('photoTips' in snapshotAquarelleRecord()).toBe(false);
+
+    // Cross-family: Watercolor tool + surface-bristle response -> absent.
+    aquarelleActiveTool.value = 'watercolor';
+    aquarelleSelectedTipId.value = 'bristle-round';
+    expect('photoTips' in snapshotAquarelleRecord()).toBe(false);
+
+    // Pen response -> absent on both tools.
+    aquarelleActiveTool.value = 'brush';
+    aquarelleSelectedTipId.value = 'pen';
+    expect('photoTips' in snapshotAquarelleRecord()).toBe(false);
+    aquarelleActiveTool.value = 'watercolor';
+    expect('photoTips' in snapshotAquarelleRecord()).toBe(false);
+
+    // Lift tool -> absent even on a valid watercolor pair.
+    aquarelleSelectedTipId.value = 'round';
+    aquarelleActiveTool.value = 'lift';
+    expect('photoTips' in snapshotAquarelleRecord()).toBe(false);
+
+    // Spray mode keeps the Medium-only requirement: watercolor tip -> no bag.
+    setAquarelleDabBrushEnabled(false);
+    aquarellePhotoTipsAvailable.value = true;
+    setAquarellePhotoSprayEnabled(true);
+    aquarelleActiveTool.value = 'watercolor';
+    aquarelleSelectedTipId.value = 'round';
+    expect('photoTips' in snapshotAquarelleRecord()).toBe(false);
+  });
+
+  it('buildAquarelleStrokePayload carries the dab bag (watercolor tool included)', () => {
+    aquarellePhotoTipsAvailable.value = false;
+    aquarelleActiveTool.value = 'watercolor';
+    aquarelleSelectedTipId.value = 'round';
+    setAquarelleDabBrushEnabled(true);
+    setAquarellePhotoTips({
+      count: 6,
+      spread: 0.3,
+      sizeJitter: 0.7,
+      rotationJitter: 0.5,
+      opacityJitter: 0.25,
+    });
+    const payload = buildAquarelleStrokePayload() as ReturnType<typeof buildAquarelleStrokePayload> & {
+      photoTips?: AquarellePhotoTips;
+    };
+    expect(payload.photoTips).toEqual({
+      count: 6,
+      spread: 0.3,
+      sizeJitter: 0.7,
+      rotationJitter: 0.5,
+      opacityJitter: 0.25,
+    });
+  });
+
+  it('the () => null tip source resolves to the stroke base colour per emitted tip through the sink twin', () => {
+    const sink: Array<(u: number, v: number) => string | null> = [];
+    const off = registerAquarellePhotoTipSourceSink((source) => {
+      if (source) sink.push(source);
+    });
+    try {
+      pushAquarellePhotoTipSource(() => null);
+      expect(sink).toHaveLength(1);
+      // The AquarelleCanvasLayer sink wrapper: null sample falls back to the
+      // stroke base colour (lower-cased), one colour per emitted tip.
+      const strokeBaseColor = '#A1B2C3';
+      const strokeTipColors: string[] = [];
+      const source = sink[0]!;
+      const resolve = (u: number, v: number): string => {
+        const hex = source(u, 1 - v);
+        const resolved = (hex ?? strokeBaseColor).toLowerCase();
+        strokeTipColors.push(resolved);
+        return resolved;
+      };
+      const results = [resolve(0.1, 0.2), resolve(0.2, 0.3), resolve(0.3, 0.4), resolve(0.4, 0.5), resolve(0.5, 0.6)];
+      expect(results).toEqual(['#a1b2c3', '#a1b2c3', '#a1b2c3', '#a1b2c3', '#a1b2c3']);
+      expect(strokeTipColors).toEqual(['#a1b2c3', '#a1b2c3', '#a1b2c3', '#a1b2c3', '#a1b2c3']);
+    } finally {
+      off();
+    }
   });
 });
