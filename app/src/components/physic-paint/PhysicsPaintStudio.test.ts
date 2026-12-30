@@ -2716,6 +2716,7 @@ describe('Physics Paint photo reference dialog mount + Escape re-lock (50-UAT/50
     // track carries at least one source frame.
     expect(studio).toContain(`const openReferenceDialog = () => {
     referenceDialogOpen.value = true;
+    audioModalTarget.value = null;
     const launch = launchContextRef.current;
     if (launch === null) return;
     const track = getEfxPaintDocument(launch.layerId)?.photoReference ?? null;
@@ -3969,10 +3970,15 @@ describe('261008-ig1 Task 2 — Studio multi-clip selection, open target, and re
     expect(studio).not.toContain("audioModalTarget.value = 'list'");
     expect(studio).not.toContain('audios.length === 1');
     expect(studio).toContain('audios.length === 0');
-    expect(studio).toContain("audioModalTarget.value = ''");
+    expect(studio).toContain("openAudioModal('');");
     expect(studio).toContain('selectedSoundId.value = audios[0].id');
-    expect(studio).toContain("audioModalTarget.value = selectedSoundId.peek() ?? ''");
-    expect(studio).toContain('audioModalTarget.value = clipId');
+    expect(studio).toContain("openAudioModal(selectedSoundId.peek() ?? '');");
+    expect(studio).toContain(`const openAudioModal = (clipId: string) => {
+    if (referenceDialogOpen.peek()) closeReferenceDialog();
+    audioModalTarget.value = clipId;
+  };`);
+    expect(studio).toContain('openAudioModal(clip.id);');
+    expect(studio).toContain('openAudioModal(clipId);');
     expect(studio).toContain('audioModalTarget.value !== null');
     expect(studio).toContain("audioModalTarget.value = null");
   });

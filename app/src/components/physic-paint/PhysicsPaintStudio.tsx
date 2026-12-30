@@ -8291,7 +8291,7 @@ export function PhysicsPaintStudio() {
       controller.disarmRemove();
       selectedSoundId.value = clip.id;
       revealSoundClip(clip);
-      audioModalTarget.value = clip.id;
+      openAudioModal(clip.id);
     },
     onImportRequest: (mode: 'append' | 'replace') => {
       audioImportMode.value = mode;
@@ -13696,8 +13696,10 @@ export function PhysicsPaintStudio() {
   // quick 261218-vgz UAT round 4: opening the dialog auto-switches the
   // Visibility toggle on when a source image is selected, so the reference
   // ghost comes back without a manual flip.
+  // quick 261230-fe1: opening the Photo Reference dialog closes the Document sound modal.
   const openReferenceDialog = () => {
     referenceDialogOpen.value = true;
+    audioModalTarget.value = null;
     const launch = launchContextRef.current;
     if (launch === null) return;
     const track = getEfxPaintDocument(launch.layerId)?.photoReference ?? null;
@@ -13969,6 +13971,19 @@ export function PhysicsPaintStudio() {
       return bundle;
     },
   );
+  // quick 261230-fe1: the Document sound modal and the Photo Reference dialog
+  // are mutually exclusive — every sound-modal open path routes through here
+  // (canvas-stack Document sound toggle, sidebar Audio row click, timeline
+  // sound-band dblclick). The referenceDialogOpen.peek() guard means an
+  // already-closed reference dialog costs no store write; the close goes
+  // through the ONE close path closeReferenceDialog, so the reference ghost
+  // hides and geometry re-locks exactly as an X/Escape close. Callbacks only —
+  // never call it during render (the ports ref initialises earlier; its arrow
+  // runs on click after this const is initialised).
+  const openAudioModal = (clipId: string) => {
+    if (referenceDialogOpen.peek()) closeReferenceDialog();
+    audioModalTarget.value = clipId;
+  };
   // quick 261218-vgz UAT round 6: the Document sound launcher moved from the
   // timeline strip into the canvas action stack (under Photo reference). The
   // toggle is unchanged: opens the single-clip editor — auto-selecting the
@@ -13981,13 +13996,13 @@ export function PhysicsPaintStudio() {
     }
     const audios = resolveDocumentAudios();
     if (audios.length === 0) {
-      audioModalTarget.value = '';
+      openAudioModal('');
     } else {
       const current = selectedSoundId.peek();
       if (current === null || !audios.some((clip) => clip.id === current)) {
         selectedSoundId.value = audios[0].id;
       }
-      audioModalTarget.value = selectedSoundId.peek() ?? '';
+      openAudioModal(selectedSoundId.peek() ?? '');
     }
   };
   const viewModel = usePhysicsPaintStudioViewModel({
@@ -14021,7 +14036,7 @@ export function PhysicsPaintStudio() {
         selectedSoundId,
         onDocumentSoundDblClick: (clipId: string) => {
           selectedSoundId.value = clipId;
-          audioModalTarget.value = clipId;
+          openAudioModal(clipId);
         },
         onDocumentSoundSettle: handleDocumentSoundGestureSettle,
         revealRequest: revealRequest.value,
