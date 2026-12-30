@@ -4,10 +4,10 @@ milestone: v2.2.1
 current_phase: 67
 current_phase_name: Relief, Grain & Light Response
 status: verifying
-stopped_at: Completed quick task 261229-orb + 261229-m9x — UAT APPROVED (artist) 2026-12-29
-last_updated: "2026-12-29T20:06:04.638Z"
-last_activity: 2026-12-29
-last_activity_desc: "Photo spray/reveal follow-up — quick 261229-orb: 260 px Auto-color dropdown + tab icons (Image/ImagePlus/SprayCan), rail swatch colour-source Image/ImagePlus/SprayCan, Shift relief dig (was Cmd), inverted watercolor Photo reveal Cmd (plain print) vs normal fluid reveal, 100% H peek; UAT APPROVED (artist) 2026-12-29 (8/8 rows) + same-UAT follow-up fixes approved: orb-2 (5577105ae — legible 3-tab icons, Medium print composites over paint, spray Cmd plain print) and photo opacity = brush opacity (5a4918fc2 — full-opacity print source + print alpha uPrintOpacity/photoBaseOpacity). Previous: Photo spray follow-up — quick 261229-m9x UAT APPROVED (artist) 2026-12-29 (8/8 rows); Medium photo tips UAT APPROVED (artist) 2026-12-29 — quick 261229-fu7 (7/7 rows); roto capture guard textureRotation fix 939da0444; Photo reveal opacity override UAT APPROVED (artist) 2026-12-28 — quick 261228-qv5 (12/12 rows)"
+stopped_at: Completed quick task 261229-srh — UAT APPROVED (artist) 2026-12-30
+last_updated: "2026-12-30T04:09:26.000Z"
+last_activity: 2026-12-30
+last_activity_desc: "Auto-color popup accordions — quick 261229-srh: 3-tab strip -> four Photo-Reference-style accordions (Color | Auto color | Photo reveal | Photo spray) + first Color accordion with the mini palette (MiniColorPickerBody); opening an accordion activates its mode; UAT APPROVED (artist) 2026-12-30 (7/7 rows). Previous: Photo spray/reveal follow-up — quick 261229-orb UAT APPROVED (artist) 2026-12-29 (8/8 rows) + same-UAT follow-up fixes orb-2 (5577105ae — legible 3-tab icons, Medium print composites over paint, spray Cmd plain print) and photo opacity = brush opacity (5a4918fc2); Photo spray follow-up — quick 261229-m9x UAT APPROVED (artist) 2026-12-29 (8/8 rows); Medium photo tips UAT APPROVED (artist) 2026-12-29 — quick 261229-fu7 (7/7 rows); roto capture guard textureRotation fix 939da0444; Photo reveal opacity override UAT APPROVED (artist) 2026-12-28 — quick 261228-qv5 (12/12 rows)"
 state_head: 41adc944f37916094a02d9958b18f263609724a8
 progress:
   total_phases: 3
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-12-17 after Phase 66 completed)
 Phase: 67 (Relief, Grain & Light Response) — EXECUTING
 Plan: 11 of 11
 Status: Phase complete — ready for verification
-Last activity: 2026-12-29 - Completed quick task 261229-srh: Auto-color popup: 3-tab strip -> four Photo-Reference-style accordions + first Color accordion (mini palette); opening an accordion activates its mode
+Last activity: 2026-12-30 - Completed quick task 261229-srh: Auto-color popup: 3-tab strip -> four Photo-Reference-style accordions + first Color accordion (mini palette); opening an accordion activates its mode; UAT APPROVED (artist) 2026-12-30 (7/7 rows)
 
 
 ## Performance Metrics
@@ -908,7 +908,7 @@ Items acknowledged and carried forward from previous milestone close:
 | 261229-fu7 | Medium photo tips — per-stroke photoTips bag (count, spread, sizeJitter) on the 8 Medium surface responses; projected dab, per-tip photo colour, tipColors record + replay, Paint-tab Photo tips group, probe photo-tips; UAT APPROVED (artist) 2026-12-29 (7/7 rows) | 2026-12-29 | 34679dfb1 | [261229-fu7-medium-photo-tips-per-stroke-phototips-b](./quick/261229-fu7-medium-photo-tips-per-stroke-phototips-b/) |
 | 261229-m9x | Photo spray follow-up — 3rd Auto-color tab + 4-mode R cycle, rotation/opacity jitter on the photoTips bag, reference-photo availability, oil-large dab image; UAT APPROVED (artist) 2026-12-29 (8/8 rows) | 2026-12-29 | 86f260ed1 | [261229-m9x-photo-spray-follow-up-uat-approved-26122](./quick/261229-m9x-photo-spray-follow-up-uat-approved-26122/) |
 | 261229-orb | Photo spray/reveal follow-up — 260 px 3-tab dropdown icons, swatch Image/ImagePlus/SprayCan, Shift relief dig, inverted watercolor Cmd reveal, 100% H peek; UAT APPROVED (artist) 2026-12-29 (8/8 rows) + follow-up fixes 5577105ae (orb-2: legible icons, Medium print over paint, spray Cmd print) + 5a4918fc2 (photo opacity = brush opacity) | 2026-12-29 | b03bc05f0 | [261229-orb-photo-spray-photo-reveal-follow-up-uat-2](./quick/261229-orb-photo-spray-photo-reveal-follow-up-uat-2/) |
-| 261229-srh | Auto-color popup: 3-tab strip -> four Photo-Reference-style accordions + first Color accordion (mini palette); opening an accordion activates its mode | 2026-12-29 | 41adc944f | [261229-srh-auto-color-popup-accordions-beads-efx-mo](./quick/261229-srh-auto-color-popup-accordions-beads-efx-mo/) |
+| 261229-srh | Auto-color popup: 3-tab strip -> four Photo-Reference-style accordions + first Color accordion (mini palette); opening an accordion activates its mode; UAT APPROVED (artist) 2026-12-30 (7/7 rows) | 2026-12-29 | 41adc944f | [261229-srh-auto-color-popup-accordions-beads-efx-mo](./quick/261229-srh-auto-color-popup-accordions-beads-efx-mo/) |
 
 ## Roadmap Evolution
 

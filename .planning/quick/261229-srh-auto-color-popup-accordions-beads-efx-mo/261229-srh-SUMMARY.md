@@ -83,7 +83,7 @@ coverage:
         ref: "app/src/components/physic-paint/view/PhysicsPaintAutoColorButton.test.ts (accordion helpers, four roots order, width 288 px pin, CSS tokens pins, negative tab ARIA/class pins; 43 tests)"
         status: pass
     human_judgment: true
-    rationale: "The 288 px menu + accordion card look (pen.dev credit tokens, spacing, chevron rotate) is the artist's live UAT — PENDING (row 7)."
+    rationale: "The 288 px menu + accordion card look (pen.dev credit tokens, spacing, chevron rotate) is the artist's live UAT — APPROVED (artist) 2026-12-30."
   - id: D2
     description: "Activation + collapse laws: opening an accordion activates its mode; clicking the open accordion collapses it (mode stays) via transient aquarelleAutoColorAccordionCollapsed reset inside setAquarelleAutoColorMenuOpen(true); aquarelleAccordionIdForColorMode mapping; segmented clicks keep the menu open; spray native-disable gate"
     requirement: srh-02
@@ -92,7 +92,7 @@ coverage:
         ref: "app/src/components/physic-paint/view/aquarelleAutoColor.test.ts (aquarelleAutoColorAccordionCollapsed describe, 4 tests: defaults/compare-then-write, mapping, open reset, never hydrated) + PhysicsPaintAutoColorButton.test.ts (collapse + open-reset + activation click tests)"
         status: pass
     human_judgment: true
-    rationale: "Live accordion open/collapse feel and mode activation across the four accordions are the artist's live UAT — PENDING (rows 1, 3, 4, 5)."
+    rationale: "Live accordion open/collapse feel and mode activation across the four accordions are the artist's live UAT — APPROVED (artist) 2026-12-30."
   - id: D3
     description: "Panel content: Sample size / Sample source captions + equal-segment tracks (active #365ed6) + Re-sample; Photo reveal (Photo opacity + full-width 28 px Default); Photo spray (five sliders + shared Photo opacity + Default); Color (MiniColorPickerBody HSV box 116 px radius 8 + hue strip); studioBar on all 8 SliderSteppers"
     requirement: srh-03
@@ -101,7 +101,7 @@ coverage:
         ref: "app/src/components/physic-paint/view/PhysicsPaintAutoColorButton.test.ts (captions, aria-labels, tracked segments, studioBar pins on all 8 SliderSteppers, Default reset CSS pins)"
         status: pass
     human_judgment: true
-    rationale: "The studioBar sliders and full-width Default look in the reveal/spray panels is the artist's live UAT — PENDING (row 6)."
+    rationale: "The studioBar sliders and full-width Default look in the reveal/spray panels is the artist's live UAT — APPROVED (artist) 2026-12-30."
   - id: D4
     description: "MiniColorPickerBody extraction (popover API unchanged) + Color live-pick seam threaded Studio -> view -> ActionStack -> button (onManualColorChange: handleManualColorChanged)"
     requirement: srh-04
@@ -110,7 +110,7 @@ coverage:
         ref: "app/src/components/physic-paint/view/PhysicsPaintAutoColorButton.test.ts (Color panel MiniColorPickerBody + live-pick seam) + PhysicsPaintStudio.test.ts (261229-srh onManualColorChange thread describe) + PhysicsPaintCanvasActionStack.test.ts (stack threads onManualColorChange onto children[4])"
         status: pass
     human_judgment: true
-    rationale: "That a live mini-palette pick paints the foreground and turns Auto-color OFF in the live app is the artist's live UAT — PENDING (row 2)."
+    rationale: "That a live mini-palette pick paints the foreground and turns Auto-color OFF in the live app is the artist's live UAT — APPROVED (artist) 2026-12-30."
   - id: D5
     description: "Test reconciliation: rewritten accordion pins, collapse/open-reset/Color live-pick pins, thread pins; aquarelleColorPicker.test.ts source pins and ForegroundBackgroundSwatch.test.ts stay green"
     requirement: srh-05
@@ -258,37 +258,41 @@ None — no stub, placeholder or TODO introduced.
 
 No new security-relevant surface beyond the plan's threat_model (T-261229-srh-01..03 + SC): the Color panel's live pick calls `paintStore.setForeground(color)` + `onManualColorChange?.(color)` only; the Studio passes `onManualColorChange: handleManualColorChanged` (deactivateAquarelleAutoColorForManualPick + compare-then-write set) through view + stack; Studio/ActionStack tests pin the whole chain and the manual-colour wrapper occurrence counts; no raw colour path bypasses deactivation; no new dependencies (package.json, lockfiles, Cargo.toml untouched).
 
-## Live UAT — artist follow-up acceptance rows (all PENDING)
+## Live UAT — artist follow-up acceptance rows (all APPROVED, artist live UAT 2026-12-30)
 
-Automated verification is not live UAT. Every acceptance row below is **PENDING** (artist live UAT not yet run — never self-certified).
+Automated verification is not live UAT. Every acceptance row below is **APPROVED** — confirmed by the artist in the live app on 2026-12-30 (artist confirmation: "approbated UAT").
 
 | # | Scenario | Expected | Status |
 |---|---|---|---|
-| 1 | open the Auto-color popup | four accordions with the active mode expanded | PENDING |
-| 2 | click Color | live mini palette picks paint the foreground and turn Auto-color OFF | PENDING |
-| 3 | click the open accordion | collapses, mode stays | PENDING |
-| 4 | click another | re-activates | PENDING |
-| 5 | segmented options | keep the menu open | PENDING |
-| 6 | reveal/spray panels | show studioBar sliders + full-width Default | PENDING |
-| 7 | menu 288 px radius 12 and the credit tokens | match the pen.dev frames | PENDING |
+| 1 | open the Auto-color popup | four accordions with the active mode expanded | APPROVED |
+| 2 | click Color | live mini palette picks paint the foreground and turn Auto-color OFF | APPROVED |
+| 3 | click the open accordion | collapses, mode stays | APPROVED |
+| 4 | click another | re-activates | APPROVED |
+| 5 | segmented options | keep the menu open | APPROVED |
+| 6 | reveal/spray panels | show studioBar sliders + full-width Default | APPROVED |
+| 7 | menu 288 px radius 12 and the credit tokens | match the pen.dev frames | APPROVED |
 
-- Live UAT status: **PENDING** (7/7 rows) — artist live UAT not yet run.
+- Live UAT status: **APPROVED** (7/7 rows) — artist live UAT 2026-12-30.
 - Deterministic pre-UAT state: all gates green (this SUMMARY — app tsc clean; full app suite except the two allow-listed pre-existing failures; targeted Task 1 166 + Task 2 562 passed; TDD RED validated both tasks).
+
+## Live UAT — artist APPROVED (2026-12-30)
+
+- Artist verdict: approved — 7/7 rows accepted as shipped (artist confirmation 2026-12-30: "approbated UAT").
 
 ## Next Phase Readiness
 
 - All six requirements delivered: four-accordion 288 px popup with the pen.dev tokens and no tab roles; activation + collapse laws with the transient reset on menu open, trigger unchanged, segmented clicks keeping the menu open, spray native-disable gate kept; panel content (captions + equal-segment tracks + studioBar SliderSteppers + full-width 28 px Default + Color mini palette); MiniColorPickerBody extraction (popover API unchanged) and the manual-colour seam threaded Studio -> view -> stack -> button; reconciled tests; five skill docs + full gate chain + SUMMARY.
 - No format change: no persisted pref key, codec rule, Roto schema or AQTL version touched; the collapse state is session-only.
-- Open: the two pre-existing app test files; the seven artist live-UAT rows above.
+- Open: the two pre-existing app test files.
 
 ---
 *Phase: 261229-srh-auto-color-popup-accordions-beads-efx-mo*
-*Completed: 2026-12-29 — live UAT PENDING (7/7 rows)*
+*Completed: 2026-12-29 — live UAT APPROVED (artist) 2026-12-30 (7/7 rows)*
 
 ## Self-Check: PASSED
 
 - Created files exist: n/a — no files created by this plan (`MiniColorPickerBody` is an exported function inside `app/src/components/sidebar/MiniColorPickerPopover.tsx`, committed in `36f381d7c`; all other changes are edits to existing files).
 - Commits exist as ancestors of HEAD: 5/5 (`40a9b71b4`, `36f381d7c`, `a08074c5d`, `205d7f655`, `41adc944f`).
 - Measured commit count matches frontmatter: `git rev-list --count f17ebf101ec0762f82a18162c5d9c488f3e896a0..HEAD` = 5.
-- Coverage block classified by `gsd_run query uat.classify-coverage`: exit 0, JSON, `missing_block: false`, `errors: []`, 7 entries (D1–D4 `human_judgment: true` with rationales — artist live UAT rows PENDING; D5–D7 auto-passed with verification).
-- Live UAT rows: 7/7 PENDING (artist verification outstanding).
+- Coverage block classified by `gsd_run query uat.classify-coverage`: exit 0, JSON, `missing_block: false`, `errors: []`, 7 entries (D1–D4 `human_judgment: true` with rationales — artist live UAT rows APPROVED; D5–D7 auto-passed with verification).
+- Live UAT rows: 7/7 APPROVED (artist live UAT 2026-12-30).
