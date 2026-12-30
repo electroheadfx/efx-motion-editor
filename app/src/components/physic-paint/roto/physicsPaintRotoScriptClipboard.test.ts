@@ -3,7 +3,8 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CompletedPaintMutation, PaintStroke } from '../types/paintCore';
 import { RotoScriptClipboardReplacementOutcome, createRotoScriptClipboardController, normalizeLogicalBrushes, type RecordedStrokeGroup, type RotoPaintScript, type RotoScriptActionAvailability, type RotoScriptClipboardControllerPorts, type RotoScriptPersistenceCapture, type RotoScriptPhysicalTarget, type RotoScriptSourceSnapshot } from './physicsPaintRotoScriptClipboard';
-import { createDryEvent, isAquarelleDryEvent, isAquarellePhotoEvent, toStudioStroke as aquarelleToStudioStroke, type AquarellePayloadEvent, type AquarelleStroke } from '@efxlab/efx-watercolor/payload';
+import { createDryEvent, isAquarelleDryEvent, isAquarellePhotoEvent, toStudioStroke as aquarelleToStudioStroke, type AquarellePayloadEvent, type AquarellePhotoTips, type AquarelleStroke, type AquarelleStrokePayload } from '@efxlab/efx-watercolor/payload';
+import type { StudioStroke } from '@efxlab/efx-paint-host/animation';
 import { deleteAquarelleStrokeFromScript, emitAquarelleDry, purgeAquarelleFrameScript, purgeAllAquarelleKeyScripts, recordAquarelleStroke, resetAquarelleRecordState, restoreAquarelleRecordTimeline, sendAquarelleStrokeBackwardInScript } from '../view/aquarelleRecordState';
 import { withAquarelleReplayGrid } from './aquarelleReplayGrid';
 import { filterScriptRows } from './physicsPaintRotoScriptScope';
@@ -1069,6 +1070,58 @@ describe('261022 aquarelle Apply progress', () => {
     await disposal;
     expect(test.controller.applyProgress.value).toBeNull();
     expect(test.controller.status.value).toBeNull();
+  });
+
+  it('the clipboard owns a fresh photoTips + tipColors pair through the persisted load and Apply (quick 261230-mz4)', async () => {
+    const persisted = aquarellePersistedScript();
+    const bag: AquarellePhotoTips = {
+      count: 7,
+      spread: 0.25,
+      sizeJitter: 0.6,
+      rotationJitter: 0.3,
+      opacityJitter: 0.8,
+    };
+    const colors: string[] = ['#123456', '#234567', '#345678', '#456789', '#56789a', '#6789ab', '#789abc'];
+    const expectedBag = { ...bag };
+    const expectedColors = [...colors];
+    const firstEvent = persisted.aquarelleEvents![0] as StudioStroke<AquarelleStrokePayload>;
+    firstEvent.engine.photoTips = bag;
+    firstEvent.engine.tipColors = colors;
+
+    const port = gatedAquarellePort();
+    const test = harness([], { applyAquarelleEvents: port.applyAquarelleEvents });
+    expect(test.controller.replaceClipboardFromPersisted(persisted)).toBe(RotoScriptClipboardReplacementOutcome.Replaced);
+
+    const clipboardEvent = test.controller.clipboard.value!.aquarelleEvents![0] as StudioStroke<AquarelleStrokePayload>;
+    expect(clipboardEvent.engine.photoTips).toEqual(expectedBag);
+    expect(clipboardEvent.engine.photoTips).not.toBe(bag);
+    expect(clipboardEvent.engine.tipColors).toEqual(expectedColors);
+    expect(clipboardEvent.engine.tipColors).not.toBe(colors);
+
+    const applying = test.controller.applyScript();
+    await flushMicrotasks();
+    expect(port.calls).toHaveLength(1);
+    const appliedEvent = port.calls[0]!.events.find(
+      (event): event is StudioStroke<AquarelleStrokePayload> =>
+        !isAquarelleDryEvent(event)
+        && !isAquarellePhotoEvent(event)
+        && event.engine.mutationId === 7,
+    )!;
+    expect(appliedEvent.engine.photoTips).toEqual(expectedBag);
+    expect(appliedEvent.engine.tipColors).toEqual(expectedColors);
+
+    // An in-place source mutation can never touch the clipboard or apply copies.
+    bag.count = 3;
+    bag.spread = 0.9;
+    colors[0] = '#000000';
+    colors.push('#ffffff');
+    expect(clipboardEvent.engine.photoTips).toEqual(expectedBag);
+    expect(clipboardEvent.engine.tipColors).toEqual(expectedColors);
+    expect(appliedEvent.engine.photoTips).toEqual(expectedBag);
+    expect(appliedEvent.engine.tipColors).toEqual(expectedColors);
+
+    port.resolve(true);
+    await expect(applying).resolves.toBe(true);
   });
 });
 

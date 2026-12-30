@@ -5,6 +5,7 @@ import type {
   AquarelleAnchor,
   AquarelleDryEvent,
   AquarellePayloadEvent,
+  AquarellePhotoTips,
   AquarelleStroke,
   AquarelleStrokePayload,
 } from '@efxlab/efx-watercolor/payload';
@@ -268,6 +269,8 @@ function aquarelleEvent(
     solidPressureSize?: number;
     smoothRelief?: true;
     photoFluid?: true;
+    photoTips?: AquarellePhotoTips;
+    tipColors?: readonly string[];
   } = {},
 ): StudioStroke<AquarelleStrokePayload> {
   const playFrame = overrides.playFrame ?? 3;
@@ -310,6 +313,9 @@ function aquarelleEvent(
       ...(overrides.solidPressureSize === undefined
         ? {}
         : { solidPressureSize: overrides.solidPressureSize }),
+      // quick 261230-mz4: the Photo tips pair, conditional like the rest.
+      ...(overrides.photoTips !== undefined ? { photoTips: overrides.photoTips } : {}),
+      ...(overrides.tipColors !== undefined ? { tipColors: overrides.tipColors } : {}),
     },
   };
 }
@@ -382,6 +388,44 @@ describe('aquarelleStrokeFromScriptEvent', () => {
 
     const absent = aquarelleStrokeFromScriptEvent(aquarelleEvent(46), 9);
     expect('solidPressureSize' in absent).toBe(false);
+  });
+
+  it('copies a present photoTips + tipColors pair as fresh copies and keeps an absent pair absent (quick 261230-mz4)', () => {
+    const bag: AquarellePhotoTips = {
+      count: 7,
+      spread: 0.25,
+      sizeJitter: 0.6,
+      rotationJitter: 0.3,
+      opacityJitter: 0.8,
+    };
+    const colors = ['#123456', '#234567', '#345678', '#456789', '#56789a', '#6789ab', '#789abc'];
+    const projected = aquarelleStrokeFromScriptEvent(
+      aquarelleEvent(47, { photoTips: bag, tipColors: colors }),
+      9,
+    );
+    expect(projected.photoTips).toEqual(bag);
+    expect(projected.photoTips).not.toBe(bag);
+    expect(projected.tipColors).toEqual(colors);
+    expect(projected.tipColors).not.toBe(colors);
+
+    // The plain helper keeps both keys off.
+    const plain = aquarelleStrokeFromScriptEvent(aquarelleEvent(48), 9);
+    expect('photoTips' in plain).toBe(false);
+    expect('tipColors' in plain).toBe(false);
+
+    // The all-or-nothing pair law: a half pair projects neither key.
+    const halfBag = aquarelleStrokeFromScriptEvent(aquarelleEvent(49, { photoTips: bag }), 9);
+    expect('photoTips' in halfBag).toBe(false);
+    expect('tipColors' in halfBag).toBe(false);
+    const halfColors = aquarelleStrokeFromScriptEvent(aquarelleEvent(50, { tipColors: colors }), 9);
+    expect('photoTips' in halfColors).toBe(false);
+    expect('tipColors' in halfColors).toBe(false);
+    const emptyColors = aquarelleStrokeFromScriptEvent(
+      aquarelleEvent(51, { photoTips: bag, tipColors: [] }),
+      9,
+    );
+    expect('photoTips' in emptyColors).toBe(false);
+    expect('tipColors' in emptyColors).toBe(false);
   });
 });
 

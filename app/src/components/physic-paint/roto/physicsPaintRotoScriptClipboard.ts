@@ -3,6 +3,7 @@ import { hashMutationId } from '@efxlab/efx-paint-host';
 import type { StudioPoint, StudioStroke } from '@efxlab/efx-paint-host/animation';
 import { transformRecordedStrokeForHeldPose } from '@efxlab/efx-paint-host/animation';
 import {
+  copyPhotoTips,
   isAquarelleDryEvent,
   isAquarellePhotoEvent,
   type AquarellePayloadEvent,
@@ -736,19 +737,7 @@ export function createRotoScriptClipboardController(ports: RotoScriptClipboardCo
       sourceRevision: ++sourceRevision,
       brushes: script.brushes.map((brush) => ({ primary: cloneStroke(brush.primary), continuations: brush.continuations?.map(cloneStroke) })),
       ...(script.engineId !== undefined ? { engineId: script.engineId } : {}),
-      ...(script.aquarelleEvents !== undefined ? { aquarelleEvents: script.aquarelleEvents.map((event) => isAquarelleDryEvent(event) ? { ...event } : isAquarellePhotoEvent(event) ? { ...event, transform: { ...event.transform } } : {
-        pts: event.pts.map((point) => ({ ...point })),
-        ticks: event.ticks,
-        cuisson: event.cuisson,
-        motion: event.motion,
-        brushId: event.brushId,
-        toolOverrides: { ...event.toolOverrides },
-        traceSeed: event.traceSeed,
-        recordedOrder: event.recordedOrder,
-        playFrame: event.playFrame,
-        color: event.color,
-        engine: { ...event.engine },
-      }) } : {}),
+      ...(script.aquarelleEvents !== undefined ? { aquarelleEvents: script.aquarelleEvents.map((event) => cloneAquarelleEventForScript(event)) } : {}),
     });
     status.value = null; error.value = null;
     return RotoScriptClipboardReplacementOutcome.Replaced;
@@ -1557,6 +1546,20 @@ function cloneStroke(stroke: Readonly<PaintStroke>): PaintStroke {
   return { ...stroke, points: stroke.points.map((point) => ({ ...point })), params: { ...stroke.params } };
 }
 
+/**
+ * quick 261230-mz4: the engine spread is shallow — the clipboard/apply copies
+ * OWN the Photo tips pair (fresh bag + fresh array), so an in-place mutation of
+ * the source event's bag/array cannot reach the copy. Absent stays absent (no
+ * undefined-valued key); `copyPhotoTips` keeps a 3-field bag exactly 3 keys.
+ */
+function cloneEngineForScript(engine: AquarelleStrokePayload): AquarelleStrokePayload {
+  return {
+    ...engine,
+    ...(engine.photoTips !== undefined ? { photoTips: copyPhotoTips(engine.photoTips) } : {}),
+    ...(engine.tipColors !== undefined ? { tipColors: [...engine.tipColors] } : {}),
+  };
+}
+
 /** A copy the script may freeze without touching the live payload timeline. */
 export function cloneAquarelleEventForScript(
   event: AquarellePayloadEvent,
@@ -1574,7 +1577,7 @@ export function cloneAquarelleEventForScript(
     recordedOrder: event.recordedOrder,
     playFrame: event.playFrame,
     color: event.color,
-    engine: { ...event.engine },
+    engine: cloneEngineForScript(event.engine),
   };
 }
 

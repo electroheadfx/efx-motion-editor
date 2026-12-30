@@ -16,7 +16,7 @@ import {
 } from './physicsPaintRotoPlayScriptController';
 import type { AquarelleBakeOptions, AquarelleStrokeFrameAnchor } from '@efxlab/efx-watercolor/bake';
 import type { StudioStroke } from '@efxlab/efx-paint-host';
-import { toStudioStroke, type AquarellePayloadEvent, type AquarelleStroke, type AquarelleStrokePayload } from '@efxlab/efx-watercolor/payload';
+import { toStudioStroke, type AquarellePayloadEvent, type AquarellePhotoTips, type AquarelleStroke, type AquarelleStrokePayload } from '@efxlab/efx-watercolor/payload';
 import { recordAquarelleStroke, resetAquarelleRecordState } from '../view/aquarelleRecordState';
 
 // Preact hook shims for the REAL useRotoPhysicalEditHistory hook driven by the
@@ -6937,6 +6937,62 @@ describe('createRotoPlayScriptController run-script stacking (261031-i54)', () =
       const projected = runCall.scriptEvents[0] as StudioStroke<AquarelleStrokePayload>;
       expect(projected.engine.textureId).toBe('wc/custom-rotation');
       expect(projected.engine.textureRotation).toBe(37);
+    } finally {
+      resetAquarelleRecordState();
+    }
+  });
+
+  it('photoTips carrier: the fallback projection copies the recorded photoTips + tipColors pair (quick 261230-mz4)', async () => {
+    // When the snapshot carries no persisted `aquarelleEvents`, the controller
+    // rebuilds the stroke from the record — the recorded Photo tips pair rides
+    // along so the fallback bake replays the per-tip colours.
+    const bag: AquarellePhotoTips = {
+      count: 7,
+      spread: 0.25,
+      sizeJitter: 0.6,
+      rotationJitter: 0.3,
+      opacityJitter: 0.8,
+    };
+    const colors = ['#123456', '#234567', '#345678', '#456789', '#56789a', '#6789ab', '#789abc'];
+    recordAquarelleStroke(78, {
+      tool: 'brush',
+      color: '#123456',
+      params: { size: 5 },
+      brushId: 'wc/round-medium',
+      points: [{ x: 10, y: 2, p: 1, tx: 0, ty: 0, tw: 0 }],
+      photoTips: bag,
+      tipColors: colors,
+      mutationId: 78,
+      timestamp: 1,
+    });
+    try {
+      const target = stackClip(2, { mode: 'progressive' });
+      const test = stackHarness(
+        [target],
+        { canonicalStart: 11 },
+        { hasPhotoReference: () => true },
+        { kind: 'empty', keyId: null, appFrame: 11 },
+      );
+      const baseScript = script(99);
+      vi.mocked(test.library.loadSnapshot).mockResolvedValue({
+        ...baseScript,
+        brushes: [{
+          ...baseScript.brushes[0]!,
+          primary: { ...baseScript.brushes[0]!.primary, mutationId: 78 },
+        }],
+      } as RotoPaintScript);
+      await test.controller.openConfirmation();
+      test.controller.setStackRunKind('reveal-static');
+      test.controller.countText.value = '2';
+      expect(await test.controller.confirm()).toBe(true);
+
+      expect(test.bakeRevealStackRun).toHaveBeenCalledTimes(1);
+      const runCall = (test.bakeRevealStackRun.mock.calls as unknown as Array<[{
+        scriptEvents: readonly unknown[];
+      }]>) [0]![0];
+      const projected = runCall.scriptEvents[0] as StudioStroke<AquarelleStrokePayload>;
+      expect(projected.engine.photoTips).toEqual(bag);
+      expect(projected.engine.tipColors).toEqual(colors);
     } finally {
       resetAquarelleRecordState();
     }

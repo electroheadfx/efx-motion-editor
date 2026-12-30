@@ -1,6 +1,7 @@
 import type { StudioPoint, StudioStroke } from '@efxlab/efx-paint-host/animation';
 import {
   DEFAULT_AQUARELLE_CURVE_MODE,
+  copyPhotoTips,
   evaluateAquarellePath,
   type AquarelleStrokePayload,
 } from '@efxlab/efx-watercolor/payload';
@@ -11,6 +12,21 @@ import {
 
 /** The pressure sentinel a mouse records — the engine derives it from speed. */
 const VECTOR_PRESSURE_SENTINEL = -1;
+
+/**
+ * quick 261230-mz4: the engine spread is shallow — the replay copy OWNS the
+ * Photo tips pair (fresh bag + fresh array), so an in-place mutation of the
+ * document stroke's bag/array cannot reach the replay copy. Absent stays
+ * absent (no undefined-valued key); `copyPhotoTips` keeps a 3-field bag
+ * exactly 3 keys.
+ */
+function cloneEngine(engine: AquarelleStrokePayload): AquarelleStrokePayload {
+  return {
+    ...engine,
+    ...(engine.photoTips !== undefined ? { photoTips: copyPhotoTips(engine.photoTips) } : {}),
+    ...(engine.tipColors !== undefined ? { tipColors: [...engine.tipColors] } : {}),
+  };
+}
 
 function pressureAt(
   source: readonly StudioPoint[],
@@ -55,7 +71,7 @@ export function withAquarelleReplayGrid(
   const clone = (): StudioStroke<AquarelleStrokePayload> => ({
     ...stroke,
     pts: source.map((point) => ({ ...point })),
-    engine: { ...stroke.engine },
+    engine: cloneEngine(stroke.engine),
   });
   if (anchors === undefined || anchors.length < 2 || source.length === 0) return clone();
 
@@ -84,6 +100,6 @@ export function withAquarelleReplayGrid(
     // The replay feeds one sample per engine tick, so the derived grid owns
     // the stroke's duration: it IS the wet lifetime.
     ticks: Math.max(1, pts.length - 1),
-    engine: { ...stroke.engine },
+    engine: cloneEngine(stroke.engine),
   };
 }

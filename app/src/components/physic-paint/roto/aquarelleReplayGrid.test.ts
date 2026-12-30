@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { StudioPoint, StudioStroke } from '@efxlab/efx-paint-host/animation';
-import type { AquarelleAnchor, AquarelleStrokePayload } from '@efxlab/efx-watercolor/payload';
+import type {
+  AquarelleAnchor,
+  AquarellePhotoTips,
+  AquarelleStrokePayload,
+} from '@efxlab/efx-watercolor/payload';
 import { withAquarelleReplayGrid } from './aquarelleReplayGrid';
 
 const SENTINEL = -1;
@@ -109,5 +113,53 @@ describe('withAquarelleReplayGrid (quick 261116-r9k)', () => {
     const before = JSON.stringify(source.pts);
     withAquarelleReplayGrid(source);
     expect(JSON.stringify(source.pts)).toBe(before);
+  });
+
+  it('copies the photoTips bag + tipColors array fresh on both paths (quick 261230-mz4)', () => {
+    const bag: AquarellePhotoTips = {
+      count: 7,
+      spread: 0.25,
+      sizeJitter: 0.6,
+      rotationJitter: 0.3,
+      opacityJitter: 0.8,
+    };
+    const colors: string[] = ['#123456', '#234567', '#345678', '#456789', '#56789a', '#6789ab', '#789abc'];
+
+    // Hand-painted path (no anchors → clone()).
+    const hand = stroke([point(0, 0, 0.2, 0), point(0.5, 0.4, 0.5, 1), point(1, 0, 0.9, 2)]);
+    hand.engine.photoTips = bag;
+    hand.engine.tipColors = colors;
+    const handDerived = withAquarelleReplayGrid(hand);
+    expect(handDerived.engine.photoTips).toEqual(bag);
+    expect(handDerived.engine.photoTips).not.toBe(bag);
+    expect(handDerived.engine.tipColors).toEqual(colors);
+    expect(handDerived.engine.tipColors).not.toBe(colors);
+
+    // Re-gridded path (HUMP anchors → the derived grid return).
+    const humpBag: AquarellePhotoTips = { ...bag };
+    const humpColors: string[] = [...colors];
+    const hump = stroke([point(0, 0, 0.4, 0), point(0.5, 0, 0.4, 1), point(1, 0, 0.4, 2)], HUMP);
+    hump.engine.photoTips = humpBag;
+    hump.engine.tipColors = humpColors;
+    const humpDerived = withAquarelleReplayGrid(hump);
+    expect(humpDerived.engine.photoTips).toEqual(humpBag);
+    expect(humpDerived.engine.photoTips).not.toBe(humpBag);
+    expect(humpDerived.engine.tipColors).toEqual(humpColors);
+    expect(humpDerived.engine.tipColors).not.toBe(humpColors);
+
+    // An in-place source mutation can never touch the derived copies.
+    bag.count = 3;
+    colors[0] = '#000000';
+    humpBag.count = 3;
+    humpColors[0] = '#000000';
+    expect(handDerived.engine.photoTips!.count).toBe(7);
+    expect(handDerived.engine.tipColors![0]).toBe('#123456');
+    expect(humpDerived.engine.photoTips!.count).toBe(7);
+    expect(humpDerived.engine.tipColors![0]).toBe('#123456');
+
+    // A pair-free stroke keeps both keys off the derived engine.
+    const plain = withAquarelleReplayGrid(stroke([point(0, 0, 0.2, 0), point(1, 0, 0.9, 2)]));
+    expect('photoTips' in plain.engine).toBe(false);
+    expect('tipColors' in plain.engine).toBe(false);
   });
 });

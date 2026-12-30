@@ -14,6 +14,7 @@ import { describe, expect, it } from 'vitest';
 import type {
   AquarelleDryEvent,
   AquarellePayloadEvent,
+  AquarellePhotoTips,
   AquarelleStrokePayload,
 } from '@efxlab/efx-watercolor/payload';
 import type { StudioPoint, StudioStroke } from '@efxlab/efx-paint-host/animation';
@@ -338,6 +339,45 @@ describe('studioScriptSnapshotCodec', () => {
     expect('tipOffset' in decodedPlain.engine).toBe(false);
     expect(decodedStamped.engine.tipOffset).toBe(0);
     expect(decodedTiled.engine.tipOffset).toBe(4);
+
+    // Re-encoding the decoded timeline is byte-stable — the whole container.
+    expect(
+      encodeStudioScriptSnapshot({ ...IDENTITY, watercolorEvents: decoded.watercolorEvents }),
+    ).toEqual(bytes);
+  });
+
+  it('round-trips the photoTips + tipColors pair (quick 261230-mz4) and keeps an absent pair absent', () => {
+    const bag: AquarellePhotoTips = {
+      count: 7,
+      spread: 0.25,
+      sizeJitter: 0.6,
+      rotationJitter: 0.3,
+      opacityJitter: 0.8,
+    };
+    const colors = ['#123456', '#234567', '#345678', '#456789', '#56789a', '#6789ab', '#789abc'];
+    const plain = fixtureStroke();
+    const base = fixtureStroke();
+    const tipped: StudioStroke<AquarelleStrokePayload> = {
+      ...base,
+      engine: { ...base.engine, photoTips: bag, tipColors: colors },
+    };
+    const bytes = encodeStudioScriptSnapshot({
+      ...IDENTITY,
+      watercolorEvents: [plain, tipped],
+    });
+    expect(new DataView(bytes.buffer, bytes.byteOffset).getUint16(4, true)).toBe(
+      STUDIO_SCRIPT_SNAPSHOT_VERSION,
+    );
+
+    const decoded = decodeStudioScriptSnapshot(bytes, IDENTITY);
+    const decodedPlain = decoded.watercolorEvents[0] as StudioStroke<AquarelleStrokePayload>;
+    const decodedTipped = decoded.watercolorEvents[1] as StudioStroke<AquarelleStrokePayload>;
+    expect('photoTips' in decodedPlain.engine).toBe(false);
+    expect('tipColors' in decodedPlain.engine).toBe(false);
+    expect(decodedTipped.engine.photoTips).toEqual(bag);
+    expect(decodedTipped.engine.photoTips).not.toBe(bag);
+    expect(decodedTipped.engine.tipColors).toEqual(colors);
+    expect(decodedTipped.engine.tipColors).not.toBe(colors);
 
     // Re-encoding the decoded timeline is byte-stable — the whole container.
     expect(
