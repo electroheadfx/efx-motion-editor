@@ -1769,6 +1769,10 @@ button.destructive {
 .physics-paint-right-pane-scroll-area,
 .physics-paint-scripts-list-scroll-area {
   --sidebar-scrollbar-thumb: rgb(78, 143, 230);
+  /* quick-261230: every Studio tab keeps its scrollbar visible at all times
+     and insets the thumb a little off the card's right border. */
+  --sidebar-scrollbar-idle-opacity: 1;
+  --sidebar-scrollbar-thumb-inset: 4px;
 }
 
 .physics-paint-right-pane-content {

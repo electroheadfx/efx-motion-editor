@@ -135,7 +135,8 @@ export function SidebarScrollArea({ children, class: className, interactive = fa
           class="absolute right-0 top-0 bottom-0"
           style={{
             width: '10px',
-            opacity: isHovering || isDragging ? 1 : 0,
+            // Studio tab panes set the idle opacity to 1 (always-visible thumb).
+            opacity: isHovering || isDragging ? 1 : 'var(--sidebar-scrollbar-idle-opacity, 0)',
             transition: 'opacity 150ms',
             pointerEvents: interactive ? 'auto' : 'none',
             touchAction: interactive ? 'none' : undefined,
@@ -146,6 +147,8 @@ export function SidebarScrollArea({ children, class: className, interactive = fa
             class="absolute right-0 top-0"
             style={{
               width: '4px',
+              // Studio tab panes inset the thumb off the right border.
+              right: 'var(--sidebar-scrollbar-thumb-inset, 0px)',
               height: `${thumb.height}px`,
               transform: `translateY(${thumb.top}px)`,
               backgroundColor: 'var(--sidebar-scrollbar-thumb)',
