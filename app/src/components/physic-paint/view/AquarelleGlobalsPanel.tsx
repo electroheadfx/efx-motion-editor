@@ -60,11 +60,14 @@ import { useEffect, useRef } from 'preact/hooks';
 import { ChevronDown } from 'lucide-preact';
 import { RuleSectionHeader } from '../../shared/RuleSectionHeader';
 import { SliderStepper } from '../../shared/SliderStepper';
+import { isDabBrushResponseId, PHOTO_TIPS_COUNT_MAX, PHOTO_TIPS_COUNT_MIN } from '@efxlab/efx-watercolor';
 import { AQUARELLE_TOOL_LABELS, AQUARELLE_TOOL_ORDER } from './AquarelleToolRow';
 import {
   activeSavedResponseId,
   aquarelleActiveTool,
+  aquarelleBrushForActiveTool,
   aquarelleParams,
+  aquarellePhotoTips,
   aquarelleResponseMenuAnchor,
   aquarelleResponseMenuOpen,
   aquarelleSelectedMediumId,
@@ -75,6 +78,7 @@ import {
   resetAquarellePaintSettings,
   selectAquarellePaintTool,
   setAquarelleParam,
+  setAquarellePhotoTips,
   setAquarelleResponseMenuOpen,
   setAquarelleSelectedTextureId,
   setAquarelleTipOffsetMode,
@@ -82,6 +86,7 @@ import {
   setAquarelleToolMenuOpen,
   type AquarelleGlobalKey,
 } from './aquarelleRecordState';
+import { aquarelleDabBrushEnabled, setAquarelleDabBrushEnabled } from './aquarelleAutoColor';
 import { savedBrushResponsesForTool } from '../../../stores/aquarelleBrushResponses';
 import {
   AquarelleUserResponseDialog,
@@ -186,6 +191,14 @@ export function AquarelleGlobalsPanel(
   const responseMenuOpen = aquarelleResponseMenuOpen.value;
   const responseMenuAnchor = aquarelleResponseMenuAnchor.value;
   const wetAvailable = aquarelleHasWetPaint.value;
+  // quick 261230-llr: the independent Dab brush toggle (never a colour mode,
+  // never persisted) and the shared five-field photo-tips bag it drives.
+  // No photo requirement — the dab record uses the null tip source (option (a)).
+  const dabBrushOn = aquarelleDabBrushEnabled.value;
+  const dabPhotoTips = aquarellePhotoTips.value;
+  const dabBrushVisible =
+    activeTool !== 'lift' &&
+    isDabBrushResponseId(aquarelleBrushForActiveTool().brushId, activeTool);
   const toolMenuRef = useRef<HTMLDivElement>(null);
   const responseMenuRef = useRef<HTMLDivElement>(null);
 
@@ -611,6 +624,64 @@ export function AquarelleGlobalsPanel(
           onChange={onGlobalChange('granulation')}
           onCommit={onGlobalCommit('granulation')}
         />
+      ) : null}
+
+      {/* quick 261230-llr: the Paint-tab Dab brush group — an independent
+          session-only toggle (never a colour mode) + the five shared photo-tips
+          sliders bound to `aquarellePhotoTips`. Visible on the dab-capable
+          responses (the 8 Medium surface responses under Medium, the 11
+          watercolor responses under Watercolor), no photo requirement (record
+          option (a): the press seam pushes the `() => null` tip source). */}
+      {dabBrushVisible ? (
+        <div data-testid="aquarelle-param-group-dabBrush">
+          <RuleSectionHeader text="Dab brush" />
+          <GlobalSwitch
+            label="Dab brush"
+            testId="aquarelle-dab-brush-toggle"
+            checked={dabBrushOn}
+            onChange={(next) => setAquarelleDabBrushEnabled(next)}
+          />
+          <GlobalSlider
+            label="Dabs"
+            value={dabPhotoTips.count}
+            min={PHOTO_TIPS_COUNT_MIN}
+            max={PHOTO_TIPS_COUNT_MAX}
+            disabled={!dabBrushOn}
+            onChange={(value) => setAquarellePhotoTips({ count: value })}
+          />
+          <GlobalSlider
+            label="Spread"
+            value={Math.round(dabPhotoTips.spread * 100)}
+            min={0}
+            max={100}
+            disabled={!dabBrushOn}
+            onChange={(value) => setAquarellePhotoTips({ spread: value / 100 })}
+          />
+          <GlobalSlider
+            label="Size jitter"
+            value={Math.round(dabPhotoTips.sizeJitter * 100)}
+            min={0}
+            max={100}
+            disabled={!dabBrushOn}
+            onChange={(value) => setAquarellePhotoTips({ sizeJitter: value / 100 })}
+          />
+          <GlobalSlider
+            label="Rotation jitter"
+            value={Math.round(dabPhotoTips.rotationJitter * 100)}
+            min={0}
+            max={100}
+            disabled={!dabBrushOn}
+            onChange={(value) => setAquarellePhotoTips({ rotationJitter: value / 100 })}
+          />
+          <GlobalSlider
+            label="Opacity jitter"
+            value={Math.round(dabPhotoTips.opacityJitter * 100)}
+            min={0}
+            max={100}
+            disabled={!dabBrushOn}
+            onChange={(value) => setAquarellePhotoTips({ opacityJitter: value / 100 })}
+          />
+        </div>
       ) : null}
 
       {groups.map((group) => (

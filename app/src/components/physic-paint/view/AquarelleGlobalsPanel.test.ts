@@ -39,7 +39,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DEFAULT_MEDIUM_ID, mediumById } from '@efxlab/efx-watercolor';
+import {
+  DEFAULT_MEDIUM_ID,
+  PHOTO_TIPS_COUNT_MAX,
+  PHOTO_TIPS_COUNT_MIN,
+  mediumById,
+} from '@efxlab/efx-watercolor';
 import { NEUTRAL_TOOL_OVERRIDES } from '@efxlab/efx-watercolor/brushes';
 import type { AquarellePoint, AquarelleStroke } from '@efxlab/efx-watercolor/payload';
 import type { PhysicPaintSavedBrushResponse } from '../../../types/physicPaint';
@@ -60,6 +65,7 @@ import {
   aquarelleLiftTipId,
   aquarelleParams,
   aquarellePhotoTips,
+  aquarellePhotoTipsAvailable,
   aquarelleResponseMenuAnchor,
   aquarelleResponseMenuOpen,
   aquarelleSelectedMediumId,
@@ -82,6 +88,15 @@ import {
   setAquarelleToolMenuOpen,
 } from './aquarelleRecordState';
 import {
+  aquarelleColorMode,
+  aquarelleDabBrushEnabled,
+  aquarellePhotoSprayEnabled,
+  setAquarelleAutoColorEnabled,
+  setAquarelleDabBrushEnabled,
+  setAquarellePhotoRevealEnabled,
+  setAquarellePhotoSprayEnabled,
+} from './aquarelleAutoColor';
+import {
   aquarelleUserResponseDialogDraft,
   aquarelleUserResponseDialogOpen,
   closeAquarelleUserResponseDialog,
@@ -98,6 +113,22 @@ import {
 import type { ScriptStrokeAppearancePatch } from './strokeSettingsModel';
 import { AquarelleGlobalsPanel } from './AquarelleGlobalsPanel';
 import { WatercolorTextureStrip } from './WatercolorTextureStrip';
+
+// quick 261230-llr: the prefs bridge is spied so the dab toggle's
+// "never persists" law is observable; the signals stay real.
+const prefsBridge = vi.hoisted(() => ({
+  load: vi.fn<() => Promise<{ enabled: boolean; gridPx: 2 | 4 | 16; source: 'canvas' | 'photo'; resamplePx: number; photoRevealOpacity: number | null }>>(),
+  save: vi.fn<(prefs: { enabled: boolean; gridPx: 2 | 4 | 16; source: 'canvas' | 'photo'; resamplePx: number; photoRevealOpacity: number | null }) => Promise<void>>(),
+}));
+
+vi.mock('../../../lib/paintPreferences', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../lib/paintPreferences')>();
+  return {
+    ...actual,
+    loadAutoColorPreferences: prefsBridge.load,
+    saveAutoColorPreferences: prefsBridge.save,
+  };
+});
 
 vi.mock('preact/hooks', async (importOriginal) => {
   const actual = await importOriginal<typeof import('preact/hooks')>();
@@ -381,6 +412,13 @@ beforeEach(() => {
   aquarelleLiftTipId.value = 'filbert';
   aquarelleLiftSize.value = 12;
   aquarelleWorkingHeight.value = 1080;
+  // quick 261230-llr: the independent Dab brush toggle and the three colour
+  // modes start clean — the Paint-tab dab group reads the toggle.
+  setAquarelleAutoColorEnabled(false);
+  setAquarellePhotoSprayEnabled(false);
+  setAquarellePhotoRevealEnabled(false);
+  setAquarelleDabBrushEnabled(false);
+  prefsBridge.save.mockReset();
   aquarellePhotoTips.value = {
     count: 5,
     spread: 0.5,
@@ -1748,6 +1786,165 @@ describe('261229-m9x — the Paint-tab Photo tips group is removed', () => {
     expect(findTestId(tree, 'aquarelle-param-group-photoTips')).toBeUndefined();
     expect(findTestId(tree, 'aquarelle-photo-tips-toggle')).toBeUndefined();
     expect(textContent(tree).includes('Photo tips')).toBe(false);
+  });
+});
+
+// quick 261230-llr (artist's live UAT): the Dab brush is restored as an
+// independent session-only toggle in the Paint tab — ONE switch + the five
+// shared photo-tips sliders (the same `aquarellePhotoTips` state Photo spray
+// reads). Visible for the 8 Medium surface responses under the Medium tool
+// and the 11 watercolor responses under the Watercolor tool, with no photo
+// requirement (record option (a): the press seam pushes the `() => null` tip
+// source).
+describe('quick 261230-llr — the Paint-tab Dab brush group', () => {
+  function dabGroupRaw(): TestVNode | undefined {
+    return [...walk(AquarelleGlobalsPanel())].find(
+      (node) => node.props?.['data-testid'] === 'aquarelle-param-group-dabBrush',
+    );
+  }
+
+  function dabSliders(): TestVNode[] {
+    const group = dabGroupRaw();
+    if (group === undefined) return [];
+    return [...walk(group)].filter(
+      (node) =>
+        typeof node.props?.['value'] === 'number' &&
+        typeof node.props?.['onChange'] === 'function',
+    );
+  }
+
+  function sliderByLabel(label: string): TestVNode {
+    const row = dabSliders().find((node) => node.props?.['label'] === label);
+    expect(row, `the ${label} slider must render`).toBeTruthy();
+    return row!;
+  }
+
+  function dragSlider(label: string, value: number): void {
+    (sliderByLabel(label).props?.['onChange'] as (next: number) => void)(value);
+  }
+
+  it('is hidden on the default context (Medium tool, null tip)', () => {
+    expect(dabGroupRaw(), 'no dabBrush wrapper on the default fixture').toBeUndefined();
+    const tree = renderPanel();
+    expect(findTestId(tree, 'aquarelle-param-group-dabBrush')).toBeUndefined();
+    expect(findTestId(tree, 'aquarelle-dab-brush-toggle')).toBeUndefined();
+    expect(textContent(tree).includes('Dab brush'), 'no Dab brush text').toBe(false);
+  });
+
+  it('renders the group on brush + bristle-round: header, switch OFF, five disabled sliders in order', () => {
+    aquarelleSelectedTipId.value = 'bristle-round';
+    const tree = renderPanel();
+    const group = findTestId(tree, 'aquarelle-param-group-dabBrush');
+    expect(group, 'the dabBrush group must render').toBeTruthy();
+    expect(textContent(group).startsWith('Dab brush'), 'the header leads the group').toBe(true);
+    const toggle = findTestId(tree, 'aquarelle-dab-brush-toggle');
+    expect(toggle, 'the switch must render').toBeTruthy();
+    expect(toggle!.props?.['role'], 'a native switch role').toBe('switch');
+    expect(toggle!.props?.['aria-checked'], 'OFF by default').toBe('false');
+    expect(
+      dabSliders().map((node) => node.props?.['label']),
+      'the five shared photo-tips sliders in order',
+    ).toEqual(['Dabs', 'Spread', 'Size jitter', 'Rotation jitter', 'Opacity jitter']);
+    for (const slider of dabSliders()) {
+      expect(
+        slider.props?.['disabled'],
+        `${String(slider.props?.['label'])} disabled while OFF`,
+      ).toBe(true);
+    }
+  });
+
+  it('clicking the switch flips the independent toggle without touching the colour mode or persisting', async () => {
+    aquarelleSelectedTipId.value = 'bristle-round';
+    setAquarellePhotoSprayEnabled(true);
+    prefsBridge.save.mockClear();
+    const toggle = findTestId(renderPanel(), 'aquarelle-dab-brush-toggle');
+    expect(toggle!.props?.['aria-checked'], 'OFF before the click').toBe('false');
+    (toggle!.props?.['onClick'] as () => void)();
+    expect(aquarelleDabBrushEnabled.value, 'the independent toggle writes its own signal').toBe(true);
+    expect(aquarellePhotoSprayEnabled.value, 'spray stays ON').toBe(true);
+    expect(aquarelleColorMode(), 'the colour mode is untouched').toBe('spray');
+    await Promise.resolve();
+    expect(prefsBridge.save, 'the toggle never persists a pref').not.toHaveBeenCalled();
+    const again = findTestId(renderPanel(), 'aquarelle-dab-brush-toggle');
+    expect(again!.props?.['aria-checked'], 'the re-render shows ON').toBe('true');
+    (again!.props?.['onClick'] as () => void)();
+    expect(aquarelleDabBrushEnabled.value, 'a second click turns it back OFF').toBe(false);
+  });
+
+  it('enables the five sliders with the toggle ON and writes the shared aquarellePhotoTips state', () => {
+    aquarelleSelectedTipId.value = 'bristle-round';
+    setAquarelleDabBrushEnabled(true);
+    for (const slider of dabSliders()) {
+      expect(
+        slider.props?.['disabled'],
+        `${String(slider.props?.['label'])} enabled while ON`,
+      ).toBe(false);
+    }
+    expect(sliderByLabel('Dabs').props?.['value'], 'default Dabs 5').toBe(5);
+    expect(sliderByLabel('Dabs').props?.['min'], 'floor 2').toBe(PHOTO_TIPS_COUNT_MIN);
+    expect(sliderByLabel('Dabs').props?.['max'], 'ceiling 8').toBe(PHOTO_TIPS_COUNT_MAX);
+    expect(sliderByLabel('Spread').props?.['value'], 'default Spread 50').toBe(50);
+    expect(sliderByLabel('Size jitter').props?.['value'], 'default Size jitter 40').toBe(40);
+    expect(
+      sliderByLabel('Rotation jitter').props?.['value'],
+      'default Rotation jitter 100',
+    ).toBe(100);
+    expect(sliderByLabel('Opacity jitter').props?.['value'], 'default Opacity jitter 100').toBe(100);
+    dragSlider('Dabs', 7);
+    expect(aquarellePhotoTips.value.count, 'Dabs 7 → count 7').toBe(7);
+    dragSlider('Spread', 25);
+    expect(aquarellePhotoTips.value.spread, 'Spread 25 → 0.25').toBeCloseTo(0.25, 10);
+    dragSlider('Size jitter', 60);
+    expect(aquarellePhotoTips.value.sizeJitter, 'Size jitter 60 → 0.6').toBeCloseTo(0.6, 10);
+    dragSlider('Rotation jitter', 30);
+    expect(aquarellePhotoTips.value.rotationJitter, 'Rotation jitter 30 → 0.3').toBeCloseTo(0.3, 10);
+    dragSlider('Opacity jitter', 80);
+    expect(aquarellePhotoTips.value.opacityJitter, 'Opacity jitter 80 → 0.8').toBeCloseTo(0.8, 10);
+  });
+
+  it('follows the tool x response gate and needs no photo', () => {
+    expect(aquarellePhotoTipsAvailable.value, 'this suite never sets photo availability').toBe(false);
+    aquarelleActiveTool.value = 'watercolor';
+    aquarelleSelectedTipId.value = 'round';
+    expect(
+      findTestId(renderPanel(), 'aquarelle-param-group-dabBrush'),
+      'watercolor + round renders the group with no photo',
+    ).toBeTruthy();
+
+    aquarelleActiveTool.value = 'brush';
+    aquarelleSelectedTipId.value = 'round';
+    expect(dabGroupRaw(), 'brush + round cross pair').toBeUndefined();
+
+    aquarelleActiveTool.value = 'watercolor';
+    aquarelleSelectedTipId.value = 'bristle-round';
+    expect(dabGroupRaw(), 'watercolor + bristle-round cross pair').toBeUndefined();
+
+    aquarelleActiveTool.value = 'brush';
+    aquarelleSelectedTipId.value = 'pen';
+    expect(dabGroupRaw(), 'Pen 1B on the Medium tool').toBeUndefined();
+    aquarelleActiveTool.value = 'watercolor';
+    expect(dabGroupRaw(), 'Pen 1B on the Watercolor tool').toBeUndefined();
+
+    aquarelleActiveTool.value = 'water';
+    aquarelleSelectedTipId.value = 'round';
+    expect(dabGroupRaw(), 'the Water tool').toBeUndefined();
+    aquarelleActiveTool.value = 'blender';
+    expect(dabGroupRaw(), 'the Blender tool').toBeUndefined();
+    aquarelleActiveTool.value = 'lift';
+    expect(dabGroupRaw(), 'the Eraser tool').toBeUndefined();
+  });
+
+  it('never reads photo availability for the dab group', () => {
+    const source = stripComments(
+      readFileSync(
+        resolve(dirname(fileURLToPath(import.meta.url)), 'AquarelleGlobalsPanel.tsx'),
+        'utf8',
+      ),
+    );
+    expect(
+      source.includes('aquarellePhotoTipsAvailable'),
+      'the panel is photo-free for dab',
+    ).toBe(false);
   });
 });
 
