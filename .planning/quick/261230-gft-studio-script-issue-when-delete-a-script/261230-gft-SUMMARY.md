@@ -217,3 +217,15 @@ Verification:
 - `vitest run` on physicsPaintRotoScriptLibrary / useRotoScriptLibraryController / PhysicsPaintStudio / physicPaintBridge / main / physicsPaintLaunchContext suites — 6 files, 843 passed | 1 skipped.
 - `cargo test --manifest-path app/src-tauri/Cargo.toml --lib physics_paint_launch` — 7 passed (incl. the new authority round-trip).
 - Artist live UAT rows remain PENDING (reopen the stuck project in Studio: recovery must run and the 3 scripts must list).
+
+## Follow-up fix 4 — target equality on content under presentation drift (same day, live UAT round 4)
+
+Live UAT reported **"Scripts are unavailable until the pending Script change is recovered. Committed recovery settlement failed: unresolved-precedence"** — recovery now reaches the settle but fails closed there. Root cause: `applyCommittedReferencedActionDeletion` rebuilds the proposal from the LIVE document (`input.before`), and `buildLifecycleProposal` spreads `...document`, so the proposal inherits the drifted cursor / selection from the live document, while the committed target carries commit-time presentation. The live content revision equals the recorded expected content revision (that gate passed and the proposal's content is byte-identical to the target's content), but the target-vs-proposal byte-equality checks (project hash / selected cursor / full serialization) include presentation and rejected the legitimate drift. The earlier drift test only drifted a selection onto a CLEANUP key — the proposal nulls cleanup selections, so the drift vanished before the byte compare; cursor drift and a selection on a SURVIVING key were never covered.
+
+- `applyCommittedReferencedActionDeletion` (physicPaintBridge.ts): under `acceptPresentationDrift`, the target-vs-proposal equality is now the content-revision anchor (`committed.target.physicalRevision === directionTarget.physicalRevision`); the project-hash / cursor / serialization comparison only applies when the flag is off. The stored target's self-consistency checks (`target.revision` / project hash / `selectedGroupId`) stay strict, and the settle installs the committed target document via `replaceRotoPhysicalDocument` — resetting presentation to the commit-time state (the intended recovery outcome). `acceptPresentationDrift` doc comment updated.
+- Test: physicsPaintBridge.test.ts — 'accepts presentation drift beyond cleanup selections when settling a committed deletion (quick 261230-gft follow-up 4)' (cursor moved to a surviving key's frame + that key selected; strict → stale, flagged → settles and installs the committed target).
+
+Verification:
+- `pnpm --filter efx-motion-editor run typecheck` — clean.
+- `vitest run` on physicPaintBridge (226 tests), useRotoScriptLibraryController + physicsPaintRotoScriptLibrary (64 tests) — all passed | 1 skipped (pre-existing).
+- Artist live UAT rows remain PENDING.
