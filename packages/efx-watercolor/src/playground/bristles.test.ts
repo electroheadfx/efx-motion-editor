@@ -1396,3 +1396,51 @@ describe('pressureTaperFactor — the pressure-invariant surface base (quick 261
     expectContains(SOURCE, 'export function pressureTaperFactor(')
   })
 })
+
+// ============================================================
+//  quick 261230-jsj — WATERCOLOR_RESPONSE_IDS.
+//
+//  The eleven watercolor-group responses served by the Dab brush beside the
+//  eight Medium surface responses. Explicit ids, never derived via
+//  brushGroupOf (DEFAULT_MEDIUM_ID = 'watercolor' is a trap).
+// ============================================================
+
+describe('WATERCOLOR_RESPONSE_IDS (quick 261230-jsj)', () => {
+  const module = bristleModule as unknown as {
+    WATERCOLOR_RESPONSE_IDS?: ReadonlySet<string>
+    SURFACE_BRISTLE_RESPONSE_IDS?: ReadonlySet<string>
+  }
+  const watercolorIds = () => {
+    const ids = module.WATERCOLOR_RESPONSE_IDS
+    expect(ids, 'WATERCOLOR_RESPONSE_IDS is exported from bristles.ts').toBeInstanceOf(Set)
+    return ids!
+  }
+
+  it('is the eleven watercolor-group ids', () => {
+    const ids = watercolorIds()
+    expect(ids.size, 'the eleven watercolor responses').toBe(11)
+    expect([...ids].sort()).toEqual([
+      'dagger',
+      'detail',
+      'filbert',
+      'flat',
+      'hake',
+      'mop',
+      'rigger',
+      'round',
+      'spatter',
+      'sponge',
+      'sumi',
+    ])
+  })
+
+  it('is disjoint from the eight surface responses and excludes pen', () => {
+    const ids = watercolorIds()
+    const surface = module.SURFACE_BRISTLE_RESPONSE_IDS
+    expect(surface, 'SURFACE_BRISTLE_RESPONSE_IDS is exported from bristles.ts').toBeInstanceOf(Set)
+    expect(surface!.size, 'the eight surface responses').toBe(8)
+    for (const id of surface!) expect(ids.has(id), id).toBe(false)
+    expect(ids.has('pen')).toBe(false)
+    expect(ids.has('round')).toBe(true)
+  })
+})

@@ -720,7 +720,7 @@ describe('photo-print watercolor source-over photo deposit (quick 261228-obg)', 
     const brushCase = sliceBetween(ENGINE_SOURCE, "case 'brush': {", "case 'water': {")
     expect(brushCase).toContain('else if (this.dabPhotoPrint) this.photoInk(tip.x, tip.y, tip.r, tip.angle, amount, dryness, grainThr);')
     expect(brushCase).toContain(
-      'else if (coverAmount > 0) this.coverageDeposit(tip.x, tip.y, tip.r, tip.angle, coverAmount, coverDensity, c, c1[3]!, dryness, grainThr);',
+      'else if (coverAmount > 0) this.coverageDeposit(tip.x, tip.y, tip.r, tip.angle, coverAmount, tipCoverDensity, c, c1[3]!, dryness, grainThr);',
     )
     const coverAt = brushCase.indexOf('if (coverAmount > 0) this.coverageDeposit(')
     const photoAt = brushCase.indexOf('this.photoInk(tip.x, tip.y, tip.r, tip.angle, amount, dryness, grainThr);')
@@ -951,15 +951,21 @@ describe('photo-print compositing over paint + Photo spray Cmd print (2026-12-29
     expect(ink).toContain('g.draw(this.ink.read, rect);')
   })
 
-  it('latches photoPrint at pointerdown when Cmd is held on the Photo spray brush (photo-tips bag)', () => {
+  it('latches photoPrint at pointerdown when Cmd is held and the spray marker is armed (quick 261230-jsj)', () => {
     const pointerdown = sliceBetween(ENGINE_SOURCE, "on(c, 'pointerdown', e => {", "on(c, 'pointermove', e => {")
     expect(pointerdown).toContain(
-      "if (e.metaKey && tool === 'brush' && this.brush.photoTips !== undefined) tool = 'photoPrint';",
+      "if (e.metaKey && tool === 'brush' && this.photoSprayArmed) tool = 'photoPrint';",
     )
     // The conversion sits before the relief-dig latch, so Cmd never reads as the dig.
     expect(pointerdown.indexOf("tool = 'photoPrint';")).toBeLessThan(
       pointerdown.indexOf("const smoothRelief = e.shiftKey && tool === 'brush';"),
     )
+  })
+
+  it('the Cmd-print marker is the spray-only flag armed by the layer (quick 261230-jsj)', () => {
+    expect(ENGINE_SOURCE).toContain('private photoSprayArmed = false;')
+    expect(ENGINE_SOURCE).toContain('setPhotoSprayArmed(armed: boolean): void {')
+    expect(ENGINE_SOURCE).toContain('this.photoSprayArmed = armed;')
   })
 
   it('a print dab uses the ONE neutral tip and never samples the tip colour source', () => {

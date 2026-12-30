@@ -41,6 +41,9 @@ export {
   // (direct-drag revision: the eight, matching the Pressure size law).
   SOLID_RESPONSE_IDS,
   SURFACE_BRISTLE_RESPONSE_IDS,
+  // quick 261230-jsj: the eleven watercolor-group responses (the Dab brush
+  // family beside the eight Medium surface responses).
+  WATERCOLOR_RESPONSE_IDS,
 } from './bristles'
 // 2026-12-08: the sampler rows' internal ceilings — each panel slider rides
 // 0..its *MAX linearly (SOLID_TUNING_BANDS carries the full row bands).
@@ -73,8 +76,10 @@ export { MEDIUMS, MEDIUM_IDS, DEFAULT_MEDIUM_ID, mediumById } from './mediums'
 export type { MediumId, MediumParamKey, MediumRecord } from './mediums'
 export {
   buildBrushForStroke,
+  isDabBrushResponseId,
   isSurfaceBristleResponseId,
   isTexturedBristleResponse,
+  isWatercolorResponseId,
   normalizeSolidPressureSize,
   normalizeTipOffset,
   strokeTipData,

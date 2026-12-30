@@ -5,7 +5,7 @@
 
 import type { MediumId } from './mediums';
 import { DEFAULT_MEDIUM_ID } from './mediums';
-import { SOLID_TIP_TEXTURE_ID, SURFACE_BRISTLE_RESPONSE_IDS } from './bristles';
+import { SOLID_TIP_TEXTURE_ID, SURFACE_BRISTLE_RESPONSE_IDS, WATERCOLOR_RESPONSE_IDS } from './bristles';
 import { baseIdForCloneId } from '../brushes/cloneIds';
 
 export type Rotation =
@@ -413,6 +413,13 @@ export function isBristleResponse(b: { id: string; textureId?: string | null }):
  */
 export function isSurfaceBristleResponse(b: { id: string; textureId?: string | null }): boolean {
   return SURFACE_BRISTLE_RESPONSE_IDS.has(b.id);
+}
+
+/** quick 261230-jsj: the Watercolor-tool sibling — mirror of `isSurfaceBristleResponse`
+ *  over the eleven watercolor-group responses (WATERCOLOR_RESPONSE_IDS). Module-
+ *  internal: the package root exports `isWatercolorResponseId` (brushBridge.ts). */
+export function isWatercolorResponse(b: { id: string; textureId?: string | null }): boolean {
+  return WATERCOLOR_RESPONSE_IDS.has(b.id);
 }
 
 /**

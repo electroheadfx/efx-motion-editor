@@ -92,6 +92,11 @@ function photoBrush(photoTips: PhotoTipsBag = PHOTO_BAG): Brush {
   return { ...BASE_BRUSH, photoTips: { ...photoTips } }
 }
 
+/** quick 261230-jsj: a Watercolor-tool response (round) carrying the dab bag. */
+function watercolorBrush(photoTips: PhotoTipsBag = PHOTO_BAG): Brush {
+  return { ...buildBrush(preset('round')), photoTips: { ...photoTips } }
+}
+
 /** Small deterministic LCG — the stroke's seeded rng in this harness. */
 function seeded(seed: number): () => number {
   let state = seed >>> 0
@@ -228,6 +233,8 @@ interface EngineInternals {
 interface MakeOptions {
   rngSeed?: number
   emboss?: number
+  /** quick 261230-jsj: canonical Body 0..100 (85 enters the cover arm; 0 is the brushInk arm). */
+  body?: number
   source?: TipColorSource | null
   baseColor?: string
 }
@@ -247,8 +254,12 @@ function makeEngine(
     source: [],
   }
   const canonical =
-    options.emboss !== undefined
-      ? { ...DEFAULT_CANONICAL_PARAMS, emboss: options.emboss }
+    options.emboss !== undefined || options.body !== undefined
+      ? {
+          ...DEFAULT_CANONICAL_PARAMS,
+          ...(options.emboss !== undefined ? { emboss: options.emboss } : {}),
+          ...(options.body !== undefined ? { body: options.body } : {}),
+        }
       : { ...DEFAULT_CANONICAL_PARAMS }
   engine.dw = DW
   engine.dh = DH
@@ -928,7 +939,7 @@ describe('medium photo tips — the engine source law (261229-fu7)', () => {
   it('grows the coverRect by the photo-tips spread reach (zero when the bag is absent)', () => {
     expectContains(
       ENGINE,
-      'r * (1 + b.sizeJitter + b.scatter + (bristle && b.photoTips !== undefined ? b.photoTips.spread : 0))',
+      'r * (1 + b.sizeJitter + b.scatter + (b.photoTips !== undefined ? b.photoTips.spread : 0))',
     )
   })
 
@@ -938,11 +949,189 @@ describe('medium photo tips — the engine source law (261229-fu7)', () => {
     expectContains(ENGINE, 'if (b.photoTips === undefined || this.dabPhotoPrint) {')
     expectContains(ENGINE, 'tips.push({ x: dx, y: dy, r: dr, angle, bodyAlpha: bristleBodyAlpha });')
     expectContains(ENGINE, 'for (let k = 0; k < photoTips.count; k++) {')
-    expectContains(ENGINE, 'tips.push({ x: dx + (Math.cos(a) * m) / aspect, y: dy + Math.sin(a) * m, r: tr, angle: tipAngle, bodyAlpha: tipBodyAlpha });')
+    expectContains(ENGINE, 'tips.push({ x: dx + (Math.cos(a) * m) / aspect, y: dy + Math.sin(a) * m, r: tr, angle: tipAngle, bodyAlpha: tipBodyAlpha, depositScale: tipDepositScale });')
     // bristleTravel + the tipOffset gate run before the tip loop.
     const prelude = ENGINE.indexOf('if (!this.tipOffsetDabAllowed(s, t.travelPx)) return;')
     const loop = ENGINE.indexOf('for (let k = 0; k < photoTips.count; k++) {')
     expect(prelude).toBeGreaterThanOrEqual(0)
     expect(loop).toBeGreaterThan(prelude)
+  })
+
+  it('pins the watercolor deposit scale and the spray-only Cmd marker (quick 261230-jsj)', () => {
+    expectContains(ENGINE, 'const tipDepositScale = 1 - (photoTips.opacityJitter ?? 0) * opU;')
+    expectContains(ENGINE, 'depositScale?: number')
+    expectContains(ENGINE, 'const tipScale = tip.depositScale ?? 1;')
+    expectContains(ENGINE, 'const tipAmount = bristle ? amount : amount * tipScale;')
+    expectContains(ENGINE, 'const tipCoverDensity = coverDensity * tipScale;')
+    expectContains(ENGINE, 'const c0 = [c[0] * tipAmount, c[1] * tipAmount, c[2] * tipAmount, c[3] * tipAmount];')
+    expectContains(ENGINE, 'const c1 = [c[4] * tipAmount, c[5] * tipAmount, c[6] * tipAmount, scatteringDeposit(P.body, tipAmount)];')
+    expectContains(ENGINE, 'this.coverPass(tip.x, tip.y, tip.r, tip.angle, coverAmount, tipCoverDensity, coverRelief, dryness, grainThr);')
+    expectContains(ENGINE, 'else if (coverAmount > 0) this.coverageDeposit(tip.x, tip.y, tip.r, tip.angle, coverAmount, tipCoverDensity, c, c1[3]!, dryness, grainThr);')
+    expectContains(ENGINE, 'private photoSprayArmed = false;')
+    expectContains(ENGINE, 'setPhotoSprayArmed(armed: boolean): void {')
+    expectContains(ENGINE, 'this.photoSprayArmed = armed;')
+    expectContains(ENGINE, "if (e.metaKey && tool === 'brush' && this.photoSprayArmed) tool = 'photoPrint';")
+  })
+})
+
+// --- the dab brush: projected multi-tip dab with the normal colour (261230-jsj)
+
+describe('quick 261230-jsj dab brush — the projected dab with the normal colour', () => {
+  it('runs the watercolor non-bristle arm per tip with the normal pigment and no tip source (live == replay feed)', () => {
+    const live = makeEngine(watercolorBrush())
+    stampOnce(live.engine, makeStroke())
+    // One wet record per tip, scattered (distinct x).
+    expect(live.log.wet).toHaveLength(PHOTO_BAG.count)
+    expect(new Set(live.log.wet.map((tip) => tip.x)).size).toBe(PHOTO_BAG.count)
+    const base = coeffsOf(BASE_COLOR)
+    for (const tip of live.log.wet) expect(tip.coeffs).toEqual(base)
+
+    // A constant base-colour source paints the same tips (no source == base pigment).
+    const constant = makeEngine(watercolorBrush(), { source: () => BASE_COLOR })
+    stampOnce(constant.engine, makeStroke())
+    // The recorded repeated base-colour feed replays the live stroke identically.
+    const replay = makeEngine(watercolorBrush())
+    replay.engine.setTipColorSource(resolveTipColorFeed(Array(PHOTO_BAG.count).fill(BASE_COLOR)))
+    stampOnce(replay.engine, makeStroke())
+
+    const liveWet = live.log.wet.map(recordDigest)
+    expect(constant.log.wet.map(recordDigest)).toEqual(liveWet)
+    expect(replay.log.wet.map(recordDigest)).toEqual(liveWet)
+  })
+
+  it('body 85 cover arm: opacityJitter scales the per-tip cover density and deposit scatter by (1 - opU)', () => {
+    interface CoverCall {
+      x: number
+      y: number
+      r: number
+      angle: number
+      amount: number
+      density: number
+      relief: number
+    }
+    interface DepositCall {
+      x: number
+      y: number
+      r: number
+      angle: number
+      amount: number
+      density: number
+      coeffs: Float32Array
+      scatter: number
+    }
+    const runCover = (bag: PhotoTipsBag) => {
+      const { engine } = makeEngine(watercolorBrush(bag), { body: 85 })
+      const covers: CoverCall[] = []
+      const deposits: DepositCall[] = []
+      engine.coverPass = (...args: unknown[]) => {
+        const [x, y, r, angle, amount, density, relief] = args as [
+          number, number, number, number, number, number, number,
+        ]
+        covers.push({ x, y, r, angle, amount, density, relief })
+      }
+      engine.coverageDeposit = (...args: unknown[]) => {
+        const [x, y, r, angle, amount, density, coeffs, scatter] = args as [
+          number, number, number, number, number, number, Float32Array, number,
+        ]
+        deposits.push({ x, y, r, angle, amount, density, coeffs, scatter })
+      }
+      stampOnce(engine, makeStroke())
+      return { covers, deposits }
+    }
+
+    const control = runCover({ ...PHOTO_BAG, rotationJitter: 0, opacityJitter: 0 })
+    const jittered = runCover({ ...PHOTO_BAG, rotationJitter: 0, opacityJitter: 1 })
+    expect(control.covers).toHaveLength(PHOTO_BAG.count)
+    expect(control.deposits).toHaveLength(PHOTO_BAG.count)
+    expect(jittered.covers).toHaveLength(PHOTO_BAG.count)
+    expect(jittered.deposits).toHaveLength(PHOTO_BAG.count)
+
+    // Same seed, same 5-draw stream -> identical tip geometry.
+    for (let i = 0; i < PHOTO_BAG.count; i += 1) {
+      expect(jittered.covers[i]!.x).toBe(control.covers[i]!.x)
+      expect(jittered.covers[i]!.y).toBe(control.covers[i]!.y)
+      expect(jittered.covers[i]!.r).toBe(control.covers[i]!.r)
+      expect(jittered.covers[i]!.angle).toBe(control.covers[i]!.angle)
+      expect(jittered.deposits[i]!.x).toBe(control.deposits[i]!.x)
+      expect(jittered.deposits[i]!.r).toBe(control.deposits[i]!.r)
+      expect(jittered.deposits[i]!.angle).toBe(control.deposits[i]!.angle)
+    }
+
+    // The opacityJitter: 0 control keeps every tip's density equal (scale 1).
+    for (const call of control.covers) expect(call.density).toBe(control.covers[0]!.density)
+    for (const call of control.deposits) expect(call.density).toBe(control.deposits[0]!.density)
+
+    // opU is the 5th seeded draw of each tip (a, m, tr, rotU, opU).
+    const draws = seeded(RNG_SEED)
+    const opUs: number[] = []
+    for (let k = 0; k < PHOTO_BAG.count; k += 1) {
+      draws()
+      draws()
+      draws()
+      draws()
+      opUs.push(draws())
+    }
+    let differs = 0
+    for (let i = 0; i < PHOTO_BAG.count; i += 1) {
+      const scale = 1 - opUs[i]!
+      expect(jittered.covers[i]!.density).toBeCloseTo(control.covers[i]!.density * scale, 12)
+      expect(jittered.deposits[i]!.density).toBeCloseTo(control.deposits[i]!.density * scale, 12)
+      expect(jittered.deposits[i]!.scatter).toBeCloseTo(control.deposits[i]!.scatter * scale, 12)
+      if (Math.abs(scale - 1) > 1e-9) differs += 1
+    }
+    expect(differs).toBeGreaterThan(0)
+  })
+
+  it('body 0 brushInk arm: the 3-field bag keeps scale 1 and opacityJitter scales each tip c0/c1 by (1 - opU)', () => {
+    interface InkCall {
+      x: number
+      y: number
+      r: number
+      angle: number
+      c0: number[]
+      c1: number[]
+    }
+    const runInk = (bag: PhotoTipsBag) => {
+      const { engine } = makeEngine(watercolorBrush(bag))
+      const ink: InkCall[] = []
+      engine.brushInk = (...args: unknown[]) => {
+        const [x, y, r, angle, c0, c1] = args as [
+          number, number, number, number, number[], number[],
+        ]
+        ink.push({ x, y, r, angle, c0: [...c0], c1: [...c1] })
+      }
+      stampOnce(engine, makeStroke())
+      return ink
+    }
+
+    // A 3-field bag: depositScale is 1 on every tip.
+    const threeField = runInk(PHOTO_BAG)
+    expect(threeField).toHaveLength(PHOTO_BAG.count)
+    for (const call of threeField) {
+      expect(call.c0[0]).toBe(threeField[0]!.c0[0])
+      expect(call.c1[3]).toBe(threeField[0]!.c1[3])
+    }
+
+    const control = runInk({ ...PHOTO_BAG, rotationJitter: 0, opacityJitter: 0 })
+    const jittered = runInk({ ...PHOTO_BAG, rotationJitter: 0, opacityJitter: 1 })
+    const draws = seeded(RNG_SEED)
+    const opUs: number[] = []
+    for (let k = 0; k < PHOTO_BAG.count; k += 1) {
+      draws()
+      draws()
+      draws()
+      draws()
+      opUs.push(draws())
+    }
+    for (let i = 0; i < PHOTO_BAG.count; i += 1) {
+      // Same 5-draw stream -> the tip geometry is untouched by the deposit scale.
+      expect(jittered[i]!.x).toBe(control[i]!.x)
+      expect(jittered[i]!.y).toBe(control[i]!.y)
+      expect(jittered[i]!.r).toBe(control[i]!.r)
+      expect(jittered[i]!.angle).toBe(control[i]!.angle)
+      const scale = 1 - opUs[i]!
+      expect(jittered[i]!.c0[0]).toBeCloseTo(control[i]!.c0[0]! * scale, 12)
+      expect(jittered[i]!.c1[3]).toBeCloseTo(control[i]!.c1[3]! * scale, 12)
+    }
   })
 })

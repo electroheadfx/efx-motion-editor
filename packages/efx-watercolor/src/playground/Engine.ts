@@ -880,6 +880,12 @@ export class WatercolorEngine {
   // binds it to uEdgePress, the printPress input of PRINT_ALPHA; the gather's
   // contact uPressure stays untouched (pinned at 1 by Medium's pressureLink 0).
   private dabPhotoPrintPress = 0;
+  // quick 261230-jsj: the Cmd-print spray marker — armed by the layer ONLY
+  // while Photo spray is live (`setPhotoSprayArmed`). The dab brush carries the
+  // SAME photoTips bag with the normal colour and must never become a photo
+  // print, so the pointerdown Cmd gate reads THIS flag instead of the bag;
+  // fail-closed default false (no layer arm -> no Cmd print).
+  private photoSprayArmed = false;
 
   private g: GL;
   private gl: WebGL2RenderingContext;
@@ -3023,6 +3029,18 @@ export class WatercolorEngine {
     this.tipPigment = null;
   }
 
+  /**
+   * quick 261230-jsj: arm the Cmd-print spray marker. The layer calls this
+   * from applyLiveConfig with true ONLY while Photo spray is the live mode
+   * (spray gate + photo availability + surface response), false otherwise —
+   * a dab-brush stroke carries the same photoTips bag with the normal colour
+   * and must never become a photo print. Fail-closed: never armed, no Cmd
+   * photo print.
+   */
+  setPhotoSprayArmed(armed: boolean): void {
+    this.photoSprayArmed = armed;
+  }
+
   /** 261229-fu7: one-entry pigment memo — a hex region shares ONE Pigment. */
   private tipPigmentFor(hex: string): Pigment {
     if (hex === this.tipPigmentHex && this.tipPigment !== null) return this.tipPigment;
@@ -4311,12 +4329,13 @@ export class WatercolorEngine {
       else if (e.pointerType === 'pen' && e.buttons & 2) tool = tool === 'water' ? 'brush' : 'water'; // barrel button
       // 2026-12-29 orb-2: Cmd held at the press on a Photo spray brush = a
       // PLAIN photo print — the unified Cmd reveal across Medium and
-      // Watercolor (Photo opacity × pen pressure through printPress). The
-      // spray brush carries the photo-tips bag (aquarelleColorMode 'spray'),
-      // so the bag is the spray-mode marker; Medium group only (photoTips
-      // never attaches to a watercolor response), and photoFluid below stays
-      // false (Medium prints are always plain).
-      if (e.metaKey && tool === 'brush' && this.brush.photoTips !== undefined) tool = 'photoPrint';
+      // Watercolor (Photo opacity × pen pressure through printPress). quick
+      // 261230-jsj: the marker is the SPRAY-ONLY flag the layer arms in
+      // applyLiveConfig (setPhotoSprayArmed) — the photoTips bag alone is no
+      // longer the marker: the dab brush carries the same bag with the normal
+      // colour and must never become a photo print. Fail-closed; the orb-2
+      // Photo spray Cmd print keeps working (armed only in spray mode).
+      if (e.metaKey && tool === 'brush' && this.photoSprayArmed) tool = 'photoPrint';
       // 67-02 (PROJ-16) + 2026-12-29 orb: Shift held at the press = a
       // RELIEF-ONLY erosion stroke (the dig; brush only — every other tool
       // keeps its shipped path). Shift has no canvas conflict: Shift+Space pan
@@ -5561,8 +5580,10 @@ export class WatercolorEngine {
           // takes the same protection.
           // 261229-fu7: the projected-dab spread reach joins the protection
           // rect (zero when the bag is absent — the neutral path keeps the
-          // exact pre-change rect).
-          const coverRect = this.stampRect(x, y, r * (1 + b.sizeJitter + b.scatter + (bristle && b.photoTips !== undefined ? b.photoTips.spread : 0)), this.dw, this.dh, 2);
+          // exact pre-change rect). quick 261230-jsj: the reach grows for ANY
+          // bag-carrying stroke — the non-bristle (watercolor) cover pass runs
+          // per tip too.
+          const coverRect = this.stampRect(x, y, r * (1 + b.sizeJitter + b.scatter + (b.photoTips !== undefined ? b.photoTips.spread : 0)), this.dw, this.dh, 2);
           this.touch(coverRect);
           // 261028-k03 D1 / MED-22: the settled pool is saved the same way
           // lift() saves it — the cover pass (and the bristle lerp) is the
@@ -5615,7 +5636,7 @@ export class WatercolorEngine {
           // 2026-12-29 orb-2: a Cmd print press on the spray brush is a
           // photoPrint stroke — the print uses the ONE neutral tip (no scatter,
           // no seeded draws), the same path a record without the bag replays.
-          const tips: { x: number; y: number; r: number; angle: number; bodyAlpha: number }[] = [];
+          const tips: { x: number; y: number; r: number; angle: number; bodyAlpha: number; depositScale?: number }[] = [];
           if (b.photoTips === undefined || this.dabPhotoPrint) {
             tips.push({ x: dx, y: dy, r: dr, angle, bodyAlpha: bristleBodyAlpha });
           } else {
@@ -5630,7 +5651,11 @@ export class WatercolorEngine {
               const opU = photoTips.opacityJitter !== undefined ? this.rng() : 0;
               const tipAngle = angle + (rotU - 0.5) * Math.PI * 2 * (photoTips.rotationJitter ?? 0);
               const tipBodyAlpha = bristleBodyAlpha * (1 - (photoTips.opacityJitter ?? 0) * opU);
-              tips.push({ x: dx + (Math.cos(a) * m) / aspect, y: dy + Math.sin(a) * m, r: tr, angle: tipAngle, bodyAlpha: tipBodyAlpha });
+              // quick 261230-jsj: the non-bristle (watercolor) arm deposit
+              // scale — the same per-tip alpha; tipBodyAlpha stays the bristle
+              // law, byte-identical.
+              const tipDepositScale = 1 - (photoTips.opacityJitter ?? 0) * opU;
+              tips.push({ x: dx + (Math.cos(a) * m) / aspect, y: dy + Math.sin(a) * m, r: tr, angle: tipAngle, bodyAlpha: tipBodyAlpha, depositScale: tipDepositScale });
             }
           }
           // 261229-fu7 / 261229-m9x: every tip runs the full Medium dab at its
@@ -5648,9 +5673,17 @@ export class WatercolorEngine {
                   ? this.tipColorSource(tip.x, tip.y)
                   : null;
               if (hex !== null) this.pigment = this.tipPigmentFor(hex);
+              // quick 261230-jsj: the non-bristle arm scales the tip deposit —
+              // pigment coefficients and cover density — by depositScale; the
+              // bristle arm keeps tipAmount === amount and its bodyAlpha law;
+              // the neutral path (no bag / 3-field bag) has scale 1 so
+              // everything is byte-identical.
+              const tipScale = tip.depositScale ?? 1;
+              const tipAmount = bristle ? amount : amount * tipScale;
+              const tipCoverDensity = coverDensity * tipScale;
               const c = this.pigment.coeffs;
-              const c0 = [c[0] * amount, c[1] * amount, c[2] * amount, c[3] * amount];
-              const c1 = [c[4] * amount, c[5] * amount, c[6] * amount, scatteringDeposit(P.body, amount)];
+              const c0 = [c[0] * tipAmount, c[1] * tipAmount, c[2] * tipAmount, c[3] * tipAmount];
+              const c1 = [c[4] * tipAmount, c[5] * tipAmount, c[6] * tipAmount, scatteringDeposit(P.body, tipAmount)];
               // 64-21 (SPIKE 002): the carrier samples the canvas under this
               // tip and updates the reservoirs BEFORE the tip deposits, so it
               // never picks up its own output.
@@ -5661,7 +5694,7 @@ export class WatercolorEngine {
               // nothing may dim the underlayer outside the paint that replaces it.
               // Every other response keeps the shipped footprint mask, untouched.
               if (coverAmount > 0 && !bristle) {
-                this.coverPass(tip.x, tip.y, tip.r, tip.angle, coverAmount, coverDensity, coverRelief, dryness, grainThr);
+                this.coverPass(tip.x, tip.y, tip.r, tip.angle, coverAmount, tipCoverDensity, coverRelief, dryness, grainThr);
               }
               // 261222-fhh Law 2 (direct path): a direct Level stroke copies the
               // pre-dab relief and stroke film over the dab stamp rect BEFORE the
@@ -5686,7 +5719,7 @@ export class WatercolorEngine {
               // weight times Body's opacity, so the film and its paint can never
               // disagree. Every other response keeps the shipped chain, untouched.
               if (bristle) this.bristleInk(tip.x, tip.y, tip.r, tip.angle, tip.bodyAlpha, contactPr, this.dabPhotoPrint ? 0 : c1[3]!, alongPx, this.bristleEndCap, replace);
-              else if (coverAmount > 0) this.coverageDeposit(tip.x, tip.y, tip.r, tip.angle, coverAmount, coverDensity, c, c1[3]!, dryness, grainThr);
+              else if (coverAmount > 0) this.coverageDeposit(tip.x, tip.y, tip.r, tip.angle, coverAmount, tipCoverDensity, c, c1[3]!, dryness, grainThr);
               else if (this.dabPhotoPrint) this.photoInk(tip.x, tip.y, tip.r, tip.angle, amount, dryness, grainThr);
               else this.brushInk(tip.x, tip.y, tip.r, tip.angle, c0, c1, dryness, grainThr);
               // 64-24 (D-24): the dab records its own touch AFTER depositing and

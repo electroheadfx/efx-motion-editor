@@ -229,8 +229,10 @@ describe('the scattering deposit law (D-14 / MED-32)', () => {
 describe('the scattering transport and the white-channel retirement (MED-32 / MED-33 / MED-37)', () => {
   it('writes scatteringDeposit(P.body, amount) at the two deposit sites and nowhere else', () => {
     expectContains(ENGINE_SOURCE, "import { bodyCurve, scatteringDeposit } from './scattering';")
+    // quick 261230-jsj: the brush dab site feeds the per-tip amount (tipAmount,
+    // which equals amount on the bristle arm) — the bucket fill keeps amount.
     expect(
-      (ENGINE_SOURCE.match(/scatteringDeposit\(P\.body, amount\)/g) ?? []).length,
+      (ENGINE_SOURCE.match(/scatteringDeposit\(P\.body, (?:amount|tipAmount)\)/g) ?? []).length,
       'exactly two deposit sites: bucket fill and brush dab (quick 261225-hvk removed the pen splat)',
     ).toBe(2)
     expectContains(
@@ -239,7 +241,7 @@ describe('the scattering transport and the white-channel retirement (MED-32 / ME
     )
     expectContains(
       ENGINE_SOURCE,
-      'const c1 = [c[4] * amount, c[5] * amount, c[6] * amount, scatteringDeposit(P.body, amount)];',
+      'const c1 = [c[4] * tipAmount, c[5] * tipAmount, c[6] * tipAmount, scatteringDeposit(P.body, tipAmount)];',
     )
     // No deposit site may read the retired pigment member.
     expectNotContains(ENGINE_SOURCE, '.white')
@@ -705,7 +707,7 @@ describe('64-22 — the bristle gather rides the one curve (T-64-72)', () => {
     ).toBe(2)
     expectContains(
       ENGINE_SOURCE,
-      'const c1 = [c[4] * amount, c[5] * amount, c[6] * amount, scatteringDeposit(P.body, amount)];',
+      'const c1 = [c[4] * tipAmount, c[5] * tipAmount, c[6] * tipAmount, scatteringDeposit(P.body, tipAmount)];',
     )
     const brush = sliceBetween(ENGINE_SOURCE, "case 'brush': {", "case 'water': {")
     // 64-23: the seventh argument became the dab's cumulative `alongPx` — the
@@ -816,7 +818,7 @@ describe('post-UAT — the bristle Body mask is gone, Body is film opacity', () 
     expectContains(brush, 'if (coverAmount > 0 && !bristle) {')
     expectContains(
       brush,
-      'this.coverPass(tip.x, tip.y, tip.r, tip.angle, coverAmount, coverDensity, coverRelief, dryness, grainThr);',
+      'this.coverPass(tip.x, tip.y, tip.r, tip.angle, coverAmount, tipCoverDensity, coverRelief, dryness, grainThr);',
     )
     // The undo coverage moves WITH the write: the settled pool is now reached
     // by the bristle lerp too, so the protect block covers both paths and

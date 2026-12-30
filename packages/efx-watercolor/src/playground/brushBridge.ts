@@ -38,6 +38,7 @@ import {
   buildBrush,
   isBristleResponse,
   isSurfaceBristleResponse,
+  isWatercolorResponse,
   type Brush,
   type BrushPreset,
 } from './brushes'
@@ -289,11 +290,13 @@ function resolveStrokeBrush(
     ...(solidPressureSize !== undefined && photoSurface
       ? { solidPressureSize }
       : {}),
-    // 261229-fu7 / 261229-m9x: the Photo tips bag rides ONLY the eight Medium
-    // surface responses — the SAME surface-bristle predicate as the record
-    // gate (Pen 1B / watercolor excluded); absent keeps the pre-change brush
-    // shape. Optional jitter members ride only when present (copyPhotoTips).
-    ...(photoTips !== undefined && photoSurface
+    // 261229-fu7 / 261229-m9x: the Photo tips bag rides the eight Medium
+    // surface responses AND — quick 261230-jsj, the Dab brush — the eleven
+    // watercolor-group responses; absent keeps the pre-change brush shape.
+    // Optional jitter members ride only when present (copyPhotoTips). The
+    // Photo spray default dab image (sprayDefaultMask above) and
+    // solidPressureSize stay surface-only (photoSurface unchanged).
+    ...(photoTips !== undefined && (photoSurface || isWatercolorResponse(base))
       ? { photoTips: copyPhotoTips(photoTips) }
       : {}),
   }
@@ -327,6 +330,29 @@ export function isTexturedBristleResponse(
  */
 export function isSurfaceBristleResponseId(brushId: string): boolean {
   return isSurfaceBristleResponse(presetFor(brushId))
+}
+
+/**
+ * quick 261230-jsj: the Watercolor-tool sibling of `isSurfaceBristleResponseId`
+ * — true for the eleven watercolor-group responses. Reads the SAME presetFor
+ * resolution the brush builds; a missing id falls back to 'round' (a watercolor
+ * preset) exactly like the brush — the documented accepted loss.
+ */
+export function isWatercolorResponseId(brushId: string): boolean {
+  return isWatercolorResponse(presetFor(brushId))
+}
+
+/**
+ * quick 261230-jsj: the Dab brush response gate — Medium tool (tool 'brush')
+ * + the eight surface responses, OR Watercolor tool (tool 'watercolor') + the
+ * eleven watercolor responses. `tool` is the plain app tool id string; every
+ * other tool (blender / water / lift / photoPrint / '') fails closed. Pen 1B
+ * is in neither family.
+ */
+export function isDabBrushResponseId(brushId: string, tool: string): boolean {
+  if (tool === 'brush') return isSurfaceBristleResponseId(brushId)
+  if (tool === 'watercolor') return isWatercolorResponseId(brushId)
+  return false
 }
 
 /**

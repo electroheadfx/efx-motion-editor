@@ -559,6 +559,28 @@ export const SURFACE_BRISTLE_RESPONSE_IDS: ReadonlySet<string> = new Set([
   'bristle-solid-paint',
 ]);
 
+/**
+ * quick 261230-jsj: the eleven watercolor-group responses served by the Dab
+ * brush beside the eight Medium surface responses. Explicit ids — never
+ * derive via brushGroupOf (DEFAULT_MEDIUM_ID = 'watercolor' is a trap). The
+ * source of truth lives in this leaf module (bristles.ts imports nothing);
+ * the predicate `isWatercolorResponse` lives in brushes.ts beside
+ * `isSurfaceBristleResponse`.
+ */
+export const WATERCOLOR_RESPONSE_IDS: ReadonlySet<string> = new Set([
+  'round',
+  'detail',
+  'rigger',
+  'flat',
+  'hake',
+  'filbert',
+  'mop',
+  'sponge',
+  'spatter',
+  'sumi',
+  'dagger',
+]);
+
 /** The Solid family ids: Solid Bristle and its duplicate Solid paint. This is
  *  the Solid FILM family (Engine.ts solidFilm / solidDig) — NOT the Pressure
  *  size gate any more (quick 261221-kwj: Pressure size reads

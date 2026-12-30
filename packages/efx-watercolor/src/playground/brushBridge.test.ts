@@ -25,8 +25,10 @@ import { fileURLToPath } from 'node:url'
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
   buildBrushForStroke,
+  isDabBrushResponseId,
   isSurfaceBristleResponseId,
   isTexturedBristleResponse,
+  isWatercolorResponseId,
   normalizePhotoTips,
   normalizeTipOffset,
   strokeTipData,
@@ -677,12 +679,18 @@ describe('Photo spray default dab image (261229-m9x)', () => {
     expect(sameBytes(explicitNull.tipData, plain.tipData)).toBe(true)
   })
 
-  it('non-surface response -> no default even with a bag', () => {
+  it('watercolor response attaches the bag but never the default mask; pen stays bag-less (quick 261230-jsj)', () => {
     expect(registerMask(PHOTO_SPRAY_DEFAULT_TEXTURE_ID, DEFAULT_MASK)).toBe(true)
     const round = buildBrushForStroke('round', { photoTips: BAG })
+    // The dab brush (quick 261230-jsj): the bag rides the eleven watercolor
+    // responses too — but the oil-large default dab image stays surface-only.
+    expect(round.photoTips).toEqual(BAG)
     expect(round.textureId).toBe(null)
     expect(round.tipData === DEFAULT_MASK).toBe(false)
-    expect('photoTips' in round).toBe(false)
+    const sponge = buildBrushForStroke('sponge', { photoTips: BAG })
+    expect(sponge.photoTips).toEqual(BAG)
+    expect(sponge.textureId).toBe(null)
+    expect(sponge.tipData === DEFAULT_MASK).toBe(false)
     const pen = buildBrushForStroke('pen', { photoTips: BAG })
     expect(pen.textureId).toBe(null)
     expect(pen.tipData === DEFAULT_MASK).toBe(false)
@@ -705,5 +713,90 @@ describe('Photo spray default dab image (261229-m9x)', () => {
     })
     expect(brush.textureId).toBe(null)
     expect(brush.tipData === DEFAULT_MASK).toBe(false)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 261230-jsj — the Dab brush response predicates (the 8 Medium surface
+// responses on tool 'brush' + the 11 watercolor-group responses on tool
+// 'watercolor'; Pen 1B, Blend, Water and Lift stay out).
+// ---------------------------------------------------------------------------
+
+describe('isWatercolorResponseId (quick 261230-jsj)', () => {
+  const WATERCOLOR_IDS = [
+    'round',
+    'detail',
+    'rigger',
+    'flat',
+    'hake',
+    'filbert',
+    'mop',
+    'sponge',
+    'spatter',
+    'sumi',
+    'dagger',
+  ]
+  const SURFACE_IDS = [
+    'bristle-round',
+    'bristle-acrylic',
+    'bristle-impasto-soft',
+    'bristle-impasto-hard',
+    'bristle-chalk',
+    'bristle-fiber-soft',
+    'bristle-solid',
+    'bristle-solid-paint',
+  ]
+
+  it('is true for the eleven watercolor-group responses', () => {
+    for (const id of WATERCOLOR_IDS) expect(isWatercolorResponseId(id), id).toBe(true)
+  })
+
+  it('is false for the eight surface responses and pen', () => {
+    for (const id of SURFACE_IDS) expect(isWatercolorResponseId(id), id).toBe(false)
+    expect(isWatercolorResponseId('pen')).toBe(false)
+  })
+
+  it('falls back to round (presetFor) for an unknown id — the same response the brush builds', () => {
+    // The documented accepted loss (brushBridge.ts presetFor): an unknown id
+    // resolves to 'round', a watercolor preset, so its verdict equals round's.
+    expect(isWatercolorResponseId('no-such-response')).toBe(isWatercolorResponseId('round'))
+    expect(isWatercolorResponseId('no-such-response')).toBe(true)
+  })
+})
+
+describe('isDabBrushResponseId (quick 261230-jsj)', () => {
+  it('is true for Medium surface responses on the Medium tool and watercolor responses on the Watercolor tool', () => {
+    expect(isDabBrushResponseId('bristle-round', 'brush')).toBe(true)
+    expect(isDabBrushResponseId('bristle-solid', 'brush')).toBe(true)
+    expect(isDabBrushResponseId('round', 'watercolor')).toBe(true)
+    expect(isDabBrushResponseId('sponge', 'watercolor')).toBe(true)
+  })
+
+  it('is false for cross-family pairs and pen', () => {
+    expect(isDabBrushResponseId('round', 'brush')).toBe(false)
+    expect(isDabBrushResponseId('bristle-round', 'watercolor')).toBe(false)
+    expect(isDabBrushResponseId('pen', 'brush')).toBe(false)
+    expect(isDabBrushResponseId('pen', 'watercolor')).toBe(false)
+  })
+
+  it('fails closed for every other tool', () => {
+    for (const tool of ['blender', 'water', 'lift', 'photoPrint', '']) {
+      expect(isDabBrushResponseId('round', tool), tool).toBe(false)
+      expect(isDabBrushResponseId('bristle-round', tool), tool).toBe(false)
+    }
+  })
+})
+
+describe('playground root exports (quick 261230-jsj)', () => {
+  it('re-exports WATERCOLOR_RESPONSE_IDS, isWatercolorResponseId and isDabBrushResponseId', () => {
+    const indexSource = readFileSync(
+      resolve(dirname(fileURLToPath(import.meta.url)), 'index.ts'),
+      'utf8',
+    )
+    expect(indexSource.includes('WATERCOLOR_RESPONSE_IDS,')).toBe(true)
+    expect(indexSource.includes('isWatercolorResponseId,')).toBe(true)
+    expect(indexSource.includes('isDabBrushResponseId,')).toBe(true)
+    // isWatercolorResponse stays module-internal (mirrors isSurfaceBristleResponse).
+    expect(indexSource.includes('isWatercolorResponse,')).toBe(false)
   })
 })

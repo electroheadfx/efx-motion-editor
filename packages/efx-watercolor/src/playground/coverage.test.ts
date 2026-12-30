@@ -107,7 +107,7 @@ describe('the dab branch (SPIKE 001)', () => {
     const callback = CALLBACK()
     expectContains(
       callback,
-      'if (coverAmount > 0) this.coverageDeposit(tip.x, tip.y, tip.r, tip.angle, coverAmount, coverDensity, c, c1[3]!, dryness, grainThr);',
+      'if (coverAmount > 0) this.coverageDeposit(tip.x, tip.y, tip.r, tip.angle, coverAmount, tipCoverDensity, c, c1[3]!, dryness, grainThr);',
     )
     expectContains(callback, 'else this.brushInk(tip.x, tip.y, tip.r, tip.angle, c0, c1, dryness, grainThr);')
     // brushInk is reachable ONLY through the else arm: no unguarded call and no
@@ -227,7 +227,7 @@ describe('the per-stamp protections (T-64-37)', () => {
     const block = sliceBetween(brush, 'if (coverAmount > 0 || bristle) {', 'this.eachDab(')
     expectContains(
       block,
-      'const coverRect = this.stampRect(x, y, r * (1 + b.sizeJitter + b.scatter + (bristle && b.photoTips !== undefined ? b.photoTips.spread : 0)), this.dw, this.dh, 2);',
+      'const coverRect = this.stampRect(x, y, r * (1 + b.sizeJitter + b.scatter + (b.photoTips !== undefined ? b.photoTips.spread : 0)), this.dw, this.dh, 2);',
     )
     expectContains(block, 'this.touch(coverRect);')
     // LIVE-SEED (2026-11-21): every protection routes through the guarded form,
