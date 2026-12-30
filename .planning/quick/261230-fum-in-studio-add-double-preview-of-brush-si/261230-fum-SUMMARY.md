@@ -77,7 +77,7 @@ coverage:
         ref: "app/src/components/physic-paint/engine/aquarelleLayerContract.test.ts#CURSOR: the ring IS the engine footprint — same radius, aspect and angle"
         status: pass
     human_judgment: true
-    rationale: "The ring's visible look (30% gray legibility on paper/photo, concentricity, crosshair inside the gray ring) is live-UAT territory — the artist's live rows are PENDING (see below); the source-grep pins prove the structure only."
+    rationale: "The ring's visible look (30% gray legibility on paper/photo, concentricity, crosshair inside the gray ring) is live-UAT territory — APPROVED (artist) live UAT 2026-12-30 (7/7 rows); the source-grep pins prove the structure only."
   - id: D3
     description: "Pins + gates: aquarelleFootprint.test.ts new describe and the CURSOR contract it updated (only invalidated pin: 'const footprint = aquarelleFootprintFor({' → hoisted form); tsc --noEmit clean; full app vitest run green except the tolerated pre-existing failures"
     requirement: "fum-03"
@@ -100,7 +100,7 @@ coverage:
         ref: ".claude/skills/efx-paint-solid-bristle/references/dynamic-size.md (Quick 261230-fum paragraph), seams-and-files.md (new table row), verification-gates.md (new bullet)"
         status: pass
     human_judgment: true
-    rationale: "Documentation and the live-UAT rows — no automated check; the artist confirms the visual double ring live before the task is closed (no done before UAT)."
+    rationale: "Documentation and the live-UAT rows — no automated check; the visual double ring is APPROVED (artist) live UAT 2026-12-30 (7/7 rows)."
 
 duration: 4min
 completed: 2026-12-30
@@ -170,29 +170,31 @@ None - no external service configuration required.
 - `grep -n "aquarellePressureRingFor\|AquarellePressureRing\|CURSOR_PRESSURE_RING_STROKE"` — definition (`aquarelleFootprint.ts:235`), constant (`AquarelleCanvasLayer.tsx:141`), call (`:259`), render sites (`:271`, `:312`), component (`:354`) all present.
 - `grep -n "surfaceBrushContext" PhysicsPaintTopBar.tsx` — the gate mirrored at :518 (file unchanged).
 
-## Artist live-UAT — PENDING
+## Artist live-UAT — APPROVED (artist live UAT 2026-12-30)
 
-Automated verification is not live UAT. Every acceptance row below is **PENDING** (automated-ready until the artist's live check):
+Automated verification is not live UAT. Every acceptance row below is **APPROVED** — confirmed by the artist in the live app on 2026-12-30 (artist confirmation: "approbated UAT").
 
-- Hover with a Medium surface response (e.g. Gouache / Solid Bristle) and Max size > 0 → TWO concentric rings at the pointer: inner white ring = Brush size, outer 30% gray ring = the full-pressure reach (Brush size + Max size). — PENDING
-- Drag Max size to 0 → the gray ring disappears (the white ring alone). — PENDING
-- Press with the pen: the white ring grows with pressure toward the gray ring; at full pressure the two coincide (gray ring gone); release → white returns to Brush size and the gray ring reappears at the reach. — PENDING
-- Brush size small enough for the crosshair (below 8 px) with a large Max size → the gray ring still surrounds the crosshair. — PENDING
-- Watercolor / Pen / Blender / Lift tools → single white ring only (no gray ring). — PENDING
-- The gray ring reads as 30% gray and stays legible over the current paper/photo (the literal `CURSOR_PRESSURE_RING_STROKE` is the single knob if not). — PENDING
-- The two rings stay coaxial and share the tip's rotation/aspect (rounded and elliptical tips). — PENDING
+- Hover with a Medium surface response (e.g. Gouache / Solid Bristle) and Max size > 0 → TWO concentric rings at the pointer: inner white ring = Brush size, outer 30% gray ring = the full-pressure reach (Brush size + Max size). — APPROVED
+- Drag Max size to 0 → the gray ring disappears (the white ring alone). — APPROVED
+- Press with the pen: the white ring grows with pressure toward the gray ring; at full pressure the two coincide (gray ring gone); release → white returns to Brush size and the gray ring reappears at the reach. — APPROVED
+- Brush size small enough for the crosshair (below 8 px) with a large Max size → the gray ring still surrounds the crosshair. — APPROVED
+- Watercolor / Pen / Blender / Lift tools → single white ring only (no gray ring). — APPROVED
+- The gray ring reads as 30% gray and stays legible over the current paper/photo (the literal `CURSOR_PRESSURE_RING_STROKE` is the single knob if not). — APPROVED
+- The two rings stay coaxial and share the tip's rotation/aspect (rounded and elliptical tips). — APPROVED
+
+- Live UAT status: **APPROVED** (7/7 rows) — artist live UAT 2026-12-30.
 
 ## Next Phase Readiness
-- The double cursor preview is live-ready for the artist's UAT check; no follow-up engineering is pending.
+- The double cursor preview is live-approved — artist UAT APPROVED 2026-12-30 (7/7 rows); no follow-up engineering is pending.
 - Tolerated pre-existing failures remain untouched (unchanged from baseline).
 
 ---
 *Phase: 261230-fum-in-studio-add-double-preview-of-brush-si*
-*Completed: 2026-12-30*
+*Completed: 2026-12-30 — live UAT APPROVED (artist) 2026-12-30 (7/7 rows)*
 
 ## Self-Check: PASSED
 
 - Files: all 8 deliverable files exist (7 modified + this SUMMARY).
 - Commits: 427fb19cf, 199399187, 761109f29 are ancestors of HEAD.
-- Coverage block: `gsd_run query uat.classify-coverage` → total 4, missing_block false, errors [] (D1/D3 auto-covered, D2/D4 human_judgment true with rationale).
+- Coverage block: `gsd_run query uat.classify-coverage` → total 4, missing_block false, errors [] (D1/D3 auto-covered, D2/D4 human_judgment true with rationale — live UAT rows APPROVED 2026-12-30).
 - Measured: `git rev-list --count ebf0b2bf1..HEAD` = 3 commits (plan_head_before ebf0b2bf1…, plan_head_after 761109f29…).
