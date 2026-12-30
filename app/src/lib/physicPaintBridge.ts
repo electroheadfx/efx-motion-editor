@@ -2616,10 +2616,15 @@ export interface CommittedReferencedActionDeletionInput {
    * Quick 261230-gft follow-up: committed-restart recovery may settle after the
    * artist kept working and saved — the document's presentation (selection /
    * cursor / …) can drift while its CONTENT revision still equals the recorded
-   * expected revision. This flag relaxes ONLY the project-equality
-   * (presentation-inclusive) anchors to the content-revision anchor; the
-   * produced target must still reproduce the committed target exactly
-   * (unresolved-precedence / cleanup-reference checks stay unchanged).
+   * expected revision. This flag relaxes the project-equality
+   * (presentation-inclusive) anchors to the content-revision anchor, and ALSO
+   * relaxes the target-vs-proposal equality (project hash / selected cursor /
+   * full serialization) to the content-revision anchor, because the proposal
+   * is rebuilt from the drifted live document and inherits its presentation
+   * while the committed target carries commit-time presentation. The stored
+   * target's self-consistency checks (revision / project hash / group id)
+   * stay strict, and the settle installs the committed target document —
+   * resetting presentation to the commit-time state.
    */
   readonly acceptPresentationDrift?: boolean;
 }
@@ -2771,13 +2776,15 @@ export function applyCommittedReferencedActionDeletion(
   const expectedCursorAppFrame = committed.direction === 'undo'
     ? history.selection.beforeCursorAppFrame
     : history.selection.afterCursorAppFrame;
+  const contentMatchesProposal = committed.target.physicalRevision === directionTarget.physicalRevision;
+  const presentationMatchesProposal = committed.target.physicalHash === directionTarget.physicalHash
+    && committed.target.cursorAppFrame === expectedCursorAppFrame
+    && stableSerialize(target, new WeakSet<object>()) === stableSerialize(directionTarget.document, new WeakSet<object>());
   if (target.revision !== committed.target.physicalRevision
     || buildPhysicPaintRotoProjectEquality(target) !== committed.target.physicalHash
-    || committed.target.physicalRevision !== directionTarget.physicalRevision
-    || committed.target.physicalHash !== directionTarget.physicalHash
+    || !contentMatchesProposal
     || committed.target.selectedGroupId !== expectedGroupId
-    || committed.target.cursorAppFrame !== expectedCursorAppFrame
-    || stableSerialize(target, new WeakSet<object>()) !== stableSerialize(directionTarget.document, new WeakSet<object>())) {
+    || (!acceptPresentationDrift && !presentationMatchesProposal)) {
     return { ok: false, reason: 'unresolved-precedence' };
   }
   if (committed.direction === 'forward'

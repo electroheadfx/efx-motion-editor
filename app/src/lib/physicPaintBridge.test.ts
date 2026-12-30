@@ -5690,6 +5690,64 @@ describe('Phase 43.2 parent-authoritative Group lifecycle proposals', async () =
     expect(physicPaintStore.getRotoPhysicalDocument(test.layer.id, TEST_TRACK_ID)).toEqual(baseProposal.proposal);
   });
 
+  it('accepts presentation drift beyond cleanup selections when settling a committed deletion (quick 261230-gft follow-up 4)', async () => {
+    const test = await lifecycleHarness('delete-action-groups', 'referenced-action-cursor-drift');
+    if (!('actionId' in test.proposed.impact)) throw new Error('Expected Action lifecycle impact.');
+    const baseBefore = { ...test.parentDocument, cursorAppFrame: 0 };
+    const baseProposal = proposePhysicPaintRotoActionGroupLifecycle({
+      document: baseBefore,
+      actionId: 'action-1',
+      expectedActionRevision: 'action-revision-1',
+      currentActionRevision: 'action-revision-1',
+      mode: 'delete',
+    });
+    if (!baseProposal.ok) throw new Error(baseProposal.reason);
+    const committed = {
+      schemaVersion: 1 as const, state: 'committed' as const,
+      token: '123e4567-e89b-42d3-a456-426614174312', commandId: 'history-command-cursor-drift', generation: 6,
+      operationId: 'referenced-action-history-command-cursor-drift', leaseToken: 'lease-authority-cursor-drift', direction: 'forward' as const,
+      mode: 'delete-action-and-groups' as const,
+      authority: {
+        projectContextId, layerId: test.layer.id, launchOperationId: test.payload.launchOperationId,
+        actionId: 'action-1', expectedActionPresent: true, expectedActionRevision: 'action-revision-1',
+        expectedPhysicalRevision: baseBefore.revision,
+        expectedPhysicalHash: buildPhysicPaintRotoProjectEquality(baseBefore),
+      },
+      impactDigest: 'a'.repeat(64),
+      retainedArtifact: {
+        commandId: 'history-command-cursor-drift', generation: 6, actionId: 'action-1',
+        managedPath: 'scripts/action-1.efx-roto-script.json', originalRevision: 'action-revision-1', integritySha256: 'b'.repeat(64),
+      },
+      target: {
+        physicalRevision: baseProposal.proposal.revision,
+        physicalHash: buildPhysicPaintRotoProjectEquality(baseProposal.proposal),
+        physicalDocument: baseProposal.proposal, selectedGroupId: null, cursorAppFrame: baseProposal.proposal.cursorAppFrame,
+      },
+    };
+
+    // Drift: the artist kept working after the failed settle, moved the cursor
+    // to a SURVIVING key's frame and selected it (content revision unchanged)
+    // and saved. The proposal rebuilt from this document keeps that selection,
+    // so the committed target differs in presentation only.
+    const surviving = baseProposal.proposal.realKeyRecords.find((record) => record.appFrame !== 0);
+    if (!surviving) throw new Error('Expected a surviving record at a non-zero frame.');
+    const drifted = { ...baseBefore, cursorAppFrame: surviving.appFrame, selectedKeyId: surviving.keyId };
+    const installed = physicPaintStore.replaceRotoPhysicalDocument(test.layer.id, TEST_TRACK_ID, drifted, test.leaseToken);
+    if (!installed.ok) throw new Error(`drifted install failed: ${installed.error}`);
+    const driftedCurrent = physicPaintStore.getRotoPhysicalDocument(test.layer.id, TEST_TRACK_ID);
+    if (!driftedCurrent) throw new Error('Expected drifted document.');
+    if (driftedCurrent.revision !== baseBefore.revision) throw new Error('Expected presentation-only drift.');
+
+    const strict = applyCommittedReferencedActionDeletion({ committed, impact: baseProposal.impact, before: driftedCurrent, leaseToken: test.leaseToken });
+    expect(strict).toMatchObject({ ok: false, reason: 'stale' });
+
+    const accepted = applyCommittedReferencedActionDeletion({
+      committed, impact: baseProposal.impact, before: driftedCurrent, leaseToken: test.leaseToken, acceptPresentationDrift: true,
+    });
+    expect(accepted).toMatchObject({ ok: true, settled: true });
+    expect(physicPaintStore.getRotoPhysicalDocument(test.layer.id, TEST_TRACK_ID)).toEqual(baseProposal.proposal);
+  });
+
   it('settles exact Undo and Redo targets once through direction-specific leased authority', async () => {
     const test = await lifecycleHarness('delete-action-groups', 'referenced-action-directions');
     if (!('actionId' in test.proposed.impact)) throw new Error('Expected Action lifecycle impact.');
