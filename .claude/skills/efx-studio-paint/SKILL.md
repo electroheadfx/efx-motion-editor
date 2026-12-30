@@ -398,17 +398,20 @@ Consequences, and they are not negotiable:
   `PhotoRevealPanel`, `PhotoSprayPanel`, `activateAutoColorMode`,
   `autoColorSprayDisabled`, `AUTO_COLOR_SUB_TAB_LABELS`) feeds both the menu
   accordions and the sidebar Color-tab sub-tab variant
-  `view/RightPanelColorModesTab.tsx` (labelled `Color modes` tablist wearing
-  the sidebar tab chrome — `.physics-paint-options-tabs` +
+  `view/RightPanelColorModesTab.tsx` (text-only `Color modes` tablist
+  wearing the sidebar tab chrome — `.physics-paint-options-tabs` +
   `.physics-paint-color-mode-tabs`, `.physics-paint-options-tab` +
-  `.physics-paint-color-mode-tab`, glyph stacked over
-  `.physics-paint-color-mode-tab-label`; 261230-7c0 UAT round 1: Solid color
-  | Auto color | Photo reveal | Photo spray — the top-pane tab strip's
-  top-rule is `flex: 1 1 auto` so long labels keep their padding;
+  `.physics-paint-color-mode-tab`, 35 px tall; 261230-7c0 UAT round 1: Solid
+  color | Auto color | Photo reveal | Photo spray, the top-pane tab strip's
+  top-rule is `flex: 1 1 auto` so long labels keep their padding; round 2:
+  no sub-tab glyphs — the mode glyph lives in the parent top-pane Color tab
+  beside its label, and the tab chrome external borders read blue #3289cc
+  for every tab group EXCEPT the sub-tab variant (keeps #696d72);
   `data-color-mode`; the active sub-tab follows
   `aquarelleAccordionIdForColorMode(aquarelleColorMode())`; clicking an
   inactive sub-tab activates its mode, an active click is a no-op, no
-  collapse; the top-pane Color label follows the active sub-tab — Solid
+  collapse; the top-pane Color label + its leading mode glyph follow the
+  active sub-tab — Solid
   color / Auto color / Photo reveal / Photo spray; the Photo spray sub-tab
   wears
   `autoColorSprayDisabled`); the canvas right toolbar's palette icon is

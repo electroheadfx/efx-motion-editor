@@ -5,12 +5,13 @@
 //  `RightPanelColorModesTab` replaces the bare `RightPanelColorTab` mount in
 //  the sidebar Color tab: a `role="tablist"` row (Solid color | Auto color |
 //  Photo reveal | Photo spray) wearing the sidebar tab chrome
-//  (`.physics-paint-options-tabs` / `-tab`), each tab stacking its mode glyph
-//  over its label (261230-7c0 UAT round 1). The active tab follows the colour
-//  mode and activates it on click exactly like the Auto-color menu accordion
-//  summary. The active panel renders ONLY the active content: Solid color ->
-//  `RightPanelColorTab`, the other three reuse the shared
-//  `PhysicsPaintAutoColorPanels` components.
+//  (`.physics-paint-options-tabs` / `-tab`), text-only and 35 px tall
+//  (261230-7c0 UAT round 1 chrome, round 2 removed the sub-tab glyphs — the
+//  mode glyphs live in the parent top-pane Color tab). The active tab
+//  follows the colour mode and activates it on click exactly like the
+//  Auto-color menu accordion summary. The active panel renders ONLY the
+//  active content: Solid color -> `RightPanelColorTab`, the other three reuse
+//  the shared `PhysicsPaintAutoColorPanels` components.
 //
 //  Node-env vnode pins (PhysicsPaintAutoColorMenu.test.ts idiom): the prefs
 //  bridge is spied so persistence is observable, the signals stay real, the
@@ -18,7 +19,6 @@
 // ============================================================
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { Image, ImagePlus, SprayCan } from 'lucide-preact';
 
 const prefsBridge = vi.hoisted(() => ({
   load: vi.fn(),
@@ -137,24 +137,6 @@ function panelContentOf(nodes: TestVNode[]): TestVNode[] {
   return nodes.filter((node) => PANEL_TYPES.includes(node.type));
 }
 
-function tabChildrenOf(tab: TestVNode): TestVNode[] {
-  const children = tab.props?.children;
-  const list = Array.isArray(children) ? children : [children];
-  return list.filter((child): child is TestVNode => typeof child === 'object' && child !== null);
-}
-
-function glyphOf(tab: TestVNode): TestVNode {
-  const list = tabChildrenOf(tab);
-  expect(list, 'the tab renders a glyph + a label').toHaveLength(2);
-  return list[0]!;
-}
-
-function labelOf(tab: TestVNode): TestVNode {
-  const list = tabChildrenOf(tab);
-  expect(list, 'the tab renders a glyph + a label').toHaveLength(2);
-  return list[1]!;
-}
-
 beforeEach(() => {
   prefsBridge.save.mockReset();
   prefsBridge.load.mockReset();
@@ -207,38 +189,10 @@ describe('261230-7c0 RightPanelColorModesTab sub-tab row', () => {
         `physics-paint-options-tab physics-paint-color-mode-tab${index === 0 ? ' active' : ''}`,
       );
       expect(tab.props?.disabled).toBe(false);
-      // 261230-7c0 UAT round 1: every tab stacks its glyph over its label.
-      const label = labelOf(tab);
-      expect(label.type).toBe('span');
-      expect(label.props?.class).toBe('physics-paint-color-mode-tab-label');
-      expect(label.props?.children).toBe(TAB_LABELS[index]);
+      // 261230-7c0 UAT round 2: text-only tabs — the mode glyphs moved to the
+      // parent top-pane Color tab (pinned in PhysicsPaintRightPanel.test.ts).
+      expect(tab.props?.children).toBe(TAB_LABELS[index]);
     });
-
-    // The color tab leads with the foreground colour dot (14 px, aria-hidden).
-    const colorGlyph = glyphOf(tabOf(nodes, 'color'));
-    expect(colorGlyph.type).toBe('span');
-    expect(colorGlyph.props?.class).toBe('physics-paint-auto-color-color-dot');
-    expect((colorGlyph.props?.style as Record<string, string>)?.backgroundColor).toBe(
-      paintStore.foregroundColor.peek(),
-    );
-    expect(colorGlyph.props?.['aria-hidden']).toBe('true');
-
-    // The three mode tabs carry their 14 px aria-hidden lucide glyphs.
-    const autoGlyph = glyphOf(tabOf(nodes, 'auto'));
-    expect(autoGlyph.type).toBe(Image);
-    expect(autoGlyph.props?.size).toBe(14);
-    expect(autoGlyph.props?.color).toBe('#f59e0b');
-    expect(autoGlyph.props?.['aria-hidden']).toBe('true');
-    const revealGlyph = glyphOf(tabOf(nodes, 'reveal'));
-    expect(revealGlyph.type).toBe(ImagePlus);
-    expect(revealGlyph.props?.size).toBe(14);
-    expect(revealGlyph.props?.color).toBe('#38bdf8');
-    expect(revealGlyph.props?.['aria-hidden']).toBe('true');
-    const sprayGlyph = glyphOf(tabOf(nodes, 'spray'));
-    expect(sprayGlyph.type).toBe(SprayCan);
-    expect(sprayGlyph.props?.size).toBe(14);
-    expect(sprayGlyph.props?.color).toBe('#a78bfa');
-    expect(sprayGlyph.props?.['aria-hidden']).toBe('true');
 
     // One tabpanel labelled by the active sub-tab; only the Color panel renders.
     const panel = panelOf(nodes);

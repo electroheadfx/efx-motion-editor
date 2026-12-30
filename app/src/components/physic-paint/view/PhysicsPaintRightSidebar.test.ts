@@ -171,7 +171,11 @@ describe('native-approved Physics Paint right sidebar', () => {
     // 261025-co0: the per-swatch X is gone — swatches toggle selection and the
     // grid owns palette Delete/Backspace; the panel keeps GripHorizontal for
     // the two resizer handles.
-    expect(rightPanel).toContain("import { GripHorizontal } from 'lucide-preact'");
+    // 261230-7c0 UAT round 2 (artist): the top-pane Color tab glyphs (Image,
+    // ImagePlus, SprayCan) join GripHorizontal in the panel's lucide import.
+    expect(rightPanel).toContain(
+      "import { GripHorizontal, Image, ImagePlus, SprayCan } from 'lucide-preact'",
+    );
     const colorTab = readFileSync(fileURLToPath(new URL('./RightPanelColorTab.tsx', import.meta.url)), 'utf8');
     expect(colorTab).toContain('const [selectedSwatch, setSelectedSwatch] = useState<string | null>(null)');
     expect(colorTab).toContain('aria-pressed={selectedSwatch === swatch}');

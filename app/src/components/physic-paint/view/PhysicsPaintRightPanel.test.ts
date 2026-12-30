@@ -167,7 +167,7 @@ vi.mock('lucide-preact', () => {
     ChevronDown: Icon,
     ChevronRight: Icon,
     Search: Icon,
-    // 261230-7c0: the Color tab sub-tab row (RightPanelColorModesTab) glyphs.
+    // 261230-7c0 UAT round 2: the top-pane Color tab mode glyphs (dot / Image / ImagePlus / SprayCan).
     Image: Icon,
     ImagePlus: Icon,
     SprayCan: Icon,
@@ -936,6 +936,29 @@ function topPaneTabLabels(tree: AnyVNode): string[] {
     .map((node) => textContent(node));
 }
 
+/**
+ * 261230-7c0 UAT round 2 (artist): the top-pane Color tab leads with the
+ * active colour-mode glyph beside its label — the 14 px foreground dot for
+ * Solid color, else the Image / ImagePlus / SprayCan lucide glyph (the test
+ * mock shares one Icon component, so the tint prop identifies the mode).
+ */
+function topColorTabGlyph(tree: AnyVNode): AnyVNode {
+  const tab = childrenOf(tree).find((node) => {
+    const vnode = node as AnyVNode;
+    return typeof vnode.type !== 'function'
+      && String(vnode.props?.class ?? '').split(/\s+/).includes('physics-paint-tab-top-color');
+  }) as AnyVNode | undefined;
+  expect(tab, 'the top-pane Color tab renders').toBeDefined();
+  const glyph = childrenOf(tab).filter((node) => {
+    const vnode = node as AnyVNode;
+    if (vnode === tab) return false;
+    if (typeof vnode.type === 'function') return vnode.props?.size === 14 && typeof vnode.props?.color === 'string';
+    return String(vnode.props?.class ?? '').split(/\s+/).includes('physics-paint-auto-color-color-dot');
+  })[0] as AnyVNode | undefined;
+  expect(glyph, 'the top-pane Color tab carries a mode glyph').toBeDefined();
+  return glyph!;
+}
+
 // 2026-12-07: the Memory tab left the panel for the floating Memory sheet
 // (opened from the tool rail). The content component is unchanged, so the
 // behaviour laws below render it directly; the sheet's own mount is pinned in
@@ -1253,18 +1276,37 @@ describe('261230-7c0 — the Color top-pane label follows the colour mode', () =
 
     let tree = renderPanel(baseProps());
     expect(topPaneTabLabels(tree)).toEqual(['Solid color', 'Brush', 'Paper', 'Render']);
+    // 261230-7c0 UAT round 2: the Color tab leads with the active mode glyph —
+    // the foreground dot for Solid color, else the tinted mode icon.
+    let glyph = topColorTabGlyph(tree);
+    expect(glyph.type).toBe('span');
+    expect(glyph.props?.class).toBe('physics-paint-auto-color-color-dot');
+    expect((glyph.props?.style as Record<string, string>)?.backgroundColor).toBe('#103c65');
+    expect(glyph.props?.['aria-hidden']).toBe('true');
 
     setAquarelleAutoColorEnabled(true);
     tree = renderPanel(baseProps());
     expect(topPaneTabLabels(tree)).toEqual(['Auto color', 'Brush', 'Paper', 'Render']);
+    glyph = topColorTabGlyph(tree);
+    expect(glyph.props?.size).toBe(14);
+    expect(glyph.props?.color).toBe('#f59e0b');
+    expect(glyph.props?.['aria-hidden']).toBe('true');
 
     setAquarellePhotoRevealEnabled(true);
     tree = renderPanel(baseProps());
     expect(topPaneTabLabels(tree)).toEqual(['Photo reveal', 'Brush', 'Paper', 'Render']);
+    glyph = topColorTabGlyph(tree);
+    expect(glyph.props?.size).toBe(14);
+    expect(glyph.props?.color).toBe('#38bdf8');
+    expect(glyph.props?.['aria-hidden']).toBe('true');
 
     setAquarellePhotoSprayEnabled(true);
     tree = renderPanel(baseProps());
     expect(topPaneTabLabels(tree)).toEqual(['Photo spray', 'Brush', 'Paper', 'Render']);
+    glyph = topColorTabGlyph(tree);
+    expect(glyph.props?.size).toBe(14);
+    expect(glyph.props?.color).toBe('#a78bfa');
+    expect(glyph.props?.['aria-hidden']).toBe('true');
   });
 });
 

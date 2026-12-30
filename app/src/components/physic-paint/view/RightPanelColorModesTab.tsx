@@ -5,21 +5,20 @@
 //  ("Color modes"): Solid color | Auto color | Photo reveal | Photo spray.
 //  261230-7c0 UAT round 1 (artist): the row wears the sidebar tab chrome
 //  (`.physics-paint-options-tabs` / `-tab` — full-width rounded-top tabs,
-//  active tab connected to the panel below) and each tab stacks its mode
-//  glyph over the mode label. It is the no-collapse sibling of the Auto-color
-//  menu accordions: the active sub-tab follows aquarelleColorMode() through
-//  aquarelleAccordionIdForColorMode (reveal > spray > auto > normal), and a
-//  click on an inactive sub-tab calls activateAutoColorMode(id) — the same
-//  activation law the accordion summary runs. Clicking the already-active
-//  sub-tab is a no-op (no mode change, no persist). The Solid color sub-tab
-//  renders the shared RightPanelColorTab; the other three reuse the shared
-//  PhysicsPaintAutoColorPanels components (the same panels the menu renders).
-//  The Photo spray sub-tab wears the spray gate (`autoColorSprayDisabled`),
-//  exactly like the accordion summary.
+//  active tab connected to the panel below). Round 2: text-only, 35 px tall
+//  like the top-pane tabs — the mode glyphs moved into the parent top-pane
+//  Color tab (PhysicsPaintRightPanel). It is the no-collapse sibling of the
+//  Auto-color menu accordions: the active sub-tab follows aquarelleColorMode()
+//  through aquarelleAccordionIdForColorMode (reveal > spray > auto > normal),
+//  and a click on an inactive sub-tab calls activateAutoColorMode(id) — the
+//  same activation law the accordion summary runs. Clicking the
+//  already-active sub-tab is a no-op (no mode change, no persist). The Solid
+//  color sub-tab renders the shared RightPanelColorTab; the other three reuse
+//  the shared PhysicsPaintAutoColorPanels components (the same panels the
+//  menu renders). The Photo spray sub-tab wears the spray gate
+//  (`autoColorSprayDisabled`), exactly like the accordion summary.
 // ============================================================
 
-import { Image, ImagePlus, SprayCan } from 'lucide-preact';
-import { paintStore } from '../../../stores/paintStore';
 import { RightPanelColorTab } from './RightPanelColorTab';
 import {
   activateAutoColorMode,
@@ -71,7 +70,6 @@ export function RightPanelColorModesTab({
   void aquarelleAutoColorEnabled.value;
   void aquarellePhotoRevealEnabled.value;
   void aquarellePhotoSprayEnabled.value;
-  const foreground = paintStore.foregroundColor.value;
   const active = aquarelleAccordionIdForColorMode(aquarelleColorMode());
 
   return (
@@ -100,20 +98,7 @@ export function RightPanelColorModesTab({
                 activateAutoColorMode(id);
               }}
             >
-              {id === 'color' ? (
-                <span
-                  class="physics-paint-auto-color-color-dot"
-                  style={{ backgroundColor: foreground }}
-                  aria-hidden="true"
-                />
-              ) : id === 'auto' ? (
-                <Image size={14} color="#f59e0b" aria-hidden="true" />
-              ) : id === 'reveal' ? (
-                <ImagePlus size={14} color="#38bdf8" aria-hidden="true" />
-              ) : (
-                <SprayCan size={14} color="#a78bfa" aria-hidden="true" />
-              )}
-              <span class="physics-paint-color-mode-tab-label">{label}</span>
+              {label}
             </button>
           );
         })}

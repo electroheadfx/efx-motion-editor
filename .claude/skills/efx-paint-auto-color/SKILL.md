@@ -287,10 +287,14 @@ therefore changes both Auto-color and Photo spray.
   `title` = `AUTO_COLOR_SUB_TAB_LABELS`, class `physics-paint-options-tab
   physics-paint-color-mode-tab` + `active`). 261230-7c0 UAT round 1 (artist):
   the row wears the sidebar tab chrome (full-width rounded-top tabs, active
-  tab connected to the panel below) and each tab stacks its mode glyph over
-  its `.physics-paint-color-mode-tab-label`; glyphs: Solid color a 14 px
-  foreground dot (`physics-paint-auto-color-color-dot`), Auto color `Image`
-  #f59e0b, Photo reveal `ImagePlus` #38bdf8, Photo spray `SprayCan` #a78bfa.
+  tab connected to the panel below). Round 2: text-only, 35 px tall — the
+  mode glyphs moved into the parent top-pane Color tab
+  (`PhysicsPaintRightPanel` — 14 px foreground dot
+  `physics-paint-auto-color-color-dot` for Solid color, `Image` #f59e0b,
+  `ImagePlus` #38bdf8, `SprayCan` #a78bfa, `gap: 4px` via
+  `.physics-paint-tab-top-color`); the tab chrome external borders (strip
+  rule + active tab outline + content card) read blue #3289cc for every tab
+  group EXCEPT the sub-tab variant (keeps #696d72).
   No
   collapse: the active sub-tab follows
   `aquarelleAccordionIdForColorMode(aquarelleColorMode())` and clicking an
@@ -302,7 +306,8 @@ therefore changes both Auto-color and Photo spray.
   (opacity
   = aquarelle load), Auto color → `AutoColorPanel(photoSourceAvailable)`,
   Photo reveal / Photo spray → their panels (`photoRevealFollowOpacity`). The
-  top-pane sidebar tab label follows the active sub-tab (Solid color | Auto
+  top-pane sidebar tab label AND its leading mode glyph follow the active
+  sub-tab (Solid color | Auto
   color | Photo reveal | Photo spray — `PhysicsPaintRightPanel` render-body
   reads of
   the three mode signals, 38-11 bypass). The shared panels live in

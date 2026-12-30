@@ -1748,10 +1748,12 @@ button.destructive {
 
 /* 261104: every sidebar pane reads as a bordered card that starts BELOW its
    tab strip — the border never wraps the header row. The Scripts tab swaps
-   the scroll area for its own panel, which takes the same card edge. */
+   the scroll area for its own panel, which takes the same card edge.
+   261230-7c0 UAT round 2 (artist): the card edge reads blue #3289cc beside
+   the tab strip rule. */
 .physics-paint-right-pane-scroll-area,
 .physics-paint-scripts-panel {
-  border: solid 1px #696d72;
+  border: solid 1px #3289cc;
   border-top: 0;
   border-bottom-left-radius: 10px;
   border-bottom-right-radius: 10px;
@@ -2156,6 +2158,14 @@ button.destructive {
   flex: 1 1 auto;
 }
 
+/* 261230-7c0 UAT round 2 (artist): the top-pane Color tab shows the active
+   colour-mode glyph beside its label (Solid color dot, Auto color Image,
+   Photo reveal ImagePlus, Photo spray SprayCan) — the content-sized flex
+   basis gives the icon its room. */
+.physics-paint-tab-top-color {
+  gap: 4px;
+}
+
 .physics-paint-options-tab:hover:not(.active) {
   border-color: transparent !important;
   background: transparent !important;
@@ -2171,6 +2181,20 @@ button.destructive {
   background: transparent !important;
   color: #fff !important;
   box-shadow: none !important;
+}
+
+/* 261230-7c0 UAT round 2 (artist): every tab group's external border (the
+   strip rule + the active tab outline + the content card border below)
+   reads blue #3289cc — except the Color-mode sub-tab variant, which keeps
+   the #696d72 chrome. */
+.physics-paint-options-tabs:not(.physics-paint-color-mode-tabs) {
+  border-bottom-color: #3289cc;
+}
+
+.physics-paint-options-tab.active:not(.physics-paint-color-mode-tab) {
+  border-top-color: #3289cc !important;
+  border-left-color: #3289cc !important;
+  border-right-color: #3289cc !important;
 }
 
 /* 261024-vga UAT revision: the Stroke settings dialog reuses the sidebar tab
@@ -2364,34 +2388,25 @@ button.destructive {
 /* 261230-7c0 UAT round 1 (artist): the right-sidebar Color tab sub-tab row
    wears the sidebar tab chrome (`.physics-paint-options-tabs` /
    `.physics-paint-options-tab` — the same rounded-top tabs, full-width split
-   and active tab connected to the panel below as the top-pane tabs). Each
-   tab stacks its mode glyph over the mode label so the four modes fit the
-   sidebar width (Solid color | Auto color | Photo reveal | Photo spray).
-   The panel wrapper reuses the outer tab panel's 15 px rhythm so the Color
-   picker keeps its exact spacing. */
+   and active tab connected to the panel below as the top-pane tabs).
+   Round 2: text-only, 35 px tall like the top-pane tabs — the mode glyphs
+   moved into the parent top-pane Color tab. The panel wrapper reuses the
+   outer tab panel's 15 px rhythm so the Color picker keeps its exact
+   spacing. */
 .physics-paint-options-tabs.physics-paint-color-mode-tabs {
-  height: 44px;
+  height: 35px;
   padding: 0;
 }
 
 .physics-paint-options-tabs.physics-paint-color-mode-tabs .physics-paint-color-mode-tab {
   display: flex;
   flex: 1 1 auto;
-  flex-direction: column;
-  gap: 2px;
-  height: 44px;
+  align-items: center;
+  justify-content: center;
+  height: 35px;
   padding: 0 3px;
   font-size: 11px;
   font-weight: 600;
-  line-height: 1;
-}
-
-.physics-paint-color-mode-tab .physics-paint-auto-color-color-dot {
-  width: 14px;
-  height: 14px;
-}
-
-.physics-paint-color-mode-tab-label {
   line-height: 1;
   white-space: nowrap;
 }

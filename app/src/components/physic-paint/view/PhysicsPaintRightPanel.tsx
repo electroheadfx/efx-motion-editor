@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { type Signal } from '@preact/signals';
-import { GripHorizontal } from 'lucide-preact';
+import { GripHorizontal, Image, ImagePlus, SprayCan } from 'lucide-preact';
 import { type PhysicsPaintOnionState } from './physicsPaintWorkflowPresentation';
 import { SidebarScrollArea } from '../../sidebar/SidebarScrollArea';
 import { PhysicsPaintScriptsPanel, type PhysicsPaintScriptsPanelProps } from './PhysicsPaintScriptsPanel';
@@ -279,8 +279,8 @@ export function PhysicsPaintRightPanel({
   void aquarelleAutoColorEnabled.value;
   void aquarellePhotoRevealEnabled.value;
   void aquarellePhotoSprayEnabled.value;
-  const colorModeTabLabel =
-    AUTO_COLOR_SUB_TAB_LABELS[aquarelleAccordionIdForColorMode(aquarelleColorMode())];
+  const colorModeId = aquarelleAccordionIdForColorMode(aquarelleColorMode());
+  const colorModeTabLabel = AUTO_COLOR_SUB_TAB_LABELS[colorModeId];
   // 49-06 (S5): the selected Bg clip id drives the Background-tab exclusivity.
   // The signal read subscribes this memoized panel to selection changes (the
   // 38-11 signal-bypasses-memo pattern) so a rail click flips the section.
@@ -481,7 +481,26 @@ export function PhysicsPaintRightPanel({
                 onClick={() => setTopPaneTab(tab)}
                 {...tabDetachHandlers('top', tab)}
               >
-                {tab === 'color' ? colorModeTabLabel : TOP_PANE_TAB_LABELS[tab]}
+                {tab === 'color' ? (
+                  <>
+                    {colorModeId === 'color' ? (
+                      <span
+                        class="physics-paint-auto-color-color-dot"
+                        style={{ backgroundColor: color }}
+                        aria-hidden="true"
+                      />
+                    ) : colorModeId === 'auto' ? (
+                      <Image size={14} color="#f59e0b" aria-hidden="true" />
+                    ) : colorModeId === 'reveal' ? (
+                      <ImagePlus size={14} color="#38bdf8" aria-hidden="true" />
+                    ) : (
+                      <SprayCan size={14} color="#a78bfa" aria-hidden="true" />
+                    )}
+                    {colorModeTabLabel}
+                  </>
+                ) : (
+                  TOP_PANE_TAB_LABELS[tab]
+                )}
               </button>
             ))}
           </div>

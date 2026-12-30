@@ -126,7 +126,7 @@ vi.mock('lucide-preact', () => {
     ChevronDown: Icon,
     ChevronRight: Icon,
     Search: Icon,
-    // 261230-7c0: the Color tab sub-tab row (RightPanelColorModesTab) glyphs.
+    // 261230-7c0 UAT round 2: the top-pane Color tab mode glyphs (dot / Image / ImagePlus / SprayCan).
     Image: Icon,
     ImagePlus: Icon,
     SprayCan: Icon,

@@ -281,12 +281,14 @@ preview). Decal relief depth / normal / AO / the shade fold:
   `activateAutoColorMode`, `autoColorSprayDisabled`,
   `AUTO_COLOR_SUB_TAB_LABELS`); the sidebar Color-tab sub-tab variant
   `view/RightPanelColorModesTab.tsx` renders the same panels (role=tablist
-  "Color modes", four labelled role=tab buttons Solid color | Auto color |
-  Photo reveal | Photo spray wearing the sidebar tab chrome with the glyph
-  stacked over the label — 261230-7c0 UAT round 1, no collapse, active follows
+  "Color modes", four text-only labelled role=tab buttons Solid color |
+  Auto color | Photo reveal | Photo spray wearing the sidebar tab chrome,
+  35 px tall — 261230-7c0 UAT round 1 chrome, round 2 moved the mode glyphs
+  into the parent top-pane Color tab and painted the tab chrome borders
+  blue #3289cc except the sub-tab variant, no collapse, active follows
   `aquarelleAccordionIdForColorMode(aquarelleColorMode())`, click activates
   like the accordion summary, active panel only, spray tab gated) and the
-  top-pane sidebar tab label follows the active sub-tab.
+  top-pane sidebar tab label + leading mode glyph follow the active sub-tab.
 - **Photo opacity = brush opacity (quick 261228-qv5; 2026-12-29 law)** — the
   persisted Auto-color pref `photoRevealOpacity` (`lib/paintPreferences.ts`:
   0..100 integer percent or null = follow the compositing setup, the default;
