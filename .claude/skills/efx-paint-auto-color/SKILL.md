@@ -1,6 +1,6 @@
 ---
 name: efx-paint-auto-color
-description: EFX Studio Auto-color — press-time colour sampling for the brush (palette toggle, 2/4/16 px grid, Canvas vs Photo sample source, persisted prefs), the photo colour-reference law (a PAINTED photo placement: where the sheet has no pigment the placement's graded SOURCE pixel answers — createPlacementPickSampler — for the picker and the Auto-color canvas source, paint on top still wins; the Auto-color Photo source reads the colour-reference placement source where the placement has a pixel; the document Photo Reference sampler createPhotoPickSampler, photoPixelAt, source-image pixels × the track colour grade, transparent photo pixel = no photo pixel), the per-key photo designation chain (aquarellePhotoDesignation map, DOCUMENT_PHOTO_DESIGNATION sentinel 0, first placement default), continuous re-sample (coalesced pointer events, per-sample live pigment, colour merge lerp, colorStops), and the pick/pipette seam. Keywords: auto-color, auto color, autocolor, sample color at press, grid sample, 2 4 16 px, sampleAquarelleStackColorGrid, aquarelleAutoColorEnabled, aquarelleAutoColorGridPx, aquarelleAutoColorSource, canvas source, photo source, painted placement composite, painted image colour, createPhotoPickSampler, createPlacementPickSampler, placementSampler, placementFromPhotoEvent, photoPicker, photoSampler, designated photo, colour reference, getColourReferencePhotoEvent, colour grade, hue, saturation, contrast, exposure, aquarellePhotoPick, aquarellePhotoDesignation, pick, pipette, eyedropper, live pigment, continuous re-sample, re-sample, autoColorResamplePx, autoColorResampleDue, coalesced events, getCoalescedEvents, onSamplePigment, setAquarelleLiveSampleColor, per-sample pigment, pigFrom, pigTo, ramp, colour merge, blend, lerpAutoColorHex, colorStops, pushAquarelleColorStop, registerAquarelleColorStopSink, pendingSampleCount, resolveStrokeColorFeed, uPigmentStep, bristleCarrierCoeffs, bristle carrier step, pigment step, photo reveal mode, aquarellePhotoRevealEnabled, cycleAquarelleColorMode, aquarelleColorMode, colour mode cycle, mode exclusivity, hold to show photo, aquarellePhotoPeekHeld, ForegroundBackgroundSwatch, ImagePlus, SprayCan, Image, 288 px menu, photoPrint, resolvePhotoReferencePlacementAt, photoBaseReference, printPress, PRINT_PRESS_FULL, uEdgePress, accordion, accordions, aria-expanded, data-open, data-accordion, Color accordion, Auto color accordion, Photo reveal accordion, Photo spray accordion, collapsed meta, MiniColorPickerBody, photoRevealOpacity, normalizeAutoColorPhotoRevealOpacity, aquarellePhotoRevealOpacity, setAquarellePhotoRevealOpacity, Photo opacity, photoRevealFollowOpacity, photoRevealFollowOpacityPercent, Default reset, photo tips, Photo tips, photo spray, Photo spray, photoTips, tipColors, rotationJitter, opacityJitter, tip colour source, four-accordion dropdown, Photo spray accordion. Load before touching auto-color sampling, the photo colour reference, the pick sampler, continuous re-sample, colorStops, or Photo spray.
+description: EFX Studio Auto-color — press-time colour sampling for the brush (palette toggle, 2/4/16 px grid, Canvas vs Photo sample source, persisted prefs), the photo colour-reference law (a PAINTED photo placement: where the sheet has no pigment the placement's graded SOURCE pixel answers — createPlacementPickSampler — for the picker and the Auto-color canvas source, paint on top still wins; the Auto-color Photo source reads the colour-reference placement source where the placement has a pixel; the document Photo Reference sampler createPhotoPickSampler, photoPixelAt, source-image pixels × the track colour grade, transparent photo pixel = no photo pixel), the per-key photo designation chain (aquarellePhotoDesignation map, DOCUMENT_PHOTO_DESIGNATION sentinel 0, first placement default), continuous re-sample (coalesced pointer events, per-sample live pigment, colour merge lerp, colorStops), and the pick/pipette seam. Keywords: auto-color, auto color, autocolor, sample color at press, grid sample, 2 4 16 px, sampleAquarelleStackColorGrid, aquarelleAutoColorEnabled, aquarelleAutoColorGridPx, aquarelleAutoColorSource, canvas source, photo source, painted placement composite, painted image colour, createPhotoPickSampler, createPlacementPickSampler, placementSampler, placementFromPhotoEvent, photoPicker, photoSampler, designated photo, colour reference, getColourReferencePhotoEvent, colour grade, hue, saturation, contrast, exposure, aquarellePhotoPick, aquarellePhotoDesignation, pick, pipette, eyedropper, live pigment, continuous re-sample, re-sample, autoColorResamplePx, autoColorResampleDue, coalesced events, getCoalescedEvents, onSamplePigment, setAquarelleLiveSampleColor, per-sample pigment, pigFrom, pigTo, ramp, colour merge, blend, lerpAutoColorHex, colorStops, pushAquarelleColorStop, registerAquarelleColorStopSink, pendingSampleCount, resolveStrokeColorFeed, uPigmentStep, bristleCarrierCoeffs, bristle carrier step, pigment step, photo reveal mode, aquarellePhotoRevealEnabled, cycleAquarelleColorMode, aquarelleColorMode, colour mode cycle, mode exclusivity, hold to show photo, aquarellePhotoPeekHeld, ForegroundBackgroundSwatch, ImagePlus, SprayCan, Image, 288 px menu, photoPrint, resolvePhotoReferencePlacementAt, photoBaseReference, printPress, PRINT_PRESS_FULL, uEdgePress, accordion, accordions, aria-expanded, data-open, data-accordion, Color accordion, Auto color accordion, Photo reveal accordion, Photo spray accordion, collapsed meta, FG thumb trigger, foreground thumb, data-auto-color-trigger, aria-haspopup, one background, menu wrapper, PhysicsPaintAutoColorMenu, PhysicsPaintAutoColorPanels, activateAutoColorMode, autoColorSprayDisabled, AUTO_COLOR_SUB_TAB_LABELS, RightPanelColorModesTab, Color modes tablist, sidebar Color sub-tabs, data-color-mode, top-pane label follows, MiniColorPickerBody, photoRevealOpacity, normalizeAutoColorPhotoRevealOpacity, aquarellePhotoRevealOpacity, setAquarellePhotoRevealOpacity, Photo opacity, photoRevealFollowOpacity, photoRevealFollowOpacityPercent, Default reset, photo tips, Photo tips, photo spray, Photo spray, photoTips, tipColors, rotationJitter, opacityJitter, tip colour source, four-accordion dropdown, Photo spray accordion. Load before touching auto-color sampling, the photo colour reference, the pick sampler, continuous re-sample, colorStops, or Photo spray.
 ---
 
 # EFX Studio — Auto-color and the photo colour reference
@@ -93,8 +93,9 @@ live pigment, colour merge; the hold-step `pigStep` flag is retired).
   law, byte-identical; band 0..200) in `lib/paintPreferences.ts`, hydrated and
   persisted by `view/aquarelleAutoColor.ts` (`aquarelleAutoColorResamplePx`,
   `setAquarelleAutoColorResamplePx`, `autoColorResampleDue`,
-  `lerpAutoColorHex`). UI: the Re-sample row in the Auto-color mini dropdown
-  (`view/PhysicsPaintAutoColorButton.tsx`).
+  `lerpAutoColorHex`). UI: the Re-sample row in the Auto-color menu's Auto
+  color accordion (`view/PhysicsPaintAutoColorPanels.tsx` `AutoColorPanel`,
+  rendered by `view/PhysicsPaintAutoColorMenu.tsx`).
 - **Pointermove capture seam** (`view/PhysicsPaintStudioView.tsx`
   `onPointerMoveCapture` → `onAutoColorMoveSample`): a sibling of
   `onAutoColorSample`, runs BEFORE the engine's pointermove, with the same
@@ -209,9 +210,14 @@ therefore changes both Auto-color and Photo spray.
   the Visibility switch never gates) with the recorded placements as the
   fallback; every bake path binds the same base via the `photoBaseReference`
   bake option (no synthetic photo event).
-- **Four-accordion Auto-color dropdown (quick 261229-srh)** —
-  the Auto-color mini dropdown (`role="menu"`, aria-label "Auto-color
-  options", the **288 px** menu, border-radius 12 px) renders ONE
+- **Four-accordion Auto-color menu (quick 261229-srh; 261230-7c0)** —
+  `view/PhysicsPaintAutoColorMenu.tsx` (menu-only, returns null while closed)
+  renders, mounted beside the tools-rail FG colour thumb, the Auto-color menu
+  (`role="menu"`, aria-label "Auto-color options"). The
+  `.physics-paint-auto-color-menu` wrapper is positioning/width only
+  (absolute, left calc(100% + 10px), top 50% translateY(-50%), z-index 80,
+  width 288px) — ONE background: the card is the single visible surface. The
+  menu renders ONE
   `.physics-paint-auto-color-accordions` card (flex column, background
   #1a222c, border 1px solid #2a3540, border-radius 10 px, overflow hidden)
   holding four `.physics-paint-auto-color-accordion` roots in the fixed order
@@ -253,15 +259,50 @@ therefore changes both Auto-color and Photo spray.
   `paintStore.setForeground` and calls the Studio `onManualColorChange`
   seam — deactivate Auto-color + set colour). All SliderSteppers pass
   `studioBar`. The old moi mode
-  switch is removed (no `role="switch"`, no checkbox input). The trigger
-  only opens/closes the menu (2026-12-28 artist fix — a click never changes
-  the paint colour mode: Photo reveal stays ON, Auto-color ON stays ON; the
-  mode changes come from the accordions, bare R or a manual colour pick); bare
-  R, shortcuts help and Escape / outside-click close are unchanged. Trigger
-  titles: `Open Auto-color options` / `Auto-color on — open options` /
-  `Photo reveal on — press R or pick Auto color to paint again` /
-  `Photo spray on — press R or pick Auto color to paint again` (the
-  `is-photo-spray` cue; reveal still wins the cue while both are ON).
+  switch is removed (no `role="switch"`, no checkbox input). The trigger is
+  the tools-rail FG colour thumb (`ForegroundBackgroundSwatch`: the FG button
+  toggles `aquarelleAutoColorMenuOpen`, `data-auto-color-trigger`,
+  `aria-haspopup="menu"`, `aria-expanded`, natively disabled by rail disabled
+  OR `operationInFlight`; never opens MiniColorPickerPopover — the BG square
+  keeps its mini picker) and it only opens/closes the menu (2026-12-28 artist
+  fix — a click never changes the paint colour mode: Photo reveal stays ON,
+  Auto-color ON stays ON; the mode changes come from the accordions, the
+  sidebar Color sub-tabs, bare R or a manual colour pick); bare R, shortcuts
+  help and Escape / outside-click close are unchanged (while open a
+  capture-phase pointerdown outside the menu, and not on the
+  `data-auto-color-trigger` thumb, closes it). FG thumb `data-color-source` =
+  manual | canvas | photo | reveal | spray (precedence reveal > spray > auto >
+  manual); titles: `Foreground color — click to open the Auto-color menu;
+  press X to swap, D to reset` / `Auto-color (canvas) — click to open the
+  Auto-color menu` / `Auto-color (photo) — click to open the Auto-color menu`
+  / `Photo reveal — press R to return to paint` / `Photo spray — press R to
+  return to paint`.
+- **Sidebar Color-tab sub-tab variant (261230-7c0)** —
+  `view/RightPanelColorModesTab.tsx` (hook-free) replaces the bare
+  `RightPanelColorTab` mount in the right-sidebar Color tab (and the detached
+  Color-tab sheet): one `role="tablist"` "Color modes"
+  (`.physics-paint-color-mode-tabs`) with four icon-only `role="tab"` buttons
+  in order Color | Auto color | Photo reveal | Photo spray (`data-color-mode`,
+  `aria-selected`, `aria-label`/`title` = `AUTO_COLOR_SUB_TAB_LABELS`, class
+  `physics-paint-color-mode-tab` + `active`); glyphs: Color a 14 px foreground
+  dot (`physics-paint-auto-color-color-dot`), Auto color `Image` #f59e0b,
+  Photo reveal `ImagePlus` #38bdf8, Photo spray `SprayCan` #a78bfa. No
+  collapse: the active sub-tab follows
+  `aquarelleAccordionIdForColorMode(aquarelleColorMode())` and clicking an
+  inactive sub-tab calls `activateAutoColorMode(id)` (the accordion-summary
+  activation law — clicking the active sub-tab is a no-op, no persist); the
+  spray sub-tab wears `autoColorSprayDisabled(disabled)`. One
+  `role="tabpanel"` (`.physics-paint-color-mode-panel`, aria-label = active
+  label) renders ONLY the active panel: Color → `RightPanelColorTab` (opacity
+  = aquarelle load), Auto color → `AutoColorPanel(photoSourceAvailable)`,
+  Photo reveal / Photo spray → their panels (`photoRevealFollowOpacity`). The
+  top-pane sidebar tab label follows the active sub-tab (Color | Auto color |
+  Photo reveal | Photo spray — `PhysicsPaintRightPanel` render-body reads of
+  the three mode signals, 38-11 bypass). The shared panels live in
+  `view/PhysicsPaintAutoColorPanels.tsx` (`AutoColorPanel`,
+  `PhotoRevealPanel`, `PhotoSprayPanel`, `activateAutoColorMode`,
+  `autoColorSprayDisabled`, `AUTO_COLOR_SUB_TAB_LABELS`) — one panel
+  implementation mounted in the menu and the sidebar.
 - **Photo opacity row + Default reset (quick 261228-qv5)** — the Photo reveal
   accordion hosts a `SliderStepper` (with `studioBar`) label "Photo opacity",
   ariaLabel "Photo reveal opacity override", min 0, max 100, step 1,
@@ -286,27 +327,33 @@ therefore changes both Auto-color and Photo spray.
   the print source is the FULL-opacity photo (`photoPrintBasePlacements`)
   and the percent rides `setPhotoBase`'s opacity / the bake's
   `photoBaseOpacity` (see `Skill("efx-paint-photo-placement")`).
-- The rail colour-source thumb (`ForegroundBackgroundSwatch`: manual = FG
-  square; Auto-color canvas OR photo = `Image` #f59e0b; Photo reveal =
-  `ImagePlus` #38bdf8; Photo spray = `SprayCan` #a78bfa; precedence reveal >
-  spray > auto > manual; the title names the mode — `Photo reveal — press R to
-  return to paint` / `Photo spray — press R to return to paint`).
+- The rail colour-source thumb (`ForegroundBackgroundSwatch`: the FG square
+  is the colour-source thumb AND the Auto-color menu trigger — 261230-7c0:
+  `data-auto-color-trigger`, `aria-haspopup="menu"`, `aria-expanded`, it
+  toggles `aquarelleAutoColorMenuOpen` and never opens MiniColorPickerPopover;
+  the BG square keeps its mini picker. Manual = FG square; Auto-color canvas
+  OR photo = `Image` #f59e0b; Photo reveal = `ImagePlus` #38bdf8; Photo spray
+  = `SprayCan` #a78bfa; precedence reveal > spray > auto > manual;
+  `data-color-source` = manual | canvas | photo | reveal | spray; the title
+  names the mode — `Photo reveal — press R to return to paint` / `Photo
+  spray — press R to return to paint`).
 - `deactivateAquarelleAutoColorForManualPick` also clears reveal first (no
   pref write when Auto-color is OFF; when Auto-color is ON it persists once
   as before).
 - Turning Auto-color ON through `setAquarelleAutoColorEnabled(true)` (the
-  Auto color accordion / bare R) clears the reveal BEFORE the
-  compare-then-write early return, so it always returns to paint mode.
+  Auto color accordion, the sidebar Auto color sub-tab, or bare R) clears the
+  reveal BEFORE the compare-then-write early return, so it always returns to
+  paint mode.
 - While reveal is ON both Auto-color seams return early
   (`handleAquarelleAutoColorSample` after its `aquarelleAutoColorEnabled`
   guard, `handleAquarelleAutoColorMoveSample` after its guard) so no live
   pigment is pushed.
 - Toggling reveal never changes the persisted `autoColorEnabled` pref (paint
   mode comes back as it was).
-- The Auto-color trigger shows the `is-photo-reveal` cue and the title
-  `Photo reveal on — press R or pick Auto color to paint again`; hold H
-  shows the photo reference first then the recorded placements (see
-  `Skill("efx-paint-photo-placement")`).
+- The FG thumb shows Photo reveal through its `data-color-source` (`reveal`) +
+  `ImagePlus` #38bdf8 glyph and the title `Photo reveal — press R to return to
+  paint`; hold H shows the photo reference first then the recorded placements
+  (see `Skill("efx-paint-photo-placement")`).
 
 ## Seams
 
@@ -316,10 +363,10 @@ therefore changes both Auto-color and Photo spray.
 | Grid sampler + stack sampling | `view/aquarelleColorPicker.ts` (`sampleAquarelleStackColorGrid`, `sampleAquarelleStackColor`, `placementSampler`), `PhysicsPaintStudio.tsx` (`handleAquarelleAutoColorSample`, `handleAquarelleColorPick`) |
 | Photo sampler | `view/aquarellePhotoPick.ts` (`createPhotoPickSampler`, `createPlacementPickSampler`, `placementFromPhotoEvent`, `photoPixelAt`, `readImagePixelHex`, `rgbaToHex`, `PICK_MIN_ALPHA`) + `roto/physicsPaintReferenceColorGrade.ts` (`applyReferenceColorGrade`) |
 | Designation | `view/aquarellePhotoDesignation.ts` (`getColourReferencePhotoEvent`) |
-| Palette UI | `RightPanelColorTab` (toggle, grid row, Canvas/Photo source), `PhysicsPaintAutoColorButton.tsx` (Re-sample row) |
+| Palette UI | `RightPanelColorModesTab.tsx` (sidebar Color sub-tabs: Color / Auto color / Photo reveal / Photo spray + the active panel), `RightPanelColorTab` (HSV picker panel), `PhysicsPaintAutoColorPanels.tsx` (shared `AutoColorPanel` — Sample size / Sample source / Re-sample row, `PhotoRevealPanel`, `PhotoSprayPanel`, `activateAutoColorMode`, `autoColorSprayDisabled`, `AUTO_COLOR_SUB_TAB_LABELS`), `PhysicsPaintAutoColorMenu.tsx` (FG-thumb four-accordion menu) |
 | Continuous re-sample | `view/aquarelleAutoColor.ts` (`aquarelleAutoColorResamplePx`, `autoColorResampleDue`, `lerpAutoColorHex`), `PhysicsPaintStudio.tsx` (`handleAquarelleAutoColorMoveSample`, `handleAquarelleAutoColorStrokeEnd`), `view/PhysicsPaintStudioView.tsx` (`onPointerMoveCapture`), `view/aquarelleRecordState.ts` (`registerAquarelleColorStopSink`, `pushAquarelleColorStop`, `setAquarelleLiveSampleColor`, `getAquarelleLiveSampleColor`), `engine/AquarelleCanvasLayer.tsx` (`onSamplePigment`, `pendingSampleCount`, `colorStops` recording) |
 | Per-sample live pigment | `packages/efx-watercolor/src/playground/Engine.ts` (`EngineCallbacks.onSamplePigment`, `pushSample` `pig`, `advanceSample` ramp) |
 | `colorStops` payload + replay | `packages/efx-watercolor/src/payload/codec.ts`, `toStudioStroke.ts`, `adapter/engineAdapter.ts` (`resolveStrokeColorFeed`), Roto `physicsPaintRotoScriptSchema.ts`, AQTL v15 `performance/scriptTimelineCodec.ts` |
 | `color-stops` probe | `packages/efx-watercolor/probe/medium-engine/baselines/color-stops.json` (rows `segmentColour`, `replayDigest`, `liveVsReplay`) |
 | Tests | `aquarelleAutoColor.test.ts`, `aquarellePhotoPick.test.ts` (document reference + placement source sampling + grade), `aquarellePhotoDesignation.test.ts`, `aquarelleColorPicker.test.ts`, `PhysicsPaintStudio.test.ts` (pick-deps + painted-placement + coalesced seam pins), `aquarelleRecordState.colorStopsRecord.test.ts`, `scriptTimelineCodec.colorStops.test.ts`, `physicsPaintRotoScriptSchema.test.ts`, `packages/efx-watercolor/src/payload/colorStops.test.ts`, `engineAdapter.test.ts`, `engineScriptPigment.test.ts` |
-| Photo reveal + peek | `view/aquarelleAutoColor.ts` (`aquarellePhotoRevealEnabled`, `aquarellePhotoSprayEnabled`, `cycleAquarelleColorMode`, `aquarelleColorMode`, `deactivateAquarelleAutoColorForManualPick` clears reveal first), `view/physicsPaintStudioKeyboard.ts` (`cycleColorMode`), `PhysicsPaintStudio.tsx` (`handleCycleColorMode` + the two reveal guards), `view/aquarelleRecordState.ts` (`aquarelleStrokeTool` → `'photoPrint'`, `aquarelleStrokeParams`, `getAquarellePhotoEventsBefore`, `getAquarellePhotoPrintStrokesForFrame`), `engine/AquarelleCanvasLayer.tsx` (`applyLiveConfig` + `handleVectorCommit` `tool: snap.tool` + `syncPhotoBase`), `PhysicsPaintAutoColorButton.tsx` (four-accordion Auto color popup — 288 px menu, Color | Auto color | Photo reveal | Photo spray (`aria-expanded`, `data-open`), leading `Image` / `ImagePlus` / `SprayCan` icons, `MiniColorPickerBody` (Color), full-width Default reset, spray sliders), `aquarelleAutoColor.ts` (`aquarelleAutoColorAccordionCollapsed`, `aquarelleAccordionIdForColorMode`), `ForegroundBackgroundSwatch.tsx` (colour-source thumb — `ForegroundBackgroundSwatch`, `ImagePlus`, `SprayCan`, `Image` — Pipette retired), `view/aquarellePhotoPeek.ts` + `hooks/useAquarellePhotoPeek.ts` + `view/PhysicsPaintPhotoPeekLayer.tsx` (hold-to-peek), `photoPrint` recorded tool (AQTL v15 tool code 5) |
+| Photo reveal + peek | `view/aquarelleAutoColor.ts` (`aquarellePhotoRevealEnabled`, `aquarellePhotoSprayEnabled`, `cycleAquarelleColorMode`, `aquarelleColorMode`, `deactivateAquarelleAutoColorForManualPick` clears reveal first), `view/physicsPaintStudioKeyboard.ts` (`cycleColorMode`), `PhysicsPaintStudio.tsx` (`handleCycleColorMode` + the two reveal guards), `view/aquarelleRecordState.ts` (`aquarelleStrokeTool` → `'photoPrint'`, `aquarelleStrokeParams`, `getAquarellePhotoEventsBefore`, `getAquarellePhotoPrintStrokesForFrame`), `engine/AquarelleCanvasLayer.tsx` (`applyLiveConfig` + `handleVectorCommit` `tool: snap.tool` + `syncPhotoBase`), `PhysicsPaintAutoColorMenu.tsx` (FG-thumb four-accordion menu — 288 px positioning-only wrapper + one `.physics-paint-auto-color-accordions` card, Color | Auto color | Photo reveal | Photo spray (`aria-expanded`, `data-open`), leading `Image` / `ImagePlus` / `SprayCan` icons, `MiniColorPickerBody` (Color), full-width Default reset, spray sliders), `PhysicsPaintAutoColorPanels.tsx` (shared panels + `activateAutoColorMode`), `RightPanelColorModesTab.tsx` (sidebar Color sub-tabs + top-pane label follows the active sub-tab), `aquarelleAutoColor.ts` (`aquarelleAutoColorAccordionCollapsed`, `aquarelleAccordionIdForColorMode`), `ForegroundBackgroundSwatch.tsx` (colour-source thumb + FG-thumb menu trigger — `ForegroundBackgroundSwatch`, `data-auto-color-trigger`, `data-color-source`, `ImagePlus`, `SprayCan`, `Image` — Pipette retired), `view/aquarellePhotoPeek.ts` + `hooks/useAquarellePhotoPeek.ts` + `view/PhysicsPaintPhotoPeekLayer.tsx` (hold-to-peek), `photoPrint` recorded tool (AQTL v15 tool code 5) |

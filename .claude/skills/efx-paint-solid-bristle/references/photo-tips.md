@@ -26,17 +26,26 @@ Medium is untouched until the artist turns it on (neutral identity, below).
   Photo spray -> normal. Entering Auto-color persists; leaving Auto-color to
   spray clears it and persists (the spray setter persists the auto-OFF once);
   entering reveal and leaving spray never persist.
-- **Four-accordion Auto-color dropdown** (`view/PhysicsPaintAutoColorButton.tsx`):
-  accordion card Color | Auto color | Photo reveal | Photo spray
-  (`aria-expanded`, `data-open`); the trigger click only opens/closes the menu
-  (never changes the paint colour mode — artist fix 2026-12-28). Opening the
-  Photo spray accordion arms the session-only mode; the Photo spray accordion
-  is native-disabled when `aquarellePhotoTipsAvailable` is false, the Lift
-  tool is active or the selected tip is not one of the 8 Medium surface
-  responses (`isSurfaceBristleResponseId`). The trigger cue carries
-  `is-photo-spray` and the title `Photo spray on — press R or pick Auto color
-  to paint again`. Clicking the open accordion collapses it (the mode stays
-  active); the active accordion mirrors `aquarelleColorMode()`.
+- **Four-accordion Auto-color menu** (quick 261230-7c0;
+  `view/PhysicsPaintAutoColorMenu.tsx`, rendered inside the tools-rail FG
+  colour thumb — `data-auto-color-trigger`, `aria-haspopup="menu"`,
+  `aria-expanded`): the accordion card Color | Auto color | Photo reveal |
+  Photo spray (`data-open`) lives in the shared
+  `view/PhysicsPaintAutoColorPanels.tsx`, the menu-only wrapper mounts it
+  inside the FG-thumb host when open. Opening an accordion activates its mode
+  (`activateAutoColorMode`); opening the Photo spray accordion arms the
+  session-only mode; the Photo spray accordion is native-disabled when
+  `aquarellePhotoTipsAvailable` is false, the Lift tool is active or the
+  selected tip is not one of the 8 Medium surface responses
+  (`isSurfaceBristleResponseId`) — the same `autoColorSprayDisabled` gate
+  disables the sidebar Photo spray sub-tab. The FG thumb cue carries
+  `data-color-source="spray"` and the title `Photo spray — press R to return
+  to paint`. Clicking the open accordion collapses it (the mode stays
+  active); the active accordion mirrors `aquarelleColorMode()`. The sidebar
+  Color-tab sub-tab variant (`view/RightPanelColorModesTab.tsx`, `Color
+  modes` tablist) hosts the same four modes: clicking a sub-tab activates its
+  mode like the accordion summary; the active sub-tab follows
+  `aquarelleAccordionIdForColorMode(aquarelleColorMode())`; no collapse.
 - **Reference-photo availability** (`aquarellePhotoTipsAvailable`,
   `view/aquarelleRecordState.ts`): true when the key has a PAINTED photo
   placement (`listPhotoObjectRows(currentFrame).length > 0`) OR a
@@ -202,12 +211,13 @@ entry `{ id: "wc/default-oil-large", name: "Oil Large", file: "oil-large.mask" }
   graded source pixel, else the document reference with the colour grade),
   one `readImagePixelHex` pixel per tip.
 
-## The Photo spray accordion panel (Auto-color dropdown)
+## The Photo spray accordion panel (Auto-color menu / sidebar sub-tab)
 
-`view/PhysicsPaintAutoColorButton.tsx` — the Photo spray accordion panel
-(`data-accordion="spray"`, `data-open` when expanded) hosts five
-`SliderStepper` rows (all `studioBar`, sharing the Photo opacity row), all
-0..100 % display / 0..1 state except Dabs:
+`view/PhysicsPaintAutoColorPanels.tsx` (`PhotoSprayPanel`) — the Photo spray
+accordion panel (`data-accordion="spray"`, `data-open` when expanded; also
+rendered by the sidebar Color-tab `RightPanelColorModesTab.tsx` sub-tab)
+hosts five `SliderStepper` rows (all `studioBar`, sharing the Photo opacity
+row), all 0..100 % display / 0..1 state except Dabs:
 
 - Dabs (`count`) 2..8, default **5**.
 - Spread 0..100 %, default **50 %**.
@@ -221,8 +231,9 @@ rounds/clamps 2..8, the four jitters clamp 0..1, non-finite keeps the current
 value) in `view/aquarelleRecordState.ts`. Never a medium-record row, never
 persisted. The old Paint-tab Photo tips group (`aquarelle-param-group-photoTips`,
 `isPhotoTipsGroupVisible`) is REMOVED (quick 261229-m9x). Each slider is
-disabled by the component `disabled` or the spray accordion gate
-(`sprayAccordionDisabled`).
+disabled by the component `disabled` or the shared spray gate
+`autoColorSprayDisabled(disabled)` (photo tips unavailable, Lift tool, or a
+non-surface tip selected).
 
 ## The probe scene (`medium-engine` photo-tips)
 
@@ -290,16 +301,16 @@ no default dab image without a bag, the single-tip path unchanged:
 
 | Concern | File |
 | --- | --- |
-| Colour modes + accordions | `app/src/components/physic-paint/view/aquarelleAutoColor.ts` (`aquarellePhotoSprayEnabled`, `setAquarellePhotoSprayEnabled`, `aquarelleColorMode`, `cycleAquarelleColorMode`, `aquarelleAutoColorAccordionCollapsed`, `aquarelleAccordionIdForColorMode`), `view/PhysicsPaintAutoColorButton.tsx` (four-accordion dropdown, Photo spray accordion), `physicsPaintStudio.css` (`is-photo-spray` cue) |
+| Colour modes + accordions | `app/src/components/physic-paint/view/aquarelleAutoColor.ts` (`aquarellePhotoSprayEnabled`, `setAquarellePhotoSprayEnabled`, `aquarelleColorMode`, `cycleAquarelleColorMode`, `aquarelleAutoColorAccordionCollapsed`, `aquarelleAccordionIdForColorMode`), `view/PhysicsPaintAutoColorMenu.tsx` (menu-only wrapper), `view/PhysicsPaintAutoColorPanels.tsx` (shared panels, `activateAutoColorMode`, `autoColorSprayDisabled`, `AUTO_COLOR_SUB_TAB_LABELS`), `view/RightPanelColorModesTab.tsx` (sidebar Color-tab sub-tab variant), `view/ForegroundBackgroundSwatch.tsx` (FG thumb trigger `data-auto-color-trigger` / `data-color-source`) |
 | Bag + constants | `packages/efx-watercolor/src/payload/toStudioStroke.ts` (`AquarellePhotoTips`, `copyPhotoTips`, `PHOTO_TIPS_COUNT_MIN`, `PHOTO_TIPS_COUNT_MAX`, `PHOTO_TIPS_MAX_COLORS`, `PHOTO_SPRAY_DEFAULT_TEXTURE_ID = 'wc/default-oil-large'`, `toStudioStroke`) |
 | Codec validation | `packages/efx-watercolor/src/payload/codec.ts` (`isValidPhotoTips` optional jitter fields, `isValidTipColors`, pair present-iff, fresh clones) |
 | Brush gating + default dab image | `packages/efx-watercolor/src/playground/brushBridge.ts` (`normalizePhotoTips`, default mask attach in `resolveStrokeBrush`), `brushes.ts` (`Brush.photoTips`) |
 | Projected dab + pigment | `packages/efx-watercolor/src/playground/Engine.ts` (tip loop, presence-gated rotation/opacity jitter draws, `setTipColorSource`, `tipPigmentFor`, `coverRect` spread) |
 | Replay feed | `packages/efx-watercolor/src/adapter/engineAdapter.ts` (`resolveTipColorFeed`, configure install/clear) |
-| App state + UI | `app/src/components/physic-paint/view/aquarelleRecordState.ts` (`aquarellePhotoTips`, `setAquarellePhotoTips`, `aquarellePhotoTipsAvailable`, `registerAquarellePhotoTipSourceSink`, `pushAquarellePhotoTipSource`), `PhysicsPaintAutoColorButton.tsx`, `aquarelleParamVisibility.ts` |
+| App state + UI | `app/src/components/physic-paint/view/aquarelleRecordState.ts` (`aquarellePhotoTips`, `setAquarellePhotoTips`, `aquarellePhotoTipsAvailable`, `registerAquarellePhotoTipSourceSink`, `pushAquarellePhotoTipSource`), `PhysicsPaintAutoColorPanels.tsx`, `PhysicsPaintAutoColorMenu.tsx`, `RightPanelColorModesTab.tsx`, `aquarelleParamVisibility.ts` |
 | Availability + press seam + recording | `app/src/components/physic-paint/PhysicsPaintStudio.tsx` (`handleAquarellePhotoTipsPress`, `photoTipsPhotoAvailable` memo echo), `view/PhysicsPaintStudioView.tsx` (`onPhotoTipsPress`), `engine/AquarelleCanvasLayer.tsx` (v flip, `strokeTipColors`, `applyLiveConfig` five-field bag, all-or-nothing pair) |
 | Carriers | `app/src/components/physic-paint/view/aquarelleStrokeSelection.ts`, `roto/physicsPaintRotoDuplicateScript.ts`, `roto/physicsPaintRotoPlayScriptController.ts` (`copyPhotoTips`) |
 | Roto + AQTL | `roto/physicsPaintRotoScriptSchema.ts`, `performance/scriptTimelineCodec.ts` (v18) |
 | Default dab asset | `app/src/assets/brush-tips/oil-large.mask` (262144 bytes), `manifest.json` (`wc/default-oil-large` "Oil Large"), `scripts/gen-bristle-solid-mask.mjs` |
 | Probe | `probe/medium-engine/probe.ts` (`readSprayDefaultMask`, `registerSprayDefaultProbeMask`, jitter row), `run.mjs` (`sprayMaskId`/`sprayMaskB64`), `baselines/photo-tips.json`, `harness.test.ts` (`medium-engine probe — photo-tips scenario`) |
-| Tests | `payload/photoTips.test.ts`, `playground/brushBridge.test.ts`, `playground/enginePhotoTips.test.ts`, `adapter/engineAdapter.test.ts`, `view/aquarelleAutoColor.test.ts`, `view/PhysicsPaintAutoColorButton.test.ts`, `view/aquarelleRecordState.photoTipsRecord.test.ts`, `view/AquarelleGlobalsPanel.test.ts`, `view/aquarelleParamVisibility.test.ts`, `view/PhysicsPaintRightPanel.test.ts`, `PhysicsPaintStudio.test.ts`, `roto/physicsPaintRotoScriptSchema.test.ts`, `performance/scriptTimelineCodec.photoTips.test.ts` |
+| Tests | `payload/photoTips.test.ts`, `playground/brushBridge.test.ts`, `playground/enginePhotoTips.test.ts`, `adapter/engineAdapter.test.ts`, `view/aquarelleAutoColor.test.ts`, `view/PhysicsPaintAutoColorMenu.test.ts`, `view/RightPanelColorModesTab.test.ts`, `view/aquarelleRecordState.photoTipsRecord.test.ts`, `view/AquarelleGlobalsPanel.test.ts`, `view/aquarelleParamVisibility.test.ts`, `view/PhysicsPaintRightPanel.test.ts`, `PhysicsPaintStudio.test.ts`, `roto/physicsPaintRotoScriptSchema.test.ts`, `performance/scriptTimelineCodec.photoTips.test.ts` |
