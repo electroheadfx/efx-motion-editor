@@ -13,6 +13,9 @@ import {
 
 const frame = (appFrame: number, source: 'real-key' | 'generated-interpolation', bytes = testWebpBytes(`data:${appFrame}`)): RotoReferenceFrame => ({ appFrame, frameIndex: appFrame, source, bytes });
 
+/** Last recorded call of a spy (Array.prototype.at is outside the TS lib target). */
+const lastCall = (calls: readonly (readonly unknown[])[]): readonly unknown[] | undefined => calls[calls.length - 1];
+
 /** Minimal valid PNG data URL (real signature bytes) for canonical render sources. */
 const pngDataUrl = (label: string) => testWebpBytes(label);
 
@@ -589,10 +592,10 @@ describe('Roto reference controller', () => {
     });
 
     expect(loader.load(4, engine)).toBe(true);
-    expect(setReferenceUrl.mock.calls.at(-1)?.[0]).toBe(getFrameBlobUrl(payload.bytes));
-    expect(setRepaintBaseFrame.mock.calls.at(-1)?.[0] === payload).toBe(true);
+    expect(lastCall(setReferenceUrl.mock.calls)?.[0]).toBe(getFrameBlobUrl(payload.bytes));
+    expect(lastCall(setRepaintBaseFrame.mock.calls)?.[0] === payload).toBe(true);
     expect(resolveContentToken.mock.calls.some(([revision]) => revision === 'rev-9')).toBe(true);
-    const painted = vi.mocked(engine.setPreviewBaseImageUrl).mock.calls.at(-1);
+    const painted = lastCall(vi.mocked(engine.setPreviewBaseImageUrl).mock.calls);
     expect(painted?.[0]).toBe(getFrameBlobUrl(payload.bytes));
     expect(painted?.[1]).toBe(66);
     expect(painted?.[2]).toBe(4);
@@ -620,10 +623,10 @@ describe('Roto reference controller', () => {
     });
 
     expect(loader.load(4, engine)).toBe(true);
-    expect(setReferenceUrl.mock.calls.at(-1)?.[0]).toBe(getFrameBlobUrl(display.bytes));
-    expect(setRepaintBaseFrame.mock.calls.at(-1)?.[0] === display).toBe(true);
+    expect(lastCall(setReferenceUrl.mock.calls)?.[0]).toBe(getFrameBlobUrl(display.bytes));
+    expect(lastCall(setRepaintBaseFrame.mock.calls)?.[0] === display).toBe(true);
     expect(resolveContentToken.mock.calls.some(([revision]) => revision === 'rev-display')).toBe(true);
-    const painted = vi.mocked(engine.setPreviewBaseImageUrl).mock.calls.at(-1);
+    const painted = lastCall(vi.mocked(engine.setPreviewBaseImageUrl).mock.calls);
     expect(painted?.[0]).toBe(getFrameBlobUrl(display.bytes));
     expect(painted?.[1]).toBe(77);
     expect(painted?.[2]).toBe(4);
@@ -647,9 +650,9 @@ describe('Roto reference controller', () => {
     });
 
     expect(loader.load(4, engine)).toBe(true);
-    expect(setReferenceUrl.mock.calls.at(-1)?.[0]).toBe(getFrameBlobUrl(display.bytes));
-    expect(setRepaintBaseFrame.mock.calls.at(-1)?.[0] === display).toBe(true);
-    const painted = vi.mocked(engine.setPreviewBaseImageUrl).mock.calls.at(-1);
+    expect(lastCall(setReferenceUrl.mock.calls)?.[0]).toBe(getFrameBlobUrl(display.bytes));
+    expect(lastCall(setRepaintBaseFrame.mock.calls)?.[0] === display).toBe(true);
+    const painted = lastCall(vi.mocked(engine.setPreviewBaseImageUrl).mock.calls);
     expect(painted?.[0]).toBe(getFrameBlobUrl(display.bytes));
     expect(painted?.[1]).toBeUndefined();
     expect(painted?.[2]).toBe(4);
@@ -673,8 +676,8 @@ describe('Roto reference controller', () => {
     });
 
     expect(loader2.load(4, engine2)).toBe(true);
-    expect(setReferenceUrl2.mock.calls.at(-1)?.[0]).toBe(getFrameBlobUrl(display.bytes));
-    expect(setRepaintBaseFrame2.mock.calls.at(-1)?.[0] === display).toBe(true);
+    expect(lastCall(setReferenceUrl2.mock.calls)?.[0]).toBe(getFrameBlobUrl(display.bytes));
+    expect(lastCall(setRepaintBaseFrame2.mock.calls)?.[0] === display).toBe(true);
   });
 
   it('paints a usable key payload when the display lookup returns null (quick 261230-oqo)', () => {
@@ -697,17 +700,17 @@ describe('Roto reference controller', () => {
     });
 
     expect(loader.load(4, engine)).toBe(true);
-    expect(setReferenceUrl.mock.calls.at(-1)?.[0]).toBe(getFrameBlobUrl(payload.bytes));
-    expect(setRepaintBaseFrame.mock.calls.at(-1)?.[0] === payload).toBe(true);
+    expect(lastCall(setReferenceUrl.mock.calls)?.[0]).toBe(getFrameBlobUrl(payload.bytes));
+    expect(lastCall(setRepaintBaseFrame.mock.calls)?.[0] === payload).toBe(true);
     // The paint branch ran, not the clear branch.
     expect(engine.clearPreviewBaseImage).not.toHaveBeenCalled();
     expect(engine.resetBackground).not.toHaveBeenCalled();
     expect(engine.clear).toHaveBeenCalledWith(false);
-    const painted = vi.mocked(engine.setPreviewBaseImageUrl).mock.calls.at(-1);
+    const painted = lastCall(vi.mocked(engine.setPreviewBaseImageUrl).mock.calls);
     expect(painted?.[0]).toBe(getFrameBlobUrl(payload.bytes));
     expect(painted?.[1]).toBeUndefined();
     expect(painted?.[2]).toBe(4);
-    expect(setApplyMessage.mock.calls.at(-1)?.[0]).toBe('Cache loaded at frame 4. Add paint to update this key.');
+    expect(lastCall(setApplyMessage.mock.calls)?.[0]).toBe('Cache loaded at frame 4. Add paint to update this key.');
   });
 
   it('restores a dirty frame from a usable key payload when the display is a placeholder (quick 261230-oqo)', () => {
@@ -731,10 +734,10 @@ describe('Roto reference controller', () => {
     });
 
     expect(loader.load(4, engine)).toBe(true);
-    expect(setReferenceUrl.mock.calls.at(-1)?.[0]).toBe(getFrameBlobUrl(payload.bytes));
+    expect(lastCall(setReferenceUrl.mock.calls)?.[0]).toBe(getFrameBlobUrl(payload.bytes));
     expect(dirtyFrames.has(4)).toBe(true);
-    expect(setApplyMessage.mock.calls.at(-1)?.[0]).toBe('Cache restored at frame 4.');
-    const painted = vi.mocked(engine.setPreviewBaseImageUrl).mock.calls.at(-1);
+    expect(lastCall(setApplyMessage.mock.calls)?.[0]).toBe('Cache restored at frame 4.');
+    const painted = lastCall(vi.mocked(engine.setPreviewBaseImageUrl).mock.calls);
     expect(painted?.[0]).toBe(getFrameBlobUrl(payload.bytes));
     expect(painted?.[1]).toBeUndefined();
     expect(painted?.[2]).toBe(4);
@@ -762,12 +765,12 @@ describe('Roto reference controller', () => {
     });
 
     expect(loader.load(4, engine)).toBe(true);
-    expect(setReferenceUrl.mock.calls.at(-1)?.[0]).toBe(getFrameBlobUrl(explicit));
-    const painted = vi.mocked(engine.setPreviewBaseImageUrl).mock.calls.at(-1);
+    expect(lastCall(setReferenceUrl.mock.calls)?.[0]).toBe(getFrameBlobUrl(explicit));
+    const painted = lastCall(vi.mocked(engine.setPreviewBaseImageUrl).mock.calls);
     expect(painted?.[0]).toBe(getFrameBlobUrl(explicit));
     expect(painted?.[1]).toBeUndefined();
     expect(painted?.[2]).toBe(4);
-    expect(setRepaintBaseFrame.mock.calls.at(-1)?.[0] === payload).toBe(true);
+    expect(lastCall(setRepaintBaseFrame.mock.calls)?.[0] === payload).toBe(true);
   });
 });
 
