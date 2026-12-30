@@ -17,6 +17,10 @@
 
 - **Studio paint engine** — the paint skill FAMILY, routed by `Skill("efx-studio-paint")` (the one dab law + Body cliff + debugging discipline + the map). Load the router first, then the focused skill it names: `efx-paint-edge-layer` (Opacity / Edge blur / Feather noise / stroke layer), `efx-paint-fibers`, `efx-paint-emboss-light`, `efx-paint-solid-bristle` (Medium response, tip sampler, SolidTuning, Pressure size dynamic size), `efx-paint-parity-cache` (live = committed, bake, KEY = CACHE, sheet cache, capture merge). Load before changing anything that affects what the paint looks like.
 
+# Studio scripts
+
+- **Studio script library + referenced-action transactions** — `Skill("efx-studio-script-transactions")`: the prepare/commit/settle/acknowledge protocol for Script delete/detach/play, committed-restart recovery law, Studio-realm launch identity, post-settle document sync. Load before touching the Scripts panel, script library controllers, rail attach/detach via a Script, Play Script staging, or Studio launch/bridge code.
+
 # Preact
 
 This project uses **Preact + @preact/signals**, not React. Before writing or reviewing any component, hook, effect, store setter, or signal subscription, consult the **`efx-preact-reactivity`** skill — it holds the project's mandatory reactivity rules (idempotent store setters, identity-stable effect deps, narrow signal reads, no render-body signal writes, loop termination). Use the `developing-preact` skill for general Preact guidance. Never apply React patterns by default.
