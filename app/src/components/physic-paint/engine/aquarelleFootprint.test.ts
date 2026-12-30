@@ -25,6 +25,7 @@ import {
 import {
   advanceCursorHeading,
   aquarelleFootprintFor,
+  aquarellePressureRingFor,
   cursorPreviewPressure,
   footprintCssSize,
   type AquarelleFootprint,
@@ -555,6 +556,93 @@ describe('261209-ndg dynamic Pressure size (cursor mirror)', () => {
         `amount ${amount} sizePressure ${sizePressure}`,
       ).toBeCloseTo(base + law('bristle-solid', amount, sizePressure, H), 10);
     }
+  });
+});
+
+// quick 261230-fum — the pressure-size preview ring: the cursor draws a second
+// concentric ring in 30% gray for the full-pressure reach (Brush size + Max
+// size), only in the dual-band Brush context and only when strictly larger
+// than the white ring's footprint. One law: the ring IS `aquarelleFootprintFor`
+// at pressure 1 / sizePressure 1 — same aspect/angle/rounded, never retyped.
+describe('quick 261230-fum pressure-size preview ring (double cursor)', () => {
+  const H = 1080;
+  // Mirrors what AquarelleBrushCursor assembles: hover pressure 0.4, no real
+  // pen pressure (sizePressure 0), the Max size row at 200, the working height
+  // the engine divides by.
+  const brushInput = (extra: FootprintExtra = {}): AquarelleFootprintInput => ({
+    tool: 'brush',
+    tipId: 'bristle-solid',
+    textureId: null,
+    toolOverrides: NEUTRAL_TOOL_OVERRIDES,
+    size: 40,
+    pressure: 0.4,
+    pressureSize: 200,
+    sizePressure: 0,
+    docHeight: H,
+    moveAngle: 0,
+    tiltX: 0,
+    tiltY: 0,
+    ...extra,
+  });
+
+  it('dual-band Brush context: the reach is current + Max size px at full pressure, same shape', () => {
+    for (const id of ['bristle-solid', 'bristle-round']) {
+      const input = brushInput({ tipId: id });
+      const current = aquarelleFootprintFor(input);
+      const ring = aquarellePressureRingFor(input, current);
+      expect(ring, `${id} has a reach ring`).not.toBeNull();
+      expect(ring!.radiusDoc, `${id} radius`).toBeCloseTo(current.radiusDoc + 200 / (2 * H), 10);
+      expect(ring!.aspect, `${id} aspect`).toBe(current.aspect);
+      expect(ring!.angle, `${id} angle`).toBe(current.angle);
+      expect(ring!.rounded, `${id} rounded`).toBe(current.rounded);
+      // One law: the ring equals the same input's footprint at full pressure.
+      const full = fp('brush', id, {
+        pressure: 1,
+        pressureSize: 200,
+        sizePressure: 1,
+        docHeight: H,
+      });
+      expect(ring!.radiusDoc, `${id} one law`).toBeCloseTo(full.radiusDoc, 10);
+    }
+  });
+
+  it('null when the reach cannot grow — Max size 0 or an unknown working height', () => {
+    for (const [label, extra] of [
+      ['Max size 0', { pressureSize: 0 }],
+      ['Max size absent', { pressureSize: undefined }],
+      ['docHeight 0', { docHeight: 0 }],
+      ['docHeight absent', { docHeight: undefined }],
+    ] as [string, FootprintExtra][]) {
+      const input = brushInput(extra);
+      const current = aquarelleFootprintFor(input);
+      expect(aquarellePressureRingFor(input, current), label).toBeNull();
+    }
+  });
+
+  it('null outside the dual-band Brush context — other tools, watercolor responses, Pen, no tip', () => {
+    for (const tool of ['blender', 'water', 'watercolor', 'lift'] as AquarelleTool[]) {
+      const input = brushInput({ tool, tipId: 'bristle-solid' });
+      const current = aquarelleFootprintFor(input);
+      expect(aquarellePressureRingFor(input, current), `${tool} has no reach ring`).toBeNull();
+    }
+    for (const tipId of ['round', 'pen', null]) {
+      const input = brushInput({ tipId, pressureSize: 500 });
+      const current = aquarelleFootprintFor(input);
+      expect(aquarellePressureRingFor(input, current), `${tipId} has no surface reach`).toBeNull();
+    }
+  });
+
+  it('a pressed pen grows into the reach — and the rings coincide at full pressure', () => {
+    const pressed = brushInput({ pressure: 0.5, sizePressure: 0.5 });
+    const current = aquarelleFootprintFor(pressed);
+    const ring = aquarellePressureRingFor(pressed, current);
+    expect(ring, 'pressed pen keeps the reach ring').not.toBeNull();
+    expect(ring!.radiusDoc).toBeCloseTo(current.radiusDoc + 100 / (2 * H), 10);
+    expect(ring!.radiusDoc).toBeGreaterThan(current.radiusDoc);
+    // Full pen pressure: the white ring already IS the reach → no gray ring.
+    const full = brushInput({ pressure: 1, sizePressure: 1 });
+    const fullCurrent = aquarelleFootprintFor(full);
+    expect(aquarellePressureRingFor(full, fullCurrent)).toBeNull();
   });
 });
 

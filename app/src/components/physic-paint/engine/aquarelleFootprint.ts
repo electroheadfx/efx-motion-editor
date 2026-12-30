@@ -18,6 +18,9 @@
 //  package's one heading module), so a slow hand previews exactly
 //  what the stroke will paint.
 //
+//  quick 261230-fum: `aquarellePressureRingFor` is the full-pressure
+//  preview ring the cursor draws in 30% gray behind the white ring.
+//
 //  Preact-free, DOM-free: pure math plus a single-entry brush
 //  cache so a pointer move never rebuilds a procedural tip.
 // ============================================================
@@ -28,6 +31,7 @@ import {
   maskGeneration,
   pressureTaperFactor,
   solidPressureRadius,
+  SURFACE_BRISTLE_RESPONSE_IDS,
   tipHeadingMinTravel,
   toEngineParams,
   type AquarelleTool,
@@ -216,6 +220,26 @@ export function aquarelleFootprintFor(input: AquarelleFootprintInput): Aquarelle
     angle,
     rounded: brush.aspect < ROUNDED_ASPECT,
   };
+}
+
+/**
+ * quick 261230-fum: the pressure-size preview ring — the footprint the brush
+ * paints at FULL pen pressure (Brush size + Max size). The gate is the top
+ * bar's dual-band context (`PhysicsPaintTopBar.tsx` `surfaceBrushContext`:
+ * active tool 'brush' + a Medium surface response tip — the same
+ * `SURFACE_BRISTLE_RESPONSE_IDS`). The strict `>` makes Max size 0, an unknown
+ * working height (docHeight 0 → growth 0) and a pen already at full pressure
+ * (rings coincide) return null. The returned footprint is the SAME footprint
+ * law's own numbers — aspect/angle/rounded/radius — never retyped constants.
+ */
+export function aquarellePressureRingFor(
+  input: AquarelleFootprintInput,
+  current: AquarelleFootprint,
+): AquarelleFootprint | null {
+  if (input.tool !== 'brush') return null;
+  if (input.tipId === null || !SURFACE_BRISTLE_RESPONSE_IDS.has(input.tipId)) return null;
+  const full = aquarelleFootprintFor({ ...input, pressure: 1, sizePressure: 1 });
+  return full.radiusDoc > current.radiusDoc ? full : null;
 }
 
 /**
