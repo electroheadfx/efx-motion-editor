@@ -1749,11 +1749,11 @@ button.destructive {
 /* 261104: every sidebar pane reads as a bordered card that starts BELOW its
    tab strip — the border never wraps the header row. The Scripts tab swaps
    the scroll area for its own panel, which takes the same card edge.
-   261230-7c0 UAT round 2-3 (artist): the card edge reads off-white #e6e6e6
-   beside the tab strip rule (orange #f5a623 while its tab row is hovered). */
+   261230-7c0 UAT round 2-4 (artist): the card edge reads muted white #b0b0b0
+   beside the tab strip rule. */
 .physics-paint-right-pane-scroll-area,
 .physics-paint-scripts-panel {
-  border: solid 1px #e6e6e6;
+  border: solid 1px #b0b0b0;
   border-top: 0;
   border-bottom-left-radius: 10px;
   border-bottom-right-radius: 10px;
@@ -2183,36 +2183,19 @@ button.destructive {
   box-shadow: none !important;
 }
 
-/* 261230-7c0 UAT round 2-3 (artist): every tab group's external border (the
+/* 261230-7c0 UAT round 2-4 (artist): every tab group's external border (the
    strip rule + the active tab outline + the content card border below)
-   reads off-white #e6e6e6 — except the Color-mode sub-tab variant, which
-   keeps the #696d72 chrome. */
+   reads muted white #b0b0b0 — except the Color-mode sub-tab variant, which
+   keeps the #696d72 chrome. Round 4: the round-3 orange hover tint was
+   removed. */
 .physics-paint-options-tabs:not(.physics-paint-color-mode-tabs) {
-  border-bottom-color: #e6e6e6;
+  border-bottom-color: #b0b0b0;
 }
 
 .physics-paint-options-tab.active:not(.physics-paint-color-mode-tab) {
-  border-top-color: #e6e6e6 !important;
-  border-left-color: #e6e6e6 !important;
-  border-right-color: #e6e6e6 !important;
-}
-
-/* 261230-7c0 UAT round 3 (artist): hovering a tab group's label row turns
-   its external borders orange #f5a623 — the hovered tab outline, the strip
-   rule and the content card edge (the sub-tab variant keeps #696d72). */
-.physics-paint-options-tabs:not(.physics-paint-color-mode-tabs):hover {
-  border-bottom-color: #f5a623;
-}
-
-.physics-paint-options-tab:hover:not(.active):not(.physics-paint-color-mode-tab) {
-  border-top-color: #f5a623 !important;
-  border-left-color: #f5a623 !important;
-  border-right-color: #f5a623 !important;
-}
-
-.physics-paint-right-pane:has(.physics-paint-options-tabs:not(.physics-paint-color-mode-tabs):hover) .physics-paint-right-pane-scroll-area,
-.physics-paint-right-pane:has(.physics-paint-options-tabs:not(.physics-paint-color-mode-tabs):hover) .physics-paint-scripts-panel {
-  border-color: #f5a623;
+  border-top-color: #b0b0b0 !important;
+  border-left-color: #b0b0b0 !important;
+  border-right-color: #b0b0b0 !important;
 }
 
 /* 261024-vga UAT revision: the Stroke settings dialog reuses the sidebar tab

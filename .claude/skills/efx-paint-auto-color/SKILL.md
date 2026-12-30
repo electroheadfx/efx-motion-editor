@@ -293,10 +293,9 @@ therefore changes both Auto-color and Photo spray.
   `physics-paint-auto-color-color-dot` for Solid color, `Image` #f59e0b,
   `ImagePlus` #38bdf8, `SprayCan` #a78bfa, `gap: 4px` via
   `.physics-paint-tab-top-color`); the tab chrome external borders (strip
-  rule + active tab outline + content card) read off-white #e6e6e6 for
-  every tab group EXCEPT the sub-tab variant (keeps #696d72), and turn
-  orange #f5a623 while the tab row is hovered (round 3: strip rule, hovered
-  tab outline, card edge via `:has()` on `.physics-paint-right-pane`).
+  rule + active tab outline + content card) read muted white #b0b0b0 for
+  every tab group EXCEPT the sub-tab variant (keeps #696d72) — round 4: the
+  round-3 orange hover tint on the tab chrome was removed.
   No
   collapse: the active sub-tab follows
   `aquarelleAccordionIdForColorMode(aquarelleColorMode())` and clicking an

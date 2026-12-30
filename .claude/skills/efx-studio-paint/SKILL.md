@@ -405,9 +405,9 @@ Consequences, and they are not negotiable:
   color | Auto color | Photo reveal | Photo spray, the top-pane tab strip's
   top-rule is `flex: 1 1 auto` so long labels keep their padding; round 2:
   no sub-tab glyphs — the mode glyph lives in the parent top-pane Color tab
-  beside its label, and the tab chrome external borders read off-white
-  #e6e6e6 for every tab group EXCEPT the sub-tab variant (keeps #696d72),
-  turning orange #f5a623 while the tab row is hovered (round 3);
+  beside its label, and the tab chrome external borders read muted white
+  #b0b0b0 for every tab group EXCEPT the sub-tab variant (keeps #696d72) —
+  round 4 removed the orange tab hover; 
   `data-color-mode`; the active sub-tab follows
   `aquarelleAccordionIdForColorMode(aquarelleColorMode())`; clicking an
   inactive sub-tab activates its mode, an active click is a no-op, no
