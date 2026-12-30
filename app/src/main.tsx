@@ -21,7 +21,8 @@ import {canvasStore} from './stores/canvasStore';
 import {uiStore} from './stores/uiStore';
 import {timelineStore} from './stores/timelineStore';
 import {paintStore} from './stores/paintStore';
-import {installPhysicPaintApplyListener, installPhysicPaintAudioContextPublisher, installPhysicPaintAudioOwnershipListener, installPhysicPaintBrushCatalogRequestListener, installPhysicPaintBrushImportListener, installPhysicPaintBrushResponseMutationListener, installPhysicPaintBrushResponsesRequestListener, installPhysicPaintBrushTextureMutationListener, installPhysicPaintEfxPaintDocumentListener, installPhysicPaintFrameSyncListener, installPhysicPaintImageImportListener, installPhysicPaintImageLibraryListener, installPhysicPaintProjectContextRequestListener, installPhysicPaintRotoAuthorityListener, installPhysicPaintScriptLibraryListener, installPhysicPaintStateSaveListener} from './lib/physicPaintBridge';
+import {installPhysicPaintApplyListener, installPhysicPaintAudioContextPublisher, installPhysicPaintAudioOwnershipListener, installPhysicPaintBrushCatalogRequestListener, installPhysicPaintBrushImportListener, installPhysicPaintBrushResponseMutationListener, installPhysicPaintBrushResponsesRequestListener, installPhysicPaintBrushTextureMutationListener, installPhysicPaintEfxPaintDocumentListener, installPhysicPaintFrameSyncListener, installPhysicPaintImageImportListener, installPhysicPaintImageLibraryListener, installPhysicPaintProjectContextRequestListener, installPhysicPaintRotoAuthorityListener, installPhysicPaintScriptLibraryListener, installPhysicPaintStateSaveListener, registerPhysicPaintStudioLaunchAuthority} from './lib/physicPaintBridge';
+import {parsePhysicsPaintLaunchContext} from './components/physic-paint/bridge/physicsPaintLaunchContext';
 import {installPhysicPaintDraftModeListener} from './lib/physicPaintDraftMode';
 import {installPhysicPaintActivityListener} from './lib/physicPaintActivity';
 import {setDebugApplyPayloadValidation} from './types/physicPaint';
@@ -41,6 +42,11 @@ import {setDebugReplayDiff} from './lib/physicPaintBridge';
 const root = document.getElementById('app')!;
 
 if (window.location.pathname === '/physics-paint') {
+  // Quick 261230-gft follow-up: seed this fresh Studio realm's launch identity
+  // (activeLaunchOperationByLayer + projectStore.projectContextId) from the
+  // launch context carried in the URL — referenced-action settlement validates
+  // the committed authority against it.
+  registerPhysicPaintStudioLaunchAuthority(parsePhysicsPaintLaunchContext(window.location));
   // Compositor-death watchdog: when the WKWebView GPU/compositing process
   // dies, the web process survives (the window goes black) but rAF stops
   // firing. The detection stays live as a diagnostic (console warn on a

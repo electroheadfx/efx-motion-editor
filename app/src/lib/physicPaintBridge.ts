@@ -401,6 +401,28 @@ function activatePhysicalLaunchAuthority(context: PhysicPaintLaunchContext): voi
   physicPaintLaunchActive.value = true;
 }
 
+/**
+ * Quick 261230-gft follow-up: the Studio webview is a FRESH realm that never
+ * runs openPhysicsPaintWindow (main realm), so this realm's launch identity
+ * stayed unseeded — `activeLaunchOperationByLayer` was empty and
+ * `projectStore.projectContextId` a module-init random UUID. Referenced-action
+ * settlement (`applyCommittedReferencedActionDeletion`) validates the committed
+ * authority against exactly those two, so every settle of a Rust-committed
+ * deletion returned 'stale' after the commit succeeded. Seed them from the
+ * realm's own launch context (parsed from the URL) at Studio boot.
+ */
+export function registerPhysicPaintStudioLaunchAuthority(context: PhysicPaintLaunchContext | null): void {
+  if (!context) return;
+  if (typeof context.layerId !== 'string' || context.layerId.length === 0) return;
+  if (typeof context.operationId !== 'string' || context.operationId.length === 0) return;
+  activeLaunchOperationByLayer.set(context.layerId, context.operationId);
+  const projectContextId = context.project?.contextId;
+  if (typeof projectContextId === 'string' && projectContextId.length > 0
+    && projectStore.projectContextId.peek() !== projectContextId) {
+    projectStore.projectContextId.value = projectContextId as typeof projectStore.projectContextId.value;
+  }
+}
+
 /** Clear the child-session gate (see physicPaintLaunchActive) — idempotent. */
 export function deactivatePhysicPaintLaunch(): void {
   // 52.1 (close-settle): the Studio's frame-sync seeks only currentFrame (the

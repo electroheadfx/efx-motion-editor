@@ -124,6 +124,7 @@ import { encodeSourceBytesForDocumentSync,
   isPhysicPaintChildAudioClaimed,
   openPhysicPaintCanvas,
   preserveMirroredInlineBytes,
+  registerPhysicPaintStudioLaunchAuthority,
   physicPaintLaunchActive,
   PHYSIC_PAINT_APPLY_EVENT,
   PHYSIC_PAINT_APPLY_RESULT_EVENT,
@@ -5585,6 +5586,51 @@ describe('Phase 43.2 parent-authoritative Group lifecycle proposals', async () =
     expect(duplicate).toMatchObject({ ok: true, settled: false, history: accepted.ok ? accepted.history : undefined });
     expect(replace).toHaveBeenCalledTimes(1);
     expect(physicPaintVersion.peek()).toBe(beforeVersion + 1);
+    expect(physicPaintStore.getRotoPhysicalDocument(test.layer.id, TEST_TRACK_ID)).toEqual(test.proposed.proposal);
+  });
+
+  it('settles a committed referenced Action deletion in a Studio realm seeded from the launch context (quick 261230-gft follow-up)', async () => {
+    const test = await lifecycleHarness('detach-action-groups', 'referenced-action-studio-seed');
+    const committed = {
+      schemaVersion: 1 as const, state: 'committed' as const,
+      token: '123e4567-e89b-42d3-a456-426614174211', commandId: 'history-command-studio-seed', generation: 4,
+      operationId: 'referenced-action-history-command-studio-seed', leaseToken: 'lease-authority-studio-seed', direction: 'forward' as const,
+      mode: 'keep-groups' as const,
+      authority: {
+        projectContextId, layerId: test.layer.id, launchOperationId: test.payload.launchOperationId,
+        actionId: 'action-1', expectedActionPresent: true, expectedActionRevision: 'action-revision-1',
+        expectedPhysicalRevision: test.parentDocument.revision,
+        expectedPhysicalHash: buildPhysicPaintRotoProjectEquality(test.parentDocument),
+      },
+      impactDigest: 'a'.repeat(64),
+      retainedArtifact: {
+        commandId: 'history-command-studio-seed', generation: 4, actionId: 'action-1',
+        managedPath: 'scripts/action-1.efx-roto-script.json', originalRevision: 'action-revision-1', integritySha256: 'b'.repeat(64),
+      },
+      target: {
+        physicalRevision: test.proposed.proposal.revision,
+        physicalHash: buildPhysicPaintRotoProjectEquality(test.proposed.proposal),
+        physicalDocument: test.proposed.proposal, selectedGroupId: null, cursorAppFrame: test.proposed.proposal.cursorAppFrame,
+      },
+    };
+    if (!('actionId' in test.proposed.impact)) throw new Error('Expected Action lifecycle impact.');
+
+    // The fresh Studio realm boots with a module-init random projectContextId
+    // and no active-launch entry — the committed settlement fails the stale
+    // guard until the realm is seeded from its launch context.
+    projectStore.projectContextId.value = 'cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd';
+    const beforeSeed = applyCommittedReferencedActionDeletion({ committed, impact: test.proposed.impact, before: test.parentDocument, leaseToken: test.leaseToken });
+    expect(beforeSeed).toMatchObject({ ok: false, reason: 'stale' });
+
+    registerPhysicPaintStudioLaunchAuthority({
+      operationId: test.payload.launchOperationId,
+      layerId: test.layer.id,
+      project: { contextId: projectContextId },
+    } as never);
+    expect(projectStore.projectContextId.peek()).toBe(projectContextId);
+
+    const seeded = applyCommittedReferencedActionDeletion({ committed, impact: test.proposed.impact, before: test.parentDocument, leaseToken: test.leaseToken });
+    expect(seeded).toMatchObject({ ok: true, settled: true });
     expect(physicPaintStore.getRotoPhysicalDocument(test.layer.id, TEST_TRACK_ID)).toEqual(test.proposed.proposal);
   });
 

@@ -10,6 +10,7 @@ import type {
   PhysicPaintScriptLibraryResult,
 } from '../../../types/physicPaint';
 import { physicPaintStore, type PhysicPaintRotoPhysicalOperationLeaseToken } from '../../../stores/physicPaintStore';
+import { getDocument as getEfxPaintDocument } from '../../../stores/efxPaintStore';
 import {
   scriptLibraryAcknowledgeActionTransaction,
   scriptLibraryCommitActionTransaction,
@@ -330,6 +331,15 @@ interface NativeReferencedActionDeletionPorts extends ReferencedActionDeletionPo
 function createNativeReferencedActionDeletionPorts(
   getPorts: () => RotoScriptLibraryControllerPorts,
 ): NativeReferencedActionDeletionPorts {
+  // The launch snapshot's activeTrackId stays frozen at the last launch
+  // replacement; after a track switch the LIVE efxPaint document is the active
+  // track. Prefer it (same rule as the settlement in
+  // applyCommittedReferencedActionDeletion) and fall back to the snapshot.
+  const liveActiveTrackId = (layerId: string): string => (
+    getEfxPaintDocument(layerId)?.activeTrackId
+    ?? getPorts().getLaunchContext()?.document?.activeTrackId
+    ?? ''
+  );
   const leases = new Map<string, PhysicPaintRotoPhysicalOperationLeaseToken>();
   const acceptedHistory = signal<ReferencedActionHistoryCommand | null>(null);
   const releaseManager = createReferencedActionHistoryReleaseManager({
@@ -341,12 +351,12 @@ function createNativeReferencedActionDeletionPorts(
   const deletionPorts: ReferencedActionDeletionPorts = {
     getPhysicalDocument: (layerId) => {
       // 46-01: read the ACTIVE track's physical document.
-      const trackId = getPorts().getLaunchContext()?.document?.activeTrackId ?? '';
+      const trackId = liveActiveTrackId(layerId);
       return physicPaintStore.getRotoPhysicalDocument(layerId, trackId);
     },
     getAuthority: () => getPorts().getLaunchContext()?.project?.scriptLibraryAuthority ?? null,
     acquireLease: (projectContextId, layerId) => {
-      const trackId = getPorts().getLaunchContext()?.document?.activeTrackId ?? '';
+      const trackId = liveActiveTrackId(layerId);
       const lease = physicPaintStore.acquireRotoPhysicalOperationLease(projectContextId, layerId, trackId);
       if (!lease) return null;
       const encoded = encodeLease(lease);
@@ -436,8 +446,16 @@ function createNativeReferencedActionDeletionPorts(
       if (!Number.isSafeInteger(generation) || generation < 1 || !trackId) {
         return { ok: false, error: 'Recovery lease identity is malformed.' };
       }
+      // Quick 261230-gft follow-up: the discovered transaction was PREPARED by
+      // an earlier launch (or an earlier app session) but the settlement runs
+      // in THIS realm — adopt it under the CURRENT launch identity so the
+      // settlement stale guard (projectStore.projectContextId +
+      // activeLaunchOperationByLayer) and the recovery lease scope agree with
+      // the realm. Content anchors (expectedPhysicalRevision/Hash vs the live
+      // document) still gate the settle.
+      const currentProjectContextId = context.project?.contextId ?? discovered.authority.projectContextId;
       const recoveryLease = physicPaintStore.acquireRotoPhysicalRecoveryLease({
-        projectContextId: discovered.authority.projectContextId,
+        projectContextId: currentProjectContextId,
         layerId: discovered.authority.layerId,
         trackId,
         generation,
@@ -455,7 +473,10 @@ function createNativeReferencedActionDeletionPorts(
       if (recovered.state !== 'recovery-required') {
         return { ok: false, error: recovered.state === 'failed' ? recovered.error : 'Committed Script recovery failed.' };
       }
-      const current = physicPaintStore.getRotoPhysicalDocument(discovered.authority.layerId, getPorts().getLaunchContext()?.document?.activeTrackId ?? '');
+      const current = physicPaintStore.getRotoPhysicalDocument(
+        discovered.authority.layerId,
+        liveActiveTrackId(discovered.authority.layerId),
+      );
       if (!current) {
         return { ok: false, error: 'Recovery physical authority is unavailable.' };
       }
@@ -473,7 +494,15 @@ function createNativeReferencedActionDeletionPorts(
           return { ok: false, error: `Recovery candidate was rejected: ${proposed.reason}` };
         }
         const settled = applyCommittedReferencedActionDeletion({
-          committed: { ...discovered, state: 'committed' },
+          committed: {
+            ...discovered,
+            state: 'committed',
+            authority: {
+              ...discovered.authority,
+              projectContextId: currentProjectContextId,
+              launchOperationId: context.operationId,
+            },
+          },
           impact: proposed.impact,
           before: current,
           leaseToken: recoveryLease,

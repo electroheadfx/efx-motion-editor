@@ -170,6 +170,17 @@ Automated verification is not live UAT. The rows below are **PENDING** — the a
 - Code and automated gates are green; the live-UAT rows above remain PENDING for the artist's live confirmation.
 - No follow-up engineering identified; the artist's screenshot issue (dialog position + malformed bytes banner) is addressed on both fronts.
 
+## Follow-up fix — Studio realm settle 'stale' (same day, live UAT round 1)
+
+Fixing the transport let prepare+commit succeed, which exposed a deeper realm bug: the Studio webview is a fresh realm that never runs `openPhysicsPaintWindow`, so its `activeLaunchOperationByLayer` map and `projectStore.projectContextId` were unseeded — `applyCommittedReferencedActionDeletion` returned 'stale' after the Rust commit (committed-<token>.json + tombstone left on disk, no acknowledged receipt; the dialog went recovery-required and the timeline capsule masked the status with the key-busy template "Finish the current key action before using key tools.").
+
+- `registerPhysicPaintStudioLaunchAuthority` (physicPaintBridge.ts) seeds `activeLaunchOperationByLayer` + `projectStore.projectContextId` from the URL launch context; called at Studio boot in main.tsx before render.
+- `recoverBeforeAvailability` (useRotoScriptLibraryController.ts) adopts a discovered committed transaction under the CURRENT launch identity (settle authority re-anchored to the current projectContextId + launchOperationId; recovery lease acquired under the current projectContextId) so committed restart recovery can pass the stale guard.
+- `createNativeReferencedActionDeletionPorts` (getPhysicalDocument/acquireLease) + recovery's current-document lookup resolve the LIVE active track (efxPaint store) with the launch-snapshot fallback, matching the settle's `getEfxPaintDocument(...).activeTrackId`.
+- Test: physicsPaintBridge.test.ts — 'settles a committed referenced Action deletion in a Studio realm seeded from the launch context (quick 261230-gft follow-up)' (stale before seeding → settles after).
+- Verified: typecheck clean; physicPaintBridge.test.ts + useRotoScriptLibraryController.test.ts + physicsPaintRotoScriptLibrary.test.ts — 286 passed | 1 skipped.
+- Artist live-UAT rows remain PENDING (re-test both delete choices; the leftover committed transaction on the stuck project is recovered automatically by the fixed recovery path on the next Studio open).
+
 ---
 *Phase: 261230-gft-studio-script-issue-when-delete-a-script*
 *Completed: 2026-12-30 — live UAT PENDING*
