@@ -1654,7 +1654,11 @@ export function PhysicsPaintStudio() {
   // init time.
   const [settings, setSettings] = useState<PhysicsPaintStudioSettings>(() => {
     const fallback = launchContext?.document?.background?.fallback;
-    return fallback ? applyBackgroundFallbackToSettings(fallback) : makeInitialPhysicsPaintStudioSettings();
+    const initial = fallback ? applyBackgroundFallbackToSettings(fallback) : makeInitialPhysicsPaintStudioSettings();
+    // 2026-12-30: a fresh Studio opens on the palette's orange (#ff6633) — land
+    // the FG swatch there too instead of the paint store's dark-blue default.
+    paintStore.setForeground(initial.color);
+    return initial;
   });
   const workflowMode = 'roto' as const;
   const [rightPanelCollapsed, setRightPanelCollapsed] = useState(false);
@@ -2851,8 +2855,12 @@ export function PhysicsPaintStudio() {
   // 261027-klx: the live pigment is app state — the canvas mount forwards
   // settings.color to the aquarelle layer, which reads it at stroke time.
   // Compare-then-write so a same-color pick never wakes subscribers.
+  // 2026-12-30: the FG swatch mirrors the active colour on every path (palette
+  // pick, picker, Auto-color, brush-bag pigment) — setForeground is itself
+  // compare-then-write.
   const handleActiveColorChanged = useCallback((color: string) => {
     setSettings((current) => (current.color === color ? current : { ...current, color }));
+    paintStore.setForeground(color);
   }, [setSettings]);
   // quick 261218-qrc: the ONE manual-colour entry point — a manual pick turns
   // Auto-color OFF (persisted) so the chosen colour paints. Auto-color's own
