@@ -7375,11 +7375,11 @@ button.destructive {
   font-size: 13px;
 }
 
-/* quick 261218-vgz UAT: BOTH floating cards (Photo Reference and Document
-   sound) are seated ABSOLUTELY at the dialog layer's top-left and moved by
-   translate() from a measured canvas seat — Photo Reference right-top, sound
-   modal left-top — so a height change (an accordion opening) grows the card
-   DOWNWARD while its top edge stays pinned. */
+/* quick 261230-fe1: BOTH floating cards (Photo Reference and Document sound)
+   are seated ABSOLUTELY at the dialog layer's top-left and moved by
+   translate() from the shared windowCenterSeatOffset law — first-open centred
+   in the window on both axes — so a height change (an accordion opening)
+   grows the card DOWNWARD while its top edge stays pinned. */
 .physics-paint-photo-reference-dialog .physics-paint-photo-reference-surface {
   position: absolute;
   left: 0;

@@ -290,12 +290,12 @@ describe('PhysicsPaintAudioModalView In/Out audio time + max-time (261010-bkv)',
   });
 });
 
-describe('quick 261218-vgz UAT rounds 6-7 — sound modal seats at the canvas left-top with padding and session memory', () => {
-  it('computes the padded seat from the canvas region rect and translates on open', () => {
-    expect(source).toContain('const CANVAS_SEAT_PADDING_PX = 8;');
-    expect(source).toContain("const canvas = document.querySelector('.physics-paint-canvas-region');");
-    expect(source).toContain('x: canvasRect.left + CANVAS_SEAT_PADDING_PX,');
-    expect(source).toContain('y: canvasRect.top + CANVAS_SEAT_PADDING_PX,');
+describe('quick 261230-fe1 — sound modal first-open seat is the shared window-centre law with session memory', () => {
+  it('seats the card centred in the window via the shared helper and translates on open', () => {
+    expect(source).toContain("import { windowCenterSeatOffset } from './floatingDialogWindowSeat';");
+    expect(source).toContain('rememberedAudioOffset = windowCenterSeatOffset(surface);');
+    expect(source).not.toContain('CANVAS_SEAT_PADDING_PX');
+    expect(source).not.toContain('leftCanvasSeatOffset');
     expect(source).toContain('useLayoutEffect(() => {');
     expect(source).toContain('surface.style.transform = `translate(${dragOffsetRef.current.x}px, ${dragOffsetRef.current.y}px)`;');
   });

@@ -1627,22 +1627,28 @@ describe('quick 261218-vgz — PhysicsPaintPhotoReferenceDialog accordions, geom
 });
 
 describe('dialog position memory + first-open seat', () => {
-  it('remembers the dragged offset across close/reopen and seats first open right-inside-canvas', () => {
+  it('remembers the dragged offset across close/reopen and seats first open centred in the window', () => {
     const dialogSource = readFileSync(
       fileURLToPath(new URL('./PhysicsPaintPhotoReferenceDialog.tsx', import.meta.url)),
       'utf8',
     );
     // Session memory of the last dragged offset; the first open seats the card
-    // on the right inside the canvas region (measured before paint).
+    // centred in the window via the shared windowCenterSeatOffset law
+    // (quick 261230-fe1, measured before paint).
     expect(dialogSource).toContain('let rememberedOffset: { x: number; y: number } | null = null;');
     expect(dialogSource).toContain('rememberedOffset = dragOffsetRef.current;');
     expect(dialogSource).toContain('useLayoutEffect(() => {');
-    expect(dialogSource).toContain("document.querySelector('.physics-paint-canvas-region')");
-    // quick 261218-vgz UAT rounds 5-7: the seat's top edge sits a padding gap
-    // below the canvas top (no vertical centring on first open).
-    expect(dialogSource).toContain('const CANVAS_SEAT_PADDING_PX = 8;');
-    expect(dialogSource).toContain('y: canvasRect.top + CANVAS_SEAT_PADDING_PX,');
-    expect(dialogSource).not.toContain('canvasRect.top + (canvasRect.height - surfaceRect.height) / 2');
+    expect(dialogSource).toContain('rememberedOffset = windowCenterSeatOffset(surface);');
+    expect(dialogSource).toContain("from './floatingDialogWindowSeat'");
+    expect(dialogSource).not.toContain('CANVAS_SEAT_PADDING_PX');
+    expect(dialogSource).not.toContain('rightCanvasSeatOffset');
+    expect(dialogSource).not.toContain("document.querySelector('.physics-paint-canvas-region')");
+    // quick 261230-fe1: the shared helper centres the card on both axes from
+    // its own rendered size (the retired canvas-corner seat is gone).
+    const seatSource = readFileSync(fileURLToPath(new URL('./floatingDialogWindowSeat.ts', import.meta.url)), 'utf8');
+    expect(seatSource).toContain('export function windowCenterSeatOffset(surface: HTMLElement)');
+    expect(seatSource).toContain('(window.innerWidth - surfaceRect.width) / 2');
+    expect(seatSource).toContain('(window.innerHeight - surfaceRect.height) / 2');
     // Close keeps the offset — handleClose no longer zeroes the drag ref.
     const closeStart = dialogSource.indexOf('const handleClose = () => {');
     expect(closeStart).toBeGreaterThan(-1);

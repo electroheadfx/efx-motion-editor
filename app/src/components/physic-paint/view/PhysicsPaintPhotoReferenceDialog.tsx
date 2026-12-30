@@ -11,6 +11,7 @@ import {
 import type { ReferencePaintPresentation } from './referencePaintPresentation';
 import type { PhotoObjectRow } from './aquarellePhotoDesignation';
 import type { BlendMode } from '../../../efx-paint/document/efxPaintDocument';
+import { windowCenterSeatOffset } from './floatingDialogWindowSeat';
 
 /**
  * 50-UAT (modal redesign): the floating `Photo Reference` dialog — a MOVABLE
@@ -45,38 +46,13 @@ import type { BlendMode } from '../../../efx-paint/document/efxPaintDocument';
  */
 
 /**
- * The floating card's last dragged offset. Closing/reopening — or unmounting
- * while the source picker steps aside — reopens the card where the user last
- * left it. null = never dragged: the first open seats it on the right inside
- * the canvas (just left of the action stack), not the viewport centre.
+ * The floating card's last dragged offset — session memory. Closing/reopening
+ * — or unmounting while the source picker steps aside — reopens the card
+ * where the user last left it. null = never dragged: the first open seats the
+ * card centred in the window (the shared `windowCenterSeatOffset` law,
+ * quick 261230-fe1).
  */
 let rememberedOffset: { x: number; y: number } | null = null;
-
-/** First-open seat padding inside the canvas region (top). */
-const CANVAS_SEAT_PADDING_PX = 8;
-
-/** First-open seat: right inside the canvas region, its top edge a padding
- *  gap below the canvas top — clear of the action stack so the camera icon
- *  stays clickable. Returns ABSOLUTE viewport coordinates (the card is
- *  anchored at the dialog layer's 0,0 and translated from there), so a height
- *  change — an accordion opening — grows the card downward and its top edge
- *  never moves. Returns null when the canvas region cannot be measured (the
- *  card stays at its origin). */
-function rightCanvasSeatOffset(surface: HTMLElement): { x: number; y: number } | null {
-  if (typeof document === 'undefined') return null;
-  const canvas = document.querySelector('.physics-paint-canvas-region');
-  if (!canvas) return null;
-  const surfaceRect = surface.getBoundingClientRect();
-  const canvasRect = canvas.getBoundingClientRect();
-  if (canvasRect.width === 0 || canvasRect.height === 0) return null;
-  const stack = document.querySelector('.physics-paint-canvas-action-stack');
-  const stackRect = stack ? stack.getBoundingClientRect() : null;
-  const rightEdge = stackRect && stackRect.width > 0 ? stackRect.left - 8 : canvasRect.right - 16;
-  return {
-    x: rightEdge - surfaceRect.width,
-    y: canvasRect.top + CANVAS_SEAT_PADDING_PX,
-  };
-}
 
 export interface PhysicsPaintPhotoReferenceDialogProps {
   /** Dialog visibility (owned by the Studio — set from the strip camera icon). */
@@ -150,14 +126,14 @@ export function PhysicsPaintPhotoReferenceDialog({
     return undefined;
   }, [open]);
 
-  // Position before paint: first open seats the card right-inside-canvas (no
-  // centre flash); every later open re-applies the remembered drag offset.
+  // Position before paint: first open seats the card centred in the window
+  // (no centre flash); every later open re-applies the remembered drag offset.
   useLayoutEffect(() => {
     if (!open) return undefined;
     const surface = surfaceRef.current;
     if (!surface) return undefined;
     if (rememberedOffset === null) {
-      rememberedOffset = rightCanvasSeatOffset(surface);
+      rememberedOffset = windowCenterSeatOffset(surface);
       if (rememberedOffset) dragOffsetRef.current = rememberedOffset;
     }
     if (rememberedOffset) {

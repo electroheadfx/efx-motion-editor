@@ -8,6 +8,7 @@ import { audioPeaksCache } from '../../../lib/audioPeaksCache';
 import { audioWaveformGain, setAudioWaveformGain } from '../../../lib/audioWaveformGain';
 import type { PhysicsPaintAudioController, SoundFadeCurve } from './physicsPaintAudioController';
 import { isPhysicsPaintShortcutTarget } from './physicsPaintStudioKeyboard';
+import { windowCenterSeatOffset } from './floatingDialogWindowSeat';
 
 /**
  * 52.5-01b — the floating `Document sound` dialog (D-05 single control
@@ -108,32 +109,13 @@ export const AUDIO_ENABLE_OFF = 'Off';
 
 const FADE_CURVE_OPTIONS: readonly SoundFadeCurve[] = ['linear', 'exponential', 'logarithmic'];
 
-/** First-open seat padding inside the canvas region (top and left). */
-const CANVAS_SEAT_PADDING_PX = 8;
-
 /** The floating card's last dragged offset for THIS Studio session. Closing/
  *  reopening — or unmounting while the source picker steps aside — reopens the
  *  card where the user last left it. null = never dragged: the first open
- *  seats it inside the canvas region's left-top at a padding gap (mirror of
- *  the Photo Reference dialog's position memory). */
+ *  seats the card centred in the window — the SAME shared
+ *  `windowCenterSeatOffset` law as the Photo Reference dialog (quick
+ *  261230-fe1). */
 let rememberedAudioOffset: { x: number; y: number } | null = null;
-
-/** First-open seat: the canvas region's LEFT-TOP plus a padding gap — absolute
- *  viewport coordinates anchored at the dialog layer's 0,0 (the surface is
- *  absolute there) so the card grows downward from a pinned top edge. Returns
- *  null when the canvas region cannot be measured (the card stays at its
- *  origin). */
-function leftCanvasSeatOffset(): { x: number; y: number } | null {
-  if (typeof document === 'undefined') return null;
-  const canvas = document.querySelector('.physics-paint-canvas-region');
-  if (!canvas) return null;
-  const canvasRect = canvas.getBoundingClientRect();
-  if (canvasRect.width === 0 || canvasRect.height === 0) return null;
-  return {
-    x: canvasRect.left + CANVAS_SEAT_PADDING_PX,
-    y: canvasRect.top + CANVAS_SEAT_PADDING_PX,
-  };
-}
 
 export interface PhysicsPaintAudioModalViewProps {
   /** Dialog visibility (owned by the Studio — set from the strip launcher). */
@@ -166,8 +148,8 @@ export function PhysicsPaintAudioModalView({
   const previousActiveElement = useRef<Element | null>(null);
   const previousOpen = useRef(false);
 
-  // quick 261218-vgz UAT round 7: position before paint — the first open
-  // seats the card at the canvas region's left-top at a padding gap; every
+  // quick 261230-fe1: position before paint — the first open seats the card
+  // centred in the window (the shared `windowCenterSeatOffset` law); every
   // later open re-applies the remembered session offset (the drag offset
   // survives close, mirroring the Photo Reference dialog's position memory).
   useLayoutEffect(() => {
@@ -175,7 +157,7 @@ export function PhysicsPaintAudioModalView({
     const surface = surfaceRef.current;
     if (!surface) return undefined;
     if (rememberedAudioOffset === null) {
-      rememberedAudioOffset = leftCanvasSeatOffset();
+      rememberedAudioOffset = windowCenterSeatOffset(surface);
       if (rememberedAudioOffset) dragOffsetRef.current = rememberedAudioOffset;
     }
     if (rememberedAudioOffset) {
