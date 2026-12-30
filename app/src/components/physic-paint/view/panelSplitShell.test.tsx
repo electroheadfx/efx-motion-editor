@@ -111,11 +111,19 @@ describe('panel split shell — module-only block', () => {
     const tree = materialize(WatercolorModuleSection()) as TestVNode;
     const text = textContent(tree);
     // Brush param bag labels must never appear in the watercolor shell.
+    // quick 261230-llr: 'Spread' is no longer Brush-bag-only — the Paint-tab
+    // Dab brush group (shared photo-tips sliders) legitimately renders a
+    // "Spread" row on the watercolor branch; the old Brush bag's Spread
+    // slider id must still stay out.
     expect(text).not.toContain('Shape detail');
     expect(text).not.toContain('Blending');
-    expect(text).not.toContain('Spread');
     expect(text).not.toContain('Erase');
     expect(text).not.toContain('Brush smoothing');
+    const ids: unknown[] = [];
+    for (const node of walk(tree)) {
+      if (typeof node.props?.id === 'string') ids.push(node.props.id);
+    }
+    expect(ids).not.toContain('physics-spread');
   });
 
   it('watercolor branch does not render PaintModeSelector', () => {
