@@ -1318,6 +1318,19 @@ describe('Physics Paint Actions layer scope (quick-260922-al1)', () => {
     expect(findAll(scoped, (vnode) => vnode.type === 'button' && textOf(vnode) === 'Show all Scripts')).toHaveLength(0);
   });
 
+  it('shows the blocking recovery status instead of the empty state while recovery is required (quick 261230-gft follow-up)', () => {
+    const blocked = renderPanel(createFakePlayScript(), createFakeLibrary({
+      rows: [],
+      scriptLayers: LAYERS,
+      recoveryReady: false,
+      transactionPhase: 'recovery-required',
+      status: 'Committed recovery settlement failed: stale',
+    }));
+    expect(textOf(blocked)).toContain('Scripts are unavailable until the pending Script change is recovered.');
+    expect(textOf(blocked)).toContain('Committed recovery settlement failed: stale');
+    expect(textOf(blocked)).not.toContain('No project Scripts yet.');
+  });
+
   it('falls back to All when the scope names no renderable entry (code review WR-02)', () => {
     // The scoped layer owns the ONLY row, then that row is deleted: the entry
     // vanishes while the store still holds its id. The control must read All —

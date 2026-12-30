@@ -61,6 +61,11 @@ export function PhysicsPaintScriptsPanel({
   onRefresh,
 }: PhysicsPaintScriptsPanelProps) {
   const rows = library.rows.value;
+  // Quick 261230-gft follow-up: a blocked startup recovery (recovery-required)
+  // leaves `rows` empty — previously the panel claimed "No project Scripts
+  // yet." and the real recovery error reached no visible surface. Show the
+  // blocking state and the controller's status message in the empty state.
+  const recoveryBlocked = !library.recoveryReady.value || library.transactionPhase.value === 'recovery-required';
   // quick-260922-al1: the scope narrows ONLY what is rendered. `rows` stays the
   // unfiltered source for selection, rename, delete and the row lookup, so a
   // hidden Action keeps every contract it had before the filter existed.
@@ -363,10 +368,17 @@ export function PhysicsPaintScriptsPanel({
           );
         })}
         {!rows.length ? (
-          <div class="physics-paint-scripts-empty">
-            <p>No project Scripts yet.</p>
-            <p>Save the current real Roto frame as a Script to create a Rail.</p>
-          </div>
+          recoveryBlocked ? (
+            <div class="physics-paint-scripts-empty" role="status">
+              <p>Scripts are unavailable until the pending Script change is recovered.</p>
+              <p>{library.status.value ?? 'Recover the pending Script change before starting another operation.'}</p>
+            </div>
+          ) : (
+            <div class="physics-paint-scripts-empty">
+              <p>No project Scripts yet.</p>
+              <p>Save the current real Roto frame as a Script to create a Rail.</p>
+            </div>
+          )
         ) : !visibleRows.length ? (
           // Defensive: `filterScriptRows` fails OPEN, so a scope that matches
           // nothing renders every row rather than an empty list — this branch
