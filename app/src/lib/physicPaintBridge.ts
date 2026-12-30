@@ -2600,6 +2600,16 @@ export interface CommittedReferencedActionDeletionInput {
   readonly before?: PhysicPaintRotoPhysicalDocument;
   readonly history?: ReferencedActionDeletionHistoryEntry;
   readonly leaseToken?: PhysicPaintRotoPhysicalOperationLeaseToken;
+  /**
+   * Quick 261230-gft follow-up: committed-restart recovery may settle after the
+   * artist kept working and saved — the document's presentation (selection /
+   * cursor / …) can drift while its CONTENT revision still equals the recorded
+   * expected revision. This flag relaxes ONLY the project-equality
+   * (presentation-inclusive) anchors to the content-revision anchor; the
+   * produced target must still reproduce the committed target exactly
+   * (unresolved-precedence / cleanup-reference checks stay unchanged).
+   */
+  readonly acceptPresentationDrift?: boolean;
 }
 
 const settledReferencedActionDeletions = new Map<string, Readonly<{
@@ -2727,9 +2737,10 @@ export function applyCommittedReferencedActionDeletion(
   // (the launch IS the document — D-03).
   const authorityTrackId = getEfxPaintDocument(authority.layerId)?.activeTrackId ?? '';
   const current = physicPaintStore.getRotoPhysicalDocument(authority.layerId, authorityTrackId);
+  const acceptPresentationDrift = input.acceptPresentationDrift === true;
   if (!current
     || current.revision !== authority.expectedPhysicalRevision
-    || buildPhysicPaintRotoProjectEquality(current) !== authority.expectedPhysicalHash
+    || (!acceptPresentationDrift && buildPhysicPaintRotoProjectEquality(current) !== authority.expectedPhysicalHash)
     || current.revision !== source.physicalRevision
     || buildPhysicPaintRotoProjectEquality(current) !== source.physicalHash
     || stableSerialize(current, new WeakSet<object>()) !== stableSerialize(source.document, new WeakSet<object>())) {

@@ -506,6 +506,10 @@ function createNativeReferencedActionDeletionPorts(
           impact: proposed.impact,
           before: current,
           leaseToken: recoveryLease,
+          // A committed-restart recovery settles after the artist kept working:
+          // presentation (selection/cursor) may have drifted and been saved
+          // while the content revision still equals the recorded expected one.
+          acceptPresentationDrift: true,
         });
         if (!settled.ok) {
           return { ok: false, error: `Committed recovery settlement failed: ${settled.reason}` };

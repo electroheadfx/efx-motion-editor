@@ -181,6 +181,15 @@ Fixing the transport let prepare+commit succeed, which exposed a deeper realm bu
 - Verified: typecheck clean; physicPaintBridge.test.ts + useRotoScriptLibraryController.test.ts + physicsPaintRotoScriptLibrary.test.ts — 286 passed | 1 skipped.
 - Artist live-UAT rows remain PENDING (re-test both delete choices; the leftover committed transaction on the stuck project is recovered automatically by the fixed recovery path on the next Studio open).
 
+## Follow-up fix 2 — committed-recovery presentation drift (same day, live UAT round 2)
+
+On the stuck project, recovery still failed closed: the pre-delete document had `selectedKeyId: null` (recorded `expectedPhysicalHash` project-5901-f066e052), but the project was later SAVED with key 50d93a11 selected (project-5937-e8b2c2e3). The CONTENT revision still matches (physical-5708-145d4e04) and the proposal from the drifted doc reproduces the committed target byte-for-byte — only a presentation field drifted after the failed settle. The strict project-equality anchor rejected it, `ensureRecovery` returned false, and the Scripts panel rendered the empty state ("No project Scripts yet.") because the scan never re-ran (the 3 other scripts are intact on disk).
+
+- `applyCommittedReferencedActionDeletion` input gains `acceptPresentationDrift?: boolean`: relaxes ONLY the project-equality anchors to the content-revision anchor (expectedPhysicalRevision still required; target/impact/cleanup checks unchanged — the produced target must still reproduce the committed target exactly).
+- `recoverBeforeAvailability` passes `acceptPresentationDrift: true`.
+- Test: physicsPaintBridge.test.ts — 'accepts presentation drift for a committed deletion settlement only when flagged (quick 261230-gft follow-up)' (stale without flag → settles with flag; selection fixed on a cleanup key at the cursor frame).
+- Verified: typecheck clean; 3 suites — 287 passed | 1 skipped.
+
 ---
 *Phase: 261230-gft-studio-script-issue-when-delete-a-script*
 *Completed: 2026-12-30 — live UAT PENDING*
