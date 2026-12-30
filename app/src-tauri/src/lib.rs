@@ -152,6 +152,14 @@ struct PhysicsPaintProjectContext {
     // `deny_unknown_fields`) and the Studio's snapshot cache loses its key.
     #[serde(rename = "projectId", default, skip_serializing_if = "Option::is_none")]
     project_id: Option<String>,
+    // quick 261230-gft follow-up 3: the OPAQUE script-library capability must
+    // survive the native launch path. Undeclared members are silently dropped
+    // by serde (the struct has no `deny_unknown_fields`), which starved the
+    // Studio realm's script-recovery gate of `project.scriptLibraryAuthority`
+    // — the boot scan ran without recovery ("Action transaction recovery
+    // required before ordinary scan"). Same defect family as projectId above.
+    #[serde(rename = "scriptLibraryAuthority", default, skip_serializing_if = "Option::is_none")]
+    script_library_authority: Option<String>,
 }
 
 struct PhysicsPaintLaunchState(Mutex<Option<PhysicsPaintLaunchContext>>);
@@ -1103,6 +1111,7 @@ mod tests {
             saved: true,
             context_id: "context-rotating".into(),
             project_id: Some("project-durable".into()),
+            script_library_authority: None,
         });
         let json = serde_json::to_value(&context).unwrap();
         assert_eq!(json["project"]["projectId"], "project-durable");
@@ -1111,6 +1120,28 @@ mod tests {
         let project = deserialized.project.as_ref().unwrap();
         assert_eq!(project.project_id.as_deref(), Some("project-durable"));
         assert_eq!(project.context_id, "context-rotating");
+    }
+
+    #[test]
+    fn physics_paint_launch_context_round_trips_the_script_library_authority() {
+        // quick 261230-gft follow-up 3: undeclared serde members drop on the
+        // native launch path — the Studio realm's script recovery gate needs
+        // project.scriptLibraryAuthority carried through event + invoke.
+        let mut context = roto_launch_context();
+        context.project = Some(PhysicsPaintProjectContext {
+            name: "Project".into(),
+            saved: true,
+            context_id: "context-rotating".into(),
+            project_id: None,
+            script_library_authority: Some("authority-opaque".into()),
+        });
+        let json = serde_json::to_value(&context).unwrap();
+        assert_eq!(json["project"]["scriptLibraryAuthority"], "authority-opaque");
+        let deserialized: PhysicsPaintLaunchContext = serde_json::from_value(json).unwrap();
+        assert_eq!(
+            deserialized.project.as_ref().unwrap().script_library_authority.as_deref(),
+            Some("authority-opaque")
+        );
     }
 
     #[test]
