@@ -201,15 +201,16 @@ describe('Physics Paint SCRIPTS panel contract', () => {
     expect(css).toMatch(/\.physics-paint-scripts-toolbar[\s\S]*?grid-template-columns:\s*repeat\(4,\s*auto\)/);
     expect(css).toMatch(/\.physics-paint-scripts-panel[\s\S]*?min-width:\s*0/);
     // 260905-epb: the list no longer owns vertical scrolling — it fills its own
-    // SidebarScrollArea (min-height: 100%, padding-right: 6px) and keeps only
-    // overflow-x: hidden; the new scroll-area rule pins width: 100%.
+    // SidebarScrollArea (min-height: 100%, padding-right: 8px since the 261230
+    // scrollbar inset) and keeps only overflow-x: hidden; the new scroll-area
+    // rule pins width: 100%.
     const listRuleStart = css.indexOf('.physics-paint-scripts-list {');
     expect(listRuleStart).toBeGreaterThanOrEqual(0);
     const listRuleEnd = css.indexOf('}', listRuleStart);
     const listRule = css.slice(listRuleStart, listRuleEnd === -1 ? css.length : listRuleEnd + 1);
     expect(listRule).toMatch(/overflow-x:\s*hidden/);
     expect(listRule).toMatch(/min-height:\s*100%/);
-    expect(listRule).toMatch(/padding-right:\s*6px/);
+    expect(listRule).toMatch(/padding-right:\s*8px/);
     expect(listRule).not.toMatch(/overflow-y:\s*auto/);
     const scrollAreaRuleStart = css.indexOf('.physics-paint-scripts-list-scroll-area {');
     expect(scrollAreaRuleStart).toBeGreaterThanOrEqual(0);
