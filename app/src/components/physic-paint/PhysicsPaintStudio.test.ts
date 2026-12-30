@@ -2525,10 +2525,12 @@ describe('quick 261228-jgk reference-first photo source wiring (Studio)', () => 
 });
 
 describe('quick 261228-qv5 photoRevealFollowOpacity thread (Studio)', () => {
-  it('computes the follow percent in the view model from the resolved reference placement, else the recorded placements', () => {
-    expect(studio).toContain('photoRevealFollowOpacity: (() => {');
-    const start = studio.indexOf('photoRevealFollowOpacity: (() => {');
+  it('computes the follow percent before the tool rail memo from the resolved reference placement, else the recorded placements', () => {
+    expect(studio).toContain('const photoRevealFollowOpacity = (() => {');
+    const start = studio.indexOf('const photoRevealFollowOpacity = (() => {');
     expect(start).toBeGreaterThan(-1);
+    // 261230-7c0: hoisted before the tool rail bundle.
+    expect(start).toBeLessThan(studio.indexOf('const toolRail = toolRailPropsMemo.resolve('));
     const slice = studio.slice(start, start + 600);
     expect(slice).toContain('void efxPaintVersion.value;');
     expect(slice).toContain('void aquarelleStrokesRevision.value;');
@@ -2541,32 +2543,44 @@ describe('quick 261228-qv5 photoRevealFollowOpacity thread (Studio)', () => {
     expect(studio).toContain('getRecordedAquarellePhotoEvents,');
   });
 
-  it('threads photoRevealFollowOpacity through the Studio view and the canvas action stack', () => {
-    expect(studioView).toContain('photoRevealFollowOpacity?: number | null;');
-    expect(studioView).toContain('photoRevealFollowOpacity={photoRevealFollowOpacity}');
-    const viewSlice = studioView.slice(
-      studioView.indexOf('<PhysicsPaintCanvasActionStack'),
-      studioView.indexOf('<PhysicsPaintCanvasActionStack') + 1500,
-    );
-    expect(viewSlice).toContain('photoRevealFollowOpacity={photoRevealFollowOpacity}');
-    expect(studioView).toContain('autoColorPhotoAvailable, photoRevealFollowOpacity,');
+  it('threads photoSourceAvailable, photoRevealFollowOpacity and operationInFlight through the tool rail bundle, not the Studio view', () => {
+    const start = studio.indexOf('const toolRail = toolRailPropsMemo.resolve(');
+    expect(start).toBeGreaterThan(-1);
+    const end = studio.indexOf('}));', start);
+    expect(end).toBeGreaterThan(start);
+    const railSlice = studio.slice(start, end + 4);
+    expect(railSlice).toContain('photoSourceAvailable: autoColorPhotoAvailable,');
+    expect(railSlice).toContain('photoRevealFollowOpacity,');
+    expect(railSlice).toContain('operationInFlight,');
+    // operationInFlight rides the deps array by identity (never .value-cached).
+    const depsLine = railSlice.split('\n')[0] ?? '';
+    expect(depsLine).toContain('autoColorPhotoAvailable');
+    expect(depsLine).toContain('photoRevealFollowOpacity');
+    expect(depsLine).toContain('operationInFlight');
+    // 261230-7c0: the Studio view no longer carries the three props or args.
+    expect(studioView).not.toContain('photoRevealFollowOpacity?: number | null;');
+    expect(studioView).not.toContain('photoRevealFollowOpacity={photoRevealFollowOpacity}');
+    expect(studioView).not.toContain('autoColorPhotoAvailable, photoRevealFollowOpacity,');
+    expect(studioView).not.toContain('photoSourceAvailable={autoColorPhotoAvailable}');
   });
 });
 
 describe('261229-srh onManualColorChange thread (Studio)', () => {
-  it('maps the Studio manual-colour wrapper onto the Auto-color Color accordion seam', () => {
+  it('maps the Studio manual-colour wrapper onto the tools-rail swatch seam', () => {
     expect(studio).toContain('onManualColorChange: handleManualColorChanged,');
-    expect(studioView).toContain('onManualColorChange?: (color: string) => void;');
-    expect(studioView).toContain('onManualColorChange={onManualColorChange}');
-    expect(studioView).toContain('photoRevealFollowOpacity, onManualColorChange,');
-    expect(studioView).toContain('autoColorPhotoAvailable, photoRevealFollowOpacity,');
+    expect(countOccurrences(studio, 'onManualColorChange: handleManualColorChanged,')).toBe(1);
+    // 261230-7c0: the old toolRail prop name is gone.
+    expect(countOccurrences(studio, 'onActiveColorChanged: handleManualColorChanged,')).toBe(0);
+    // The seam moved to the tools-rail bundle — the view carries none of the
+    // three moved props.
+    expect(studioView).not.toContain('onManualColorChange');
+    expect(studioView).not.toContain('autoColorPhotoAvailable');
     // The wrapper stays singular — a future edit must not duplicate it.
     expect(countOccurrences(studio, 'const handleManualColorChanged = useCallback(')).toBe(1);
     expect(countOccurrences(studio, 'deactivateAquarelleAutoColorForManualPick();')).toBe(1);
     expect(countOccurrences(studio, 'handleManualColorChanged(hex);')).toBe(1);
     expect(countOccurrences(studio, 'handleManualColorChanged(paintStore.foregroundColor.peek());')).toBe(2);
     expect(countOccurrences(studio, 'handleManualColorChanged(color);')).toBe(1);
-    expect(countOccurrences(studio, 'onActiveColorChanged: handleManualColorChanged,')).toBe(1);
   });
 });
 
@@ -4181,11 +4195,11 @@ describe('261019-mj2 Task 3 direct-paint auto-key self-promotion', () => {
     expect(countOccurrences(studio, 'deactivateAquarelleAutoColorForManualPick();')).toBe(1);
     // Every manual colour path routes through the wrapper: the color-pad pick
     // (hex), the FG/BG swap + reset (peek), the right-panel onColorChange
-    // (color) and the tool rail's onActiveColorChanged.
+    // (color) and the tools-rail swatch's onManualColorChange (261230-7c0).
     expect(countOccurrences(studio, 'handleManualColorChanged(hex);')).toBe(1);
     expect(countOccurrences(studio, 'handleManualColorChanged(paintStore.foregroundColor.peek());')).toBe(2);
     expect(countOccurrences(studio, 'handleManualColorChanged(color);')).toBe(1);
-    expect(countOccurrences(studio, 'onActiveColorChanged: handleManualColorChanged,')).toBe(1);
+    expect(countOccurrences(studio, 'onManualColorChange: handleManualColorChanged,')).toBe(1);
     // Auto-color's own sampling, its enabled guard and the brush-defaults
     // sink keep the raw setter (Auto-color never switches itself off).
     expect(countOccurrences(studio, 'registerAquarelleBrushDefaultsColorSink(handleActiveColorChanged)')).toBe(1);
@@ -4210,8 +4224,8 @@ describe('261019-mj2 Task 3 direct-paint auto-key self-promotion', () => {
   });
 
   it('quick 261218-vgz UAT round 7: a key without a photo script defaults Auto-color to Canvas and greys Photo', () => {
-    // The viewModel flag: true only when the current frame carries a photo placement.
-    expect(studio).toContain('autoColorPhotoAvailable: listPhotoObjectRows(currentFrame).length > 0,');
+    // The hoisted flag (261230-7c0): true only when the current frame carries a photo placement.
+    expect(studio).toContain('const autoColorPhotoAvailable = listPhotoObjectRows(currentFrame).length > 0;');
     // The sampling handler falls back to the canvas source when the key has no photo script.
     const autoColorSlice = section(
       studio,
@@ -4221,8 +4235,8 @@ describe('261019-mj2 Task 3 direct-paint auto-key self-promotion', () => {
     expect(autoColorSlice).toContain("requestedSource === 'photo' && listPhotoObjectRows(currentFrame).length === 0");
     expect(autoColorSlice).toContain("? 'canvas'");
     expect(autoColorSlice).toContain('source: effectiveSource,');
-    // The view threads the flag to the canvas action stack.
-    expect(studioView).toContain('photoSourceAvailable={autoColorPhotoAvailable}');
+    // The tool rail bundle threads the flag to the tools-rail swatch.
+    expect(studio).toContain('photoSourceAvailable: autoColorPhotoAvailable,');
   });
 
   it('quick 261227-ikj: continuous Auto-color threads move/end capture seams without consuming the move', () => {

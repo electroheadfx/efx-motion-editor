@@ -884,12 +884,18 @@ describe('wiring pins — auto-color (quick 261217-lze)', () => {
     expect(countOccurrences(layer, 'engine.setPigment(pigmentFromHex(hex))')).toBe(1);
   });
 
-  it('quick 261218-qrc: Auto-color lives in the canvas-toolbar dropdown, not the Color tab', () => {
+  it('quick 261218-qrc + 261230-7c0: Auto-color lives in the FG-thumb menu, not the Color tab', () => {
     const tab = readFileSync(resolve(__dirname, './RightPanelColorTab.tsx'), 'utf8');
     expect(tab).not.toContain('Auto-color');
     expect(tab).not.toContain('aquarelleAutoColorEnabled');
     expect(tab).not.toContain('physics-paint-onion-toggle-row');
-    const button = readFileSync(resolve(__dirname, './PhysicsPaintAutoColorButton.tsx'), 'utf8');
+    const menu = readFileSync(resolve(__dirname, './PhysicsPaintAutoColorMenu.tsx'), 'utf8');
+    const panels = readFileSync(resolve(__dirname, './PhysicsPaintAutoColorPanels.tsx'), 'utf8');
+    const swatch = readFileSync(
+      resolve(__dirname, '../../sidebar/ForegroundBackgroundSwatch.tsx'),
+      'utf8',
+    );
+    const union = `${menu}\n${panels}\n${swatch}`;
     for (const pin of [
       'Auto-color',
       'AUTO_COLOR_GRID_PX_VALUES',
@@ -902,7 +908,7 @@ describe('wiring pins — auto-color (quick 261217-lze)', () => {
       'aquarelleAutoColorMenuOpen',
       'data-auto-color-trigger',
     ]) {
-      expect(button, `PhysicsPaintAutoColorButton pins ${pin}`).toContain(pin);
+      expect(union, `the Auto-color menu/panels/swatch union pins ${pin}`).toContain(pin);
     }
   });
 });

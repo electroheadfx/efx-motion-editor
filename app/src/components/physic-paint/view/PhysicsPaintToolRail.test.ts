@@ -17,6 +17,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { signal, type ReadonlySignal } from '@preact/signals';
 import { WatercolorRail } from './PhysicsPaintToolRail';
+import { ForegroundBackgroundSwatch } from '../../sidebar/ForegroundBackgroundSwatch';
 import { resetForStudioOpen, vectorPenActive } from './vectorPathSession';
 import { aquarelleActiveTool, setAquarelleTool } from './aquarelleRecordState';
 import { setAquarellePickerLatched } from './aquarelleColorPicker';
@@ -120,6 +121,12 @@ function directChildren(node: TestVNode): TestVNode[] {
  */
 type RailPropsWithMotionBoundaries = Parameters<typeof WatercolorRail>[0] & {
   motionBoundariesAvailable?: ReadonlySignal<boolean>;
+  // 261230-7c0: swatch trigger threading (declared explicitly so the RED test
+  // compiles before the WatercolorRail signature grows the props).
+  onManualColorChange?: (color: string) => void;
+  photoSourceAvailable?: boolean;
+  photoRevealFollowOpacity?: number | null;
+  operationInFlight?: ReadonlySignal<boolean>;
 };
 
 function railProps(overrides: Partial<RailPropsWithMotionBoundaries> = {}): RailPropsWithMotionBoundaries {
@@ -130,7 +137,7 @@ function railProps(overrides: Partial<RailPropsWithMotionBoundaries> = {}): Rail
     // keep finding the motion boundary entry.
     motionBoundariesAvailable: signal(true),
     onClearFrame: () => {},
-    onActiveColorChanged: () => {},
+    onManualColorChange: () => {},
     onToggleMotionBoundaries: () => {},
     ...overrides,
   };
@@ -324,6 +331,48 @@ describe('WatercolorRail — the motion boundaries visibility gate (261210-p1l)'
       (node) => node.props?.['data-testid'] === 'aquarelle-motion-boundary-toggle',
     );
     expect(matches.length).toBe(0);
+  });
+});
+
+// 261230-7c0: the tools-rail FG swatch is the Auto-color menu trigger — the
+// rail forwards the manual-colour seam and the photo props, and computes the
+// swatch disabled from the rail disabled OR the operation-in-flight latch.
+describe('WatercolorRail — 261230-7c0 swatch trigger threading', () => {
+  function swatchOf(props: RailPropsWithMotionBoundaries): TestVNode {
+    const tree = WatercolorRail(props) as unknown;
+    const node = [...walk(tree)].find((n) => n.type === ForegroundBackgroundSwatch);
+    expect(node, 'ForegroundBackgroundSwatch mounts').toBeDefined();
+    return node!;
+  }
+
+  it('forwards onManualColorChange, photoSourceAvailable and photoRevealFollowOpacity to the swatch', () => {
+    const onManualColorChange = vi.fn();
+    const swatch = swatchOf(
+      railProps({ onManualColorChange, photoSourceAvailable: false, photoRevealFollowOpacity: 42 }),
+    );
+    expect(swatch.props?.onManualColorChange).toBe(onManualColorChange);
+    expect(swatch.props?.photoSourceAvailable).toBe(false);
+    expect(swatch.props?.photoRevealFollowOpacity).toBe(42);
+    expect(swatch.props?.disabled).toBe(false);
+  });
+
+  it('defaults the photo props and passes disabled=false when the rail is enabled', () => {
+    const swatch = swatchOf(railProps());
+    expect(swatch.props?.photoSourceAvailable).toBe(true);
+    expect(swatch.props?.photoRevealFollowOpacity).toBeNull();
+    expect(swatch.props?.disabled).toBe(false);
+    expect(swatch.props?.onManualColorChange).toBeTypeOf('function');
+  });
+
+  it('computes the swatch disabled from the rail disabled OR the operationInFlight latch', () => {
+    expect(swatchOf(railProps({ disabled: true })).props?.disabled).toBe(true);
+    expect(
+      swatchOf(railProps({ disabled: false, operationInFlight: signal(true) })).props?.disabled,
+    ).toBe(true);
+    expect(
+      swatchOf(railProps({ disabled: false, operationInFlight: signal(false) })).props?.disabled,
+    ).toBe(false);
+    expect(swatchOf(railProps({ disabled: false })).props?.disabled).toBe(false);
   });
 });
 

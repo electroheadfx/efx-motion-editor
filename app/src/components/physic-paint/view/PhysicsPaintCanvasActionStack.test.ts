@@ -5,7 +5,6 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import type { VNode } from 'preact';
 import { signal } from '@preact/signals';
-import { PhysicsPaintAutoColorButton } from './PhysicsPaintAutoColorButton';
 import { PhysicsPaintCanvasActionStack } from './PhysicsPaintCanvasActionStack';
 import {
   PhysicsPaintHistoryActionButton,
@@ -19,9 +18,10 @@ import {
  * Flash-dry (F) leave the top-bar settings cluster for ONE vertical floating
  * stack at the canvas RIGHT-MIDDLE (quick 261218-qrc moved it off the
  * bottom-left), wearing the zoom pill's glass chrome and hover-reveal.
- * quick 261218-qrc seats the Photo reference button and the Auto-color
- * dropdown inside the same stack (five children). Every shipped testid, ARIA
- * contract, title and shortcut rides along; the order and the single
+ * quick 261218-qrc seats the Photo reference button inside the same stack
+ * (five children). 261230-7c0: the Auto-color button left the stack — the
+ * tools-rail FG swatch toggles the Auto-color menu now. Every shipped testid,
+ * ARIA contract, title and shortcut rides along; the order and the single
  * segmented history pair are the bar's.
  *
  * Source + vnode pins (node env, like PhysicsPaintTopBar.test.ts): the leaves
@@ -84,13 +84,14 @@ describe('261130-gto canvas action stack', () => {
     expect(stack.props?.['data-busy']).toBeUndefined();
   });
 
-  it('keeps the shipped order: Re-render, the Undo/Redo pair, Photo reference, Document sound, Auto-color, Flash-dry', () => {
+  it('keeps the shipped order: Re-render, the Undo/Redo pair, Photo reference, Document sound, Flash-dry', () => {
     const children = stackChildren(PhysicsPaintCanvasActionStack(baseStackProps()) as AnyVNode);
-    expect(children).toHaveLength(6);
+    expect(children).toHaveLength(5);
     expect(children[0]?.type).toBe(TopBarRebakeButton);
     expect(children[1]?.type).toBe(PhysicsPaintHistoryGroup);
     // quick 261218-qrc: the photo-reference camera button is the third child
-    // (after the history group), then the Auto-color dropdown, then Dry.
+    // (after the history group). 261230-7c0: the Auto-color button left the
+    // stack for the tools-rail FG swatch — Dry follows Document sound.
     const photoButton = children[2]!;
     expect(photoButton.type).toBe('button');
     expect(photoButton.props?.type).toBe('button');
@@ -109,22 +110,19 @@ describe('261130-gto canvas action stack', () => {
     expect(String(soundButton.props?.class)).toBe(
       'physics-paint-icon-button physics-paint-canvas-sound-button',
     );
-    expect(children[4]?.type).toBe(PhysicsPaintAutoColorButton);
-    expect(children[5]?.type).toBe(TopBarDryButton);
+    expect(children[4]?.type).toBe(TopBarDryButton);
     for (const child of children) expect(child.props?.disabled).toBe(false);
   });
 
-  it('261229-srh: threads onManualColorChange onto the Auto-color button; absent without the prop', () => {
-    const spy = vi.fn<(color: string) => void>();
-    const threaded = PhysicsPaintCanvasActionStack({
-      ...baseStackProps(),
-      onManualColorChange: spy,
-    }) as AnyVNode;
-    const button = stackChildren(threaded)[4]!;
-    expect(button.type).toBe(PhysicsPaintAutoColorButton);
-    expect(button.props?.onManualColorChange).toBe(spy);
-    const bare = PhysicsPaintCanvasActionStack(baseStackProps()) as AnyVNode;
-    expect(stackChildren(bare)[4]!.props?.onManualColorChange).toBeUndefined();
+  it('261230-7c0: the stack module no longer imports or threads the Auto-color button', () => {
+    const stackBody = stripComments(
+      readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), './PhysicsPaintCanvasActionStack.tsx'), 'utf8'),
+    );
+    expect(stackBody).not.toContain('PhysicsPaintAutoColorButton');
+    expect(stackBody).not.toContain('auto-color');
+    expect(stackBody).not.toContain('photoSourceAvailable');
+    expect(stackBody).not.toContain('photoRevealFollowOpacity');
+    expect(stackBody).not.toContain('onManualColorChange');
   });
 
   it('the sound button tints when hasSound is true and invokes onOpenSound once', () => {
@@ -287,9 +285,6 @@ describe('261130-gto canvas action stack', () => {
       'hasSound={documentSoundAction?.hasSound === true}',
       'soundOpen={documentSoundAction?.open === true}',
       'onOpenSound={documentSoundAction?.onOpenSound}',
-      'photoSourceAvailable={autoColorPhotoAvailable}',
-      'photoRevealFollowOpacity={photoRevealFollowOpacity}',
-      'onManualColorChange={onManualColorChange}',
     ]) {
       expect(view, `the view threads ${wiring}`).toContain(wiring);
     }

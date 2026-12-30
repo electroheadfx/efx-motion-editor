@@ -1,8 +1,12 @@
 // @vitest-environment node
 // ============================================================
 //  quick 261228-fmr — the rail FG/BG swatch colour-source thumb.
+//  261230-7c0: the FG square is the Auto-color menu trigger (toggles
+//  aquarelleAutoColorMenuOpen, data-auto-color-trigger, aria-haspopup=menu,
+//  aria-expanded) and no longer opens the mini color picker; the BG square
+//  keeps the MiniColorPickerPopover; the host mounts PhysicsPaintAutoColorMenu.
 //
-//  Node-env vnode pins (PhysicsPaintAutoColorButton.test.ts idiom):
+//  Node-env vnode pins (PhysicsPaintAutoColorMenu.test.ts idiom):
 //  preact/hooks + the @preact/signals useSignal seam are mocked (one
 //  test-owned picker-target signal lets a click open the popover on the
 //  next render), the mini picker is a marker component exposing its props,
@@ -41,13 +45,20 @@ vi.mock('./MiniColorPickerPopover', () => ({
     type: 'MiniColorPickerPopover',
     props,
   }),
+  MiniColorPickerBody: (props: Record<string, unknown>) => ({
+    type: 'MiniColorPickerBody',
+    props,
+  }),
 }));
 
 import { ForegroundBackgroundSwatch } from './ForegroundBackgroundSwatch';
 import { MiniColorPickerPopover } from './MiniColorPickerPopover';
+import { PhysicsPaintAutoColorMenu } from '../physic-paint/view/PhysicsPaintAutoColorMenu';
 import { paintStore } from '../../stores/paintStore';
 import {
+  aquarelleAutoColorMenuOpen,
   setAquarelleAutoColorEnabled,
+  setAquarelleAutoColorMenuOpen,
   setAquarelleAutoColorSource,
   setAquarellePhotoRevealEnabled,
   setAquarellePhotoSprayEnabled,
@@ -56,6 +67,13 @@ import {
 interface TestVNode {
   type: unknown;
   props: Record<string, unknown> & { children?: unknown };
+}
+
+interface SwatchProps {
+  onManualColorChange?: (color: string) => void;
+  photoSourceAvailable?: boolean;
+  photoRevealFollowOpacity?: number | null;
+  disabled?: boolean;
 }
 
 function collect(node: unknown, out: TestVNode[] = []): TestVNode[] {
@@ -73,20 +91,16 @@ function collect(node: unknown, out: TestVNode[] = []): TestVNode[] {
 }
 
 const FG_TITLE_MANUAL =
-  'Foreground color — click to open the mini color picker; press X to swap, D to reset';
-const FG_TITLE_CANVAS =
-  'Auto-color (canvas) — click to open the mini color picker; pick a color to return to manual color';
-const FG_TITLE_PHOTO =
-  'Auto-color (photo) — click to open the mini color picker; pick a color to return to manual color';
+  'Foreground color — click to open the Auto-color menu; press X to swap, D to reset';
+const FG_TITLE_CANVAS = 'Auto-color (canvas) — click to open the Auto-color menu';
+const FG_TITLE_PHOTO = 'Auto-color (photo) — click to open the Auto-color menu';
 const FG_TITLE_REVEAL = 'Photo reveal — press R to return to paint';
 const FG_TITLE_SPRAY = 'Photo spray — press R to return to paint';
 const BG_TITLE =
   'Background color — click to open the mini color picker; press X to swap, D to reset';
 
-function render(onActiveColorChanged?: (color: string) => void): TestVNode[] {
-  return collect(
-    ForegroundBackgroundSwatch(onActiveColorChanged === undefined ? {} : { onActiveColorChanged }),
-  );
+function render(props: SwatchProps = {}): TestVNode[] {
+  return collect((ForegroundBackgroundSwatch as unknown as (p: SwatchProps) => unknown)(props));
 }
 
 function fgButton(nodes: TestVNode[]): TestVNode {
@@ -120,6 +134,12 @@ function popoverOf(nodes: TestVNode[]): TestVNode {
   return node!;
 }
 
+function menuOf(nodes: TestVNode[]): TestVNode {
+  const node = nodes.find((n) => n.type === PhysicsPaintAutoColorMenu);
+  expect(node, 'PhysicsPaintAutoColorMenu mounts').toBeDefined();
+  return node!;
+}
+
 beforeEach(() => {
   paintStore.setForeground('#103c65');
   paintStore.setBackground('#ffffff');
@@ -129,6 +149,7 @@ beforeEach(() => {
   setAquarelleAutoColorSource('canvas');
   setAquarellePhotoRevealEnabled(false);
   setAquarellePhotoSprayEnabled(false);
+  setAquarelleAutoColorMenuOpen(false);
 });
 
 describe('quick 261228-fmr ForegroundBackgroundSwatch colour-source thumb', () => {
@@ -276,46 +297,72 @@ describe('quick 261228-fmr ForegroundBackgroundSwatch colour-source thumb', () =
     expect(style.backgroundColor).toBe('#445566');
   });
 
-  it('clicking the FG button opens the picker targeted at fg with the FG hex; BG click targets bg with the BG hex', () => {
+  it('clicking the FG button toggles the Auto-color menu and never opens the mini picker', () => {
     const closed = render();
     expect(closed.some((node) => node.type === MiniColorPickerPopover)).toBe(false);
-    (fgButton(closed).props?.onClick as () => void)();
-    expect(harness.pickerTarget!.peek()).toBe('fg');
-    const popover = popoverOf(render());
-    expect(popover.props?.target).toBe('fg');
-    expect(popover.props?.initialColor).toBe('#103c65');
+    const fg = fgButton(closed);
+    expect(fg.props?.['data-auto-color-trigger']).toBe('true');
+    expect(fg.props?.['aria-haspopup']).toBe('menu');
+    expect(fg.props?.['aria-expanded']).toBe(false);
+
+    (fg.props?.onClick as () => void)();
+    expect(aquarelleAutoColorMenuOpen.value).toBe(true);
+    const open = render();
+    expect(fgButton(open).props?.['aria-expanded']).toBe(true);
+    // The FG click never targets the mini color picker.
+    expect(harness.pickerTarget!.peek()).toBeNull();
+    expect(open.some((node) => node.type === MiniColorPickerPopover)).toBe(false);
+
+    (fgButton(open).props?.onClick as () => void)();
+    expect(aquarelleAutoColorMenuOpen.value).toBe(false);
+    expect(fgButton(render()).props?.['aria-expanded']).toBe(false);
+  });
+
+  it('the host mounts PhysicsPaintAutoColorMenu forwarding the gate and photo props', () => {
+    const withDefaults = menuOf(render());
+    expect(withDefaults.props?.disabled).toBe(false);
+    expect(withDefaults.props?.photoSourceAvailable).toBe(true);
+    expect(withDefaults.props?.photoRevealFollowOpacity).toBeNull();
+    expect(withDefaults.props?.onManualColorChange).toBeUndefined();
+
+    const onManualColorChange = vi.fn();
+    const threaded = menuOf(
+      render({ onManualColorChange, photoSourceAvailable: false, photoRevealFollowOpacity: 42 }),
+    );
+    expect(threaded.props?.onManualColorChange).toBe(onManualColorChange);
+    expect(threaded.props?.photoSourceAvailable).toBe(false);
+    expect(threaded.props?.photoRevealFollowOpacity).toBe(42);
+    expect(threaded.props?.disabled).toBe(false);
+  });
+
+  it('disabled natively disables the FG button and the menu; the BG button stays enabled', () => {
+    const nodes = render({ disabled: true });
+    expect(fgButton(nodes).props?.disabled).toBe(true);
+    expect(menuOf(nodes).props?.disabled).toBe(true);
+    expect(bgButton(nodes).props?.disabled).not.toBe(true);
+    expect(fgButton(render()).props?.disabled).toBe(false);
+  });
+
+  it('the BG button opens the mini picker targeted at bg; a bg pick writes only the background', () => {
+    const onManualColorChange = vi.fn();
+    const closed = render({ onManualColorChange });
+    expect(closed.some((node) => node.type === MiniColorPickerPopover)).toBe(false);
+    (bgButton(closed).props?.onClick as () => void)();
+    expect(harness.pickerTarget!.peek()).toBe('bg');
+    const popover = popoverOf(render({ onManualColorChange }));
+    expect(popover.props?.target).toBe('bg');
+    expect(popover.props?.initialColor).toBe('#ffffff');
+
+    const onBgColorChange = popover.props?.onColorChange as (color: string) => void;
+    expect(onBgColorChange).toBeTypeOf('function');
+    onBgColorChange('#123456');
+    expect(paintStore.backgroundColorSwatch.peek()).toBe('#123456');
+    expect(paintStore.foregroundColor.peek()).toBe('#103c65');
+    expect(onManualColorChange).not.toHaveBeenCalled();
 
     // onClose releases the target signal (the popover unmounts on the next render).
     (popover.props?.onClose as () => void)();
     expect(harness.pickerTarget!.peek()).toBeNull();
-    expect(render().some((node) => node.type === MiniColorPickerPopover)).toBe(false);
-
-    (bgButton(render()).props?.onClick as () => void)();
-    expect(harness.pickerTarget!.peek()).toBe('bg');
-    const bgPopover = popoverOf(render());
-    expect(bgPopover.props?.target).toBe('bg');
-    expect(bgPopover.props?.initialColor).toBe('#ffffff');
-  });
-
-  it('a popover pick on fg writes the foreground and notifies; on bg writes the background only', () => {
-    const onActiveColorChanged = vi.fn();
-    (fgButton(render(onActiveColorChanged)).props?.onClick as () => void)();
-    const fgPopover = popoverOf(render(onActiveColorChanged));
-    const onFgColorChange = fgPopover.props?.onColorChange as (color: string) => void;
-    expect(onFgColorChange).toBeTypeOf('function');
-    onFgColorChange('#ab12cd');
-    expect(paintStore.foregroundColor.peek()).toBe('#ab12cd');
-    expect(onActiveColorChanged).toHaveBeenCalledTimes(1);
-    expect(onActiveColorChanged).toHaveBeenCalledWith('#ab12cd');
-
-    harness.pickerTarget!.value = null;
-    (bgButton(render(onActiveColorChanged)).props?.onClick as () => void)();
-    const bgPopover = popoverOf(render(onActiveColorChanged));
-    const onBgColorChange = bgPopover.props?.onColorChange as (color: string) => void;
-    expect(onBgColorChange).toBeTypeOf('function');
-    onBgColorChange('#123456');
-    expect(paintStore.backgroundColorSwatch.peek()).toBe('#123456');
-    expect(paintStore.foregroundColor.peek()).toBe('#ab12cd');
-    expect(onActiveColorChanged).toHaveBeenCalledTimes(1);
+    expect(render({ onManualColorChange }).some((node) => node.type === MiniColorPickerPopover)).toBe(false);
   });
 });
