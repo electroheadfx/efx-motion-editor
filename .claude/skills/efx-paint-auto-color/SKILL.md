@@ -295,7 +295,11 @@ therefore changes both Auto-color and Photo spray.
   `.physics-paint-tab-top-color`); the tab chrome external borders (strip
   rule + active tab outline + content card) read muted white #b0b0b0 for
   every tab group EXCEPT the sub-tab variant (keeps #696d72) — round 4: the
-  round-3 orange hover tint on the tab chrome was removed.
+  round-3 orange hover tint on the tab chrome was removed. Round 5: the
+  sub-tab variant drops its per-tab border box — flat text labels on the
+  strip hairline, the SELECTED sub-tab label reads orange #f5a623
+  (`.physics-paint-options-tab.physics-paint-color-mode-tab.active` border
+  transparent + orange text).
   No
   collapse: the active sub-tab follows
   `aquarelleAccordionIdForColorMode(aquarelleColorMode())` and clicking an

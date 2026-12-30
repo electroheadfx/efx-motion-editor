@@ -286,7 +286,8 @@ preview). Decal relief depth / normal / AO / the shade fold:
   35 px tall — 261230-7c0 UAT round 1 chrome, round 2 moved the mode glyphs
   into the parent top-pane Color tab and painted the tab chrome borders
   muted white #b0b0b0 (round 4: orange tab hover removed) except the
-  sub-tab variant, no collapse, active follows
+  sub-tab variant (round 5: flat text labels, no per-tab border box, the
+  selected label orange #f5a623), no collapse, active follows
   `aquarelleAccordionIdForColorMode(aquarelleColorMode())`, click activates
   like the accordion summary, active panel only, spray tab gated) and the
   top-pane sidebar tab label + leading mode glyph follow the active sub-tab.

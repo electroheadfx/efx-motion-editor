@@ -407,7 +407,8 @@ Consequences, and they are not negotiable:
   no sub-tab glyphs — the mode glyph lives in the parent top-pane Color tab
   beside its label, and the tab chrome external borders read muted white
   #b0b0b0 for every tab group EXCEPT the sub-tab variant (keeps #696d72) —
-  round 4 removed the orange tab hover; 
+  round 4 removed the orange tab hover; round 5: the sub-tab variant drops
+  its per-tab border box (flat text labels, selected label orange #f5a623);
   `data-color-mode`; the active sub-tab follows
   `aquarelleAccordionIdForColorMode(aquarelleColorMode())`; clicking an
   inactive sub-tab activates its mode, an active click is a no-op, no

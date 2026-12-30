@@ -2412,6 +2412,14 @@ button.destructive {
   white-space: nowrap;
 }
 
+/* 261230-7c0 UAT round 5 (artist): the Color-mode sub-tabs are flat text
+   labels — no tab border box on the selected tab; the selected sub-tab
+   reads orange #f5a623. */
+.physics-paint-options-tab.physics-paint-color-mode-tab.active {
+  border-color: transparent !important;
+  color: #f5a623 !important;
+}
+
 .physics-paint-color-mode-tab:focus-visible {
   outline: 2px solid #f5a623;
   outline-offset: -2px;
