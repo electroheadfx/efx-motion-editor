@@ -287,7 +287,7 @@ therefore changes both Auto-color and Photo spray.
   `title` = `AUTO_COLOR_SUB_TAB_LABELS`, class `physics-paint-options-tab
   physics-paint-color-mode-tab` + `active`). 261230-7c0 UAT round 1 (artist):
   the row wears the sidebar tab chrome (full-width rounded-top tabs, active
-  tab connected to the panel below). Round 2: text-only, 35 px tall — the
+  tab connected to the panel below). Round 2: text-only — the
   mode glyphs moved into the parent top-pane Color tab
   (`PhysicsPaintRightPanel` — 14 px foreground dot
   `physics-paint-auto-color-color-dot` for Solid color, `Image` #f59e0b,
@@ -303,6 +303,7 @@ therefore changes both Auto-color and Photo spray.
   tab card — 5 px top (`padding-top`), no strip hairline (`border-bottom: 0`
   on `.physics-paint-color-mode-tabs`), 10 px under the row (`.physics-paint-
   options-tab-panel:has(.physics-paint-color-mode-tabs)` gap override).
+  Round 7: strip height 18 px, sub-tab button height 20 px.
   No
   collapse: the active sub-tab follows
   `aquarelleAccordionIdForColorMode(aquarelleColorMode())` and clicking an

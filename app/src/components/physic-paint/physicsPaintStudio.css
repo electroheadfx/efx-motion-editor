@@ -2390,10 +2390,9 @@ button.destructive {
    wears the sidebar tab chrome (`.physics-paint-options-tabs` /
    `.physics-paint-options-tab` — the same rounded-top tabs, full-width split
    and active tab connected to the panel below as the top-pane tabs).
-   Round 2: text-only, 35 px tall like the top-pane tabs — the mode glyphs
-   moved into the parent top-pane Color tab. The panel wrapper reuses the
-   outer tab panel's 15 px rhythm so the Color picker keeps its exact
-   spacing. */
+   Round 2: text-only — the mode glyphs moved into the parent top-pane
+   Color tab. Round 7: strip height 18 px, tab height 20 px (flat borderless
+   labels, selected label orange #f5a623). */
 /* 261230-7c0 UAT round 6 (artist): the Color tab packs the sub-tab row to
    the top — 5 px top space, no strip hairline (`border-bottom: 0`), 10 px
    under the row (the panel gap override below). */
@@ -2403,7 +2402,7 @@ button.destructive {
 }
 
 .physics-paint-options-tabs.physics-paint-color-mode-tabs {
-  height: 35px;
+  height: 18px;
   padding: 0;
   border-bottom: 0;
 }
@@ -2413,7 +2412,7 @@ button.destructive {
   flex: 1 1 auto;
   align-items: center;
   justify-content: center;
-  height: 35px;
+  height: 20px;
   padding: 0 3px;
   font-size: 11px;
   font-weight: 600;

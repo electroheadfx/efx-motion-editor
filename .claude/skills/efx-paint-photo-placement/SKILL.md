@@ -283,7 +283,7 @@ preview). Decal relief depth / normal / AO / the shade fold:
   `view/RightPanelColorModesTab.tsx` renders the same panels (role=tablist
   "Color modes", four text-only labelled role=tab buttons Solid color |
   Auto color | Photo reveal | Photo spray wearing the sidebar tab chrome,
-  35 px tall — 261230-7c0 UAT round 1 chrome, round 2 moved the mode glyphs
+  strip 18 px / tab 20 px tall (round 7) — 261230-7c0 UAT round 1 chrome, round 2 moved the mode glyphs
   into the parent top-pane Color tab and painted the tab chrome borders
   muted white #b0b0b0 (round 4: orange tab hover removed) except the
   sub-tab variant (round 5: flat text labels, no per-tab border box, the

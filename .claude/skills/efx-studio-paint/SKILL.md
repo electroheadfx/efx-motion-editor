@@ -401,7 +401,8 @@ Consequences, and they are not negotiable:
   `view/RightPanelColorModesTab.tsx` (text-only `Color modes` tablist
   wearing the sidebar tab chrome — `.physics-paint-options-tabs` +
   `.physics-paint-color-mode-tabs`, `.physics-paint-options-tab` +
-  `.physics-paint-color-mode-tab`, 35 px tall; 261230-7c0 UAT round 1: Solid
+  `.physics-paint-color-mode-tab`, strip 18 px / tab 20 px tall (round 7);
+  261230-7c0 UAT round 1: Solid
   color | Auto color | Photo reveal | Photo spray, the top-pane tab strip's
   top-rule is `flex: 1 1 auto` so long labels keep their padding; round 2:
   no sub-tab glyphs — the mode glyph lives in the parent top-pane Color tab
