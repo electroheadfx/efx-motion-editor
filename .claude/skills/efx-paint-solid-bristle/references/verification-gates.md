@@ -66,6 +66,19 @@
   1.478). Live UAT rows PENDING (see the 261224-j3y SUMMARY): 10 + 300 linear
   read; 50 + 0 exactly 50 px all 8; 'Max size' label + aria; pinned/merged/
   hidden yellow thumb; replay / bake identical.
+- Pressure-size preview ring (quick 261230-fum; live UAT rows PENDING): the
+  cursor draws a second concentric ring in 30% gray (#4d4d4d) behind the white
+  ring — the full-pressure reach (Brush size + Max size) — only in the
+  dual-band Brush context (tool 'brush' + SURFACE_BRISTLE_RESPONSE_IDS tip) and
+  only when strictly larger than the white footprint (Max size 0 / unknown
+  height / full pen pressure → no ring). Pins: `pnpm --dir app exec vitest run
+  src/components/physic-paint/engine/aquarelleFootprint.test.ts
+  src/components/physic-paint/engine/aquarelleLayerContract.test.ts`; live rows:
+  double ring on hover with Max size > 0 (inner white = Brush size, outer gray
+  = reach); Max size 0 → white only; pen pressed grows the white ring to the
+  gray ring, coalescing at full pressure; crosshair inside the gray ring when
+  Brush size is tiny; watercolor / Pen / Blender / Lift single ring only; gray
+  legible on the current paper/photo.
 - Corner tip law (UAT approved 2026-12-11): `pnpm --dir packages/efx-watercolor
   exec vitest run src/playground/lookaheadStampBuffer.test.ts
   src/playground/studyTipForeshorten.test.ts`; probe: fan bar 0 beyond-band ink

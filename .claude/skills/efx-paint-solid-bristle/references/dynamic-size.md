@@ -111,3 +111,28 @@ at 12 decimals), `sliderStepperBands.test.ts` + `SliderStepper.test.tsx`
 (512-grid layout/pinned/merged/pointer/grab + pinned render/drag and merged
 render), `PhysicsPaintTopBar.test.ts` ('Max size' assertions + positive source
 pins).
+
+**Quick 261230-fum (artist request 2026-12-30; live UAT rows PENDING): the
+double cursor preview.** In the dual-band Brush context (active tool `brush` +
+a Medium surface response tip — the `PhysicsPaintTopBar` `surfaceBrushContext`
+gate) `AquarelleBrushCursor` (`AquarelleCanvasLayer.tsx`) draws a SECOND
+concentric ring in 30% gray (`#4d4d4d`, module literal
+`CURSOR_PRESSURE_RING_STROKE`, 1 px, no under-stroke) BEHIND the white ring:
+the full-pressure reach — the same footprint input at `pressure: 1,
+sizePressure: 1`, i.e. diameter = Brush size + Max size at the working height.
+Pure helper `aquarellePressureRingFor(input, current)` in
+`aquarelleFootprint.ts`: null outside the dual-band context
+(blender/water/watercolor/lift, watercolor responses, Pen 1B), null when the
+reach cannot grow (Max size 0, docHeight 0 → growth 0), null when the rings
+coincide (pen at full pressure); otherwise the `aquarelleFootprintFor` result
+(same aspect/angle/rounded — one law, no drift). The white ring stays the live
+footprint (Brush size base on hover; grows with real pen pressure while
+pressed); only the white ring feeds the heading gate (`cursorHeadingRadiusDoc`).
+The gray ring is the private `AquarellePressureRing` component in
+`AquarelleCanvasLayer.tsx` (own absolute div, same centre/angle, z 50,
+DOM-before the white ring), rendered in the normal branch and around the
+crosshair fallback (a < 8 px white ring with a ≥ 8 px reach shows the crosshair
+inside the gray ring; the ring itself is skipped under the 8 px long-axis
+floor). Pins: `aquarelleFootprint.test.ts` (describe `quick 261230-fum
+pressure-size preview ring (double cursor)`) and `aquarelleLayerContract.test.ts`
+(CURSOR it).
