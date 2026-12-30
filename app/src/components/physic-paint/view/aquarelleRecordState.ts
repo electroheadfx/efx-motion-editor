@@ -76,7 +76,12 @@ import {
   buildKeyIdentityFrameMap,
   type KeyIdentityFrameRecord,
 } from '../roto/keyIdentityFrameMap';
-import { aquarelleColorMode, aquarelleDabBrushEnabled, aquarellePhotoRevealEnabled } from './aquarelleAutoColor';
+import {
+  aquarelleColorMode,
+  aquarelleDabBrushEnabled,
+  aquarellePhotoRevealEnabled,
+  setAquarelleDabBrushEnabled,
+} from './aquarelleAutoColor';
 import { disarmAquarellePicker } from './aquarelleColorPicker';
 import { exitRailMotionEditing } from './railMotionEditingMode';
 import { reorderForStackPosition, targetIndexForStackPosition } from './stackOrder';
@@ -414,6 +419,11 @@ export const aquarelleTipOffset = signal<number>(1);
  * requirement) on the Medium and Watercolor responses. The dab toggle is not
  * a colour mode. The defaults are the CONTEXT locked ones: Dabs 5, Spread
  * 50 %, Size jitter 40 %, Rotation jitter 100 %, Opacity jitter 100 %.
+ *
+ * quick 261230-mz4: the bag is PER RESPONSE since mz4 — it rides the response
+ * session memory (captured/restored with the response switch, beside the
+ * dab toggle) and the same five defaults land on a first visit and on the
+ * Paint-tab Reset (`AQUARELLE_PHOTO_TIPS_DEFAULTS`).
  */
 export interface AquarellePhotoTipsState {
   count: number;
@@ -423,12 +433,22 @@ export interface AquarellePhotoTipsState {
   opacityJitter: number;
 }
 
-export const aquarellePhotoTips = signal<AquarellePhotoTipsState>({
+/**
+ * quick 261230-mz4 — the CONTEXT-locked five-field defaults: the signal
+ * initializer, the first-visit reset and the Paint-tab Reset all land exactly
+ * these numbers (Dabs 5, Spread 50 %, Size jitter 40 %, Rotation jitter 100 %,
+ * Opacity jitter 100 %).
+ */
+export const AQUARELLE_PHOTO_TIPS_DEFAULTS: Readonly<AquarellePhotoTipsState> = {
   count: 5,
   spread: 0.5,
   sizeJitter: 0.4,
   rotationJitter: 1,
   opacityJitter: 1,
+};
+
+export const aquarellePhotoTips = signal<AquarellePhotoTipsState>({
+  ...AQUARELLE_PHOTO_TIPS_DEFAULTS,
 });
 
 /**
@@ -622,6 +642,11 @@ export function applyAquarelleBrushDefaults(presetId: string | null): void {
     restoreAquarelleResponseMemoryEntry(remembered);
     return;
   }
+  // quick 261230-mz4: a memory miss is a FIRST VISIT — the dab toggle + the
+  // five photoTips values land the defaults here (BEFORE the bag early
+  // return), so a bagless preset and the cleared-memory pickAquarelleMedium
+  // path reset the dab state too. Both setters are compare-then-write.
+  resetAquarelleDabBrushDefaults();
   const preset = BRUSH_PRESETS.find((candidate) => candidate.id === presetId);
   const bag = preset?.defaults;
   if (!bag) return;
@@ -1131,6 +1156,11 @@ export interface AquarelleResponseMemoryEntry {
    *  same per-response memory, so a mode round-trip never loses the step. */
   readonly tipMode: AquarelleTipOffsetMode;
   readonly tipStep: number;
+  /** quick 261230-mz4: per-response dab memory — the independent Dab brush
+   *  toggle + its five photoTips slider values ride the RESPONSE session
+   *  memory (never the tool memory, `AquarelleToolMemoryEntry` unchanged). */
+  readonly dabBrushEnabled: boolean;
+  readonly photoTips: AquarellePhotoTipsState;
 }
 
 /**
@@ -1218,7 +1248,25 @@ function captureAquarelleResponseEntry(): AquarelleResponseMemoryEntry {
     tipOffset: aquarelleTipOffset.value,
     tipMode: aquarelleTipOffsetMode.value,
     tipStep: aquarelleTipOffsetStep.value,
+    // quick 261230-mz4: the stored bag is a fresh copy, never the live signal
+    // object (an in-place edit can never touch the captured entry).
+    dabBrushEnabled: aquarelleDabBrushEnabled.value,
+    photoTips: { ...aquarellePhotoTips.value },
   };
+}
+
+/** quick 261230-mz4: the five-field photoTips bag comparison (all fields). */
+function aquarellePhotoTipsEqual(
+  a: AquarellePhotoTipsState,
+  b: AquarellePhotoTipsState,
+): boolean {
+  return (
+    a.count === b.count
+    && a.spread === b.spread
+    && a.sizeJitter === b.sizeJitter
+    && a.rotationJitter === b.rotationJitter
+    && a.opacityJitter === b.opacityJitter
+  );
 }
 
 function aquarelleResponseEntryEqual(
@@ -1233,6 +1281,8 @@ function aquarelleResponseEntryEqual(
     && existing.tipOffset === next.tipOffset
     && existing.tipMode === next.tipMode
     && existing.tipStep === next.tipStep
+    && existing.dabBrushEnabled === next.dabBrushEnabled
+    && aquarellePhotoTipsEqual(existing.photoTips, next.photoTips)
   );
 }
 
@@ -1249,6 +1299,10 @@ function restoreAquarelleResponseMemoryEntry(entry: AquarelleResponseMemoryEntry
   restoreAquarelleToolOverrides(entry.toolOverrides);
   restoreAquarelleTextureId(entry.textureId);
   restoreTipOffsetState(entry.tipOffset, entry.tipMode, entry.tipStep);
+  // quick 261230-mz4: the per-response dab state returns through the
+  // compare-then-write setters (a fresh object lands, never the entry's bag).
+  setAquarelleDabBrushEnabled(entry.dabBrushEnabled);
+  setAquarellePhotoTips(entry.photoTips);
 }
 
 function clearActiveSavedResponse(): void {
@@ -1263,6 +1317,20 @@ function clearAquarelleBrushResponseMemory(tipId: string | null): void {
   const next = { ...memory };
   delete next[tipId];
   aquarelleBrushResponseMemory.value = next;
+}
+
+/**
+ * quick 261230-mz4 — the ONE dab defaults reset: the dab toggle (session-only,
+ * independent, never a colour mode) turns OFF and the five-field photoTips bag
+ * returns to `AQUARELLE_PHOTO_TIPS_DEFAULTS`. The dab toggle + bag are
+ * per-response session state: a first visit (selectAquarelleTip's
+ * remembered-miss branch, applyAquarelleBrushDefaults' memory-miss path) and
+ * the Paint-tab Reset land these defaults. Both setters are compare-then-write,
+ * so the call is idempotent (no allocation, no subscriber wake at defaults).
+ */
+function resetAquarelleDabBrushDefaults(): void {
+  setAquarelleDabBrushEnabled(false);
+  setAquarellePhotoTips(AQUARELLE_PHOTO_TIPS_DEFAULTS);
 }
 
 function clearAquarelleToolSessionMemory(tool: AquarelleTool): void {
@@ -1369,7 +1437,9 @@ export function landAquarelleSavedResponse(entry: PhysicPaintSavedBrushResponse)
  * The Paint-tab Reset batch (quick 261202-m70). PURE apart from clearing the
  * session memory it resets: no signal write to params/overrides/texture — the
  * panel writes the returned batch through `setAquarelleParam` + the texture
- * setter and commits it once.
+ * setter and commits it once. quick 261230-mz4: the dab toggle + the five
+ * photoTips values are per-response session state and reset here too — after
+ * Reset the response is a first visit (toggle OFF + the five defaults).
  *
  * Batch law: the active medium record keys, then the four fiber defaults, then
  * the active response bag's mapped keys (opacity inverted; `size` included
@@ -1393,6 +1463,10 @@ export function resetAquarellePaintSettings(
   clearAquarelleBrushResponseMemory(aquarelleSelectedTipId.value);
   clearAquarelleToolSessionMemory(aquarelleActiveTool.value);
   clearActiveSavedResponse();
+  // quick 261230-mz4: the dab toggle + the five photoTips values are
+  // per-response session state and reset here too — after Reset the response
+  // is a first visit (toggle OFF + AQUARELLE_PHOTO_TIPS_DEFAULTS).
+  resetAquarelleDabBrushDefaults();
 
   const record =
     mediumById(aquarelleSelectedMediumId.value ?? DEFAULT_MEDIUM_ID)
@@ -1703,7 +1777,10 @@ export function selectAquarelleTip(tipId: string | null): void {
   }
   // First visit: a catalog tip carries its own eight multipliers (63-04 stores
   // the import's response profile in the entry); a preset hit keeps the
-  // neutral bag. Params and texture are left as they are.
+  // neutral bag. Params and texture are left as they are. quick 261230-mz4:
+  // a first visit also lands the dab defaults (toggle OFF + the five photoTips
+  // values) — the dab state rides the per-response memory.
+  resetAquarelleDabBrushDefaults();
   const picked = tip ?? catalogTip ?? null;
   restoreAquarelleToolOverrides(
     picked ? toolOverridesFromTip(picked) : { ...NEUTRAL_TOOL_OVERRIDES },

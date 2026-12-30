@@ -55,6 +55,7 @@ import {
 } from '../../../stores/aquarelleBrushResponses';
 import {
   AQUARELLE_GLOBAL_KEYS,
+  AQUARELLE_PHOTO_TIPS_DEFAULTS,
   DEFAULT_AQUARELLE_PARAMS,
   activeSavedResponseId,
   aquarelleActiveTool,
@@ -83,6 +84,7 @@ import {
   recordAquarelleStroke,
   selectAquarelleTip,
   setAquarelleParam,
+  setAquarellePhotoTips,
   setAquarelleResponseMenuOpen,
   setAquarelleSelectedTextureId,
   setAquarelleToolMenuOpen,
@@ -747,6 +749,43 @@ describe('Save user setting and the memory-aware Reset (quick 261202-m70)', () =
     expect(aquarelleParams.value.granulation, 'the bag, not the dangling snapshot').toBe(30);
     expect(aquarelleParams.value.dry).toBe(30);
     expect(aquarelleSelectedTextureId.value).toBeNull();
+  });
+
+  it('quick 261230-mz4: Reset turns the Dab brush OFF and lands the five photo-tips defaults', () => {
+    // The dab group is visible on Medium + bristle-round (tool 'brush').
+    aquarelleSelectedTipId.value = 'bristle-round';
+    setAquarelleDabBrushEnabled(true);
+    setAquarellePhotoTips({ count: 7, spread: 0.25 });
+    expect(aquarelleDabBrushEnabled.value).toBe(true);
+    expect(aquarellePhotoTips.value.count).toBe(7);
+
+    pressReset();
+
+    expect(aquarelleDabBrushEnabled.value, 'Reset turns the dab toggle OFF').toBe(false);
+    expect(aquarellePhotoTips.value, 'Reset lands the five defaults').toEqual(
+      AQUARELLE_PHOTO_TIPS_DEFAULTS,
+    );
+    const tree = renderPanel();
+    const toggle = findTestId(tree, 'aquarelle-dab-brush-toggle');
+    expect(toggle, 'the dab group renders on bristle-round').toBeTruthy();
+    expect(toggle!.props?.['aria-checked'], 'the re-render shows the toggle OFF').toBe('false');
+    // The raw vnode tree carries the GlobalSlider props (value/disabled).
+    const group = [...walk(AquarelleGlobalsPanel())].find(
+      (node) => node.props?.['data-testid'] === 'aquarelle-param-group-dabBrush',
+    );
+    expect(group, 'the dab group vnode').toBeTruthy();
+    const sliders = [...walk(group)].filter(
+      (node) =>
+        typeof node.props?.['value'] === 'number'
+        && typeof node.props?.['onChange'] === 'function',
+    );
+    expect(sliders, 'the five dab sliders').toHaveLength(5);
+    for (const slider of sliders) {
+      expect(
+        slider.props?.['disabled'],
+        `${String(slider.props?.['label'])} disabled while OFF`,
+      ).toBe(true);
+    }
   });
 });
 

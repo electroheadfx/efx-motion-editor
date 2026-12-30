@@ -11,6 +11,11 @@
 //  memories. Reset returns ONE batch (record + fibers + the active
 //  response bag) and clears the memory; a landed saved response makes
 //  its snapshot the Reset default through activeSavedResponseId.
+//
+//  quick 261230-mz4: the dab toggle + the five photoTips values ride the
+//  response session memory (per response, never the tool memory); a
+//  first visit and the Paint-tab Reset land the defaults (toggle OFF +
+//  AQUARELLE_PHOTO_TIPS_DEFAULTS).
 // ============================================================
 
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -18,6 +23,7 @@ import { BRUSH_PRESETS, brushGroupOf, mediumById } from '@efxlab/efx-watercolor'
 import { NEUTRAL_TOOL_OVERRIDES } from '@efxlab/efx-watercolor/brushes';
 import type { PhysicPaintSavedBrushResponse } from '../../../types/physicPaint';
 import {
+  AQUARELLE_PHOTO_TIPS_DEFAULTS,
   DEFAULT_AQUARELLE_PARAMS,
   activeSavedResponseId,
   aquarelleActiveTool,
@@ -27,6 +33,7 @@ import {
   aquarelleLastBrushFamilyTipId,
   aquarelleLastTipByGroup,
   aquarelleParams,
+  aquarellePhotoTips,
   aquarelleSelectedMediumId,
   aquarelleSelectedTextureId,
   aquarelleSelectedTipId,
@@ -47,11 +54,13 @@ import {
   setAquarelleLiftSize,
   setAquarelleLiftTipId,
   setAquarelleParam,
+  setAquarellePhotoTips,
   setAquarelleSelectedTextureId,
   setAquarelleTipOffset,
   setAquarelleTipOffsetMode,
   setAquarelleTipOffsetStep,
 } from './aquarelleRecordState';
+import { aquarelleDabBrushEnabled, setAquarelleDabBrushEnabled } from './aquarelleAutoColor';
 
 const WATERCOLOR_FIRST = BRUSH_PRESETS.find(
   (preset) => brushGroupOf(preset) === 'watercolor',
@@ -83,6 +92,10 @@ function resetAll(): void {
   activeSavedResponseId.value = null;
   aquarelleLastTipByGroup.value = {};
   aquarelleLastBrushFamilyTipId.value = 'bristle-round';
+  // quick 261230-mz4: the dab toggle + the five photoTips values are
+  // per-response session state — every case starts at the defaults.
+  setAquarelleDabBrushEnabled(false);
+  aquarellePhotoTips.value = { ...AQUARELLE_PHOTO_TIPS_DEFAULTS };
 }
 
 function paramsOf(): Record<string, number> {
@@ -234,6 +247,107 @@ describe('per-response memory (quick 261202-m70)', () => {
   });
 });
 
+// quick 261230-mz4 — the per-response Dab brush memory: the dab toggle + the
+// five photoTips slider values ride the response session memory beside the
+// params/overrides/texture. A first visit (selectAquarelleTip's remembered-miss
+// branch AND applyAquarelleBrushDefaults' memory-miss path) lands the defaults.
+describe('quick 261230-mz4 — per-response Dab brush memory', () => {
+  beforeEach(resetAll);
+
+  const EDITED_BAG = {
+    count: 7,
+    spread: 0.25,
+    sizeJitter: 0.6,
+    rotationJitter: 0.3,
+    opacityJitter: 0.8,
+  };
+
+  it('a response switch round-trips the dab toggle + the five photoTips values with fresh copies', () => {
+    const liveBag = aquarellePhotoTips.value;
+    // Response A (bristle-round): toggle ON + edited bag.
+    setAquarelleDabBrushEnabled(true);
+    setAquarellePhotoTips(EDITED_BAG);
+    expect(aquarelleDabBrushEnabled.value).toBe(true);
+    expect(aquarellePhotoTips.value).toEqual(EDITED_BAG);
+
+    // Response B is a first visit: toggle OFF + the five defaults.
+    selectAquarelleTip('bristle-acrylic');
+    expect(aquarelleDabBrushEnabled.value, 'a first visit lands toggle OFF').toBe(false);
+    expect(aquarellePhotoTips.value, 'a first visit lands the five defaults').toEqual(
+      AQUARELLE_PHOTO_TIPS_DEFAULTS,
+    );
+    expect(
+      aquarelleBrushResponseMemory.value['bristle-round']!.photoTips,
+      'the captured bag is a fresh copy, never the live signal object',
+    ).not.toBe(liveBag);
+    expect(aquarelleBrushResponseMemory.value['bristle-round']!.dabBrushEnabled).toBe(true);
+
+    // Back to A: the toggle + the edited bag return.
+    selectAquarelleTip('bristle-round');
+    expect(aquarelleDabBrushEnabled.value, 'the remembered toggle').toBe(true);
+    expect(aquarellePhotoTips.value, 'the remembered bag').toEqual(EDITED_BAG);
+    expect(
+      aquarellePhotoTips.value,
+      'the restored bag is a fresh copy, never the memory entry object',
+    ).not.toBe(aquarelleBrushResponseMemory.value['bristle-round']!.photoTips);
+  });
+
+  it('a toggle-only round trip keeps the default bag', () => {
+    // Response A: toggle ON, bag left at the defaults.
+    setAquarelleDabBrushEnabled(true);
+    selectAquarelleTip('bristle-acrylic');
+    expect(aquarelleDabBrushEnabled.value, 'B first visit: toggle OFF').toBe(false);
+    expect(aquarellePhotoTips.value).toEqual(AQUARELLE_PHOTO_TIPS_DEFAULTS);
+
+    selectAquarelleTip('bristle-round');
+    expect(aquarelleDabBrushEnabled.value, 'the remembered toggle').toBe(true);
+    expect(aquarellePhotoTips.value, 'the untouched default bag').toEqual(
+      AQUARELLE_PHOTO_TIPS_DEFAULTS,
+    );
+  });
+
+  it('a first visit from a dirty state lands the defaults (toggle OFF + the five defaults)', () => {
+    setAquarelleDabBrushEnabled(true);
+    setAquarellePhotoTips(EDITED_BAG);
+    selectAquarelleTip('bristle-impasto-soft');
+    expect(aquarelleDabBrushEnabled.value).toBe(false);
+    expect(aquarellePhotoTips.value).toEqual(AQUARELLE_PHOTO_TIPS_DEFAULTS);
+    expect(aquarelleBrushResponseMemory.value['bristle-impasto-soft']).toBeUndefined();
+  });
+
+  it('a same-id re-pick captures the dab state, leaves it unchanged, and restores it after a switch', () => {
+    setAquarelleDabBrushEnabled(true);
+    setAquarellePhotoTips(EDITED_BAG);
+
+    // The same-id re-pick captures (before the early return) and changes nothing.
+    selectAquarelleTip('bristle-round');
+    expect(aquarelleDabBrushEnabled.value, 'unchanged ON').toBe(true);
+    expect(aquarellePhotoTips.value, 'unchanged edited bag').toEqual(EDITED_BAG);
+    const entry = aquarelleBrushResponseMemory.value['bristle-round'];
+    expect(entry, 'the re-pick captured the response').toBeDefined();
+    expect(entry!.dabBrushEnabled).toBe(true);
+    expect(entry!.photoTips).toEqual(EDITED_BAG);
+
+    // Switching away and back restores the captured dab state.
+    selectAquarelleTip('bristle-acrylic');
+    expect(aquarelleDabBrushEnabled.value).toBe(false);
+    selectAquarelleTip('bristle-round');
+    expect(aquarelleDabBrushEnabled.value).toBe(true);
+    expect(aquarellePhotoTips.value).toEqual(EDITED_BAG);
+  });
+
+  it('the applyAquarelleBrushDefaults memory miss lands the dab defaults, even for a bagless preset', () => {
+    setAquarelleDabBrushEnabled(true);
+    setAquarellePhotoTips(EDITED_BAG);
+    const bagless = BRUSH_PRESETS.find((preset) => preset.defaults === undefined)!.id;
+    applyAquarelleBrushDefaults(bagless);
+    expect(aquarelleDabBrushEnabled.value, 'the memory miss lands toggle OFF').toBe(false);
+    expect(aquarellePhotoTips.value, 'the memory miss lands the five defaults').toEqual(
+      AQUARELLE_PHOTO_TIPS_DEFAULTS,
+    );
+  });
+});
+
 describe('per-tool memory (quick 261202-m70)', () => {
   beforeEach(resetAll);
 
@@ -381,6 +495,53 @@ describe('pickAquarelleMedium clears the session memory (the D-03 pure-record pa
     selectAquarellePaintTool('brush');
     expect(paramsOf().granulation).toBe(30);
     expect(aquarellePaintSizePxForTest()).toBeCloseTo(60, 6);
+  });
+
+  it('a same-group pick lands the dab defaults (toggle OFF + the five defaults)', () => {
+    selectAquarelleTip('bristle-round');
+    applyAquarelleMedium('acrylic');
+    applyAquarelleBrushDefaults('bristle-round');
+    setAquarelleDabBrushEnabled(true);
+    setAquarellePhotoTips({
+      count: 7,
+      spread: 0.25,
+      sizeJitter: 0.6,
+      rotationJitter: 0.3,
+      opacityJitter: 0.8,
+    });
+
+    // Same group as the selected tip: selectAquarelleTip is skipped, the
+    // memory clears, and the bag landing is a first visit.
+    pickAquarelleMedium('acrylic');
+    expect(aquarelleDabBrushEnabled.value, 'the dab toggle resets to OFF').toBe(false);
+    expect(aquarellePhotoTips.value, 'the five defaults land').toEqual(
+      AQUARELLE_PHOTO_TIPS_DEFAULTS,
+    );
+    expect(
+      aquarelleBrushResponseMemory.value['bristle-round'],
+      'the active response memory is cleared',
+    ).toBeUndefined();
+  });
+
+  it('a different-group pick lands the dab defaults too (fresh landing, first visit)', () => {
+    selectAquarelleTip('bristle-round');
+    applyAquarelleMedium('acrylic');
+    applyAquarelleBrushDefaults('bristle-round');
+    setAquarelleDabBrushEnabled(true);
+    setAquarellePhotoTips({
+      count: 7,
+      spread: 0.25,
+      sizeJitter: 0.6,
+      rotationJitter: 0.3,
+      opacityJitter: 0.8,
+    });
+
+    pickAquarelleMedium('watercolor');
+    expect(aquarelleDabBrushEnabled.value, 'the fresh landing resets the toggle').toBe(false);
+    expect(aquarellePhotoTips.value, 'the five defaults land').toEqual(
+      AQUARELLE_PHOTO_TIPS_DEFAULTS,
+    );
+    expect(aquarelleBrushResponseMemory.value['round']).toBeUndefined();
   });
 });
 
@@ -530,6 +691,35 @@ describe('resetAquarellePaintSettings (quick 261202-m70)', () => {
     expect(result.params.granulation, 'the bag, not the live edit').toBe(30);
     expect(result.params.dry).toBe(30);
     expect(result.textureId).toBeNull();
+  });
+
+  it('restores the dab defaults beside the three clears (quick 261230-mz4)', () => {
+    selectAquarelleTip('bristle-round');
+    applyAquarelleBrushDefaults('bristle-round');
+    setAquarelleDabBrushEnabled(true);
+    setAquarellePhotoTips({
+      count: 7,
+      spread: 0.25,
+      sizeJitter: 0.6,
+      rotationJitter: 0.3,
+      opacityJitter: 0.8,
+    });
+    // Switch away and back so the response memory holds the dab state.
+    selectAquarelleTip('bristle-acrylic');
+    selectAquarelleTip('bristle-round');
+    expect(aquarelleDabBrushEnabled.value, 'the memory restored the toggle').toBe(true);
+    expect(aquarelleBrushResponseMemory.value['bristle-round']).toBeDefined();
+
+    const result = resetAquarellePaintSettings();
+    expect(result.params.granulation, 'the Reset batch is unchanged').toBe(30);
+    expect(aquarelleDabBrushEnabled.value, 'Reset turns the dab toggle OFF').toBe(false);
+    expect(aquarellePhotoTips.value, 'Reset lands the five defaults').toEqual(
+      AQUARELLE_PHOTO_TIPS_DEFAULTS,
+    );
+    expect(
+      aquarelleBrushResponseMemory.value['bristle-round'],
+      'the response is a first visit after Reset',
+    ).toBeUndefined();
   });
 });
 
