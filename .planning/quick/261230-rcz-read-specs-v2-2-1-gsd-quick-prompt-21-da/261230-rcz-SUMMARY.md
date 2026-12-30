@@ -120,13 +120,13 @@ coverage:
     requirement: "rcz-01"
     verification: []
     human_judgment: true
-    rationale: "The disabled look, the hover titles and the remembered toggle/values during live painting need the artist's eyes in the running app; live UAT is the authority — PENDING (automated-ready)"
+    rationale: "The disabled look, the hover titles and the remembered toggle/values during live painting need the artist's eyes in the running app; live UAT is the authority — APPROVED (artist) live UAT 2026-12-30 (7/7 rows)"
   - id: D5
     description: "Artist live UAT rows 4-7 — Auto-color Photo source on a reference-only key (Photo button enabled, samples the reference photo's colours, grid 2/4/16 + continuous Re-sample follow); painted placement unchanged; neither -> Photo greyed + Canvas default; records/baselines byte-identical"
     requirement: "rcz-02"
     verification: []
     human_judgment: true
-    rationale: "Whether the strokes sample the reference photo's colours live, and the greyed Photo button read correctly, needs the artist's live check; live UAT is the authority — PENDING (automated-ready)"
+    rationale: "Whether the strokes sample the reference photo's colours live, and the greyed Photo button read correctly, needs the artist's live check; live UAT is the authority — APPROVED (artist) live UAT 2026-12-30 (7/7 rows)"
 
 # Metrics
 duration: 10min
@@ -285,25 +285,25 @@ Task 3 full gate chain (from the repo root):
 
 None - no external service configuration required.
 
-## Artist live-UAT — PENDING
+## Artist live-UAT — APPROVED (artist live UAT 2026-12-30)
 
-Automated verification is not live UAT. Every acceptance row below is **PENDING** — automated-ready until the artist's live check (screenshots) in the running app. The automated tests pin the lock wiring, the precedence and the availability helper; the live check is the authority.
+Automated verification is not live UAT. Every acceptance row below is **APPROVED** — confirmed by the artist in the live app on 2026-12-30 (artist: "approbated UAT"). The automated tests pin the lock wiring, the precedence and the availability helper; the live check is the authority.
 
 | # | Scenario | Expected | Status |
 |---|---|---|---|
-| 1 | Photo spray mode ON (with a photo on the key), open the Paint tab | the Dab brush group is disabled (toggle + five sliders), the title explains the spray uses the dab; the spray paints photo-coloured tips; switching back to Solid color re-enables the group with its remembered toggle/values | PENDING |
-| 2 | Photo reveal mode ON | the Dab brush group is disabled; leaving reveal re-enables it with its remembered state | PENDING |
-| 3 | Solid color or Auto color | the Dab brush group is interactive as today (dab scatter with the palette / click colour) | PENDING |
-| 4 | Document Photo Reference on the key, NO painted placement; Auto color ON, source Photo | the Photo button is enabled; the stroke samples the reference photo's colours (source Photo); the grid 2/4/16 and continuous Re-sample follow it | PENDING |
-| 5 | A painted photo placement (no reference) | the Photo source works as today | PENDING |
-| 6 | Neither placement nor reference | the Photo button stays greyed, Canvas is the default (unchanged) | PENDING |
-| 7 | Photo spray, photo reveal, dab strokes, records | unchanged — every existing record and baseline byte-identical | PENDING |
+| 1 | Photo spray mode ON (with a photo on the key), open the Paint tab | the Dab brush group is disabled (toggle + five sliders), the title explains the spray uses the dab; the spray paints photo-coloured tips; switching back to Solid color re-enables the group with its remembered toggle/values | APPROVED |
+| 2 | Photo reveal mode ON | the Dab brush group is disabled; leaving reveal re-enables it with its remembered state | APPROVED |
+| 3 | Solid color or Auto color | the Dab brush group is interactive as today (dab scatter with the palette / click colour) | APPROVED |
+| 4 | Document Photo Reference on the key, NO painted placement; Auto color ON, source Photo | the Photo button is enabled; the stroke samples the reference photo's colours (source Photo); the grid 2/4/16 and continuous Re-sample follow it | APPROVED |
+| 5 | A painted photo placement (no reference) | the Photo source works as today | APPROVED |
+| 6 | Neither placement nor reference | the Photo button stays greyed, Canvas is the default (unchanged) | APPROVED |
+| 7 | Photo spray, photo reveal, dab strokes, records | unchanged — every existing record and baseline byte-identical | APPROVED |
 
 ## Next Phase Readiness
 
 - The dab group lock law (`aquarelleColorModeFrom` + `dabModeLocked` titles) and the Auto-color Photo availability mirror (`autoColorPhotoSourceAvailable` + `effectiveAutoColorSource`) are in code, tested and documented in the four skill docs.
 - No new dependency; no persisted key; no payload/codec/Roto/AQTL change; `packages/efx-watercolor` untouched (identity empty).
-- Open: artist live UAT rows 1-7 (PENDING above); the orchestrator commits this SUMMARY with STATE.md/PLAN.md (Step 8 docs commit).
+- Artist live UAT APPROVED 2026-12-30 (7/7 rows). The orchestrator committed this SUMMARY with STATE.md/PLAN.md (Step 8 docs commit).
 
 ## Self-Check: PASSED
 
