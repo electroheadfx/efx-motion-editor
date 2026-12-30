@@ -229,3 +229,29 @@ Verification:
 - `pnpm --filter efx-motion-editor run typecheck` — clean.
 - `vitest run` on physicPaintBridge (226 tests), useRotoScriptLibraryController + physicsPaintRotoScriptLibrary (64 tests) — all passed | 1 skipped (pre-existing).
 - Artist live UAT rows remain PENDING.
+
+## Follow-up fix 5 — Play Script stale revision after committed-recovery settle (same day, live UAT round 5)
+
+The committed-restart recovery settle now succeeds and installs the committed target document in the Studio (live state: revision `physical-3130-6b33f248`, 7 real keys on appFrames 0..6, 0 loop clips, cursor 7, no selection, 3 remaining scripts listed). Playing a Script then fails with the dialog's "Group update was not dispatched." + "Cancel" and the diagnostic `[PhysicsPaintStudio] physical edit: – "Play Script physical validation failed: Play Script physical revision became stale before staging."` — the coordinator's staging gate (`useRotoPhysicalEditCoordinator.ts` L2377-2400) compares `generatedPublicationInput.expectedRevision !== expectedRevision`, and the two sides came from different realms:
+
+- **Live side** — `expectedRevision` is recomputed at staging from the Studio realm's live store (`useRotoPhysicalEditCoordinator.ts` L2128-2135), i.e. the post-settle revision.
+- **Authority side** — `generatedPublicationInput.expectedRevision` is `publication.expectedRevision` (`useRotoPlayScriptController.ts` L157), the main realm's `physicalRevision` answered by `getPhysicPaintRotoAuthority` (`physicPaintBridge.ts` L936-943, returned at L985) from the MAIN realm's mirror store.
+- **Root cause** — the settle (`applyCommittedReferencedActionDeletion`, `physicPaintBridge.ts` L2795) calls `physicPaintStore.replaceRotoPhysicalDocument(...)` in the Studio realm only. That bumps `physicPaintVersion` (via `bumpTrackRevision`) but NOT `efxPaintVersion` (`efxPaintStore.ts` L64), and the child document-sync push (`PhysicsPaintStudio.tsx` L12847-12850) arms on `efxPaintVersion.value` only — so no document sync is ever sent, the main realm's mirror keeps the pre-delete revision, and every generated publication (Play Script and Group Regenerate share the `isGeneratedPublication` gate) fails the stale check. `formatPhysicalCommitFailure('Group update', settlement)` (`useRotoPlayScriptController.ts` L337-355) turns the refused settlement into "Group update was not dispatched.".
+
+Fix (the stale guard stays strict; the authority answer is refreshed instead):
+
+- `RotoScriptLibraryControllerPorts` (`physicsPaintRotoScriptLibrary.ts`) gains optional `publishDocumentSync?: () => void | Promise<void>`.
+- `createNativeReferencedActionDeletionPorts` (`useRotoScriptLibraryController.ts`) calls it after every successful settle: the normal delete settle, `recoverBeforeAvailability` (awaited before the acknowledge so the acknowledged transaction survives a reload and the parent mirror carries the committed revision first), and the `replayHistory` settle.
+- `PhysicsPaintStudio.tsx` wires `publishDocumentSync` in the `useRotoScriptLibraryController` ports to `documentSyncDirty.value = true; await flushDocumentSyncRef.current();` (same shape as the workflow-strip prop); `flushDocumentSyncRef.current` now reads `launchContextRef.current?.layerId` instead of the render-state `launchContext` closure (settle-time callers can run before the re-render; follow-up 3 law).
+- `installPhysicPaintRotoAuthorityListener` (`physicPaintBridge.ts`, Tauri + postMessage paths) awaits `awaitPendingPhysicPaintRuntimeMirror()` before answering, so an authority request racing a just-pushed document sync answers from the post-mirror store (same law as `applyPhysicPaintRotoPhysicalMap`).
+
+Tests:
+- `useRotoPhysicalEditCoordinator.test.ts` — 'refuses the pre-replacement authority revision and stages against the replaced document revision' (harness `replaceDocument`, which models `replaceRotoPhysicalDocument`: stale authority revision → `false` + exact diagnostic + nothing dispatched; fresh revision → staged and pending).
+- `physicPaintBridge.test.ts` — 're-reads the physical revision after a committed deletion settle replaces the document so Play Script stages with the fresh revision (quick 261230-gft follow-up 5)' (real-store settle via `applyCommittedReferencedActionDeletion`; captured pre-settle authority revision ≠ live revision, `efxPaintVersion` unchanged, fresh `getPhysicPaintRotoAuthority` equals the live document revision).
+- `useRotoScriptLibraryController.test.ts` — source pins for the three `publishDocumentSync` call sites (order relative to the ok check, the acknowledge, and `return { ok: true }`).
+- `PhysicsPaintStudio.test.ts` — pins for the ports `publishDocumentSync` wiring and the close-flush `launchContextRef.current?.layerId` read.
+
+Verification:
+- `pnpm --filter efx-motion-editor run typecheck` — clean.
+- `vitest run` on useRotoPhysicalEditCoordinator / useRotoPlayScriptController / PhysicsPaintPlayScriptDialog / physicPaintBridge / physicPaintPlayScriptBridge / useRotoScriptLibraryController / physicsPaintRotoScriptLibrary / PhysicsPaintStudio / physicsPaintRotoPlayScriptController — 9 files, 1376 passed | 1 skipped (pre-existing).
+- Artist live UAT rows remain PENDING (reopen the recovered project in Studio and play a Script: it must stage against the committed revision without "Group update was not dispatched.").
