@@ -113,7 +113,7 @@ coverage:
         ref: "PhysicsPaintAutoColorMenu.test.ts (42) + RightPanelColorModesTab.test.ts (9) + ForegroundBackgroundSwatch.test.ts (14) + PhysicsPaintRightPanel.test.ts (46) + physicsPaintShortcutsHelp.test.ts (14) + PhysicsPaintRightSidebar.test.ts (11)"
         status: pass
     human_judgment: true
-    rationale: "The visible behaviour of the fifth accordion / sidebar sub-tab / FG cue / R cycle and the painted dab look in the live app are the artist's live-UAT territory — acceptance rows 1–11 PENDING."
+    rationale: "The fifth-mode placement was rejected on artist live UAT and revised by 261230-llr (independent Paint-tab toggle, four colour modes restored); the shipped design was APPROVED (artist) live UAT 2026-12-30 via 261230-llr (12/12 rows) + 261230-mz4 (10/10 rows)."
   - id: D6
     description: "Four skill docs updated (photo-tips.md Dab brush section with the option (a) record; efx-paint-solid-bristle, efx-paint-auto-color, efx-studio-paint keywords/mode law)"
     requirement: "jsj-06"
@@ -126,7 +126,7 @@ coverage:
     description: "Live UAT — spec acceptance rows 1–11 (Medium + Watercolor dab in the normal palette colour, photo-less key, the five sliders, exclusivity, five-step R cycle, Cmd+paint = dab not photo print, undo/redo + reopen + Play Script bake replay, Photo spray byte-identical, everything else byte-identical)"
     verification: []
     human_judgment: true
-    rationale: "Requires the artist's live app session (screenshots) — status PENDING (automated-ready until the artist's live check)."
+    rationale: "The jsj fifth-mode design was rejected on artist live UAT and revised by 261230-llr (independent Paint-tab toggle, four colour modes restored) + 261230-mz4 (per-response memory, Reset defaults, scripts keep the dab); the shipped design was APPROVED (artist) live UAT 2026-12-30 (llr 12/12 + mz4 10/10 rows)."
 
 duration: 17min
 completed: 2026-12-30
@@ -375,32 +375,34 @@ COMPARE_EXIT=0
 ## User Setup Required
 None - no external service configuration required.
 
-## Artist live-UAT — PENDING
+## Artist live-UAT — SUPERSEDED by 261230-llr; APPROVED through the chain (artist live UAT 2026-12-30)
 
-Automated verification is not live UAT. Every acceptance row below is **PENDING** — awaiting the artist's live check (automated-ready until then).
+Automated verification is not live UAT. On artist live UAT the fifth-mode placement below was **rejected** — the artist asked for Dab brush as an independent toggle usable with Solid color; 261230-llr revised the UX (independent Paint-tab toggle, four colour modes restored, 4-step R) and 261230-mz4 added per-response memory, Reset defaults and script replay. The shipped design was **APPROVED** by the artist on 2026-12-30 (llr 12/12 rows + mz4 10/10 rows). The jsj rows below are kept verbatim as history — every one is **SUPERSEDED**.
 
 | # | Step | Expected | Status |
 |---|------|----------|--------|
-| 1 | Medium tool + a surface response, open the Dab brush accordion (FG thumb) | the mode activates; the five rows (Dabs / Spread / Size jitter / Rotation jitter / Opacity jitter) show; painting scatters `count` tips per dab in the normal palette colour | PENDING |
-| 2 | Watercolor tool + a watercolor response, Dab brush ON | painting scatters `count` tips per dab in the normal palette colour (the watercolor look, spread across the tip disc) | PENDING |
-| 3 | Dab brush OFF (Solid color) | the shipped single-tip brush — unchanged | PENDING |
-| 4 | Dab brush ON on a key with no photo placement | works — no photo required | PENDING |
-| 5 | Adjust each slider (Dabs, Spread, Size jitter, Rotation jitter, Opacity jitter) | the stroke changes accordingly (Dabs 2..8; the jitters on the Medium arm) | PENDING |
-| 6 | While in Dab brush, select Solid color / Auto color / Photo reveal / Photo spray | dab turns off (exclusive); selecting Dab brush again turns the others off and Auto-color OFF | PENDING |
-| 7 | Bare R | cycles normal → Auto color → Photo reveal → Photo spray → Dab brush → normal | PENDING |
-| 8 | Cmd + paint on a dab-brush stroke (Medium) | a dab stroke, NOT a photo print | PENDING |
-| 9 | Undo / redo, leave-reopen, Play Script bake | the dab stroke replays identically — live = committed | PENDING |
-| 10 | Photo spray (photo placement, spray mode) | today's photo-colour tips, byte-identical | PENDING |
-| 11 | Dab brush OFF afterwards, another stroke / tool | unchanged — every existing record and baseline byte-identical | PENDING |
+| 1 | Medium tool + a surface response, open the Dab brush accordion (FG thumb) | the mode activates; the five rows (Dabs / Spread / Size jitter / Rotation jitter / Opacity jitter) show; painting scatters `count` tips per dab in the normal palette colour | SUPERSEDED (via 261230-llr) |
+| 2 | Watercolor tool + a watercolor response, Dab brush ON | painting scatters `count` tips per dab in the normal palette colour (the watercolor look, spread across the tip disc) | SUPERSEDED (via 261230-llr) |
+| 3 | Dab brush OFF (Solid color) | the shipped single-tip brush — unchanged | SUPERSEDED (via 261230-llr) |
+| 4 | Dab brush ON on a key with no photo placement | works — no photo required | SUPERSEDED (via 261230-llr) |
+| 5 | Adjust each slider (Dabs, Spread, Size jitter, Rotation jitter, Opacity jitter) | the stroke changes accordingly (Dabs 2..8; the jitters on the Medium arm) | SUPERSEDED (via 261230-llr) |
+| 6 | While in Dab brush, select Solid color / Auto color / Photo reveal / Photo spray | dab turns off (exclusive); selecting Dab brush again turns the others off and Auto-color OFF | SUPERSEDED (via 261230-llr) |
+| 7 | Bare R | cycles normal → Auto color → Photo reveal → Photo spray → Dab brush → normal | SUPERSEDED (via 261230-llr) |
+| 8 | Cmd + paint on a dab-brush stroke (Medium) | a dab stroke, NOT a photo print | SUPERSEDED (via 261230-llr) |
+| 9 | Undo / redo, leave-reopen, Play Script bake | the dab stroke replays identically — live = committed | SUPERSEDED (via 261230-llr) |
+| 10 | Photo spray (photo placement, spray mode) | today's photo-colour tips, byte-identical | SUPERSEDED (via 261230-llr) |
+| 11 | Dab brush OFF afterwards, another stroke / tool | unchanged — every existing record and baseline byte-identical | SUPERSEDED (via 261230-llr) |
+
+- Live UAT status: **APPROVED through the chain** — 261230-llr (12/12 rows) + 261230-mz4 (10/10 rows), artist live UAT 2026-12-30.
 
 ## Next Phase Readiness
-- Automated-ready — all six requirements have passing evidence; the photo-tips probe compares clean and every baseline is byte-identical.
-- Blocked on: the artist's live UAT (acceptance rows 1–11, PENDING).
+- Live-approved via the chain — artist UAT APPROVED 2026-12-30 (llr 12/12 + mz4 10/10 rows); all six requirements have passing evidence; the photo-tips probe compares clean and every baseline is byte-identical.
+- The dab-brush chain (261230-jsj → 261230-llr → 261230-mz4) is complete; no follow-up engineering identified.
 - Note: TDD gate compliance violation documented above (missing RED commits).
 
 ---
 *Phase: 261230-jsj-read-specs-v2-2-1-gsd-quick-prompt-20-da*
-*Completed: 2026-12-30 — automated-ready, artist live-UAT PENDING*
+*Completed: 2026-12-30 — design superseded by 261230-llr; live UAT APPROVED (artist) 2026-12-30 through the chain*
 
 ## Self-Check: PASSED
 

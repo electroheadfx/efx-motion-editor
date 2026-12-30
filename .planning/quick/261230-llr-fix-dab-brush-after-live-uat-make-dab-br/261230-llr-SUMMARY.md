@@ -120,7 +120,7 @@ coverage:
         ref: "app/src/components/physic-paint/view/AquarelleGlobalsPanel.test.ts (68 passed, incl. the new dab-group describe)"
         status: pass
     human_judgment: true
-    rationale: "The artist's live UAT rejected the previous fifth-mode placement — the visible Paint-tab group (presence, placement, live painting in the normal palette colour) requires the artist's live check in the running app (acceptance rows 1–5 PENDING); the render tests prove the vnode tree only."
+    rationale: "The artist's live UAT rejected the previous fifth-mode placement — the visible Paint-tab group (presence, placement, live painting in the normal palette colour) requires the artist's live check in the running app — APPROVED (artist) live UAT 2026-12-30 (12/12 rows)."
   - id: D5
     description: "Every fifth-mode UI surface reverted — PhysicsPaintAutoColorMenu 4 accordions (no Paintbrush import, no dab accordion); PhysicsPaintAutoColorPanels drops DabBrushPanel, autoColorDabDisabled, the dab label and activation branch; RightPanelColorModesTab 4 sub-tabs color/auto/reveal/spray; PhysicsPaintRightPanel glyph chain without Paintbrush; ForegroundBackgroundSwatch without dab colorSource/glyph/title; physicsPaintShortcutsHelp R = Cycle colour mode: normal → Auto color → Photo reveal → Photo spray; PhysicsPaintRightSidebar lucide import pin"
     requirement: "llr-04"
@@ -144,7 +144,7 @@ coverage:
     description: "Live UAT — acceptance rows 1–12 (Paint-tab Dab brush group on Medium and Watercolor, Solid color + toggle ON scatters count tips in the normal palette colour, five sliders, four colour modes stay, R 4-step and toggle untouched, Cmd+paint = dab not photo print, undo/redo + leave-reopen + Play Script bake replay, Photo spray byte-identical, toggle OFF untouched, Pen 1B/Blend/Water/Lift out)"
     verification: []
     human_judgment: true
-    rationale: "Requires the artist's live app session (screenshots) — status PENDING (automated-ready until the artist's live check)."
+    rationale: "Requires the artist's live app session (screenshots) — APPROVED (artist) live UAT 2026-12-30 (12/12 rows)."
 
 duration: 18min
 completed: 2026-12-30
@@ -400,34 +400,35 @@ git status --porcelain packages/efx-watercolor/probe                           �
 ## User Setup Required
 None - no external service configuration required.
 
-## Artist live-UAT — PENDING
+## Artist live-UAT — APPROVED (artist live UAT 2026-12-30)
 
-Automated verification is not live UAT. Every acceptance row below is **PENDING** — awaiting the artist's live check (automated-ready until then).
+Automated verification is not live UAT. Every acceptance row below is **APPROVED** — confirmed by the artist in the live app on 2026-12-30 (artist: "approbated UAT", after the 261230-mz4 follow-up — per-response dab memory, Paint-tab Reset defaults, scripts keep the dab on replay).
 
 | # | Step | Expected | Status |
 |---|------|----------|--------|
-| 1 | Medium tool + a surface response: the Paint tab shows the "Dab brush" group (switch + Dabs / Spread / Size jitter / Rotation jitter / Opacity jitter); Solid color chosen, toggle ON | painting scatters `count` tips per dab in the normal palette colour — the artist's exact complaint fixed | PENDING |
-| 2 | Watercolor tool + a watercolor response, toggle ON | painting scatters `count` tips per dab in the normal palette colour (the watercolor look) | PENDING |
-| 3 | Toggle OFF (Solid color) | the shipped single-tip brush — unchanged | PENDING |
-| 4 | Toggle ON on a key with no photo placement | works — no photo required | PENDING |
-| 5 | Adjust each slider (Dabs 2..8; Spread; Size jitter; Rotation jitter; Opacity jitter) | the stroke changes accordingly | PENDING |
-| 6 | The four colour modes stay Solid color / Auto color / Photo reveal / Photo spray; toggling the Dab brush does not change the colour mode and a colour-mode pick does not turn the toggle off; the toggle works with Solid color and Auto color | choose colour with Solid color then toggle Dab brush ON — the spec ask | PENDING |
-| 7 | Bare R | cycles normal → Auto color → Photo reveal → Photo spray → normal (4 steps); the toggle is not touched | PENDING |
-| 8 | Cmd + paint on a dab-brush stroke (Medium) | a dab stroke, NOT a photo print | PENDING |
-| 9 | Undo / redo, leave-reopen, Play Script bake | the dab stroke replays identically — live = committed | PENDING |
-| 10 | Photo spray (photo placement, spray mode) | today's photo-colour tips, byte-identical | PENDING |
-| 11 | Toggle OFF afterwards, another stroke / tool | unchanged — every existing record and baseline byte-identical | PENDING |
-| 12 | Pen 1B / Blend / Water / Lift | no Dab brush group, no dab record — out | PENDING |
+| 1 | Medium tool + a surface response: the Paint tab shows the "Dab brush" group (switch + Dabs / Spread / Size jitter / Rotation jitter / Opacity jitter); Solid color chosen, toggle ON | painting scatters `count` tips per dab in the normal palette colour — the artist's exact complaint fixed | APPROVED |
+| 2 | Watercolor tool + a watercolor response, toggle ON | painting scatters `count` tips per dab in the normal palette colour (the watercolor look) | APPROVED |
+| 3 | Toggle OFF (Solid color) | the shipped single-tip brush — unchanged | APPROVED |
+| 4 | Toggle ON on a key with no photo placement | works — no photo required | APPROVED |
+| 5 | Adjust each slider (Dabs 2..8; Spread; Size jitter; Rotation jitter; Opacity jitter) | the stroke changes accordingly | APPROVED |
+| 6 | The four colour modes stay Solid color / Auto color / Photo reveal / Photo spray; toggling the Dab brush does not change the colour mode and a colour-mode pick does not turn the toggle off; the toggle works with Solid color and Auto color | choose colour with Solid color then toggle Dab brush ON — the spec ask | APPROVED |
+| 7 | Bare R | cycles normal → Auto color → Photo reveal → Photo spray → normal (4 steps); the toggle is not touched | APPROVED |
+| 8 | Cmd + paint on a dab-brush stroke (Medium) | a dab stroke, NOT a photo print | APPROVED |
+| 9 | Undo / redo, leave-reopen, Play Script bake | the dab stroke replays identically — live = committed | APPROVED |
+| 10 | Photo spray (photo placement, spray mode) | today's photo-colour tips, byte-identical | APPROVED |
+| 11 | Toggle OFF afterwards, another stroke / tool | unchanged — every existing record and baseline byte-identical | APPROVED |
+| 12 | Pen 1B / Blend / Water / Lift | no Dab brush group, no dab record — out | APPROVED |
+
+- Live UAT status: **APPROVED** (12/12 rows) — artist live UAT 2026-12-30, after the 261230-mz4 follow-up (per-response memory + Reset defaults + scripts keep the dab).
 
 ## Next Phase Readiness
-- Automated-ready — all six requirements have passing evidence; the photo-tips probe compares clean and every baseline is byte-identical.
-- Blocked on: the artist's live UAT (acceptance rows 1–12, PENDING).
+- Live-approved — artist UAT APPROVED 2026-12-30 (12/12 rows; follow-up 261230-mz4 approved in the same session); all six requirements have passing evidence; the photo-tips probe compares clean and every baseline is byte-identical.
+- No follow-up engineering has been identified; the dab-brush chain (261230-jsj → 261230-llr → 261230-mz4) is complete.
 - Note: TDD gate compliance violation documented above (missing RED commits).
-- Orchestrator to commit the planning artifacts (SUMMARY/STATE/PLAN) — not committed by the executor.
 
 ---
 *Phase: 261230-llr-fix-dab-brush-after-live-uat-make-dab-br*
-*Completed: 2026-12-30 — automated-ready, artist live-UAT PENDING*
+*Completed: 2026-12-30 — live UAT APPROVED (artist) 2026-12-30*
 
 ## Self-Check: PASSED
 

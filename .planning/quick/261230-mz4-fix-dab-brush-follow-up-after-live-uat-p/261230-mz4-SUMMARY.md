@@ -115,7 +115,7 @@ coverage:
     description: "Live UAT — acceptance rows 1–10 (per-response dab memory A→B→A on Medium and Watercolor, brush-tool switch lands the response's own state, first-visit defaults, Paint-tab Reset off + defaults, toggle OFF default unchanged, scripts keep the dab on replay, undo/redo + leave-reopen + Play Script bake live = committed, Photo spray byte-identical, Pen 1B/Blend/Water/Lift out)"
     verification: []
     human_judgment: true
-    rationale: "Requires the artist's live app session (screenshots) — status PENDING (automated-ready until the artist's live check)."
+    rationale: "Requires the artist's live app session (screenshots) — APPROVED (artist) live UAT 2026-12-30 (10/10 rows)."
 
 duration: 20min
 completed: 2026-12-30
@@ -366,32 +366,33 @@ None — plan executed as written. (Note: Task 1 was committed by a prior execut
 ## User Setup Required
 None - no external service configuration required.
 
-## Artist live-UAT — PENDING
+## Artist live-UAT — APPROVED (artist live UAT 2026-12-30)
 
-Automated verification is not live UAT. Every acceptance row below is **PENDING** — awaiting the artist's live check (automated-ready until then).
+Automated verification is not live UAT. Every acceptance row below is **APPROVED** — confirmed by the artist in the live app on 2026-12-30 (artist: "approbated UAT").
 
 | # | Step | Expected | Status |
 |---|------|----------|--------|
-| 1 | Medium tool + a surface response: set Dab brush ON + tweak the sliders on response A, switch to response B | B shows Dab brush OFF with the defaults (Dabs 5 / Spread 50 / Size jitter 40 / Rotation 100 / Opacity 100); back on A the toggle is ON with A's slider values | PENDING |
-| 2 | Watercolor tool + a watercolor response | same per-response memory (toggle + five sliders) | PENDING |
-| 3 | Switch brush tool (Medium ↔ Watercolor ↔ Blend etc.) | the landing response shows its OWN dab state — never a stale global toggle (the artist's exact complaint) | PENDING |
-| 4 | First visit to a response never used this session | Dab brush OFF + the five defaults | PENDING |
-| 5 | Paint-tab Reset | Dab brush turns OFF and the five sliders return to the defaults; the response is a first visit | PENDING |
-| 6 | Toggle OFF, default sliders | the shipped single-tip brush — unchanged | PENDING |
-| 7 | Scripts keep the dab: Save Script / Run Script / Play Script / duplicate / copy-paste | the dab stroke replays with its recorded photoTips + tipColors (same scatter, same colours) | PENDING |
-| 8 | Undo / redo, leave-reopen, Play Script bake | the dab stroke replays identically — live = committed | PENDING |
-| 9 | Photo spray (photo placement, spray mode) | today's photo-colour tips, byte-identical | PENDING |
-| 10 | Pen 1B / Blend / Water / Lift | no Dab brush group, no dab record — out | PENDING |
+| 1 | Medium tool + a surface response: set Dab brush ON + tweak the sliders on response A, switch to response B | B shows Dab brush OFF with the defaults (Dabs 5 / Spread 50 / Size jitter 40 / Rotation 100 / Opacity 100); back on A the toggle is ON with A's slider values | APPROVED |
+| 2 | Watercolor tool + a watercolor response | same per-response memory (toggle + five sliders) | APPROVED |
+| 3 | Switch brush tool (Medium ↔ Watercolor ↔ Blend etc.) | the landing response shows its OWN dab state — never a stale global toggle (the artist's exact complaint) | APPROVED |
+| 4 | First visit to a response never used this session | Dab brush OFF + the five defaults | APPROVED |
+| 5 | Paint-tab Reset | Dab brush turns OFF and the five sliders return to the defaults; the response is a first visit | APPROVED |
+| 6 | Toggle OFF, default sliders | the shipped single-tip brush — unchanged | APPROVED |
+| 7 | Scripts keep the dab: Save Script / Run Script / Play Script / duplicate / copy-paste | the dab stroke replays with its recorded photoTips + tipColors (same scatter, same colours) | APPROVED |
+| 8 | Undo / redo, leave-reopen, Play Script bake | the dab stroke replays identically — live = committed | APPROVED |
+| 9 | Photo spray (photo placement, spray mode) | today's photo-colour tips, byte-identical | APPROVED |
+| 10 | Pen 1B / Blend / Water / Lift | no Dab brush group, no dab record — out | APPROVED |
+
+- Live UAT status: **APPROVED** (10/10 rows) — artist live UAT 2026-12-30.
 
 ## Next Phase Readiness
-- Automated-ready — all five requirements have passing evidence; the photo-tips probe compares clean and every baseline is byte-identical.
-- Blocked on: the artist's live UAT (acceptance rows 1–10, PENDING).
+- Live-approved — artist UAT APPROVED 2026-12-30 (10/10 rows); all five requirements have passing evidence; the photo-tips probe compares clean and every baseline is byte-identical.
+- No follow-up engineering has been identified; the dab-brush chain (261230-jsj → 261230-llr → 261230-mz4) is complete.
 - Note: TDD gate compliance violation documented above (missing RED commits).
-- Orchestrator to commit the planning artifacts (SUMMARY/STATE/PLAN) — not committed by the executor.
 
 ---
 *Phase: 261230-mz4-fix-dab-brush-follow-up-after-live-uat-p*
-*Completed: 2026-12-30 — automated-ready, artist live-UAT PENDING*
+*Completed: 2026-12-30 — live UAT APPROVED (artist) 2026-12-30*
 
 ## Self-Check: PASSED
 
