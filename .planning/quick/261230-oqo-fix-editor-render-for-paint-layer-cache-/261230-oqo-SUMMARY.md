@@ -100,7 +100,7 @@ coverage:
     requirement: "oqo-02"
     verification: []
     human_judgment: true
-    rationale: "Visual wash density and paper-texture judgment on live paint in the Studio and the committed editor cache — the automated tests pin the base resolution, not the artist's perceived density; live UAT is the authority (automated-ready until the artist's live check)"
+    rationale: "Visual wash density and paper-texture judgment on live paint in the Studio and the committed editor cache — the automated tests pin the base resolution, not the artist's perceived density; live UAT is the authority — APPROVED (artist) live UAT 2026-12-30 (8/8 rows)"
 
 # Metrics
 duration: 55min
@@ -235,24 +235,24 @@ Plan `<verification>` greps:
 - RED evidence first rejected by the TAP parser (fixed, see deviation 1); `tsc` TS2550 on `.at(-1)` (fixed, see deviation 2).
 - The Beads hook artifact `.planning/phases/67-decal-relief-paper-grain/67-BEADS-RECALL.md` was modified at session start; committed as `72abe04bd` (`chore(beads): refresh 67 BEADS-RECALL timestamp`) per the CLAUDE.md standing rule — not a task file, not in `files_modified`.
 
-## Artist live-UAT — PENDING
+## Artist live-UAT — APPROVED (artist live UAT 2026-12-30)
 
-Automated-ready until the artist's live check. Each row PENDING:
+Automated verification is not live UAT. Every acceptance row below is **APPROVED** — confirmed by the artist in the live app on 2026-12-30 (artist: "georgous! approbated UAT").
 
 | # | Scenario | Expected | Status |
 |---|---|---|---|
-| 1 | Paint a pale wash (watercolour red + yellow) in the Studio on a fresh key, note the density, close back to the editor | the editor paint layer matches the Studio density; the paper texture still shows through (NOT denser; the original repro: studio Image #1 vs editor Image #2) | PENDING |
-| 2 | Re-open the key in the Studio (KEY = CACHE) | same density as the editor, no darkening | PENDING |
-| 3 | Second stroke over the committed wash, settle | live = committed, no density jump on commit | PENDING |
-| 4 | Fresh key, first stroke, settle | live = committed | PENDING |
-| 5 | Navigate away / back mid-session (dirty frame settles) | no placeholder-blank flash, no density jump; the underlay stays the committed base | PENDING |
-| 6 | Photo-placement frame + Lift / erase | unchanged | PENDING |
-| 7 | Paper tab / Paper emboss change | the live paper and the cached paper stay equal | PENDING |
-| 8 | Re-run the original repro (Studio #1 vs editor #2) | same density, paper texture visible in the editor | PENDING |
+| 1 | Paint a pale wash (watercolour red + yellow) in the Studio on a fresh key, note the density, close back to the editor | the editor paint layer matches the Studio density; the paper texture still shows through (NOT denser; the original repro: studio Image #1 vs editor Image #2) | APPROVED |
+| 2 | Re-open the key in the Studio (KEY = CACHE) | same density as the editor, no darkening | APPROVED |
+| 3 | Second stroke over the committed wash, settle | live = committed, no density jump on commit | APPROVED |
+| 4 | Fresh key, first stroke, settle | live = committed | APPROVED |
+| 5 | Navigate away / back mid-session (dirty frame settles) | no placeholder-blank flash, no density jump; the underlay stays the committed base | APPROVED |
+| 6 | Photo-placement frame + Lift / erase | unchanged | APPROVED |
+| 7 | Paper tab / Paper emboss change | the live paper and the cached paper stay equal | APPROVED |
+| 8 | Re-run the original repro (Studio #1 vs editor #2) | same density, paper texture visible in the editor | APPROVED |
 
 ## Next Phase Readiness
 
-- The ONE-resolved-base law is in code (resolver + loader + Studio import) and documented as law 9 of `efx-paint-parity-cache`; the only open gate is the artist's live UAT (rows 1-8 above).
+- The ONE-resolved-base law is in code (resolver + loader + Studio import) and documented as law 9 of `efx-paint-parity-cache`; artist live UAT APPROVED 2026-12-30 (8/8 rows, 2026-12-30).
 - No new dependency; `packages/efx-watercolor` untouched; no persisted state / codec / schema change.
 
 ## Self-Check: PASSED
