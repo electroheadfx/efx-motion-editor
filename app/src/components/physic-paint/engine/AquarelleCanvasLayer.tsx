@@ -104,9 +104,12 @@ import { createAquarelleEnginePort, type AquarelleEnginePort } from './aquarelle
 import {
   advanceCursorHeading,
   aquarelleFootprintFor,
+  aquarellePressureRingFor,
   cursorPreviewPressure,
   cursorSizePressure,
   footprintCssSize,
+  type AquarelleFootprint,
+  type AquarelleFootprintInput,
 } from './aquarelleFootprint';
 import { aquarelleSheetSignature, hasCacheableScript } from './aquarelleSheetSignature';
 // debug-watercolor-loop-render-split (DEV ONLY): names the trigger that did or
@@ -134,6 +137,8 @@ const FIX_SETTLE_TICKS = Math.round(FIX_SETTLE_MS / HOST_TICK_MS);
 // ============================================================
 
 const CURSOR_CROSSHAIR_SIZE = 23;
+/** quick 261230-fum: the pressure-size preview ring — 30% gray (0.3 × 255 = 77 = 0x4d). */
+const CURSOR_PRESSURE_RING_STROKE = '#4d4d4d';
 /** 261030-cnq: exported for the picker visor, which renders ABOVE the tracks
  *  group (outside its stacking context) at the same shell-relative point. */
 export const cursorX = signal(-1);
@@ -231,7 +236,7 @@ export function AquarelleBrushCursor(): JSX.Element | null {
   // quick 261116-inu / Task 8: and the same ACTIVE canonical — with the split,
   // the eraser ring follows the lift size, never the paint slider.
   const selection = aquarelleBrushForActiveTool();
-  const footprint = aquarelleFootprintFor({
+  const footprintInput: AquarelleFootprintInput = {
     tool,
     tipId: aquarelleActiveTipId(),
     textureId: selection.textureId,
@@ -247,7 +252,11 @@ export function AquarelleBrushCursor(): JSX.Element | null {
     moveAngle: lastPointerMoveAngle,
     tiltX: lastPointerTiltX,
     tiltY: lastPointerTiltY,
-  });
+  };
+  const footprint = aquarelleFootprintFor(footprintInput);
+  // quick 261230-fum: the 30% gray pressure-size ring — null outside the
+  // dual-band Brush context or when it would coincide with the white ring.
+  const pressureRing = aquarellePressureRingFor(footprintInput, footprint);
   // quick 261209-q4m: the heading window's gate reads the radius the ring is
   // DRAWING at (this footprint's own). Plain module variable, compare-then-
   // write — no signal bump, so the ring's render cannot feed itself.
@@ -258,34 +267,37 @@ export function AquarelleBrushCursor(): JSX.Element | null {
   if (!(longAxis >= 8)) {
     // Crosshair fallback — a ring this small would be a dot.
     return (
-      <div
-        class="aquarelle-brush-cursor"
-        aria-hidden="true"
-        style={{
-          position: 'absolute',
-          left: `${x - CURSOR_CROSSHAIR_SIZE / 2}px`,
-          top: `${y - CURSOR_CROSSHAIR_SIZE / 2}px`,
-          width: `${CURSOR_CROSSHAIR_SIZE}px`,
-          height: `${CURSOR_CROSSHAIR_SIZE}px`,
-          pointerEvents: 'none',
-          zIndex: 50,
-        }}
-      >
-        <svg width={CURSOR_CROSSHAIR_SIZE} height={CURSOR_CROSSHAIR_SIZE} viewBox={`0 0 ${CURSOR_CROSSHAIR_SIZE} ${CURSOR_CROSSHAIR_SIZE}`} style={{ overflow: 'visible', display: 'block' }}>
-          <g stroke="#111111" strokeWidth={3} vectorEffect="non-scaling-stroke">
-            <line x1={0} y1={11.5} x2={10} y2={11.5} />
-            <line x1={13} y1={11.5} x2={23} y2={11.5} />
-            <line x1={11.5} y1={0} x2={11.5} y2={10} />
-            <line x1={11.5} y1={13} x2={11.5} y2={23} />
-          </g>
-          <g stroke="#ffffff" strokeWidth={1} vectorEffect="non-scaling-stroke">
-            <line x1={0} y1={11.5} x2={10} y2={11.5} />
-            <line x1={13} y1={11.5} x2={23} y2={11.5} />
-            <line x1={11.5} y1={0} x2={11.5} y2={10} />
-            <line x1={11.5} y1={13} x2={11.5} y2={23} />
-          </g>
-        </svg>
-      </div>
+      <>
+        {pressureRing ? <AquarellePressureRing x={x} y={y} footprint={pressureRing} /> : null}
+        <div
+          class="aquarelle-brush-cursor"
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            left: `${x - CURSOR_CROSSHAIR_SIZE / 2}px`,
+            top: `${y - CURSOR_CROSSHAIR_SIZE / 2}px`,
+            width: `${CURSOR_CROSSHAIR_SIZE}px`,
+            height: `${CURSOR_CROSSHAIR_SIZE}px`,
+            pointerEvents: 'none',
+            zIndex: 50,
+          }}
+        >
+          <svg width={CURSOR_CROSSHAIR_SIZE} height={CURSOR_CROSSHAIR_SIZE} viewBox={`0 0 ${CURSOR_CROSSHAIR_SIZE} ${CURSOR_CROSSHAIR_SIZE}`} style={{ overflow: 'visible', display: 'block' }}>
+            <g stroke="#111111" strokeWidth={3} vectorEffect="non-scaling-stroke">
+              <line x1={0} y1={11.5} x2={10} y2={11.5} />
+              <line x1={13} y1={11.5} x2={23} y2={11.5} />
+              <line x1={11.5} y1={0} x2={11.5} y2={10} />
+              <line x1={11.5} y1={13} x2={11.5} y2={23} />
+            </g>
+            <g stroke="#ffffff" strokeWidth={1} vectorEffect="non-scaling-stroke">
+              <line x1={0} y1={11.5} x2={10} y2={11.5} />
+              <line x1={13} y1={11.5} x2={23} y2={11.5} />
+              <line x1={11.5} y1={0} x2={11.5} y2={10} />
+              <line x1={11.5} y1={13} x2={11.5} y2={23} />
+            </g>
+          </svg>
+        </div>
+      </>
     );
   }
 
@@ -296,8 +308,66 @@ export function AquarelleBrushCursor(): JSX.Element | null {
   // (aspect < ROUNDED_ASPECT) — never re-derive the threshold here.
   const rounded = footprint.rounded;
   return (
+    <>
+      {pressureRing ? <AquarellePressureRing x={x} y={y} footprint={pressureRing} /> : null}
+      <div
+        class="aquarelle-brush-cursor"
+        aria-hidden="true"
+        style={{
+          position: 'absolute',
+          left: `${x - width / 2}px`,
+          top: `${y - height / 2}px`,
+          width: `${width}px`,
+          height: `${height}px`,
+          pointerEvents: 'none',
+          zIndex: 50,
+          // Document space is y up, the screen y down: mirror Engine.updateCursor.
+          transform: `rotate(${-footprint.angle}rad)`,
+        }}
+      >
+        <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} style={{ overflow: 'visible', display: 'block' }}>
+          {rounded ? (
+            <>
+              <rect x={inset} y={inset} width={innerW} height={innerH} rx={height * 0.4} fill="none" stroke="#111111" strokeWidth={3} vectorEffect="non-scaling-stroke" />
+              <rect x={inset} y={inset} width={innerW} height={innerH} rx={height * 0.4} fill="none" stroke="#ffffff" strokeWidth={1} vectorEffect="non-scaling-stroke" />
+            </>
+          ) : (
+            <>
+              <ellipse cx={width / 2} cy={height / 2} rx={innerW / 2} ry={innerH / 2} fill="none" stroke="#111111" strokeWidth={3} vectorEffect="non-scaling-stroke" />
+              <ellipse cx={width / 2} cy={height / 2} rx={innerW / 2} ry={innerH / 2} fill="none" stroke="#ffffff" strokeWidth={1} vectorEffect="non-scaling-stroke" />
+            </>
+          )}
+        </svg>
+      </div>
+    </>
+  );
+}
+
+/**
+ * quick 261230-fum: the pressure-size preview ring — the full-pressure reach
+ * (Brush size + Max size) drawn in 30% gray BEHIND the white brush-size ring.
+ * Same centre/angle/shape law as the white ring (`footprint.rounded` comes
+ * from the shared footprint law); skipped under the 8 px long-axis floor (a
+ * dot would not read) while the crosshair covers the white ring there; a
+ * single 30% gray stroke, no dark under-stroke.
+ */
+function AquarellePressureRing({
+  x,
+  y,
+  footprint,
+}: {
+  x: number;
+  y: number;
+  footprint: AquarelleFootprint;
+}): JSX.Element | null {
+  const { width, height } = footprintCssSize(footprint, cursorLayerHeight);
+  if (!(Math.max(width, height) >= 8)) return null;
+  const inset = 1.5;
+  const innerW = Math.max(0, width - inset * 2);
+  const innerH = Math.max(0, height - inset * 2);
+  return (
     <div
-      class="aquarelle-brush-cursor"
+      class="aquarelle-brush-cursor aquarelle-brush-cursor-pressure"
       aria-hidden="true"
       style={{
         position: 'absolute',
@@ -307,21 +377,14 @@ export function AquarelleBrushCursor(): JSX.Element | null {
         height: `${height}px`,
         pointerEvents: 'none',
         zIndex: 50,
-        // Document space is y up, the screen y down: mirror Engine.updateCursor.
         transform: `rotate(${-footprint.angle}rad)`,
       }}
     >
       <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} style={{ overflow: 'visible', display: 'block' }}>
-        {rounded ? (
-          <>
-            <rect x={inset} y={inset} width={innerW} height={innerH} rx={height * 0.4} fill="none" stroke="#111111" strokeWidth={3} vectorEffect="non-scaling-stroke" />
-            <rect x={inset} y={inset} width={innerW} height={innerH} rx={height * 0.4} fill="none" stroke="#ffffff" strokeWidth={1} vectorEffect="non-scaling-stroke" />
-          </>
+        {footprint.rounded ? (
+          <rect x={inset} y={inset} width={innerW} height={innerH} rx={height * 0.4} fill="none" stroke={CURSOR_PRESSURE_RING_STROKE} strokeWidth={1} vectorEffect="non-scaling-stroke" />
         ) : (
-          <>
-            <ellipse cx={width / 2} cy={height / 2} rx={innerW / 2} ry={innerH / 2} fill="none" stroke="#111111" strokeWidth={3} vectorEffect="non-scaling-stroke" />
-            <ellipse cx={width / 2} cy={height / 2} rx={innerW / 2} ry={innerH / 2} fill="none" stroke="#ffffff" strokeWidth={1} vectorEffect="non-scaling-stroke" />
-          </>
+          <ellipse cx={width / 2} cy={height / 2} rx={innerW / 2} ry={innerH / 2} fill="none" stroke={CURSOR_PRESSURE_RING_STROKE} strokeWidth={1} vectorEffect="non-scaling-stroke" />
         )}
       </svg>
     </div>

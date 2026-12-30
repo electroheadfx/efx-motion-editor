@@ -633,7 +633,17 @@ describe('aquarelle layer is a compositor pigment layer (56-12)', () => {
     // 261028-k03c D6: no longer a size-slider circle — the ring asks the shared
     // footprint law for the exact radius/aspect/angle the engine will paint,
     // tip selection and per-tool overrides included, tilt azimuth live.
-    expect(layer).toContain('const footprint = aquarelleFootprintFor({');
+    // quick 261230-fum — the 30% gray pressure-size ring behind the white
+    // brush-size ring, and the hoisted shared input.
+    expect(layer).toContain('aquarellePressureRingFor,');
+    expect(layer).toContain('const footprintInput: AquarelleFootprintInput = {');
+    expect(layer).toContain('const footprint = aquarelleFootprintFor(footprintInput);');
+    expect(layer).toContain('const pressureRing = aquarellePressureRingFor(footprintInput, footprint);');
+    expect(layer).toContain('function AquarellePressureRing(');
+    expect(layer).toContain("const CURSOR_PRESSURE_RING_STROKE = '#4d4d4d';");
+    expect(layer).toContain('stroke={CURSOR_PRESSURE_RING_STROKE}');
+    expect(layer).toContain('aquarelle-brush-cursor-pressure');
+    expect(layer).toContain('{pressureRing ? <AquarellePressureRing x={x} y={y} footprint={pressureRing} /> : null}');
     // quick 261116-inu / Task 8: the ring follows the ACTIVE tool's canonical —
     // the eraser ring must not be sized by the paint slider.
     expect(layer).toContain('size: aquarelleActiveCanonicalSize(),');
