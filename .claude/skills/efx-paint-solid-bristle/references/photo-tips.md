@@ -8,6 +8,14 @@ Medium is untouched until the artist turns it on (neutral identity, below).
 
 ## The colour modes + the independent Dab brush toggle (quick 261229-m9x / 261230-llr)
 
+The Dab brush state — the toggle plus the five photoTips slider values — is
+session-only and PER RESPONSE: it is the ACTIVE response's bag, remembered in
+the response session memory (`AquarelleResponseMemoryEntry.dabBrushEnabled` +
+`.photoTips`, quick 261230-mz4 — see the Dab brush section) and restored on a
+response or brush-tool switch; NEVER a global or cross-response toggle. A
+first visit and the Paint-tab Reset land `AQUARELLE_PHOTO_TIPS_DEFAULTS`
+(toggle OFF + the five defaults).
+
 `view/aquarelleAutoColor.ts` owns the FOUR exclusive colour modes plus the
 independent, session-only Dab brush toggle (quick 261230-llr — the jsj fifth
 colour mode was rejected by the artist's live UAT; see the Dab brush section):
@@ -281,6 +289,38 @@ palette colour.
   keys). No colour-mode setter clears it, it clears nothing, and the R cycle
   (4 steps: normal → Auto color → Photo reveal → Photo spray → normal) never
   touches it.
+- **Per-response memory** (quick 261230-mz4): the dab toggle + the five
+  photoTips slider values ride the RESPONSE session memory, never a global
+  state — `AquarelleResponseMemoryEntry` (`view/aquarelleRecordState.ts`)
+  gains `dabBrushEnabled` + `photoTips`; `captureAquarelleResponseEntry`
+  captures a fresh `{ ...aquarellePhotoTips.value }` bag copy;
+  `aquarelleResponseEntryEqual` compares the toggle + ALL five fields;
+  `restoreAquarelleResponseMemoryEntry` calls `setAquarelleDabBrushEnabled` +
+  `setAquarellePhotoTips` (compare-then-write setters — an unchanged entry
+  writes nothing). A response switch or a brush-tool switch therefore lands
+  each response's OWN dab state. A FIRST VISIT — `selectAquarelleTip`'s
+  remembered-miss branch AND `applyAquarelleBrushDefaults`'s memory-miss path
+  (incl. `pickAquarelleMedium`) — lands the defaults through the ONE helper
+  `resetAquarelleDabBrushDefaults()`: toggle OFF + `AQUARELLE_PHOTO_TIPS_DEFAULTS`
+  (Dabs 5, Spread 50 %, Size jitter 40 %, Rotation jitter 100 %, Opacity
+  jitter 100 % — the constant also feeds the `aquarellePhotoTips` signal
+  initializer). The Paint-tab Reset (`resetAquarellePaintSettings`) calls the
+  same helper beside the memory clears — the response is a first visit
+  afterwards. NOT on the tool memory (`AquarelleToolMemoryEntry` unchanged —
+  per response only). Photo spray shares the same per-response bag (its gates
+  and laws unchanged).
+- **Scripts keep the dab on replay** (quick 261230-mz4; the llr record option
+  (a) and the spray-only `photoSprayArmed` marker unchanged): every carrier
+  copies the `photoTips` + `tipColors` pair FRESH (`copyPhotoTips` +
+  `[...tipColors]`, absent stays absent, no undefined-valued key) — the
+  explicit-copy carriers (`aquarelleStrokeSelection`, Roto duplicate, Play
+  Script controller), the AQTL v18 codec, and the wholesale `engine` spreads
+  in the clipboard clone (`cloneAquarelleEventForScript` /
+  `replaceClipboardFromPersisted`, `cloneEngineForScript`) and
+  `withAquarelleReplayGrid` (`cloneEngine`, both return sites), which now OWN
+  the bag + array instead of aliasing the source event's (quick 261230-mz4).
+  The pair survives AQTL v18, the snapshot codec, duplicate, the Play Script
+  fallback projection and the clipboard persisted load + Apply.
 - **Gate** (all three seams read the same condition):
   `aquarelleDabBrushEnabled && (colorMode === 'normal' || colorMode === 'auto')
   && not Lift && isDabBrushResponseId(brushId, activeTool)`.
@@ -422,10 +462,10 @@ no default dab image without a bag, the single-tip path unchanged:
 | Brush gating + default dab image | `packages/efx-watercolor/src/playground/brushBridge.ts` (`normalizePhotoTips`, default mask attach in `resolveStrokeBrush`, `isWatercolorResponseId`, `isDabBrushResponseId`), `bristles.ts` (`WATERCOLOR_RESPONSE_IDS`), `brushes.ts` (`Brush.photoTips`) |
 | Projected dab + pigment | `packages/efx-watercolor/src/playground/Engine.ts` (tip loop, presence-gated rotation/opacity jitter draws, `setTipColorSource`, `tipPigmentFor`, `coverRect` spread) |
 | Replay feed | `packages/efx-watercolor/src/adapter/engineAdapter.ts` (`resolveTipColorFeed`, configure install/clear) |
-| App state + UI | `app/src/components/physic-paint/view/aquarelleRecordState.ts` (`aquarellePhotoTips`, `setAquarellePhotoTips`, `aquarellePhotoTipsAvailable`, `registerAquarellePhotoTipSourceSink`, `pushAquarellePhotoTipSource`), `view/AquarelleGlobalsPanel.tsx` (Paint-tab "Dab brush" group — `aquarelle-param-group-dabBrush`, `aquarelle-dab-brush-toggle`, five GlobalSliders bound to `aquarellePhotoTips`), `PhysicsPaintAutoColorPanels.tsx`, `PhysicsPaintAutoColorMenu.tsx`, `RightPanelColorModesTab.tsx` |
+| App state + UI | `app/src/components/physic-paint/view/aquarelleRecordState.ts` (`aquarellePhotoTips`, `setAquarellePhotoTips`, `aquarellePhotoTipsAvailable`, `registerAquarellePhotoTipSourceSink`, `pushAquarellePhotoTipSource`, `AQUARELLE_PHOTO_TIPS_DEFAULTS`, `resetAquarelleDabBrushDefaults`, the per-response dab memory — `AquarelleResponseMemoryEntry.dabBrushEnabled` + `.photoTips`), `view/AquarelleGlobalsPanel.tsx` (Paint-tab "Dab brush" group — `aquarelle-param-group-dabBrush`, `aquarelle-dab-brush-toggle`, five GlobalSliders bound to `aquarellePhotoTips`), `PhysicsPaintAutoColorPanels.tsx`, `PhysicsPaintAutoColorMenu.tsx`, `RightPanelColorModesTab.tsx` |
 | Availability + press seam + recording | `app/src/components/physic-paint/PhysicsPaintStudio.tsx` (`handleAquarellePhotoTipsPress` — dab gate pushes `pushAquarellePhotoTipSource(() => null)`, photo sampler for spray, `photoTipsPhotoAvailable` memo echo), `view/PhysicsPaintStudioView.tsx` (`onPhotoTipsPress`), `engine/AquarelleCanvasLayer.tsx` (v flip, `strokeTipColors`, `applyLiveConfig` five-field bag bound when `sprayEnabledForSelection \|\| dabEnabledForSelection`, `setPhotoSprayArmed(sprayEnabledForSelection)` spray-only, all-or-nothing pair) |
-| Carriers | `app/src/components/physic-paint/view/aquarelleStrokeSelection.ts`, `roto/physicsPaintRotoDuplicateScript.ts`, `roto/physicsPaintRotoPlayScriptController.ts` (`copyPhotoTips`) |
+| Carriers | `app/src/components/physic-paint/view/aquarelleStrokeSelection.ts`, `roto/physicsPaintRotoDuplicateScript.ts`, `roto/physicsPaintRotoPlayScriptController.ts` (`copyPhotoTips`); fresh-copy rule (quick 261230-mz4): `copyPhotoTips` + `[...tipColors]` in `cloneAquarelleEventForScript` / `replaceClipboardFromPersisted` (`roto/physicsPaintRotoScriptClipboard.ts`, `cloneEngineForScript`) and `withAquarelleReplayGrid` (`roto/aquarelleReplayGrid.ts`, `cloneEngine`, both return sites) — the copies own the bag + array |
 | Roto + AQTL | `roto/physicsPaintRotoScriptSchema.ts`, `performance/scriptTimelineCodec.ts` (v18) |
 | Default dab asset | `app/src/assets/brush-tips/oil-large.mask` (262144 bytes), `manifest.json` (`wc/default-oil-large` "Oil Large"), `scripts/gen-bristle-solid-mask.mjs` |
 | Probe | `probe/medium-engine/probe.ts` (`readSprayDefaultMask`, `registerSprayDefaultProbeMask`, jitter row), `run.mjs` (`sprayMaskId`/`sprayMaskB64`), `baselines/photo-tips.json`, `harness.test.ts` (`medium-engine probe — photo-tips scenario`) |
-| Tests | `payload/photoTips.test.ts`, `playground/brushBridge.test.ts`, `playground/enginePhotoTips.test.ts`, `adapter/engineAdapter.test.ts`, `view/aquarelleAutoColor.test.ts`, `view/PhysicsPaintAutoColorMenu.test.ts`, `view/RightPanelColorModesTab.test.ts`, `view/aquarelleRecordState.photoTipsRecord.test.ts`, `view/AquarelleGlobalsPanel.test.ts`, `view/aquarelleParamVisibility.test.ts`, `view/PhysicsPaintRightPanel.test.ts`, `PhysicsPaintStudio.test.ts`, `roto/physicsPaintRotoScriptSchema.test.ts`, `performance/scriptTimelineCodec.photoTips.test.ts` |
+| Tests | `payload/photoTips.test.ts`, `playground/brushBridge.test.ts`, `playground/enginePhotoTips.test.ts`, `adapter/engineAdapter.test.ts`, `view/aquarelleAutoColor.test.ts`, `view/PhysicsPaintAutoColorMenu.test.ts`, `view/RightPanelColorModesTab.test.ts`, `view/aquarelleRecordState.photoTipsRecord.test.ts`, `view/aquarelleRecordState.sessionMemory.test.ts` (the mz4 per-response dab describe), `view/AquarelleGlobalsPanel.test.ts`, `view/aquarelleParamVisibility.test.ts`, `view/PhysicsPaintRightPanel.test.ts`, `PhysicsPaintStudio.test.ts`, `roto/physicsPaintRotoScriptSchema.test.ts`, `performance/scriptTimelineCodec.photoTips.test.ts`; mz4 round trips: `roto/physicsPaintRotoDuplicateScript.test.ts`, `roto/physicsPaintRotoPlayScriptController.test.ts`, `roto/physicsPaintRotoScriptClipboard.test.ts`, `performance/studioScriptSnapshotCodec.test.ts`, `roto/aquarelleReplayGrid.test.ts` (fresh-copy) |
