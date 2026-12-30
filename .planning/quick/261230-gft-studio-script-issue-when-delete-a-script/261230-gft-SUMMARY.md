@@ -1,0 +1,182 @@
+---
+phase: 261230-gft-studio-script-issue-when-delete-a-script
+plan: 01
+subsystem: ui
+tags: [script-library, ipc, transport, base64, canonical-hash, rust, portal, modal, studio]
+
+requires:
+  - phase: 52.1
+    provides: "toTransportPayload/fromTransportPayload JSON byte hop (webpBytes.ts) + Rust canonical_records base64 bytes law"
+  - phase: 52.2
+    provides: "FrameMediaReference media carrier + TS encodeCanonicalRecordPayloadTerm media branch"
+
+provides:
+  - "scriptLibraryPrepareActionTransaction (app/src/lib/ipc.ts) invokes with { authority, request: toTransportPayload(request) } so runtime Uint8Array document bytes cross the Tauri JSON boundary as canonical base64; identity correlation still reads the original request — unblocks both delete choices for a Rail-referencing Script and the undo/redo replay prepare"
+  - "Rust canonical_records media carrier term m + canonical_string(relativePath) + canonical_string(digest) + ';' mirroring TS encodeCanonicalRecordPayloadTerm's media branch (media wins; base64 bytes branch unchanged; golden fixture still green)"
+  - "ScriptConfirmationOverlay (PhysicsPaintScriptsPanel.tsx) portals a fixed inset-0 grid-centred overlay (.physics-paint-script-confirmation-overlay, z-index 72, backdrop rgba(0,0,0,.24)) to document.body; node harness fallback returns the overlay vnode inline"
+  - "listening card CSS: .physics-paint-script-confirmation is a centred card (width min(440px, calc(100% - 48px)), max-height min(520px, calc(100vh - 48px)), overflow-y auto)"
+  - "tests: ipc.scriptLibraryTransaction bytes-carrying prepare case; PhysicsPaintScriptsPanel overlay + portal source pins; Rust canonical_physical_hash_accepts_media_reference_records"
+affects: [app/src/lib/ipc.ts, app/src/components/physic-paint/view/PhysicsPaintScriptsPanel.tsx, app/src/components/physic-paint/physicsPaintStudio.css, app/src-tauri/src/services/script_library.rs]
+
+actuals:
+  tokens: 52000
+  basis: touched
+  tasks: 3
+  commits: 3
+  plan_head_before: 76c70f6c78f0cb591ee2ddf4b4df72656916a71c
+  plan_head_after: 9d3e24b68c90b0c736b57f3f1d6bbdce5d92d12c
+
+tech-stack:
+  added: []
+  patterns:
+    - "IPC JSON byte hop: toTransportPayload(request) at the single prepare invoke site — correlation keeps the ORIGINAL untransformed request"
+    - "Rust canonical_records mirrors the TS record payload carrier term (media m...; wins over bytes d...;), fail-closed on malformed media"
+    - "Root-app modal: private overlay helper component returns createPortal(overlay, document.body) when document exists, else the overlay vnode inline (node vitest harness sees the dialog as children)"
+
+key-files:
+  created: []
+  modified:
+    - app/src/lib/ipc.ts
+    - app/src/lib/ipc.scriptLibraryTransaction.test.ts
+    - app/src/components/physic-paint/view/PhysicsPaintScriptsPanel.tsx
+    - app/src/components/physic-paint/physicsPaintStudio.css
+    - app/src/components/physic-paint/view/PhysicsPaintScriptsPanel.test.ts
+    - app/src-tauri/src/services/script_library.rs
+
+key-decisions:
+  - "toTransportPayload(request) at the one prepare invoke site (covers prepareReferencedActionDeletion and createReferencedActionHistoryReplayOrchestrator); matchesTransactionIdentity still compares the original request's plain-string identity fields (261230-gft-01)."
+  - "Rust media branch: a present `media` member wins over `bytes` (TS parity); missing relativePath/digest fails closed with 'Target physical document payload media is malformed'; base64 bytes branch byte-for-byte unchanged; golden fixture untouched (261230-gft-02)."
+  - "ScriptConfirmationOverlay guards typeof document === 'undefined' so the node harness still walks the dialog inline; the live app portals the overlay to document.body; z-index 72 (above play-script dialog 70, below brush/texture menus 80) (261230-gft-02)."
+  - "No new dependency, no persisted format/schema change, no new test files or describe blocks."
+
+patterns-established:
+  - "Tauri JSON byte boundary: runtime document payloads cross invoke through toTransportPayload; Rust canonical_records reads base64 bytes or a media reference, never index objects"
+
+requirements-completed: []
+
+coverage:
+  - id: D1
+    description: "Prepare request transports runtime Uint8Array document bytes as canonical base64 at the IPC boundary (toTransportPayload) while the original request stays untouched and correlation still uses it"
+    verification:
+      - kind: unit
+        ref: "app/src/lib/ipc.scriptLibraryTransaction.test.ts#transports the physical document bytes as base64 for the prepare command while correlating the original request"
+        status: pass
+      - kind: other
+        ref: "pnpm --filter efx-motion-editor run typecheck"
+        status: pass
+    human_judgment: false
+  - id: D2
+    description: "Rust canonical_records hashes media-reference (reference-only) payloads with the TS-identical m + canonical_string(relativePath) + canonical_string(digest) + ';' term; base64 bytes branch unchanged; golden fixture parity green"
+    verification:
+      - kind: unit
+        ref: "cargo test --manifest-path app/src-tauri/Cargo.toml --lib script_library#canonical_physical_hash_accepts_media_reference_records (34 passed)"
+        status: pass
+    human_judgment: false
+  - id: D3
+    description: "Delete-script confirmation is a root-app modal: ScriptConfirmationOverlay portals a fixed inset-0 grid-centred overlay to document.body; card CSS = width min(440px, calc(100% - 48px)), max-height min(520px, calc(100vh - 48px)), overflow-y auto; dialog markup, Escape/Tab trap, focus open/restore, copy and button routing unchanged"
+    verification:
+      - kind: unit
+        ref: "app/src/components/physic-paint/view/PhysicsPaintScriptsPanel.test.ts (62 passed; overlay + centred-card CSS pins, portal source pins, dialog vnode count 1)"
+        status: pass
+      - kind: other
+        ref: "pnpm --filter efx-motion-editor run typecheck"
+        status: pass
+    human_judgment: true
+    rationale: "Visual centering of the dialog over the Studio window and focus/Escape behavior in the live app are live-UAT territory — artist live UAT rows PENDING."
+  - id: D4
+    description: "Both delete choices for a Rail-referencing Script complete without the red 'Target physical document payload bytes is malformed' banner ('Keep Rails' detaches Rails; 'Delete Script and Rails' removes Script + referencing Rails); Cancel/Escape close and restore focus; unreferenced Script still deletes via the compact card"
+    verification: []
+    human_judgment: true
+    rationale: "Requires the artist's live app session (screenshots) — artist live UAT rows PENDING."
+
+duration: 4min
+completed: 2026-12-30
+status: complete
+---
+
+# Phase 261230-gft Plan 01: Studio Script delete — base64 bytes transport + centered confirmation Summary
+
+**Deleting a Rail-referencing Script now succeeds for both choices — the prepare request crosses Tauri JSON with base64 bytes (and Rust hashes media-reference records) — and the confirmation is a portaled root-app modal centred over the Studio window**
+
+## Performance
+
+- **Duration:** 4 min
+- **Started:** 2026-12-30T10:58:00Z (approx)
+- **Completed:** 2026-12-30T11:02:00Z (approx)
+- **Tasks:** 3
+- **Files modified:** 6
+
+## Accomplishments
+- `scriptLibraryPrepareActionTransaction` (app/src/lib/ipc.ts) now invokes with `{ authority, request: toTransportPayload(request) }` — Uint8Array document `bytes` cross the Tauri JSON boundary as canonical base64 strings instead of `{"0":82,...}` index objects; `matchesTransactionIdentity` keeps reading the original untransformed request. One site covers the referenced-deletion prepare and the undo/redo replay prepare.
+- Rust `canonical_records` (app/src-tauri/src/services/script_library.rs) gained the TS-parity media carrier term `m<enc(relativePath)><enc(digest)>;` (media wins over bytes; missing media fields fail closed with 'Target physical document payload media is malformed'); the base64 bytes branch is byte-for-byte unchanged and the golden fixture parity tests stay green.
+- `ScriptConfirmationOverlay` (private helper in PhysicsPaintScriptsPanel.tsx) wraps the untouched dialog in `.physics-paint-script-confirmation-overlay` and returns `createPortal(overlay, document.body)` in the app (inline vnode when `document` is undefined for the node harness); CSS turns the card into a centred modal (width min(440px, calc(100% - 48px)), max-height min(520px, calc(100vh - 48px)), overflow-y auto) at z-index 72 with the rgba(0, 0, 0, .24) backdrop.
+- Tests: new bytes-carrying prepare case in `ipc.scriptLibraryTransaction.test.ts` (wire base64, original untouched, prepared result resolves); PhysicsPaintScriptsPanel test pins replaced the old `max-height: calc(100% - 52px)` regex with the overlay + centred-card law and assert the portal site; new Rust `canonical_physical_hash_accepts_media_reference_records`.
+
+## Task Commits
+
+Each task was committed atomically:
+
+1. **Task 1: Transport-encode the prepare request (base64 bytes) at the IPC boundary + bytes-carrying IPC test** - `181120879` (fix)
+2. **Task 2: Delete-script confirmation -> root-app window-centered modal (portal + overlay CSS + test law)** - `ba9993159` (fix)
+3. **Task 3: Rust canonical_records media carrier parity (reference-only records hash instead of failing)** - `9d3e24b68` (fix)
+
+## Files Created/Modified
+- `app/src/lib/ipc.ts` - `toTransportPayload` import; prepare invoke wraps the request (comment cites the JSON byte hop); correlation unchanged
+- `app/src/lib/ipc.scriptLibraryTransaction.test.ts` - imports `testWebpBytes`/`bytesToBase64`; new bytes-carrying prepare test
+- `app/src/components/physic-paint/view/PhysicsPaintScriptsPanel.tsx` - `createPortal` import, private `ScriptConfirmationOverlay`, dialog wrapped under the `{confirmation ? (` ternary
+- `app/src/components/physic-paint/physicsPaintStudio.css` - `.physics-paint-script-confirmation-overlay` rule + multi-line centred `.physics-paint-script-confirmation` card rule (line 3466 replaced)
+- `app/src/components/physic-paint/view/PhysicsPaintScriptsPanel.test.ts` - new overlay + card CSS law assertions; portal assertions + renamed scroll-area it
+- `app/src-tauri/src/services/script_library.rs` - `canonical_records` payload term (media branch) + `canonical_physical_hash_accepts_media_reference_records` test
+
+## Decisions Made
+- `toTransportPayload(request)` at the single prepare invoke; identity correlation reads the original request (identity fields are plain strings, unaffected by the transport copy).
+- Rust media branch mirrors the TS encoder: `media` present wins over `bytes`, `relativePath`+`digest` missing => 'payload media is malformed', bytes branch untouched, golden fixture not regenerated.
+- `ScriptConfirmationOverlay` keeps the `typeof document === 'undefined'` inline fallback so the node test harness still finds the dialog vnode; real app portals to `document.body`; z-index 72 matches the clear-confirm overlay family.
+- Dialog markup, Escape-to-cancel (idle only), Tab trap, focus open/restore to the triggering row trash, copy and button routing stay byte-identical.
+
+## Deviations from Plan
+
+None - plan executed exactly as written.
+
+## Issues Encountered
+None.
+
+## User Setup Required
+None - no external service configuration required.
+
+## Verification
+
+- `pnpm --filter efx-motion-editor exec vitest run src/lib/ipc.scriptLibraryTransaction.test.ts src/components/physic-paint/view/PhysicsPaintScriptsPanel.test.ts` — green (15 + 62 tests).
+- Related suites also run green: `useRotoScriptLibraryController.test.ts` (14) and `physicsPaintRotoScriptLibrary.test.ts` (49) — 140 tests total across the 4 files.
+- `pnpm --filter efx-motion-editor run typecheck` — clean.
+- `cargo test --manifest-path app/src-tauri/Cargo.toml --lib script_library` — 34 passed (incl. `rail_motion_canonical_parity` and the new media test).
+- `grep -n "toTransportPayload(request)" app/src/lib/ipc.ts` — line 235 (the single transport wrap).
+- `grep -n "createPortal(overlay, document.body)" app/src/components/physic-paint/view/PhysicsPaintScriptsPanel.tsx` — line 43.
+- `grep -n "physics-paint-script-confirmation-overlay" app/src/components/physic-paint/physicsPaintStudio.css` — line 3469.
+- `grep -n "canonical_string(relative_path)" app/src-tauri/src/services/script_library.rs` — line 1399.
+
+## Artist live-UAT — PENDING
+
+Automated verification is not live UAT. The rows below are **PENDING** — the artist confirms them in the live app (screenshots).
+
+- Deleting a Script referenced by Rails opens the confirmation centered in the Studio window over a dimmed backdrop (not squeezed in the right panel column). — PENDING
+- "Keep Rails" completes: Rails become detached, timeline space kept; no red "Target physical document payload bytes is malformed" banner. — PENDING
+- "Delete Script and Rails" completes: Script and referencing Rails removed; occupied timeline ranges freed; no red banner. — PENDING
+- Cancel / Escape close the dialog and restore focus to the row trash; a Script not referenced by Rails still deletes via the compact Delete Script card. — PENDING
+
+- Live UAT status: **PENDING** (artist live UAT not yet run).
+
+## Next Phase Readiness
+- Code and automated gates are green; the live-UAT rows above remain PENDING for the artist's live confirmation.
+- No follow-up engineering identified; the artist's screenshot issue (dialog position + malformed bytes banner) is addressed on both fronts.
+
+---
+*Phase: 261230-gft-studio-script-issue-when-delete-a-script*
+*Completed: 2026-12-30 — live UAT PENDING*
+
+## Self-Check: PASSED
+
+- Files: all 6 deliverable files exist (ipc.ts, ipc.scriptLibraryTransaction.test.ts, PhysicsPaintScriptsPanel.tsx, physicsPaintStudio.css, PhysicsPaintScriptsPanel.test.ts, script_library.rs) + this SUMMARY.
+- Commits: 181120879, ba9993159, 9d3e24b68 are ancestors of HEAD.
+- Coverage block: validated via `gsd_run query uat.classify-coverage`.
+- Measured: `git rev-list --count 76c70f6c7..HEAD` = 3 commits (plan_head_before 76c70f6c7…, plan_head_after 9d3e24b68…).
