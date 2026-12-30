@@ -162,28 +162,30 @@ export function aquarelleAccordionIdForColorMode(mode: AquarelleColorMode): Auto
 
 /**
  * 261229-m9x — bare R cycles the four paint colour modes:
- * normal -> photo reveal -> Auto-color -> Photo spray -> normal.
- * Entering Auto-color clears reveal/spray and persists the Auto-color pref;
- * leaving Auto-color (to spray) clears it and persists (the spray setter turns
- * auto OFF and persists once); leaving Photo spray clears it (back to normal,
- * no persist); entering photo reveal stays session-only (never persists, the
- * stored Auto-color state untouched).
+ * normal -> Auto-color -> photo reveal -> Photo spray -> normal.
+ * 261230-7c0 UAT round 1 (artist): Auto-color precedes photo reveal — the
+ * cycle follows the panel order Solid color | Auto color | Photo reveal |
+ * Photo spray. Entering Auto-color clears reveal/spray and persists the
+ * Auto-color pref; entering photo reveal stays session-only (never persists,
+ * clears spray only, the stored Auto-color state untouched); entering Photo
+ * spray clears reveal and turns Auto-color OFF (persists once when auto was
+ * ON); leaving Photo spray clears it (back to normal, no persist).
  */
 export function cycleAquarelleColorMode(): void {
   switch (aquarelleColorMode()) {
-    case 'photo':
-      setAquarelleAutoColorEnabled(true);
-      persistAquarelleAutoColor();
-      return;
     case 'auto':
-      // The spray setter clears auto and persists the auto-OFF itself.
+      setAquarellePhotoRevealEnabled(true);
+      return;
+    case 'photo':
+      // The spray setter clears reveal + auto and persists the auto-OFF itself.
       setAquarellePhotoSprayEnabled(true);
       return;
     case 'spray':
       setAquarellePhotoSprayEnabled(false);
       return;
     default:
-      setAquarellePhotoRevealEnabled(true);
+      setAquarelleAutoColorEnabled(true);
+      persistAquarelleAutoColor();
   }
 }
 

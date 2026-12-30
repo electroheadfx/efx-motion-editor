@@ -68,9 +68,9 @@ export interface PhysicsPaintStudioKeyboardActions {
   clearAquarelleFrame?: () => void;
   /** 261029-lsr: Shift+R — reset the sheet and replay the frame's script. */
   rebakeAquarelleScript?: () => void;
-  /** Bare R: cycle the paint colour mode — photo reveal -> Auto-color ->
-   *  normal colour -> photo reveal (2026-12-28 UAT round 4). Shift+R stays
-   *  the rebake hatch. */
+  /** Bare R: cycle the paint colour mode — normal colour -> Auto-color ->
+   *  photo reveal -> Photo spray -> normal colour (261230-7c0 UAT round 1).
+   *  Shift+R stays the rebake hatch. */
   cycleColorMode?: () => void;
   /** Bare D: reset the swatch to a black foreground and white background. */
   resetFgBg?: () => void;
@@ -368,9 +368,9 @@ export function dispatchPhysicsPaintStudioKeyDown(
   // its stroke filter Paint → Eraser → All while Move/Edit is on; F
   // flash-dries, S toggles Script/Pixel recording, C clears the frame, D
   // resets the swatch, I latches/unlatches the color picker, R cycles the
-  // paint colour mode — photo reveal -> Auto-color -> normal colour (Shift+R
-  // above stays the rebake hatch). H is the hold-to-peek hook (quick
-  // 261227-qi8), not a dispatcher key.
+  // paint colour mode — normal colour -> Auto-color -> photo reveal ->
+  // Photo spray (Shift+R above stays the rebake hatch). H is the
+  // hold-to-peek hook (quick 261227-qi8), not a dispatcher key.
   // Modifier chords (Cmd+A select-all, Cmd+Shift+D duplicate track, …) are
   // owned by the branches above, so these fire only on a bare keypress.
   if (!meta && !event.altKey && !event.shiftKey && !event.repeat) {
@@ -431,9 +431,9 @@ export function dispatchPhysicsPaintStudioKeyDown(
         actions.resetFgBg();
         return;
       }
-      // 2026-12-28 UAT round 4: bare R cycles the paint colour mode — photo
-      // reveal -> Auto-color -> normal colour. Shift+R (the chord branch
-      // above) stays the rebake hatch.
+      // 261230-7c0 UAT round 1: bare R cycles the paint colour mode — normal
+      // colour -> Auto-color -> photo reveal -> Photo spray. Shift+R (the
+      // chord branch above) stays the rebake hatch.
       if (key === 'r' && actions.cycleColorMode) {
         event.preventDefault();
         actions.cycleColorMode();

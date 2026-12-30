@@ -1069,7 +1069,10 @@ describe('quick 261228-qv5 + 261229-srh Photo opacity row and Default reset', ()
     expect(caption).toContain('color: #7e8894');
     expect(caption).toContain('font-size: 11px');
     const track = cssBlock('.physics-paint-auto-color-segmented-track {');
-    expect(track).toContain('background: #141a21');
+    // 261230-7c0 UAT round 1 (artist): the track matches the tip-mode-group
+    // band pair — the old #141a21 read too dark under the sidebar surface.
+    expect(track).toContain('background: #343638');
+    expect(track).toContain('border: 1px solid #5a5e63');
     expect(track).toContain('border-radius: 8px');
     const scopedButton = cssBlock('.physics-paint-auto-color-segmented-track .physics-paint-segmented-button {');
     expect(scopedButton).toContain('flex: 1 1 0');

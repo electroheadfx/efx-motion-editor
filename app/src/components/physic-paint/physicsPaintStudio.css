@@ -2149,8 +2149,11 @@ button.destructive {
   padding: 0;
 }
 
+/* 261230-7c0 UAT round 1 (artist): content-sized basis so a long label
+   (Photo reveal) keeps its padding; flex-grow still splits the row full
+   width. */
 .physics-paint-options-tabs-top .physics-paint-options-tab {
-  flex: 1 1 0;
+  flex: 1 1 auto;
 }
 
 .physics-paint-options-tab:hover:not(.active) {
@@ -2326,9 +2329,11 @@ button.destructive {
   width: 100%;
   box-sizing: border-box;
   padding: 4px;
-  border: 1px solid #2a3540;
+  /* 261230-7c0 UAT round 1 (artist): the #141a21 track read too dark under
+     the sidebar surface — the tip-mode-group track pair (#343638 / #5a5e63). */
+  border: 1px solid #5a5e63;
   border-radius: 8px;
-  background: #141a21;
+  background: #343638;
 }
 
 .physics-paint-auto-color-segmented-track .physics-paint-segmented-button {
@@ -2345,7 +2350,7 @@ button.destructive {
 
 .physics-paint-auto-color-segmented-track .physics-paint-segmented-button:hover:not(:disabled) {
   border-color: transparent;
-  background: #232d38;
+  background: #44474a;
   color: #f4f7fa;
 }
 
@@ -2356,31 +2361,29 @@ button.destructive {
   box-shadow: none;
 }
 
-/* 261230-7c0: the right-sidebar Color tab sub-tab variant — an icon-only
-   28 px tab row (Color | Auto color | Photo reveal | Photo spray). The active
-   tab wears the #365ed6 / #6f90ff selection pair (the segmented-button active
-   look). The panel wrapper reuses the outer tab panel's 15 px rhythm so the
-   Color picker keeps its exact spacing (the outer panel's gap spaces the tab
-   row above the panel; no extra margin here). */
-.physics-paint-color-mode-tabs {
-  display: flex;
-  align-items: center;
-  gap: 4px;
+/* 261230-7c0 UAT round 1 (artist): the right-sidebar Color tab sub-tab row
+   wears the sidebar tab chrome (`.physics-paint-options-tabs` /
+   `.physics-paint-options-tab` — the same rounded-top tabs, full-width split
+   and active tab connected to the panel below as the top-pane tabs). Each
+   tab stacks its mode glyph over the mode label so the four modes fit the
+   sidebar width (Solid color | Auto color | Photo reveal | Photo spray).
+   The panel wrapper reuses the outer tab panel's 15 px rhythm so the Color
+   picker keeps its exact spacing. */
+.physics-paint-options-tabs.physics-paint-color-mode-tabs {
+  height: 44px;
+  padding: 0;
 }
 
-.physics-paint-color-mode-tab {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  background: transparent;
-  color: #7e8894;
-  cursor: pointer;
-  transition: color 160ms ease, background 160ms ease, border-color 160ms ease;
+.physics-paint-options-tabs.physics-paint-color-mode-tabs .physics-paint-color-mode-tab {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  height: 44px;
+  padding: 0 3px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
 }
 
 .physics-paint-color-mode-tab .physics-paint-auto-color-color-dot {
@@ -2388,10 +2391,9 @@ button.destructive {
   height: 14px;
 }
 
-.physics-paint-color-mode-tab:hover:not(:disabled) {
-  border-color: transparent;
-  background: rgba(255, 255, 255, 0.06);
-  color: #c6cfd8;
+.physics-paint-color-mode-tab-label {
+  line-height: 1;
+  white-space: nowrap;
 }
 
 .physics-paint-color-mode-tab:focus-visible {
@@ -2402,12 +2404,6 @@ button.destructive {
 .physics-paint-color-mode-tab:disabled {
   opacity: 0.45;
   cursor: default;
-}
-
-.physics-paint-color-mode-tab.active {
-  border-color: #6f90ff;
-  background: #365ed6;
-  color: #ffffff;
 }
 
 .physics-paint-color-mode-panel {

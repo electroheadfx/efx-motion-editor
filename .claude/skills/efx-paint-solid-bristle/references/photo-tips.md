@@ -22,8 +22,9 @@ Medium is untouched until the artist turns it on (neutral identity, below).
   writes stored Auto-color state); entering spray clears reveal and turns
   Auto-color OFF (+ persists once when it was ON); a manual colour pick
   (`deactivateAquarelleAutoColorForManualPick`) leaves reveal and spray too.
-- Bare R (`cycleAquarelleColorMode`): normal -> photo reveal -> Auto-color ->
-  Photo spray -> normal. Entering Auto-color persists; leaving Auto-color to
+- Bare R (`cycleAquarelleColorMode`): normal -> Auto-color -> photo reveal ->
+  Photo spray -> normal (261230-7c0 UAT round 1: Auto-color precedes photo
+  reveal). Entering Auto-color persists; leaving Auto-color to
   spray clears it and persists (the spray setter persists the auto-OFF once);
   entering reveal and leaving spray never persist.
 - **Four-accordion Auto-color menu** (quick 261230-7c0;

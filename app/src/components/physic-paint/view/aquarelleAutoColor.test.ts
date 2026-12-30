@@ -331,27 +331,28 @@ describe('aquarellePhotoRevealEnabled (quick 261227-qi8)', () => {
     }
   });
 
-  it('cycleAquarelleColorMode walks normal -> photo -> auto -> spray -> normal', async () => {
+  it('cycleAquarelleColorMode walks normal -> auto -> photo -> spray -> normal (261230-7c0 UAT round 1)', async () => {
     prefsBridge.save.mockResolvedValue(undefined);
     expect(aquarelleColorMode()).toBe('normal');
-    // normal -> photo: session-only, persists nothing.
+    // normal -> auto: sets + persists Auto-color.
     cycleAquarelleColorMode();
-    expect(aquarellePhotoRevealEnabled.peek()).toBe(true);
-    expect(aquarelleAutoColorEnabled.peek()).toBe(false);
-    expect(aquarellePhotoSprayEnabled.peek()).toBe(false);
-    expect(aquarelleColorMode()).toBe('photo');
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(prefsBridge.save).not.toHaveBeenCalled();
-    // photo -> auto: clears the reveal, sets + persists Auto-color.
-    cycleAquarelleColorMode();
-    expect(aquarellePhotoRevealEnabled.peek()).toBe(false);
     expect(aquarelleAutoColorEnabled.peek()).toBe(true);
+    expect(aquarellePhotoRevealEnabled.peek()).toBe(false);
     expect(aquarellePhotoSprayEnabled.peek()).toBe(false);
     expect(aquarelleColorMode()).toBe('auto');
     await vi.waitFor(() => expect(prefsBridge.save).toHaveBeenCalledTimes(1));
     expect(prefsBridge.save).toHaveBeenLastCalledWith({ enabled: true, gridPx: 4, source: 'canvas', resamplePx: 0, photoRevealOpacity: null });
-    // auto -> spray: the spray setter clears auto + persists the auto OFF.
+    // auto -> photo: session-only reveal — clears spray only, the stored
+    // Auto-color state stays ON underneath (reveal precedence), no persist.
+    cycleAquarelleColorMode();
+    expect(aquarellePhotoRevealEnabled.peek()).toBe(true);
+    expect(aquarelleAutoColorEnabled.peek()).toBe(true);
+    expect(aquarellePhotoSprayEnabled.peek()).toBe(false);
+    expect(aquarelleColorMode()).toBe('photo');
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(prefsBridge.save).toHaveBeenCalledTimes(1);
+    // photo -> spray: the spray setter clears reveal + auto and persists the auto OFF.
     cycleAquarelleColorMode();
     expect(aquarellePhotoSprayEnabled.peek()).toBe(true);
     expect(aquarelleAutoColorEnabled.peek()).toBe(false);
@@ -368,22 +369,24 @@ describe('aquarellePhotoRevealEnabled (quick 261227-qi8)', () => {
     await Promise.resolve();
     await Promise.resolve();
     expect(prefsBridge.save).toHaveBeenCalledTimes(2);
-    // normal -> photo again: the cycle closes.
+    // normal -> auto again: the cycle closes.
     cycleAquarelleColorMode();
-    expect(aquarellePhotoRevealEnabled.peek()).toBe(true);
-    expect(aquarelleColorMode()).toBe('photo');
-  });
-
-  it('cycle from photo reveal with stored Auto-color ON lands on auto (reveal clears, Auto-color stays)', async () => {
-    prefsBridge.save.mockResolvedValue(undefined);
-    setAquarelleAutoColorEnabled(true);
-    setAquarellePhotoRevealEnabled(true);
-    expect(aquarelleColorMode()).toBe('photo');
-    cycleAquarelleColorMode();
-    expect(aquarellePhotoRevealEnabled.peek()).toBe(false);
     expect(aquarelleAutoColorEnabled.peek()).toBe(true);
     expect(aquarelleColorMode()).toBe('auto');
-    await vi.waitFor(() => expect(prefsBridge.save).toHaveBeenCalledTimes(1));
+  });
+
+  it('cycle from auto lands on photo reveal and keeps the stored Auto-color ON (reveal clears spray only)', async () => {
+    prefsBridge.save.mockResolvedValue(undefined);
+    setAquarelleAutoColorEnabled(true);
+    expect(aquarelleColorMode()).toBe('auto');
+    cycleAquarelleColorMode();
+    expect(aquarellePhotoRevealEnabled.peek()).toBe(true);
+    expect(aquarelleAutoColorEnabled.peek()).toBe(true);
+    expect(aquarellePhotoSprayEnabled.peek()).toBe(false);
+    expect(aquarelleColorMode()).toBe('photo');
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(prefsBridge.save).not.toHaveBeenCalled();
   });
 
   it('setAquarelleAutoColorEnabled(true) clears an ON reveal and turns Auto-color ON', () => {

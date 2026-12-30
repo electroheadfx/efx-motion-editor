@@ -168,7 +168,7 @@ live pigment, colour merge; the hold-step `pigStep` flag is retired).
 Photo spray (`aquarellePhotoSprayEnabled`, session-only and never persisted;
 the `aquarelleColorMode()` mode `'spray'` with precedence reveal > spray > auto;
 the third Auto-color dropdown accordion "Photo spray" beside Auto color | Photo
-reveal — bare R cycles normal -> photo reveal -> Auto color -> Photo spray ->
+reveal — bare R cycles normal -> Auto color -> photo reveal -> Photo spray ->
 normal) records the per-stroke `photoTips` bag (five fields: Dabs/count 2..8,
 Spread, Size jitter, Rotation jitter, Opacity jitter) + paired `tipColors`
 series — `Skill("efx-paint-solid-bristle")` `references/photo-tips.md`. It does
@@ -281,23 +281,30 @@ therefore changes both Auto-color and Photo spray.
   `view/RightPanelColorModesTab.tsx` (hook-free) replaces the bare
   `RightPanelColorTab` mount in the right-sidebar Color tab (and the detached
   Color-tab sheet): one `role="tablist"` "Color modes"
-  (`.physics-paint-color-mode-tabs`) with four icon-only `role="tab"` buttons
-  in order Color | Auto color | Photo reveal | Photo spray (`data-color-mode`,
-  `aria-selected`, `aria-label`/`title` = `AUTO_COLOR_SUB_TAB_LABELS`, class
-  `physics-paint-color-mode-tab` + `active`); glyphs: Color a 14 px foreground
-  dot (`physics-paint-auto-color-color-dot`), Auto color `Image` #f59e0b,
-  Photo reveal `ImagePlus` #38bdf8, Photo spray `SprayCan` #a78bfa. No
+  (`.physics-paint-options-tabs.physics-paint-color-mode-tabs`) with four
+  labelled `role="tab"` buttons in order Solid color | Auto color | Photo
+  reveal | Photo spray (`data-color-mode`, `aria-selected`, `aria-label`/
+  `title` = `AUTO_COLOR_SUB_TAB_LABELS`, class `physics-paint-options-tab
+  physics-paint-color-mode-tab` + `active`). 261230-7c0 UAT round 1 (artist):
+  the row wears the sidebar tab chrome (full-width rounded-top tabs, active
+  tab connected to the panel below) and each tab stacks its mode glyph over
+  its `.physics-paint-color-mode-tab-label`; glyphs: Solid color a 14 px
+  foreground dot (`physics-paint-auto-color-color-dot`), Auto color `Image`
+  #f59e0b, Photo reveal `ImagePlus` #38bdf8, Photo spray `SprayCan` #a78bfa.
+  No
   collapse: the active sub-tab follows
   `aquarelleAccordionIdForColorMode(aquarelleColorMode())` and clicking an
   inactive sub-tab calls `activateAutoColorMode(id)` (the accordion-summary
   activation law — clicking the active sub-tab is a no-op, no persist); the
   spray sub-tab wears `autoColorSprayDisabled(disabled)`. One
   `role="tabpanel"` (`.physics-paint-color-mode-panel`, aria-label = active
-  label) renders ONLY the active panel: Color → `RightPanelColorTab` (opacity
+  label) renders ONLY the active panel: Solid color → `RightPanelColorTab`
+  (opacity
   = aquarelle load), Auto color → `AutoColorPanel(photoSourceAvailable)`,
   Photo reveal / Photo spray → their panels (`photoRevealFollowOpacity`). The
-  top-pane sidebar tab label follows the active sub-tab (Color | Auto color |
-  Photo reveal | Photo spray — `PhysicsPaintRightPanel` render-body reads of
+  top-pane sidebar tab label follows the active sub-tab (Solid color | Auto
+  color | Photo reveal | Photo spray — `PhysicsPaintRightPanel` render-body
+  reads of
   the three mode signals, 38-11 bypass). The shared panels live in
   `view/PhysicsPaintAutoColorPanels.tsx` (`AutoColorPanel`,
   `PhotoRevealPanel`, `PhotoSprayPanel`, `activateAutoColorMode`,
@@ -363,7 +370,7 @@ therefore changes both Auto-color and Photo spray.
 | Grid sampler + stack sampling | `view/aquarelleColorPicker.ts` (`sampleAquarelleStackColorGrid`, `sampleAquarelleStackColor`, `placementSampler`), `PhysicsPaintStudio.tsx` (`handleAquarelleAutoColorSample`, `handleAquarelleColorPick`) |
 | Photo sampler | `view/aquarellePhotoPick.ts` (`createPhotoPickSampler`, `createPlacementPickSampler`, `placementFromPhotoEvent`, `photoPixelAt`, `readImagePixelHex`, `rgbaToHex`, `PICK_MIN_ALPHA`) + `roto/physicsPaintReferenceColorGrade.ts` (`applyReferenceColorGrade`) |
 | Designation | `view/aquarellePhotoDesignation.ts` (`getColourReferencePhotoEvent`) |
-| Palette UI | `RightPanelColorModesTab.tsx` (sidebar Color sub-tabs: Color / Auto color / Photo reveal / Photo spray + the active panel), `RightPanelColorTab` (HSV picker panel), `PhysicsPaintAutoColorPanels.tsx` (shared `AutoColorPanel` — Sample size / Sample source / Re-sample row, `PhotoRevealPanel`, `PhotoSprayPanel`, `activateAutoColorMode`, `autoColorSprayDisabled`, `AUTO_COLOR_SUB_TAB_LABELS`), `PhysicsPaintAutoColorMenu.tsx` (FG-thumb four-accordion menu) |
+| Palette UI | `RightPanelColorModesTab.tsx` (sidebar Color sub-tabs: Solid color / Auto color / Photo reveal / Photo spray + the active panel), `RightPanelColorTab` (HSV picker panel), `PhysicsPaintAutoColorPanels.tsx` (shared `AutoColorPanel` — Sample size / Sample source / Re-sample row, `PhotoRevealPanel`, `PhotoSprayPanel`, `activateAutoColorMode`, `autoColorSprayDisabled`, `AUTO_COLOR_SUB_TAB_LABELS`), `PhysicsPaintAutoColorMenu.tsx` (FG-thumb four-accordion menu) |
 | Continuous re-sample | `view/aquarelleAutoColor.ts` (`aquarelleAutoColorResamplePx`, `autoColorResampleDue`, `lerpAutoColorHex`), `PhysicsPaintStudio.tsx` (`handleAquarelleAutoColorMoveSample`, `handleAquarelleAutoColorStrokeEnd`), `view/PhysicsPaintStudioView.tsx` (`onPointerMoveCapture`), `view/aquarelleRecordState.ts` (`registerAquarelleColorStopSink`, `pushAquarelleColorStop`, `setAquarelleLiveSampleColor`, `getAquarelleLiveSampleColor`), `engine/AquarelleCanvasLayer.tsx` (`onSamplePigment`, `pendingSampleCount`, `colorStops` recording) |
 | Per-sample live pigment | `packages/efx-watercolor/src/playground/Engine.ts` (`EngineCallbacks.onSamplePigment`, `pushSample` `pig`, `advanceSample` ramp) |
 | `colorStops` payload + replay | `packages/efx-watercolor/src/payload/codec.ts`, `toStudioStroke.ts`, `adapter/engineAdapter.ts` (`resolveStrokeColorFeed`), Roto `physicsPaintRotoScriptSchema.ts`, AQTL v15 `performance/scriptTimelineCodec.ts` |

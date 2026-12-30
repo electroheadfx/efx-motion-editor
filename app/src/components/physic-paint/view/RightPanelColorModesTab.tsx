@@ -1,15 +1,18 @@
 // ============================================================
 //  261230-7c0 — the right-sidebar Color tab sub-tab variant.
 //
-//  The sidebar Color tab hosts the four colour modes as an icon-only
-//  `role="tablist"` ("Color modes"): Color | Auto color | Photo reveal |
-//  Photo spray. It is the no-collapse sibling of the Auto-color menu
-//  accordions: the active sub-tab follows aquarelleColorMode() through
+//  The sidebar Color tab hosts the four colour modes as a `role="tablist"`
+//  ("Color modes"): Solid color | Auto color | Photo reveal | Photo spray.
+//  261230-7c0 UAT round 1 (artist): the row wears the sidebar tab chrome
+//  (`.physics-paint-options-tabs` / `-tab` — full-width rounded-top tabs,
+//  active tab connected to the panel below) and each tab stacks its mode
+//  glyph over the mode label. It is the no-collapse sibling of the Auto-color
+//  menu accordions: the active sub-tab follows aquarelleColorMode() through
 //  aquarelleAccordionIdForColorMode (reveal > spray > auto > normal), and a
 //  click on an inactive sub-tab calls activateAutoColorMode(id) — the same
 //  activation law the accordion summary runs. Clicking the already-active
-//  sub-tab is a no-op (no mode change, no persist). The Color sub-tab renders
-//  the shared RightPanelColorTab; the other three reuse the shared
+//  sub-tab is a no-op (no mode change, no persist). The Solid color sub-tab
+//  renders the shared RightPanelColorTab; the other three reuse the shared
 //  PhysicsPaintAutoColorPanels components (the same panels the menu renders).
 //  The Photo spray sub-tab wears the spray gate (`autoColorSprayDisabled`),
 //  exactly like the accordion summary.
@@ -73,7 +76,11 @@ export function RightPanelColorModesTab({
 
   return (
     <>
-      <div class="physics-paint-color-mode-tabs" role="tablist" aria-label="Color modes">
+      <div
+        class="physics-paint-options-tabs physics-paint-color-mode-tabs"
+        role="tablist"
+        aria-label="Color modes"
+      >
         {COLOR_MODE_TAB_IDS.map((id) => {
           const label = AUTO_COLOR_SUB_TAB_LABELS[id];
           const isActive = active === id;
@@ -85,7 +92,7 @@ export function RightPanelColorModesTab({
               aria-selected={isActive}
               aria-label={label}
               title={label}
-              class={`physics-paint-color-mode-tab${isActive ? ' active' : ''}`}
+              class={`physics-paint-options-tab physics-paint-color-mode-tab${isActive ? ' active' : ''}`}
               data-color-mode={id}
               disabled={id === 'spray' ? autoColorSprayDisabled(disabled) : disabled}
               onClick={() => {
@@ -106,6 +113,7 @@ export function RightPanelColorModesTab({
               ) : (
                 <SprayCan size={14} color="#a78bfa" aria-hidden="true" />
               )}
+              <span class="physics-paint-color-mode-tab-label">{label}</span>
             </button>
           );
         })}

@@ -118,7 +118,8 @@ preview). Decal relief depth / normal / AO / the shade fold:
 - **Photo reveal mode** — the photo-print stroke (quick 261228-fmr): the
   `aquarellePhotoRevealEnabled` session signal (default OFF, never persisted),
   reached by the bare R colour-mode cycle (`cycleColorMode` Studio action →
-  `cycleAquarelleColorMode`: photo reveal → Auto-color → normal colour;
+  `cycleAquarelleColorMode`: normal colour → Auto-color → photo reveal →
+  Photo spray — 261230-7c0 UAT round 1;
   `aquarelleColorMode()` reads the active mode). While ON (active tool not lift)
   `aquarelleStrokeTool()` returns `'photoPrint'` and `aquarelleStrokeParams()`
   returns the live `aquarelleParams.value` bag unchanged
@@ -280,8 +281,9 @@ preview). Decal relief depth / normal / AO / the shade fold:
   `activateAutoColorMode`, `autoColorSprayDisabled`,
   `AUTO_COLOR_SUB_TAB_LABELS`); the sidebar Color-tab sub-tab variant
   `view/RightPanelColorModesTab.tsx` renders the same panels (role=tablist
-  "Color modes", four icon-only role=tab buttons Color | Auto color | Photo
-  reveal | Photo spray, no collapse, active follows
+  "Color modes", four labelled role=tab buttons Solid color | Auto color |
+  Photo reveal | Photo spray wearing the sidebar tab chrome with the glyph
+  stacked over the label — 261230-7c0 UAT round 1, no collapse, active follows
   `aquarelleAccordionIdForColorMode(aquarelleColorMode())`, click activates
   like the accordion summary, active panel only, spray tab gated) and the
   top-pane sidebar tab label follows the active sub-tab.

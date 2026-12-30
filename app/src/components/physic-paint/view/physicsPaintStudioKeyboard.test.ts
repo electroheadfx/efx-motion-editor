@@ -84,7 +84,7 @@ function actions() {
     toggleAquarellePicker: vi.fn(),
     // 61-08 (D-05): the vector pen latch.
     toggleVectorPen: vi.fn(),
-    // 2026-12-28 UAT round 4: bare R cycles photo reveal -> Auto-color -> normal.
+    // 261230-7c0 UAT round 1: bare R cycles normal -> Auto-color -> photo reveal -> Photo spray.
     cycleColorMode: vi.fn(),
   };
 }

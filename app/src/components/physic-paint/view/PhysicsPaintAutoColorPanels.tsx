@@ -45,7 +45,9 @@ import {
 } from './aquarelleRecordState';
 
 export const AUTO_COLOR_SUB_TAB_LABELS: Record<AutoColorAccordionId, string> = Object.freeze({
-  color: 'Color',
+  // 261230-7c0 UAT round 1 (artist): "Color" reads "Solid color" (the manual
+  // foreground colour) — shared by the sidebar sub-tabs and the top-pane label.
+  color: 'Solid color',
   auto: 'Auto color',
   reveal: 'Photo reveal',
   spray: 'Photo spray',

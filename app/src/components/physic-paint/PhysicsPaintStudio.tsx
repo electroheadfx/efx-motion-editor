@@ -2882,8 +2882,8 @@ export function PhysicsPaintStudio() {
     // quick 261121-mtu: the ONE tool-pick seam (same as the rail and the row).
     selectAquarellePaintTool(tool);
   }, []);
-  // 2026-12-28 UAT round 4: bare R cycles the paint colour mode — photo
-  // reveal -> Auto-color -> normal colour (cycleAquarelleColorMode).
+  // 261230-7c0 UAT round 1: bare R cycles the paint colour mode — normal
+  // colour -> Auto-color -> photo reveal -> Photo spray (cycleAquarelleColorMode).
   const handleCycleColorMode = useCallback(() => {
     cycleAquarelleColorMode();
   }, []);

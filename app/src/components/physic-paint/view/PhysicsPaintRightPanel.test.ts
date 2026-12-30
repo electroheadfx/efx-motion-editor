@@ -963,7 +963,7 @@ describe('Physics Paint Memory gauge (quick-261023-ors)', () => {
     // 2026-12-07: Light is its own tab after Paper (renamed Render in round 3);
     // Paper sheds the light rows and its label; the Memory tab moved to the
     // floating sheet.
-    expect(topPaneTabLabels(tree)).toEqual(['Color', 'Brush', 'Paper', 'Render']);
+    expect(topPaneTabLabels(tree)).toEqual(['Solid color', 'Brush', 'Paper', 'Render']);
   });
 
   it('renders contextual scripts, the selected frame, then frame caches', () => {
@@ -1252,7 +1252,7 @@ describe('261230-7c0 — the Color top-pane label follows the colour mode', () =
     setAquarellePhotoSprayEnabled(false);
 
     let tree = renderPanel(baseProps());
-    expect(topPaneTabLabels(tree)).toEqual(['Color', 'Brush', 'Paper', 'Render']);
+    expect(topPaneTabLabels(tree)).toEqual(['Solid color', 'Brush', 'Paper', 'Render']);
 
     setAquarelleAutoColorEnabled(true);
     tree = renderPanel(baseProps());

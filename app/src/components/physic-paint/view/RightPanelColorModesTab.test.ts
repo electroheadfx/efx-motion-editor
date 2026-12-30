@@ -3,10 +3,12 @@
 //  261230-7c0 — the right-sidebar Color tab sub-tab variant.
 //
 //  `RightPanelColorModesTab` replaces the bare `RightPanelColorTab` mount in
-//  the sidebar Color tab: an icon-only `role="tablist"` row (Color | Auto
-//  color | Photo reveal | Photo spray) whose active tab follows the colour
+//  the sidebar Color tab: a `role="tablist"` row (Solid color | Auto color |
+//  Photo reveal | Photo spray) wearing the sidebar tab chrome
+//  (`.physics-paint-options-tabs` / `-tab`), each tab stacking its mode glyph
+//  over its label (261230-7c0 UAT round 1). The active tab follows the colour
 //  mode and activates it on click exactly like the Auto-color menu accordion
-//  summary. The active panel renders ONLY the active content: Color ->
+//  summary. The active panel renders ONLY the active content: Solid color ->
 //  `RightPanelColorTab`, the other three reuse the shared
 //  `PhysicsPaintAutoColorPanels` components.
 //
@@ -87,7 +89,7 @@ function collect(node: unknown, out: TestVNode[] = []): TestVNode[] {
 }
 
 const TAB_IDS = ['color', 'auto', 'reveal', 'spray'] as const;
-const TAB_LABELS = ['Color', 'Auto color', 'Photo reveal', 'Photo spray'];
+const TAB_LABELS = ['Solid color', 'Auto color', 'Photo reveal', 'Photo spray'];
 
 type ModesTabProps = Parameters<typeof RightPanelColorModesTab>[0];
 
@@ -135,13 +137,22 @@ function panelContentOf(nodes: TestVNode[]): TestVNode[] {
   return nodes.filter((node) => PANEL_TYPES.includes(node.type));
 }
 
-function glyphOf(tab: TestVNode): TestVNode {
+function tabChildrenOf(tab: TestVNode): TestVNode[] {
   const children = tab.props?.children;
   const list = Array.isArray(children) ? children : [children];
-  expect(list, 'the tab renders exactly one glyph').toHaveLength(1);
-  const glyph = list[0] as TestVNode;
-  expect(typeof glyph === 'object' && glyph !== null, 'the glyph is a vnode').toBe(true);
-  return glyph;
+  return list.filter((child): child is TestVNode => typeof child === 'object' && child !== null);
+}
+
+function glyphOf(tab: TestVNode): TestVNode {
+  const list = tabChildrenOf(tab);
+  expect(list, 'the tab renders a glyph + a label').toHaveLength(2);
+  return list[0]!;
+}
+
+function labelOf(tab: TestVNode): TestVNode {
+  const list = tabChildrenOf(tab);
+  expect(list, 'the tab renders a glyph + a label').toHaveLength(2);
+  return list[1]!;
 }
 
 beforeEach(() => {
@@ -168,7 +179,7 @@ beforeEach(() => {
 });
 
 describe('261230-7c0 RightPanelColorModesTab sub-tab row', () => {
-  it('renders one icon-only Color modes tablist with four tabs in order and the color panel by default', () => {
+  it('renders one Color modes tablist with four labelled tabs in order and the color panel by default', () => {
     // GREEN fixture fix (261230-7c0 deviation): the whole row is enabled here,
     // so the Photo spray gate needs photo tips availability (the spray-gate
     // case below pins the default-off state).
@@ -180,7 +191,7 @@ describe('261230-7c0 RightPanelColorModesTab sub-tab row', () => {
     const tablists = nodes.filter((node) => node.props?.role === 'tablist');
     expect(tablists).toHaveLength(1);
     const tablist = tablists[0]!;
-    expect(tablist.props?.class).toBe('physics-paint-color-mode-tabs');
+    expect(tablist.props?.class).toBe('physics-paint-options-tabs physics-paint-color-mode-tabs');
     expect(tablist.props?.['aria-label']).toBe('Color modes');
 
     const tabs = tabsOf(nodes);
@@ -193,9 +204,14 @@ describe('261230-7c0 RightPanelColorModesTab sub-tab row', () => {
       expect(tab.props?.title).toBe(TAB_LABELS[index]);
       expect(tab.props?.['aria-selected']).toBe(index === 0);
       expect(tab.props?.class).toBe(
-        `physics-paint-color-mode-tab${index === 0 ? ' active' : ''}`,
+        `physics-paint-options-tab physics-paint-color-mode-tab${index === 0 ? ' active' : ''}`,
       );
       expect(tab.props?.disabled).toBe(false);
+      // 261230-7c0 UAT round 1: every tab stacks its glyph over its label.
+      const label = labelOf(tab);
+      expect(label.type).toBe('span');
+      expect(label.props?.class).toBe('physics-paint-color-mode-tab-label');
+      expect(label.props?.children).toBe(TAB_LABELS[index]);
     });
 
     // The color tab leads with the foreground colour dot (14 px, aria-hidden).
@@ -227,7 +243,7 @@ describe('261230-7c0 RightPanelColorModesTab sub-tab row', () => {
     // One tabpanel labelled by the active sub-tab; only the Color panel renders.
     const panel = panelOf(nodes);
     expect(panel.props?.class).toBe('physics-paint-color-mode-panel');
-    expect(panel.props?.['aria-label']).toBe('Color');
+    expect(panel.props?.['aria-label']).toBe('Solid color');
     const content = panelContentOf(nodes);
     expect(content).toHaveLength(1);
     const colorPanel = content[0]!;
@@ -243,16 +259,16 @@ describe('261230-7c0 RightPanelColorModesTab sub-tab row', () => {
     let nodes = renderModesTab();
     expect(activeTabIds(nodes)).toEqual(['color']);
     expect(panelContentOf(nodes).map((node) => node.type)).toEqual([RightPanelColorTab]);
-    expect(panelOf(nodes).props?.['aria-label']).toBe('Color');
+    expect(panelOf(nodes).props?.['aria-label']).toBe('Solid color');
 
     setAquarelleAutoColorEnabled(true);
     nodes = renderModesTab();
     expect(activeTabIds(nodes)).toEqual(['auto']);
     expect(panelContentOf(nodes).map((node) => node.type)).toEqual([AutoColorPanel]);
     expect(panelOf(nodes).props?.['aria-label']).toBe('Auto color');
-    expect(tabOf(nodes, 'auto').props?.class).toBe('physics-paint-color-mode-tab active');
+    expect(tabOf(nodes, 'auto').props?.class).toBe('physics-paint-options-tab physics-paint-color-mode-tab active');
     expect(tabOf(nodes, 'auto').props?.['aria-selected']).toBe(true);
-    expect(tabOf(nodes, 'color').props?.class).toBe('physics-paint-color-mode-tab');
+    expect(tabOf(nodes, 'color').props?.class).toBe('physics-paint-options-tab physics-paint-color-mode-tab');
     expect(tabOf(nodes, 'color').props?.['aria-selected']).toBe(false);
 
     setAquarellePhotoRevealEnabled(true);
@@ -260,14 +276,14 @@ describe('261230-7c0 RightPanelColorModesTab sub-tab row', () => {
     expect(activeTabIds(nodes)).toEqual(['reveal']);
     expect(panelContentOf(nodes).map((node) => node.type)).toEqual([PhotoRevealPanel]);
     expect(panelOf(nodes).props?.['aria-label']).toBe('Photo reveal');
-    expect(tabOf(nodes, 'reveal').props?.class).toBe('physics-paint-color-mode-tab active');
+    expect(tabOf(nodes, 'reveal').props?.class).toBe('physics-paint-options-tab physics-paint-color-mode-tab active');
 
     setAquarellePhotoSprayEnabled(true);
     nodes = renderModesTab();
     expect(activeTabIds(nodes)).toEqual(['spray']);
     expect(panelContentOf(nodes).map((node) => node.type)).toEqual([PhotoSprayPanel]);
     expect(panelOf(nodes).props?.['aria-label']).toBe('Photo spray');
-    expect(tabOf(nodes, 'spray').props?.class).toBe('physics-paint-color-mode-tab active');
+    expect(tabOf(nodes, 'spray').props?.class).toBe('physics-paint-options-tab physics-paint-color-mode-tab active');
   });
 });
 
