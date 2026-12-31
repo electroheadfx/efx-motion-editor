@@ -2015,7 +2015,8 @@ describe('slider-stepper — rack-knob theme (quick 261231-lng)', () => {
     expect(onCommit).toHaveBeenCalledOnce();
     expect(onCommit).toHaveBeenCalledWith(83);
 
-    // The centre (inside the 6 px dead zone) never emits.
+    // UAT round 3: the centre is the cap's relative-drag zone — a tap with no
+    // movement still emits nothing.
     onChange.mockClear();
     onCommit.mockClear();
     dial.props.onPointerDown({
@@ -2028,6 +2029,57 @@ describe('slider-stepper — rack-knob theme (quick 261231-lng)', () => {
     dial.props.onPointerUp();
     expect(onChange).not.toHaveBeenCalled();
     expect(onCommit).not.toHaveBeenCalled();
+  });
+
+  it('a press on the central cap drags relatively from the pre-press value; the ring stays absolute', () => {
+    const onChange = vi.fn();
+    const onCommit = vi.fn();
+    const tree = renderStepper({ ...KNOB, value: 50, onChange, onCommit });
+    const dial = byTestId(tree, 'slider-stepper-track')!;
+    const dialTarget = {
+      setPointerCapture: () => {},
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 44, height: 44, right: 44, bottom: 44 }),
+    };
+
+    // Press inside the cap circle ((24,25): dx 2, dy 3 -> hypot ~3.6 <= 14):
+    // no immediate emit — the drag starts from the pre-press 50.
+    dial.props.onPointerDown({
+      clientX: 24,
+      clientY: 25,
+      pointerId: 5,
+      preventDefault: () => {},
+      currentTarget: dialTarget,
+    });
+    expect(onChange).not.toHaveBeenCalled();
+    // dx 12 -> 0.5 + 12/120 = 0.6 -> 60.
+    dial.props.onPointerMove({ clientX: 36, clientY: 25, currentTarget: dialTarget });
+    expect(onChange).toHaveBeenLastCalledWith(60);
+    // Back at the press x -> the pre-press value again (relative, never drifting);
+    // the equal-value guard keeps the prop value from re-emitting.
+    dial.props.onPointerMove({ clientX: 24, clientY: 25, currentTarget: dialTarget });
+    expect(onChange).toHaveBeenCalledTimes(1);
+    // Left of the press: 0.5 - 60/120 = 0 -> 0.
+    dial.props.onPointerMove({ clientX: -36, clientY: 25, currentTarget: dialTarget });
+    expect(onChange).toHaveBeenLastCalledWith(0);
+    // Past the range end: clamped to the track end (fraction 1 -> 100).
+    dial.props.onPointerMove({ clientX: 24 + 120, clientY: 25, currentTarget: dialTarget });
+    expect(onChange).toHaveBeenLastCalledWith(100);
+    dial.props.onPointerUp();
+    expect(onCommit).toHaveBeenCalledWith(100);
+
+    // A press on the ring ((38,22): hypot 16 > 14) stays absolute: jump to the angle.
+    onChange.mockClear();
+    onCommit.mockClear();
+    dial.props.onPointerDown({
+      clientX: 38,
+      clientY: 22,
+      pointerId: 6,
+      preventDefault: () => {},
+      currentTarget: dialTarget,
+    });
+    expect(onChange).toHaveBeenLastCalledWith(83);
+    dial.props.onPointerUp();
+    expect(onCommit).toHaveBeenCalledWith(83);
   });
 
   it('a disabled dial never emits', () => {

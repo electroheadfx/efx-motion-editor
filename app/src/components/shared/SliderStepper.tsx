@@ -17,7 +17,11 @@ import {
   sliderDualBandPointerValue,
 } from './sliderStepperBands';
 import type { SliderBand } from './sliderStepperBands';
-import { knobFractionFromPointer } from './sliderStepperKnob';
+import {
+  knobFractionFromPointer,
+  knobPressOnCap,
+  knobRelativeFraction,
+} from './sliderStepperKnob';
 
 /**
  * SPECS/slider-stepper — the blended slider+stepper ("BLENDED — VALUE ON TOP").
@@ -696,6 +700,10 @@ export function SliderStepper({
    *  ('primary' = blue Brush size, 'secondary' = yellow Max size reach; null =
    *  the single-band path). */
   const dragBand = useRef<SliderBand | null>(null);
+  /** quick 261231-lng UAT round 3 (artist): the rack-knob cap press's relative
+   *  drag anchor — the pointer x and the pre-press track fraction (the dx
+   *  walks the fraction via knobRelativeFraction). Null on a ring press. */
+  const knobCapDrag = useRef<{ startX: number; startFraction: number } | null>(null);
   /** quick 261231-lng: the led-ladder rail element + its measured px width.
    *  The segmented strip sizes its LEDs from the width; a signal keeps the
    *  render reactive to resizes (read only inside the led-ladder branch). */
@@ -959,6 +967,7 @@ export function SliderStepper({
   const handleTrackPointerUp = () => {
     if (!dragging.current) return;
     dragging.current = false;
+    knobCapDrag.current = null;
     const band = dragBand.current;
     dragBand.current = null;
     if (dual && dualLayout && band !== null) {
@@ -989,7 +998,10 @@ export function SliderStepper({
   /** quick 261231-lng: the rack-knob dial presses by ABSOLUTE angle (a
    *  pointerdown jumps straight to the grabbed angle), the move follows the
    *  angle, and pointerup/pointercancel reuse handleTrackPointerUp (one
-   *  commit at release). */
+   *  commit at release). UAT round 3 (artist): a press on the central cap
+   *  circle instead starts a RELATIVE horizontal drag — the value moves from
+   *  the pre-press fraction by the pointer's dx (knobRelativeFraction), so a
+   *  pen can push the value without hitting the arc's end. */
   const handleKnobPointerDown = (event: TargetedPointerEvent<HTMLDivElement>) => {
     if (disabled || pointerSpan <= 0) return;
     event.preventDefault();
@@ -998,11 +1010,24 @@ export function SliderStepper({
     lastTrackValue.current = null;
     startCoalescing();
     dragBand.current = null;
+    const rect = event.currentTarget.getBoundingClientRect();
+    const dx = event.clientX - (rect.left + rect.width / 2);
+    const dy = event.clientY - (rect.top + rect.height / 2);
+    if (knobPressOnCap(dx, dy)) {
+      knobCapDrag.current = { startX: event.clientX, startFraction: shownFraction };
+      return;
+    }
+    knobCapDrag.current = null;
     emitTrackValue(knobValueFromPointer(event.currentTarget, event.clientX, event.clientY));
   };
 
   const handleKnobPointerMove = (event: TargetedPointerEvent<HTMLDivElement>) => {
     if (!dragging.current) return;
+    const cap = knobCapDrag.current;
+    if (cap !== null) {
+      emitTrackValue(valueFromFraction(knobRelativeFraction(cap.startFraction, event.clientX - cap.startX)));
+      return;
+    }
     emitTrackValue(knobValueFromPointer(event.currentTarget, event.clientX, event.clientY));
   };
 
