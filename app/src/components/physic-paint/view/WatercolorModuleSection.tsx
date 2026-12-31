@@ -1,5 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { AquarelleGlobalsPanel } from './AquarelleGlobalsPanel';
+import type { RackDescriptor } from './aquarelleParamRack';
 
 /**
  * 56-02/56-07 (D-05) / 261017-w4x I-06 (Q4) / 261017-wmw I-01/I-02:
@@ -11,13 +12,15 @@ import { AquarelleGlobalsPanel } from './AquarelleGlobalsPanel';
  * the left vertical tool rail (PhysicsPaintToolRail.tsx WatercolorRail),
  * which owns the record seam (`emitAquarelleDry(aquarelleRecordClock())`).
  * Never shows mode selectors (D-14).
+ * quick 261231-lng: the optional `leading` descriptors (Paint tab: Brush
+ * size + Max size) lead the panel's top rack (SPEC §5).
  */
 export function WatercolorModuleSection(
-  props: { children?: ComponentChildren } = {},
+  props: { children?: ComponentChildren; leading?: RackDescriptor[] } = {},
 ) {
   return (
     <div class="physics-paint-module-section" data-module="watercolor">
-      <AquarelleGlobalsPanel>
+      <AquarelleGlobalsPanel leading={props.leading}>
         {props.children}
       </AquarelleGlobalsPanel>
     </div>

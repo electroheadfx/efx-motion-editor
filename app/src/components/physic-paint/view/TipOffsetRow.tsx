@@ -61,7 +61,7 @@ export function TipOffsetRow() {
         ))}
       </div>
       {mode === 'spray' ? (
-        <SliderStepper studioBar
+        <SliderStepper theme="led-ladder"
           id="paint-tab-tip-offset"
           label="Offset"
           value={step}

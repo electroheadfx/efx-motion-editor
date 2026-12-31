@@ -1826,6 +1826,54 @@ describe('quick 261221-lqu — dual-band Brush size (eight Medium responses)', (
   });
 });
 
+// quick 261231-lng — the top-bar sliders render the LED ladder theme (SPEC §2):
+// TopBarSlider (Brush size dual + every plain knob) and the inline Eraser
+// strength SliderStepper replace studioBar with theme="led-ladder".
+describe('quick 261231-lng — top-bar LED ladder theme', () => {
+  afterEach(() => {
+    aquarelleBrushSizeBand.value = 'size';
+    aquarelleSelectedTipId.value = 'bristle-round';
+    setAquarelleTool('brush');
+  });
+
+  it('TopBarSlider renders a led-ladder SliderStepper (no studioBar) and forwards the dual band', () => {
+    aquarelleSelectedTipId.value = 'bristle-round';
+    setAquarelleTool('brush');
+    const tree = renderTopBar(baseTopBarProps());
+    const wrapper = childrenOf(tree).find(
+      (node) => (node as AnyVNode).props?.id === 'physics-brush-size' && typeof (node as AnyVNode).type === 'function',
+    ) as AnyVNode;
+    expect(wrapper, 'TopBarSlider wrapper renders').toBeDefined();
+    const rendered = (wrapper.type as (props: unknown) => unknown)(wrapper.props) as AnyVNode;
+    const stepper = childrenOf(rendered).find(
+      (node) => (node as AnyVNode).props?.id === 'physics-brush-size' && (node as AnyVNode).type !== 'div',
+    ) as AnyVNode | undefined;
+    expect(stepper, 'SliderStepper renders').toBeDefined();
+    expect(stepper!.props.theme).toBe('led-ladder');
+    expect(stepper!.props.studioBar).toBeUndefined();
+    expect(stepper!.props.dualBand).toBeDefined();
+    expect(stepper!.props.dualBand.secondaryLabel).toBe('Max size');
+  });
+
+  it('the inline Eraser strength slider is led-ladder and the source keeps no SliderStepper studioBar', () => {
+    setAquarelleTool('lift');
+    try {
+      const tree = renderTopBar(baseTopBarProps());
+      const stepper = childrenOf(tree).find(
+        (node) => (node as AnyVNode).props?.id === 'physics-lift-strength' && typeof (node as AnyVNode).type === 'function',
+      ) as AnyVNode | undefined;
+      expect(stepper, 'Eraser strength SliderStepper renders').toBeDefined();
+      expect(stepper!.props.theme).toBe('led-ladder');
+      expect(stepper!.props.studioBar).toBeUndefined();
+    } finally {
+      setAquarelleTool('brush');
+    }
+    const body = stripComments(topBarSource());
+    expect(body).not.toContain('SliderStepper studioBar');
+    expect(body.split('<SliderStepper theme="led-ladder"').length - 1).toBe(2);
+  });
+});
+
 function point10701(x: number, y: number): AquarellePoint {
   return { x, y, p: 1, tx: 0, ty: 0, tw: 0 };
 }

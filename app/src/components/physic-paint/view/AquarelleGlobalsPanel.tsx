@@ -55,11 +55,11 @@
 //  The Brush response block lives in BrushResponsePanel (I-02).
 // ============================================================
 
-import type { ComponentChildren, TargetedMouseEvent } from 'preact';
+import type { ComponentChildren, CSSProperties, TargetedMouseEvent } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { ChevronDown } from 'lucide-preact';
 import { RuleSectionHeader } from '../../shared/RuleSectionHeader';
-import { SliderStepper } from '../../shared/SliderStepper';
+import { SliderStepper, type SliderTheme } from '../../shared/SliderStepper';
 import { isDabBrushResponseId, PHOTO_TIPS_COUNT_MAX, PHOTO_TIPS_COUNT_MIN } from '@efxlab/efx-watercolor';
 import { AQUARELLE_TOOL_LABELS, AQUARELLE_TOOL_ORDER } from './AquarelleToolRow';
 import {
@@ -97,6 +97,12 @@ import {
   visibleAquarelleParamGroups,
 } from './aquarelleParamVisibility';
 import {
+  rackRows,
+  rackRowTheme,
+  rackSpacerCount,
+  type RackDescriptor,
+} from './aquarelleParamRack';
+import {
   commitAquarelleSelectionParam,
   commitAquarelleSelectionParams,
   pickAquarelleBrush,
@@ -112,6 +118,49 @@ import { WatercolorTextureStrip } from './WatercolorTextureStrip';
 const GLOBAL_MIN = 0;
 const GLOBAL_MAX = 100;
 
+/** quick 261231-lng (SPEC §5): a 2..4 rack cell — one of four equal slots. */
+const CELL_STYLE: CSSProperties = {
+  flex: '1 1 0',
+  minWidth: 0,
+  display: 'flex',
+  flexDirection: 'column',
+};
+
+/** quick 261231-lng: the rack row wrapper — flex row, gap 6px (SPEC §5). */
+const RACK_ROW_STYLE: CSSProperties = {
+  display: 'flex',
+  flexDirection: 'row',
+  gap: '6px',
+  alignItems: 'stretch',
+};
+
+/** quick 261231-lng: an unused rack slot — invisible to the 4-up grid. */
+const SPACER_STYLE: CSSProperties = {
+  flex: '1 1 0',
+  minWidth: 0,
+};
+
+/** The row-spec shape of one section slider, chunked by the SPEC §5 law. */
+interface SliderChunkRow {
+  /** Stable vnode identity (the param key or a fixed id). */
+  id: string;
+  label: string;
+  value: number;
+  min?: number;
+  max?: number;
+  invert?: boolean;
+  disabled?: boolean;
+  /** quick 261230-rcz: hover reason on the row wrapper (SliderStepper has no title prop). */
+  title?: string;
+  onChange: (value: number) => void;
+  onCommit?: (value: number) => void;
+}
+
+/** quick 261231-lng: chunk a section's visible sliders 4 per row. */
+function chunkRowSpecs<T>(items: readonly T[]): T[][] {
+  return rackRows(items);
+}
+
 function GlobalSlider(props: {
   label: string;
   value: number;
@@ -122,6 +171,10 @@ function GlobalSlider(props: {
   disabled?: boolean;
   /** quick 261230-rcz: hover reason on the row wrapper (SliderStepper has no title prop). */
   title?: string;
+  /** quick 261231-lng: the SPEC §2-§3 SliderStepper theme (led-ladder lone row, rack-knob cell). */
+  theme: SliderTheme;
+  /** quick 261231-lng: a 2..4 chunk cell (aquarelle-param-cell) instead of the full-width row. */
+  cell?: boolean;
   onChange: (value: number) => void;
   onCommit?: (value: number) => void;
 }) {
@@ -136,8 +189,13 @@ function GlobalSlider(props: {
   const shown = props.invert === true ? max + min - stored : stored;
   const toStored = (value: number) => (props.invert === true ? max + min - value : value);
   return (
-    <div class="physics-paint-option-row aquarelle-param-row" title={props.title}>
-      <SliderStepper studioBar
+    <div
+      class={props.cell === true ? 'aquarelle-param-cell' : 'physics-paint-option-row aquarelle-param-row'}
+      style={props.cell === true ? CELL_STYLE : undefined}
+      title={props.title}
+    >
+      <SliderStepper
+        theme={props.theme}
         label={props.label}
         value={shown}
         onChange={(value) => props.onChange(toStored(value))}
@@ -148,6 +206,119 @@ function GlobalSlider(props: {
         disabled={props.disabled === true}
         ariaLabel={props.label}
       />
+    </div>
+  );
+}
+
+/** quick 261231-lng: render one section chunk — a lone slider takes the
+ *  full-width LED ladder row; 2..4 sliders take rack-knob cells + spacers. */
+function renderSliderChunk(chunk: SliderChunkRow[]) {
+  if (rackRowTheme(chunk.length) === 'led-ladder') {
+    const row = chunk[0]!;
+    return (
+      <GlobalSlider
+        key={row.id}
+        theme="led-ladder"
+        label={row.label}
+        value={row.value}
+        min={row.min}
+        max={row.max}
+        invert={row.invert === true}
+        disabled={row.disabled === true}
+        title={row.title}
+        onChange={row.onChange}
+        onCommit={row.onCommit}
+      />
+    );
+  }
+  return (
+    <div
+      key={chunk[0]!.id}
+      class="physics-paint-option-row aquarelle-param-row"
+      style={RACK_ROW_STYLE}
+    >
+      {chunk.map((row) => (
+        <GlobalSlider
+          key={row.id}
+          theme="rack-knob"
+          cell
+          label={row.label}
+          value={row.value}
+          min={row.min}
+          max={row.max}
+          invert={row.invert === true}
+          disabled={row.disabled === true}
+          title={row.title}
+          onChange={row.onChange}
+          onCommit={row.onCommit}
+        />
+      ))}
+      {Array.from({ length: rackSpacerCount(chunk.length) }, (_, index) => (
+        <div
+          key={`spacer-${index}`}
+          class="aquarelle-param-spacer"
+          style={SPACER_STYLE}
+          aria-hidden="true"
+        />
+      ))}
+    </div>
+  );
+}
+
+/** quick 261231-lng: render one top-rack chunk of descriptors through the
+ *  same SPEC §5 law (inline SliderStepper — descriptors carry the writers). */
+function renderDescriptorRow(chunk: RackDescriptor[]) {
+  if (rackRowTheme(chunk.length) === 'led-ladder') {
+    const descriptor = chunk[0]!;
+    return (
+      <div key={descriptor.id} class="physics-paint-option-row aquarelle-param-row">
+        <SliderStepper
+          theme="led-ladder"
+          id={descriptor.id}
+          label={descriptor.label}
+          value={descriptor.value}
+          step={descriptor.step ?? 1}
+          min={descriptor.min}
+          max={descriptor.max}
+          precision={descriptor.precision}
+          ariaLabel={descriptor.ariaLabel}
+          onChange={descriptor.onChange}
+          onCommit={descriptor.onCommit}
+        />
+      </div>
+    );
+  }
+  return (
+    <div
+      key={chunk[0]!.id}
+      class="physics-paint-option-row aquarelle-param-row"
+      style={RACK_ROW_STYLE}
+    >
+      {chunk.map((descriptor) => (
+        <div key={descriptor.id} class="aquarelle-param-cell" style={CELL_STYLE}>
+          <SliderStepper
+            theme="rack-knob"
+            id={descriptor.id}
+            label={descriptor.label}
+            value={descriptor.value}
+            step={descriptor.step ?? 1}
+            min={descriptor.min}
+            max={descriptor.max}
+            precision={descriptor.precision}
+            ariaLabel={descriptor.ariaLabel}
+            onChange={descriptor.onChange}
+            onCommit={descriptor.onCommit}
+          />
+        </div>
+      ))}
+      {Array.from({ length: rackSpacerCount(chunk.length) }, (_, index) => (
+        <div
+          key={`spacer-${index}`}
+          class="aquarelle-param-spacer"
+          style={SPACER_STYLE}
+          aria-hidden="true"
+        />
+      ))}
     </div>
   );
 }
@@ -182,7 +353,7 @@ function GlobalSwitch(props: {
 }
 
 export function AquarelleGlobalsPanel(
-  props: { children?: ComponentChildren } = {},
+  props: { children?: ComponentChildren; leading?: RackDescriptor[] } = {},
 ) {
   // Narrow signal reads (efx-preact-reactivity rule 5) — each .value
   // read subscribes this panel to that signal only.
@@ -358,6 +529,121 @@ export function AquarelleGlobalsPanel(
   // quick 261121-mtu: the ONE source of rendered rows and headings — a pure,
   // side-effect-free selector over (active tool, selected medium).
   const groups = visibleAquarelleParamGroups(activeTool, selectedMediumId);
+
+  // quick 261231-lng (SPEC §5): the top rack carries the leading descriptors
+  // (Brush size / Max size, supplied by the right panel or the detached
+  // sheet), then Opacity (the SAME `edgeFade` row the top bar reads: stored
+  // as transparency, rendered inverted — 100 = opaque) and Grain (available
+  // under every medium except the Blender). They chunk as ONE rack via
+  // rackRows: 2..4 -> rack-knob cells + spacers, a lone descriptor -> a
+  // full-width LED ladder row.
+  const topDescriptors: RackDescriptor[] = [...(props.leading ?? [])];
+  if (isAquarelleParamRowVisible(activeTool, selectedMediumId, 'edgeFade')) {
+    topDescriptors.push({
+      id: 'aquarelle-global-opacity',
+      label: 'Opacity',
+      value: GLOBAL_MAX + GLOBAL_MIN - params.edgeFade,
+      min: GLOBAL_MIN,
+      max: GLOBAL_MAX,
+      step: 1,
+      ariaLabel: 'Opacity',
+      onChange: (value: number) => onGlobalChange('edgeFade')(GLOBAL_MAX + GLOBAL_MIN - value),
+      onCommit: (value: number) => onGlobalCommit('edgeFade')(GLOBAL_MAX + GLOBAL_MIN - value),
+    });
+  }
+  if (activeTool !== 'blender') {
+    topDescriptors.push({
+      id: 'aquarelle-global-grain',
+      label: 'Grain',
+      value: params.granulation,
+      min: GLOBAL_MIN,
+      max: GLOBAL_MAX,
+      step: 1,
+      ariaLabel: 'Grain',
+      onChange: onGlobalChange('granulation'),
+      onCommit: onGlobalCommit('granulation'),
+    });
+  }
+
+  // quick 261231-lng: the Blender fixed pair (Blend strength, Dilution) rides
+  // the chunk law too — one 2-cell rack row; the Ignore paint mask switch
+  // stays a full-width switch row outside the rack.
+  const blenderFixedRows: SliderChunkRow[] = [];
+  if (isAquarelleParamRowVisible(activeTool, selectedMediumId, 'blendStrength')) {
+    blenderFixedRows.push({
+      id: 'blendStrength',
+      label: 'Blend strength',
+      value: params.blendStrength,
+      onChange: onGlobalChange('blendStrength'),
+      onCommit: onGlobalCommit('blendStrength'),
+    });
+  }
+  if (isAquarelleParamRowVisible(activeTool, selectedMediumId, 'dilution')) {
+    blenderFixedRows.push({
+      id: 'dilution',
+      label: 'Dilution',
+      value: params.dilution,
+      onChange: onGlobalChange('dilution'),
+      onCommit: onGlobalCommit('dilution'),
+    });
+  }
+
+  // quick 261231-lng: the dab group's five sliders chunk 4 + 1 (the lone
+  // Opacity jitter takes a full-width LED ladder row); each keeps its
+  // disabled/title lock state.
+  const dabDisabled = !dabBrushOn || dabModeLocked;
+  const dabRows: SliderChunkRow[] = [
+    {
+      id: 'dabs',
+      label: 'Dabs',
+      value: dabPhotoTips.count,
+      min: PHOTO_TIPS_COUNT_MIN,
+      max: PHOTO_TIPS_COUNT_MAX,
+      disabled: dabDisabled,
+      title: dabModeLockedTitle,
+      onChange: (value: number) => setAquarellePhotoTips({ count: value }),
+    },
+    {
+      id: 'spread',
+      label: 'Spread',
+      value: Math.round(dabPhotoTips.spread * 100),
+      min: 0,
+      max: 100,
+      disabled: dabDisabled,
+      title: dabModeLockedTitle,
+      onChange: (value: number) => setAquarellePhotoTips({ spread: value / 100 }),
+    },
+    {
+      id: 'sizeJitter',
+      label: 'Size jitter',
+      value: Math.round(dabPhotoTips.sizeJitter * 100),
+      min: 0,
+      max: 100,
+      disabled: dabDisabled,
+      title: dabModeLockedTitle,
+      onChange: (value: number) => setAquarellePhotoTips({ sizeJitter: value / 100 }),
+    },
+    {
+      id: 'rotationJitter',
+      label: 'Rotation jitter',
+      value: Math.round(dabPhotoTips.rotationJitter * 100),
+      min: 0,
+      max: 100,
+      disabled: dabDisabled,
+      title: dabModeLockedTitle,
+      onChange: (value: number) => setAquarellePhotoTips({ rotationJitter: value / 100 }),
+    },
+    {
+      id: 'opacityJitter',
+      label: 'Opacity jitter',
+      value: Math.round(dabPhotoTips.opacityJitter * 100),
+      min: 0,
+      max: 100,
+      disabled: dabDisabled,
+      title: dabModeLockedTitle,
+      onChange: (value: number) => setAquarellePhotoTips({ opacityJitter: value / 100 }),
+    },
+  ];
 
   return (
     <div class="physics-paint-option-group" data-testid="aquarelle-globals-panel">
@@ -587,35 +873,23 @@ export function AquarelleGlobalsPanel(
           brush library mounts. */}
       {activeTool === 'blender' ? <WatercolorTextureStrip compact /> : null}
 
-      {/* The tab's fixed top rows: the shared Brush size control
-          (write-through, supplied by the right panel), then Opacity for every
-          bristle tool (2026-11-29 artist's ruling: directly under Brush size),
-          then Grain — available under every medium (2026-11-27 ruling). The
-          Opacity row is the SAME `edgeFade` row the top bar reads: stored as
-          transparency, rendered inverted (100 = opaque). quick 261225-hvk:
-          the Blender renders its own fixed pair (Blend strength, Dilution)
-          from the same row law, and Grain is gated off for it; quick
-          261227-ctf adds the Ignore paint mask switch beside that pair. */}
+      {/* quick 261231-lng (SPEC §5): the top rack — the leading descriptors
+          (Brush size / Max size, supplied by the right panel), then Opacity
+          for every bristle tool (2026-11-29 artist's ruling: directly under
+          Brush size), then Grain — available under every medium (2026-11-27
+          ruling). The Opacity row is the SAME `edgeFade` row the top bar
+          reads: stored as transparency, rendered inverted (100 = opaque).
+          One rack via rackRows: 2..4 -> rack-knob cells + spacers, a lone
+          descriptor -> a full-width LED ladder row. quick 261225-hvk: the
+          Blender renders no Grain/Opacity — its fixed pair (Blend strength,
+          Dilution) rides the chunk law below. */}
       {props.children}
-      {isAquarelleParamRowVisible(activeTool, selectedMediumId, 'blendStrength') ? (
-        <GlobalSlider
-          label="Blend strength"
-          value={params.blendStrength}
-          onChange={onGlobalChange('blendStrength')}
-          onCommit={onGlobalCommit('blendStrength')}
-        />
-      ) : null}
-      {isAquarelleParamRowVisible(activeTool, selectedMediumId, 'dilution') ? (
-        <GlobalSlider
-          label="Dilution"
-          value={params.dilution}
-          onChange={onGlobalChange('dilution')}
-          onCommit={onGlobalCommit('dilution')}
-        />
-      ) : null}
+      {chunkRowSpecs(topDescriptors).map((chunk) => renderDescriptorRow(chunk))}
+      {chunkRowSpecs(blenderFixedRows).map((chunk) => renderSliderChunk(chunk))}
       {/* quick 261227-ctf: the Blend context's paint-mask switch — ON (100)
           skips the uBlend blank-paper gate so the Blend reaches blank paper;
-          OFF (0) restores the 261226-qeu masked law. */}
+          OFF (0) restores the 261226-qeu masked law. Outside the rack
+          (quick 261231-lng): it stays a full-width switch row. */}
       {isAquarelleParamRowVisible(activeTool, selectedMediumId, 'blendIgnoreMask') ? (
         <GlobalSwitch
           label="Ignore paint mask"
@@ -626,23 +900,6 @@ export function AquarelleGlobalsPanel(
             onGlobalChange('blendIgnoreMask')(next);
             onGlobalCommit('blendIgnoreMask')(next);
           }}
-        />
-      ) : null}
-      {isAquarelleParamRowVisible(activeTool, selectedMediumId, 'edgeFade') ? (
-        <GlobalSlider
-          label="Opacity"
-          value={params.edgeFade}
-          invert
-          onChange={onGlobalChange('edgeFade')}
-          onCommit={onGlobalCommit('edgeFade')}
-        />
-      ) : null}
-      {activeTool !== 'blender' ? (
-        <GlobalSlider
-          label="Grain"
-          value={params.granulation}
-          onChange={onGlobalChange('granulation')}
-          onCommit={onGlobalCommit('granulation')}
         />
       ) : null}
 
@@ -669,69 +926,25 @@ export function AquarelleGlobalsPanel(
             title={dabModeLockedTitle}
             onChange={(next) => setAquarelleDabBrushEnabled(next)}
           />
-          <GlobalSlider
-            label="Dabs"
-            value={dabPhotoTips.count}
-            min={PHOTO_TIPS_COUNT_MIN}
-            max={PHOTO_TIPS_COUNT_MAX}
-            disabled={!dabBrushOn || dabModeLocked}
-            title={dabModeLockedTitle}
-            onChange={(value) => setAquarellePhotoTips({ count: value })}
-          />
-          <GlobalSlider
-            label="Spread"
-            value={Math.round(dabPhotoTips.spread * 100)}
-            min={0}
-            max={100}
-            disabled={!dabBrushOn || dabModeLocked}
-            title={dabModeLockedTitle}
-            onChange={(value) => setAquarellePhotoTips({ spread: value / 100 })}
-          />
-          <GlobalSlider
-            label="Size jitter"
-            value={Math.round(dabPhotoTips.sizeJitter * 100)}
-            min={0}
-            max={100}
-            disabled={!dabBrushOn || dabModeLocked}
-            title={dabModeLockedTitle}
-            onChange={(value) => setAquarellePhotoTips({ sizeJitter: value / 100 })}
-          />
-          <GlobalSlider
-            label="Rotation jitter"
-            value={Math.round(dabPhotoTips.rotationJitter * 100)}
-            min={0}
-            max={100}
-            disabled={!dabBrushOn || dabModeLocked}
-            title={dabModeLockedTitle}
-            onChange={(value) => setAquarellePhotoTips({ rotationJitter: value / 100 })}
-          />
-          <GlobalSlider
-            label="Opacity jitter"
-            value={Math.round(dabPhotoTips.opacityJitter * 100)}
-            min={0}
-            max={100}
-            disabled={!dabBrushOn || dabModeLocked}
-            title={dabModeLockedTitle}
-            onChange={(value) => setAquarellePhotoTips({ opacityJitter: value / 100 })}
-          />
+          {chunkRowSpecs(dabRows).map((chunk) => renderSliderChunk(chunk))}
         </div>
       ) : null}
 
       {groups.map((group) => (
         <div key={group.id} data-testid={`aquarelle-param-group-${group.id}`}>
           <RuleSectionHeader text={group.label} />
-          {group.rows.map((row) => (
-            <GlobalSlider
-              key={String(row.key)}
-              label={row.label}
-              value={params[row.key]}
-              min={row.min}
-              max={row.max}
-              invert={row.invert === true}
-              onChange={onGlobalChange(row.key)}
-              onCommit={onGlobalCommit(row.key)}
-            />
-          ))}
+          {chunkRowSpecs(
+            group.rows.map((row): SliderChunkRow => ({
+              id: String(row.key),
+              label: row.label,
+              value: params[row.key],
+              min: row.min,
+              max: row.max,
+              invert: row.invert === true,
+              onChange: onGlobalChange(row.key),
+              onCommit: onGlobalCommit(row.key),
+            })),
+          ).map((chunk) => renderSliderChunk(chunk))}
         </div>
       ))}
 

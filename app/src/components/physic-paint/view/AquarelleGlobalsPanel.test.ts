@@ -114,7 +114,9 @@ import {
 } from './scriptStrokeEdition';
 import type { ScriptStrokeAppearancePatch } from './strokeSettingsModel';
 import { AquarelleGlobalsPanel } from './AquarelleGlobalsPanel';
+import { WatercolorModuleSection } from './WatercolorModuleSection';
 import { WatercolorTextureStrip } from './WatercolorTextureStrip';
+import { SliderStepper } from '../../shared/SliderStepper';
 
 // quick 261230-llr: the prefs bridge is spied so the dab toggle's
 // "never persists" law is observable; the signals stay real.
@@ -936,19 +938,18 @@ describe('Phase 64 tool + response dropdowns', () => {
   // are untouched. The row inverts for display and maps back on change.
   it('renders the Opacity row inverted and stores transparency on change', () => {
     applyAquarelleMedium('acrylic');
-    // The raw tree keeps GlobalSlider's props (the stored value and the row's
-    // own callbacks); invoking the component yields the SliderStepper vnode
-    // with the DISPLAYED value and the inverted callbacks.
+    // quick 261231-lng: Opacity is a top-rack descriptor rendered as an inline
+    // SliderStepper vnode (no GlobalSlider wrapper) — its props carry the
+    // DISPLAYED value and the inverted callbacks directly.
     const slider = (): TestVNode => {
       const row = [...walk(AquarelleGlobalsPanel())].find(
         (node) =>
-          node.props?.['label'] === 'Opacity' && typeof node.props?.['onChange'] === 'function',
+          node.type === SliderStepper &&
+          node.props?.['label'] === 'Opacity' &&
+          typeof node.props?.['onChange'] === 'function',
       );
       expect(row, 'the Opacity row must render').toBeTruthy();
-      const group = (row!.type as (props: Record<string, unknown>) => unknown)(
-        row!.props,
-      ) as TestVNode;
-      return childrenOf(group)[0] as TestVNode;
+      return row!;
     };
     expect(aquarelleParams.value.edgeFade, 'the record default is transparency 0').toBe(0);
     expect(slider().props['value'], 'the default displays as opacity 100').toBe(100);
@@ -1247,8 +1248,11 @@ describe('Blender tool context (quick 261225-hvk)', () => {
     );
     const labels = sliders.map(
       (slider) =>
-        [...walk(slider)].find((node) => node.props?.class === 'slider-stepper-label')
-          ?.props?.children,
+        [...walk(slider)].find(
+          (node) =>
+            node.props?.class === 'slider-stepper-themed-label' ||
+            node.props?.class === 'slider-stepper-themed-knob-label',
+        )?.props?.children,
     );
     expect(labels.join('|'), 'the blender row set: the fixed pair, then the Relief rows').toBe(
       'Blend strength|Dilution|Emboss|Edge thickness|Pressure thickness',
@@ -1580,6 +1584,12 @@ describe('261127 emboss 0..5 test band', () => {
       (node) => node.props?.['label'] === label && typeof node.props?.['onChange'] === 'function',
     );
     expect(row, `the ${label} row must render`).toBeTruthy();
+    // quick 261231-lng: the top-rack descriptors (Opacity) render as inline
+    // SliderStepper vnodes — read their props directly; the group rows still
+    // come through the GlobalSlider wrapper (invoke it to reach the stepper).
+    if (row!.type === SliderStepper) {
+      return row!.props as { value: number; min: number; max: number };
+    }
     const group = (row!.type as (props: Record<string, unknown>) => unknown)(
       row!.props,
     ) as TestVNode;
@@ -2116,6 +2126,360 @@ describe('quick 261230-llr — the Paint-tab Dab brush group', () => {
       source.includes('aquarellePhotoTipsAvailable'),
       'the panel is photo-free for dab',
     ).toBe(false);
+  });
+});
+
+// ============================================================
+//  quick 261231-lng — the SPEC §5 chunk law on the Paint tab:
+//  a section's visible sliders lay out in 4-up rack grids (2..4 per
+//  row = rack-knob cells, exactly 1 = a full-width LED ladder row),
+//  and the top rack carries the leading descriptors (Brush size /
+//  Max size) then Opacity and Grain.
+// ============================================================
+describe('quick 261231-lng — top rack descriptors and the rack chunk law', () => {
+  function hasClassToken(node: TestVNode, token: string): boolean {
+    return String(node.props?.class ?? '').split(/\s+/).includes(token);
+  }
+
+  function sliderRootsIn(root: unknown): TestVNode[] {
+    return [...walk(root)].filter((node) => node.props?.['data-testid'] === 'slider-stepper');
+  }
+
+  function themeOf(node: TestVNode): 'led-ladder' | 'rack-knob' | 'other' {
+    const cls = String(node.props?.class ?? '');
+    if (cls.includes('slider-stepper-themed-led-ladder')) return 'led-ladder';
+    if (cls.includes('slider-stepper-themed-rack-knob')) return 'rack-knob';
+    return 'other';
+  }
+
+  function labelOf(node: TestVNode): string {
+    const span = [...walk(node)].find(
+      (child) =>
+        child.props?.class === 'slider-stepper-themed-label' ||
+        child.props?.class === 'slider-stepper-themed-knob-label',
+    );
+    const children = span?.props?.children;
+    if (typeof children === 'string') return children;
+    // materialize() re-wraps text children in a one-item array.
+    if (Array.isArray(children) && children.length === 1 && typeof children[0] === 'string') {
+      return children[0];
+    }
+    return '';
+  }
+
+  function cellsIn(root: unknown): TestVNode[] {
+    return [...walk(root)].filter((node) => hasClassToken(node, 'aquarelle-param-cell'));
+  }
+
+  function spacersIn(root: unknown): TestVNode[] {
+    return [...walk(root)].filter((node) => hasClassToken(node, 'aquarelle-param-spacer'));
+  }
+
+  /** Rack row wrappers: the param-row rhythm class plus the inline flex row style. */
+  function rackRowsIn(tree: unknown): TestVNode[] {
+    return [...walk(tree)].filter((node) => {
+      const style = (node.props?.style ?? {}) as Record<string, unknown>;
+      return hasClassToken(node, 'aquarelle-param-row') && style.display === 'flex';
+    });
+  }
+
+  function groupOf(tree: TestVNode, id: string): TestVNode {
+    const group = findTestId(tree, `aquarelle-param-group-${id}`);
+    expect(group, `the ${id} group must render`).toBeTruthy();
+    return group!;
+  }
+
+  const leadingSize = {
+    id: 'test-brush-size',
+    label: 'Brush size',
+    value: 12,
+    min: 1,
+    max: 512,
+    step: 1,
+    ariaLabel: 'Brush size',
+    onChange: () => {},
+  };
+  const leadingMax = {
+    id: 'test-max-size',
+    label: 'Max size',
+    value: 100,
+    min: 0,
+    max: 500,
+    step: 1,
+    ariaLabel: 'Max size',
+    onChange: () => {},
+  };
+
+  it('renders the top rack from [Brush size, Max size] + Opacity + Grain as one rack-knob row', () => {
+    applyAquarelleMedium('acrylic');
+    const tree = materialize(
+      AquarelleGlobalsPanel({ leading: [leadingSize, leadingMax] }),
+    ) as TestVNode;
+    const topRack = rackRowsIn(tree).find((row) =>
+      sliderRootsIn(row).some((root) => labelOf(root) === 'Brush size'),
+    );
+    expect(topRack, 'the top rack renders as one flex row').toBeTruthy();
+    const style = (topRack!.props?.style ?? {}) as Record<string, unknown>;
+    expect(style.flexDirection, 'the rack lays out horizontally').toBe('row');
+    expect(style.gap, 'rack cells sit gap 6px apart').toBe('6px');
+    expect(style.alignItems).toBe('stretch');
+    expect(hasClassToken(topRack!, 'physics-paint-option-row'), 'row wrapper rhythm class').toBe(true);
+    expect(hasClassToken(topRack!, 'aquarelle-param-row')).toBe(true);
+    const roots = sliderRootsIn(topRack!);
+    expect(roots.map(labelOf)).toEqual(['Brush size', 'Max size', 'Opacity', 'Grain']);
+    expect(roots.map(themeOf), 'every top-rack cell is a rack knob').toEqual([
+      'rack-knob',
+      'rack-knob',
+      'rack-knob',
+      'rack-knob',
+    ]);
+    expect(roots[0]!.props?.id, 'the leading descriptor id rides the stepper root').toBe(
+      'test-brush-size',
+    );
+    expect(roots[1]!.props?.id).toBe('test-max-size');
+    expect(cellsIn(topRack!), 'one cell wrapper per descriptor').toHaveLength(4);
+    expect(spacersIn(topRack!), 'a full row needs no spacers').toHaveLength(0);
+  });
+
+  it('renders a 3-item top rack as 3 cells + 1 hidden spacer', () => {
+    applyAquarelleMedium('acrylic');
+    const tree = materialize(AquarelleGlobalsPanel({ leading: [leadingSize] })) as TestVNode;
+    const topRack = rackRowsIn(tree).find((row) =>
+      sliderRootsIn(row).some((root) => labelOf(root) === 'Brush size'),
+    );
+    expect(topRack, 'the top rack renders as one flex row').toBeTruthy();
+    const roots = sliderRootsIn(topRack!);
+    expect(roots.map(labelOf)).toEqual(['Brush size', 'Opacity', 'Grain']);
+    expect(roots.map(themeOf)).toEqual(['rack-knob', 'rack-knob', 'rack-knob']);
+    const cells = cellsIn(topRack!);
+    expect(cells).toHaveLength(3);
+    const cellStyle = (cells[0]!.props?.style ?? {}) as Record<string, unknown>;
+    expect(cellStyle.flex, 'each cell takes one of four equal slots').toBe('1 1 0');
+    expect(cellStyle.minWidth).toBe(0);
+    expect(cellStyle.display).toBe('flex');
+    expect(cellStyle.flexDirection).toBe('column');
+    const spacers = spacersIn(topRack!);
+    expect(spacers, 'one unused slot in a 3-item row').toHaveLength(1);
+    expect(spacers[0]!.props?.['aria-hidden']).toBe('true');
+    const spacerStyle = (spacers[0]!.props?.style ?? {}) as Record<string, unknown>;
+    expect(spacerStyle.flex).toBe('1 1 0');
+    expect(spacerStyle.minWidth).toBe(0);
+  });
+
+  it('chunks each watercolor group on its own: lone rows take LED ladder, pairs/triples take rack-knob cells', () => {
+    const tree = renderPanel();
+    const medium = groupOf(tree, 'medium');
+    expect(sliderRootsIn(medium).map(labelOf)).toEqual(['Viscosity']);
+    expect(themeOf(sliderRootsIn(medium)[0]!), 'a lone group row is a full-width LED ladder').toBe(
+      'led-ladder',
+    );
+    expect(cellsIn(medium), 'a lone row never sits in a rack cell').toHaveLength(0);
+    expect(spacersIn(medium)).toHaveLength(0);
+    expect(rackRowsIn(medium), 'a lone row is not a rack row').toHaveLength(0);
+
+    const paint = groupOf(tree, 'paint');
+    expect(sliderRootsIn(paint).map(labelOf)).toEqual(['Pigment']);
+    expect(themeOf(sliderRootsIn(paint)[0]!)).toBe('led-ladder');
+    expect(cellsIn(paint)).toHaveLength(0);
+
+    const drying = groupOf(tree, 'drying');
+    expect(sliderRootsIn(drying).map(labelOf)).toEqual(['Water', 'Dry speed']);
+    expect(sliderRootsIn(drying).map(themeOf)).toEqual(['rack-knob', 'rack-knob']);
+    expect(cellsIn(drying)).toHaveLength(2);
+    expect(spacersIn(drying), '2 cells + 2 spacers fill the 4-up grid').toHaveLength(2);
+    expect(rackRowsIn(drying), 'the Drying pair is one rack row').toHaveLength(1);
+
+    const watercolorOnly = groupOf(tree, 'watercolor');
+    expect(sliderRootsIn(watercolorOnly).map(labelOf)).toEqual(['Flow', 'Bleed', 'Edges']);
+    expect(sliderRootsIn(watercolorOnly).map(themeOf)).toEqual([
+      'rack-knob',
+      'rack-knob',
+      'rack-knob',
+    ]);
+    expect(cellsIn(watercolorOnly)).toHaveLength(3);
+    expect(spacersIn(watercolorOnly), '3 cells + 1 spacer').toHaveLength(1);
+
+    // Rack rows never span two groups.
+    const rackRows = rackRowsIn(tree);
+    expect(rackRows.map((row) => sliderRootsIn(row).map(labelOf))).toEqual([
+      ['Water', 'Dry speed'],
+      ['Flow', 'Bleed', 'Edges'],
+    ]);
+    // Top rack: Grain alone is a lone LED ladder row.
+    const grain = sliderRootsIn(tree).find((root) => labelOf(root) === 'Grain')!;
+    expect(themeOf(grain), 'Grain alone renders the LED ladder theme').toBe('led-ladder');
+    expect(cellsIn(tree), 'only the pair and triple racks carry cell wrappers').toHaveLength(5);
+    expect(spacersIn(tree)).toHaveLength(3);
+    expect(sliderRootsIn(tree), '7 group rows + Grain').toHaveLength(8);
+  });
+
+  it('chunks the acrylic groups per group: Dry speed lone LED ladder, Relief [3], Noise [2], Paint/Fibers [4]', () => {
+    applyAquarelleMedium('acrylic');
+    const tree = renderPanel();
+    const drying = groupOf(tree, 'drying');
+    expect(sliderRootsIn(drying).map(labelOf)).toEqual(['Dry speed']);
+    expect(
+      themeOf(sliderRootsIn(drying)[0]!),
+      'Water is hidden for acrylic — Dry speed is alone',
+    ).toBe('led-ladder');
+    expect(cellsIn(drying)).toHaveLength(0);
+
+    const paint = groupOf(tree, 'paint');
+    expect(sliderRootsIn(paint).map(labelOf)).toEqual([
+      'Pigment',
+      'Blend',
+      'Edge blur',
+      'Edge blur falloff',
+    ]);
+    expect(sliderRootsIn(paint).map(themeOf)).toEqual([
+      'rack-knob',
+      'rack-knob',
+      'rack-knob',
+      'rack-knob',
+    ]);
+    expect(cellsIn(paint), 'a full 4-up row carries no spacers').toHaveLength(4);
+    expect(spacersIn(paint)).toHaveLength(0);
+
+    const noise = groupOf(tree, 'noise');
+    expect(sliderRootsIn(noise).map(labelOf)).toEqual(['Feather noise', 'Feather falloff']);
+    expect(cellsIn(noise)).toHaveLength(2);
+    expect(spacersIn(noise)).toHaveLength(2);
+
+    const fibers = groupOf(tree, 'fibers');
+    expect(sliderRootsIn(fibers).map(labelOf)).toEqual([
+      'Fiber warp',
+      'Fiber line',
+      'Fiber cells',
+      'Fiber value',
+    ]);
+    expect(cellsIn(fibers)).toHaveLength(4);
+    expect(spacersIn(fibers)).toHaveLength(0);
+
+    const relief = groupOf(tree, 'relief');
+    expect(sliderRootsIn(relief).map(labelOf)).toEqual([
+      'Emboss',
+      'Edge thickness',
+      'Pressure thickness',
+    ]);
+    expect(sliderRootsIn(relief).map(themeOf)).toEqual(['rack-knob', 'rack-knob', 'rack-knob']);
+    expect(cellsIn(relief)).toHaveLength(3);
+    expect(spacersIn(relief)).toHaveLength(1);
+
+    // Top rack: Opacity + Grain fill one 4-up row with 2 cells + 2 spacers.
+    const topRack = rackRowsIn(tree).find((row) =>
+      sliderRootsIn(row).some((root) => labelOf(root) === 'Opacity'),
+    );
+    expect(topRack, 'Opacity + Grain share the top rack row').toBeTruthy();
+    expect(sliderRootsIn(topRack!).map(labelOf)).toEqual(['Opacity', 'Grain']);
+    expect(sliderRootsIn(topRack!).map(themeOf)).toEqual(['rack-knob', 'rack-knob']);
+    expect(cellsIn(topRack!)).toHaveLength(2);
+    expect(spacersIn(topRack!)).toHaveLength(2);
+  });
+
+  it('chunks the blender fixed pair as one 2-cell row with the Ignore paint mask switch outside the rack', () => {
+    aquarelleActiveTool.value = 'blender';
+    const tree = renderPanel();
+    const fixedPair = rackRowsIn(tree).find((row) =>
+      sliderRootsIn(row).some((root) => labelOf(root) === 'Blend strength'),
+    );
+    expect(fixedPair, 'Blend strength + Dilution share one rack row').toBeTruthy();
+    expect(sliderRootsIn(fixedPair!).map(labelOf)).toEqual(['Blend strength', 'Dilution']);
+    expect(sliderRootsIn(fixedPair!).map(themeOf)).toEqual(['rack-knob', 'rack-knob']);
+    expect(cellsIn(fixedPair!)).toHaveLength(2);
+    expect(spacersIn(fixedPair!), '2 cells + 2 spacers').toHaveLength(2);
+    expect(
+      rackRowsIn(tree).every((row) => findTestId(row, 'aquarelle-blend-ignore-mask') === undefined),
+      'the switch row never joins the rack',
+    ).toBe(true);
+    expect(
+      findTestId(tree, 'aquarelle-blend-ignore-mask'),
+      'the Ignore paint mask switch still renders',
+    ).toBeTruthy();
+    const relief = groupOf(tree, 'relief');
+    expect(sliderRootsIn(relief).map(labelOf)).toEqual([
+      'Emboss',
+      'Edge thickness',
+      'Pressure thickness',
+    ]);
+    expect(cellsIn(relief)).toHaveLength(3);
+    expect(spacersIn(relief)).toHaveLength(1);
+    expect(sliderRootsIn(tree), 'the fixed pair + the Relief triple').toHaveLength(5);
+  });
+
+  it('chunks the dab group: four rack-knob cells then Opacity jitter as a lone LED ladder row', () => {
+    aquarelleSelectedTipId.value = 'bristle-round';
+    const tree = renderPanel();
+    const group = findTestId(tree, 'aquarelle-param-group-dabBrush');
+    expect(group, 'the dab group renders on bristle-round').toBeTruthy();
+    const roots = sliderRootsIn(group!);
+    expect(roots.map(labelOf)).toEqual([
+      'Dabs',
+      'Spread',
+      'Size jitter',
+      'Rotation jitter',
+      'Opacity jitter',
+    ]);
+    expect(roots.map(themeOf)).toEqual([
+      'rack-knob',
+      'rack-knob',
+      'rack-knob',
+      'rack-knob',
+      'led-ladder',
+    ]);
+    const rack = rackRowsIn(group!);
+    expect(rack, 'the first four dab sliders form one 4-up row').toHaveLength(1);
+    expect(sliderRootsIn(rack[0]!).map(labelOf)).toEqual([
+      'Dabs',
+      'Spread',
+      'Size jitter',
+      'Rotation jitter',
+    ]);
+    expect(cellsIn(rack[0]!)).toHaveLength(4);
+    expect(spacersIn(rack[0]!)).toHaveLength(0);
+    expect(
+      cellsIn(group!).filter((cell) =>
+        sliderRootsIn(cell).some((root) => labelOf(root) === 'Opacity jitter'),
+      ),
+      'the lone Opacity jitter row never sits in a rack cell',
+    ).toHaveLength(0);
+  });
+
+  it('renders the Eraser Lift row (and Grain) as full-width LED ladder rows', () => {
+    aquarelleActiveTool.value = 'lift';
+    const tree = renderPanel();
+    const eraser = groupOf(tree, 'eraser');
+    expect(sliderRootsIn(eraser).map(labelOf)).toEqual(['Lift']);
+    expect(
+      themeOf(sliderRootsIn(eraser)[0]!),
+      'the lone Eraser row is a LED ladder',
+    ).toBe('led-ladder');
+    expect(cellsIn(eraser)).toHaveLength(0);
+    const grain = sliderRootsIn(tree).find((root) => labelOf(root) === 'Grain')!;
+    expect(themeOf(grain)).toBe('led-ladder');
+    expect(cellsIn(tree), 'no rack rows exist in the Eraser context').toHaveLength(0);
+    expect(sliderRootsIn(tree)).toHaveLength(2);
+  });
+
+  it('renders no size text and 8 slider-stepper roots with no props; WatercolorModuleSection forwards leading', () => {
+    const bare = renderPanel();
+    expect(/\bsize\b/i.test(textContent(bare)), 'no size text without leading descriptors').toBe(
+      false,
+    );
+    expect(sliderRootsIn(bare), '7 group rows + Grain').toHaveLength(8);
+
+    // WatercolorModuleSection accepts optional leading and forwards it.
+    const moduleNone = materialize(WatercolorModuleSection()) as TestVNode;
+    expect(sliderRootsIn(moduleNone), 'zero-arg WatercolorModuleSection still renders the panel').toHaveLength(8);
+
+    applyAquarelleMedium('acrylic');
+    const withLeading = materialize(
+      WatercolorModuleSection({ leading: [leadingSize, leadingMax] }),
+    ) as TestVNode;
+    const topRack = rackRowsIn(withLeading).find((row) =>
+      sliderRootsIn(row).some((root) => labelOf(root) === 'Brush size'),
+    );
+    expect(topRack, 'the leading descriptors reach the panel through the module section').toBeTruthy();
+    expect(sliderRootsIn(topRack!).map(labelOf)).toEqual(['Brush size', 'Max size', 'Opacity', 'Grain']);
   });
 });
 

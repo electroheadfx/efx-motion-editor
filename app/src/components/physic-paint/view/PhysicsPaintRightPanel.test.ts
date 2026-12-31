@@ -11,7 +11,9 @@ import { activeModule } from '../../shared/activeModule';
 import type { ScriptMemorySnapshot } from '../performance/scriptMemorySnapshot';
 import type { StudioScriptMemorySection } from '../performance/studioScriptMemoryGauge';
 import {
+  aquarelleActiveTool,
   aquarellePaintCanonicalFromPx,
+  aquarelleSelectedTipId,
   aquarelleTipOffset,
   aquarelleTipOffsetStep,
   recordAquarelleStroke,
@@ -21,6 +23,7 @@ import {
   setAquarelleWorkingHeight,
   setAquarelleWorkingWidth,
 } from './aquarelleRecordState';
+import { DEFAULT_SOLID_TUNING } from '@efxlab/efx-watercolor';
 import {
   setAquarelleSelectMode,
   setAquarelleSelectionEditPort,
@@ -1357,6 +1360,79 @@ describe('quick 261111-ucf Paint-tab size release commit', () => {
 function point10711(x: number, y: number): AquarellePoint {
   return { x, y, p: 1, tx: 0, ty: 0, tw: 0 };
 }
+
+// quick 261231-lng — the Paint tab's top rack (SPEC §5): the Max size
+// descriptor joins Brush size as the second leading descriptor with the top
+// bar's writers and the surfaceBrushContext gate (brush + a surface bristle
+// response id), no second state.
+describe('quick 261231-lng Paint-tab Max size descriptor', () => {
+  function stepperIds(tree: AnyVNode): string[] {
+    return childrenOf(tree)
+      .filter((node) => (node as AnyVNode).type === SliderStepper)
+      .map((node) => (node as AnyVNode).props?.id)
+      .filter((id): id is string => typeof id === 'string');
+  }
+
+  it('renders paint-tab-brush-size then paint-tab-max-size with the top bar writers', () => {
+    const prevTool = aquarelleActiveTool.value;
+    const prevTip = aquarelleSelectedTipId.value;
+    try {
+      aquarelleActiveTool.value = 'brush';
+      aquarelleSelectedTipId.value = 'bristle-round';
+      const onSolidTuningChange = vi.fn();
+      const onSolidTuningCommit = vi.fn();
+      const props = baseProps({
+        solidTuning: { ...DEFAULT_SOLID_TUNING, pressureSize: 77 },
+        onSolidTuningChange,
+        onSolidTuningCommit,
+      });
+      const tree = renderPanel(props);
+      const ids = stepperIds(tree).filter((id) => id.startsWith('paint-tab-'));
+      const sizeAt = ids.indexOf('paint-tab-brush-size');
+      const maxAt = ids.indexOf('paint-tab-max-size');
+      expect(sizeAt, 'paint-tab-brush-size renders').toBeGreaterThan(-1);
+      expect(maxAt, 'paint-tab-max-size renders in the default surface context').toBeGreaterThan(-1);
+      expect(sizeAt, 'Brush size leads the top rack').toBeLessThan(maxAt);
+
+      const maxStepper = findStepper(tree, 'paint-tab-max-size');
+      expect(maxStepper.props.label).toBe('Max size');
+      expect(maxStepper.props.ariaLabel).toBe('Max size');
+      expect(maxStepper.props.value, 'the value is solidTuning.pressureSize — no second state').toBe(77);
+      expect(maxStepper.props.min).toBe(0);
+      expect(maxStepper.props.max).toBe(500);
+      expect(maxStepper.props.step).toBe(1);
+      expect(maxStepper.props.theme, 'the top rack cells are rack knobs').toBe('rack-knob');
+      (maxStepper.props.onChange as (value: number) => void)(140);
+      expect(onSolidTuningChange).toHaveBeenCalledWith({ pressureSize: 140 });
+      (maxStepper.props.onCommit as (value: number) => void)(160);
+      expect(onSolidTuningCommit).toHaveBeenCalledWith({ pressureSize: 160 });
+
+      const sizeStepper = findStepper(tree, 'paint-tab-brush-size');
+      expect(sizeStepper.props.label).toBe('Brush size');
+      expect(sizeStepper.props.theme).toBe('rack-knob');
+      expect(sizeStepper.props.min).toBeGreaterThan(0);
+      expect(typeof sizeStepper.props.onChange, 'the live handler stays wired').toBe('function');
+      expect(typeof sizeStepper.props.onCommit, 'the release commit stays wired').toBe('function');
+
+      // The gate: Pen 1B is not a surface bristle response.
+      aquarelleSelectedTipId.value = 'pen';
+      expect(
+        stepperIds(renderPanel(props)).includes('paint-tab-max-size'),
+        'Pen 1B never renders Max size',
+      ).toBe(false);
+      // The gate: the Watercolor tool is not the brush context.
+      aquarelleSelectedTipId.value = 'bristle-round';
+      aquarelleActiveTool.value = 'watercolor';
+      expect(
+        stepperIds(renderPanel(props)).includes('paint-tab-max-size'),
+        'the Watercolor tool never renders Max size',
+      ).toBe(false);
+    } finally {
+      aquarelleActiveTool.value = prevTool;
+      aquarelleSelectedTipId.value = prevTip;
+    }
+  });
+});
 
 // quick 261213-tpo rev 5 — the Paint tab OPENS on the three-mode tip-spacing
 // switch: Projection (0) | Brush (1, the stream Sampling works on, the

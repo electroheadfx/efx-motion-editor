@@ -8,12 +8,12 @@ import { PhysicsPaintBackgroundClipSection, type PhysicsPaintBackgroundClipSecti
 import { PhysicsPaintAudioListSection, type AudioSectionPorts } from './PhysicsPaintAudioListSection';
 import { recordPhysicsPaintPerformanceCounter } from '../performance/physicsPaintPerformanceTrace';
 import type { BlendMode } from '../../../efx-paint/document/efxPaintDocument';
-import { SliderStepper } from '../../shared/SliderStepper';
 import {
   aquarelleActiveTool,
   aquarellePaintCanonicalFromPx,
   aquarellePaintSizePx,
   aquarelleParams,
+  aquarelleSelectedTipId,
 } from './aquarelleRecordState';
 import { PAINT_SIZE_MAX_PX, PAINT_SIZE_MIN_PX } from '../engine/aquarelleBrushSize';
 import { commitAquarelleSelectionParam } from './aquarellePaintControls';
@@ -34,6 +34,8 @@ import {
 } from './rightPanelTabDetach';
 import type { StudioBackgroundMode } from '../engine/physicsPaintStudioSettings';
 import type { LightSettings, SolidTuning } from '@efxlab/efx-watercolor';
+import { DEFAULT_SOLID_TUNING, SOLID_TUNING_BANDS } from '@efxlab/efx-watercolor';
+import { surfaceBrushContextFor } from './aquarelleParamRack';
 import { AUTO_COLOR_SUB_TAB_LABELS } from './PhysicsPaintAutoColorPanels';
 import {
   aquarelleAccordionIdForColorMode,
@@ -661,7 +663,44 @@ export function PhysicsPaintRightPanel({
             {/* 56-02 (D-05) / 261017-w4x I-05 (Q3): MODULE-ONLY block — Water
                 color is the only module left after engine-1 removal. The shared
                 Opacity option-group left with I-05. */}
-            <WatercolorModuleSection>
+            <WatercolorModuleSection
+              leading={[
+                // quick 261116-inu / Task 8: the SAME px mapping as the top
+                // bar — one handler, one law, no second size state.
+                {
+                  id: 'paint-tab-brush-size',
+                  label: 'Brush size',
+                  value: aquarellePaintSizePx(),
+                  min: PAINT_SIZE_MIN_PX,
+                  max: PAINT_SIZE_MAX_PX,
+                  step: 1,
+                  ariaLabel: 'Brush size',
+                  onChange: (value: number) => onBrushSizeChange(aquarellePaintCanonicalFromPx(value)),
+                  onCommit: (value: number) => {
+                    void commitAquarelleSelectionParam('size', aquarellePaintCanonicalFromPx(value));
+                  },
+                },
+                // quick 261231-lng: the top-bar Max size reach (the eight Medium
+                // surface responses, brush tool) mirrors as the second top-rack
+                // descriptor — same tuning writers, same surface gate.
+                ...(surfaceBrushContextFor(aquarelleActiveTool.value, aquarelleSelectedTipId.value)
+                  ? [
+                      {
+                        id: 'paint-tab-max-size',
+                        label: 'Max size',
+                        value: (solidTuning ?? DEFAULT_SOLID_TUNING).pressureSize,
+                        min: SOLID_TUNING_BANDS.pressureSize.min,
+                        max: SOLID_TUNING_BANDS.pressureSize.max,
+                        step: SOLID_TUNING_BANDS.pressureSize.step,
+                        precision: SOLID_TUNING_BANDS.pressureSize.precision,
+                        ariaLabel: 'Max size',
+                        onChange: (value: number) => onSolidTuningChange?.({ pressureSize: value }),
+                        onCommit: (value: number) => onSolidTuningCommit?.({ pressureSize: value }),
+                      },
+                    ]
+                  : []),
+              ]}
+            >
               <div class="paint-tab-size-opacity" data-paint-tab-size-opacity style={{ display: 'flex', flexDirection: 'column', gap: '11px', paddingBottom: '8px' }}>
                 {/* quick 261213-tpo rev 5 (artist's UI ruling): the tip-spacing
                     MODE switch opens the Paint tab — Projection | Brush |
@@ -672,21 +711,6 @@ export function PhysicsPaintRightPanel({
                 {aquarelleActiveTool.value !== 'blender' ? (
                   <TipOffsetRow />
                 ) : null}
-                {/* quick 261116-inu / Task 8: the SAME px mapping as the top
-                    bar — one handler, one law, no second size state. */}
-                 <SliderStepper studioBar
-                  id="paint-tab-brush-size"
-                  label="Brush size"
-                  value={aquarellePaintSizePx()}
-                  step={1}
-                  min={PAINT_SIZE_MIN_PX}
-                  max={PAINT_SIZE_MAX_PX}
-                  ariaLabel="Brush size"
-                  onChange={(value) => onBrushSizeChange(aquarellePaintCanonicalFromPx(value))}
-                  onCommit={(value) => {
-                    void commitAquarelleSelectionParam('size', aquarellePaintCanonicalFromPx(value));
-                  }}
-                />
               </div>
             </WatercolorModuleSection>
           </div>

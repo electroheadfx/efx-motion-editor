@@ -313,7 +313,7 @@ function TopBarSlider(props: {
   const cls = `physics-paint-topbar-control physics-paint-topbar-slider${props.class ? ` ${props.class}` : ''}`;
   return (
     <div class={cls}>
-       <SliderStepper studioBar
+       <SliderStepper theme="led-ladder"
         id={props.id}
         label={props.label}
         value={props.value}
@@ -647,7 +647,7 @@ export function PhysicsPaintTopBar({
               data-testid="physics-lift-strength"
             >
               <Eraser size={15} aria-hidden="true" />
-               <SliderStepper studioBar
+               <SliderStepper theme="led-ladder"
                 id="physics-lift-strength"
                 label="Eraser strength"
                 value={liftStrength}
