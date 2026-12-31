@@ -1168,10 +1168,15 @@ describe('261229-m9x Photo spray accordion and panel', () => {
     const noTip = collect(PhysicsPaintAutoColorMenu({ disabled: false }));
     expect(spraySummaryOf(noTip).props?.disabled).toBe(true);
 
-    // Non-surface tip -> disabled.
+    // Non-bristle tip -> disabled.
+    aquarelleSelectedTipId.value = 'round';
+    const nonBristle = collect(PhysicsPaintAutoColorMenu({ disabled: false }));
+    expect(spraySummaryOf(nonBristle).props?.disabled).toBe(true);
+
+    // quick 261230-suy: Pen 1B joins the bristle spray gate -> enabled.
     aquarelleSelectedTipId.value = 'pen';
-    const nonSurface = collect(PhysicsPaintAutoColorMenu({ disabled: false }));
-    expect(spraySummaryOf(nonSurface).props?.disabled).toBe(true);
+    const pen = collect(PhysicsPaintAutoColorMenu({ disabled: false }));
+    expect(spraySummaryOf(pen).props?.disabled).toBe(false);
 
     // Surface tip again -> enabled.
     aquarelleSelectedTipId.value = 'bristle-round';
@@ -1403,7 +1408,7 @@ describe('261229-m9x Photo spray accordion and panel', () => {
     expect(PANELS_SOURCE).toContain('setAquarellePhotoSprayEnabled(true)');
     expect(PANELS_SOURCE).toContain('aquarelleSelectedTipId');
     expect(PANELS_SOURCE).toContain('aquarelleActiveTool');
-    expect(PANELS_SOURCE).toContain('isSurfaceBristleResponseId');
+    expect(PANELS_SOURCE).toContain('isBristleResponseId');
     expect(PANELS_SOURCE).toContain('autoColorSprayDisabled');
     expect(COMPONENT_SOURCE).toContain('aquarellePhotoSprayEnabled');
     expect(COMPONENT_SOURCE).toContain('AutoColorPanel');

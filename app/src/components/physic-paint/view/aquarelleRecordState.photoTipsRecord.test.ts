@@ -377,12 +377,26 @@ describe('261229-m9x photoTips snapshot gate + payload', () => {
     }
   });
 
-  it('records nothing under Lift, or for non-surface responses, even in spray mode', () => {
+  it('records nothing under Lift, or for non-bristle responses, even in spray mode; Pen 1B records the bag', () => {
     setAquarellePhotoSprayEnabled(true);
-    for (const tipId of ['round', 'pen', 'flat']) {
+    for (const tipId of ['round', 'flat']) {
       aquarelleSelectedTipId.value = tipId;
       expect('photoTips' in snapshotAquarelleRecord(), tipId).toBe(false);
     }
+
+    // quick 261230-suy: Pen 1B joins the spray gate (the nine bristle
+    // responses) — no bag without photo availability, the five-field bag with it.
+    aquarelleSelectedTipId.value = 'pen';
+    aquarellePhotoTipsAvailable.value = false;
+    expect('photoTips' in snapshotAquarelleRecord(), 'pen without availability').toBe(false);
+    aquarellePhotoTipsAvailable.value = true;
+    expect(recordedPhotoTips(), 'pen spray bag').toEqual({
+      count: 5,
+      spread: 0.5,
+      sizeJitter: 0.4,
+      rotationJitter: 1,
+      opacityJitter: 1,
+    });
 
     for (const tipId of ['bristle-solid', 'bristle-round']) {
       aquarelleSelectedTipId.value = tipId;
@@ -656,16 +670,43 @@ describe('quick 261230-llr dab brush toggle snapshot gate', () => {
     expect('photoTips' in snapshotAquarelleRecord()).toBe(false);
   });
 
-  it('with the toggle ON in Photo reveal mode, dab contributes no bag (reveal is not normal/auto)', () => {
+  it('with the toggle ON in Photo reveal mode, the dab scatters the reveal print (quick 261230-suy)', () => {
     aquarellePhotoTipsAvailable.value = false;
     aquarelleActiveTool.value = 'brush';
     aquarelleSelectedTipId.value = 'bristle-round';
     setAquarelleDabBrushEnabled(true);
     setAquarellePhotoRevealEnabled(true);
     expect(aquarelleColorMode()).toBe('photo');
-    expect('photoTips' in snapshotAquarelleRecord()).toBe(false);
+    // quick 261230-suy: the dab colour-mode arm admits photo — the reveal+dab
+    // scatter records the same five-field bag (no photo availability needed).
+    expect(recordedPhotoTips()).toEqual({
+      count: 5,
+      spread: 0.5,
+      sizeJitter: 0.4,
+      rotationJitter: 1,
+      opacityJitter: 1,
+    });
     // The toggle stays ON through the mode switch (independent toggle).
     expect(aquarelleDabBrushEnabled.peek()).toBe(true);
+
+    // The spec's reveal + dab + Pen 1B row.
+    aquarelleSelectedTipId.value = 'pen';
+    expect(recordedPhotoTips(), 'reveal + dab + pen').toEqual({
+      count: 5,
+      spread: 0.5,
+      sizeJitter: 0.4,
+      rotationJitter: 1,
+      opacityJitter: 1,
+    });
+
+    // Non-bristle response -> no bag (cross-family).
+    aquarelleSelectedTipId.value = 'round';
+    expect('photoTips' in snapshotAquarelleRecord(), 'reveal + dab + round').toBe(false);
+
+    // Toggle OFF -> no bag even for a bristle response.
+    aquarelleSelectedTipId.value = 'bristle-round';
+    setAquarelleDabBrushEnabled(false);
+    expect('photoTips' in snapshotAquarelleRecord(), 'reveal + dab OFF').toBe(false);
   });
 
   it('with the toggle ON in Photo spray mode: no bag without photo availability, spray bag with it (Medium family only)', () => {
@@ -692,7 +733,7 @@ describe('quick 261230-llr dab brush toggle snapshot gate', () => {
     expect('photoTips' in snapshotAquarelleRecord()).toBe(false);
   });
 
-  it('drops the bag on cross-family pairs, pen and Lift with the toggle ON', () => {
+  it('drops the bag on cross-family pairs and Lift with the toggle ON; Pen 1B records the bag in normal mode', () => {
     aquarellePhotoTipsAvailable.value = false;
     setAquarelleDabBrushEnabled(true);
 
@@ -706,12 +747,19 @@ describe('quick 261230-llr dab brush toggle snapshot gate', () => {
     aquarelleSelectedTipId.value = 'bristle-round';
     expect('photoTips' in snapshotAquarelleRecord()).toBe(false);
 
-    // Pen response -> absent on both tools.
+    // quick 261230-suy: Pen 1B on the Medium tool records the bag in normal mode.
     aquarelleActiveTool.value = 'brush';
     aquarelleSelectedTipId.value = 'pen';
-    expect('photoTips' in snapshotAquarelleRecord()).toBe(false);
+    expect(recordedPhotoTips(), 'pen on the Medium tool').toEqual({
+      count: 5,
+      spread: 0.5,
+      sizeJitter: 0.4,
+      rotationJitter: 1,
+      opacityJitter: 1,
+    });
+    // Pen 1B on the Watercolor tool stays out (watercolor arm is the 11 responses).
     aquarelleActiveTool.value = 'watercolor';
-    expect('photoTips' in snapshotAquarelleRecord()).toBe(false);
+    expect('photoTips' in snapshotAquarelleRecord(), 'pen on the Watercolor tool').toBe(false);
 
     // Lift tool -> absent even on a valid watercolor pair.
     aquarelleSelectedTipId.value = 'round';

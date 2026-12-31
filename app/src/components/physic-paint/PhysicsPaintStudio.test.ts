@@ -10956,9 +10956,11 @@ describe('quick 261229-fu7 — Photo spray wiring (source pins)', () => {
     // session-only toggle in normal/auto mode and the response predicate —
     // the null source (base colour repeated per emitted tip) needs no photo
     // and no availability requirement.
+    // quick 261230-suy: the dab branch also fires in Photo reveal (the
+    // reveal+dab scatter); the () => null source is unchanged.
     expect(handler).toContain('const mode = aquarelleColorMode();');
     expect(handler).toContain('aquarelleDabBrushEnabled.peek() &&');
-    expect(handler).toContain("(mode === 'normal' || mode === 'auto') &&");
+    expect(handler).toContain("(mode === 'normal' || mode === 'auto' || mode === 'photo') &&");
     expect(handler).toContain('isDabBrushResponseId(aquarelleBrushForActiveTool().brushId, aquarelleActiveTool.peek())');
     expect(handler).toContain('pushAquarellePhotoTipSource(() => null);');
     expect(handler).toContain("mode !== 'spray' ||");

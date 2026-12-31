@@ -921,3 +921,31 @@ describe('quick 261116-rp — the record keeps the raw pointer path', () => {
     expect(layer).toContain('pointTicks: recorded.pointTicks,');
   });
 });
+
+// quick 261230-suy — the live photo gates: the spray gate reads the nine
+// bristle responses (`isBristleResponseId`, Pen 1B included) and the dab
+// colour-mode arm admits Photo reveal (the reveal+dab scatter).
+describe('quick 261230-suy live photo gates', () => {
+  const sprayAt = layer.indexOf('const sprayEnabledForSelection =');
+  const gates = layer.slice(
+    sprayAt,
+    layer.indexOf('engine.setBrush(buildBrushForStroke(selection.brushId, {', sprayAt),
+  );
+
+  it('sprayEnabledForSelection reads isBristleResponseId — the nine bristle responses', () => {
+    expect(sprayAt).toBeGreaterThan(-1);
+    expect(gates).toContain('isBristleResponseId(selection.brushId);');
+    expect(gates).toContain("colorMode === 'spray' &&");
+    expect(gates).toContain('aquarellePhotoTipsAvailable.value &&');
+  });
+
+  it('dabEnabledForSelection admits the photo colour mode', () => {
+    expect(gates).toContain("(colorMode === 'normal' || colorMode === 'auto' || colorMode === 'photo') &&");
+    expect(gates).toContain('isDabBrushResponseId(selection.brushId, aquarelleActiveTool.value);');
+  });
+
+  it('imports isBristleResponseId from the package for the widened spray gate', () => {
+    const importBlock = layer.slice(0, layer.indexOf("} from '@efxlab/efx-watercolor';"));
+    expect(importBlock).toContain('\n  isBristleResponseId,\n');
+  });
+});

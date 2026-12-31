@@ -374,10 +374,15 @@ describe('261230-7c0 sub-tab gating and panel prop forwarding', () => {
     nodes = renderModesTab();
     expect(tabOf(nodes, 'spray').props?.disabled).toBe(true);
 
-    // Non-surface tip -> disabled.
-    aquarelleSelectedTipId.value = 'pen';
+    // Non-bristle tip -> disabled.
+    aquarelleSelectedTipId.value = 'round';
     nodes = renderModesTab();
     expect(tabOf(nodes, 'spray').props?.disabled).toBe(true);
+
+    // quick 261230-suy: Pen 1B joins the bristle spray gate -> enabled.
+    aquarelleSelectedTipId.value = 'pen';
+    nodes = renderModesTab();
+    expect(tabOf(nodes, 'spray').props?.disabled).toBe(false);
     aquarelleSelectedTipId.value = 'bristle-round';
 
     // The disabled prop disables every tab (spray stays gated even when armed).

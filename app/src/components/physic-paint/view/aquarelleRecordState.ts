@@ -55,6 +55,7 @@ import {
   baseIdForCloneId,
   brushGroupOf,
   copyPhotoTips,
+  isBristleResponseId,
   isDabBrushResponseId,
   isSurfaceBristleResponseId,
   isTexturedBristleResponse,
@@ -2089,25 +2090,26 @@ export function snapshotAquarelleRecord(): {
     aquarelleActiveTool.value !== 'lift' && isSurfaceBristleResponseId(selection.brushId)
       ? aquarelleSolidTuning.value.pressureSize
       : undefined;
-  // 261229-fu7 / 261229-m9x: the Photo spray bag is recorded on the SAME gate
-  // as the Pressure size (the eight Medium surface responses, never under
-  // Lift) plus the Photo spray colour mode AND the key's photo availability —
-  // a photo-less key records the plain stroke (no silent single-colour tips,
-  // spec §3 / row 7). The bag carries all five fields fresh from the state.
-  // quick 261230-llr: the independent session-only Dab brush toggle records
-  // the same five-field bag through its own gate (normal/auto colour modes
-  // only — reveal and spray keep their own laws — on the Medium surface
-  // responses + Watercolor responses, never under Lift) with NO photo
-  // availability requirement — the tip colours resolve from the stroke base
-  // colour.
+  // 261229-fu7 / 261229-m9x / quick 261230-suy: the Photo spray bag is recorded
+  // on the nine Medium bristle responses (the eight surface responses + Pen
+  // 1B, `isBristleResponseId`, never under Lift) plus the Photo spray colour
+  // mode AND the key's photo availability — a photo-less key records the plain
+  // stroke (no silent single-colour tips, spec §3 / row 7). The bag carries
+  // all five fields fresh from the state.
+  // quick 261230-llr / quick 261230-suy: the independent session-only Dab
+  // brush toggle records the same five-field bag through its own gate
+  // (normal/auto/photo colour modes — reveal+dab scatters the reveal print;
+  // the spray branch owns the bag in spray — on the Medium bristle responses
+  // + Watercolor responses, never under Lift) with NO photo availability
+  // requirement — the tip colours resolve from the stroke base colour.
   const colorMode = aquarelleColorMode();
   const photoTips =
     aquarelleActiveTool.value !== 'lift' &&
     ((colorMode === 'spray' &&
-      isSurfaceBristleResponseId(selection.brushId) &&
+      isBristleResponseId(selection.brushId) &&
       aquarellePhotoTipsAvailable.value) ||
       (aquarelleDabBrushEnabled.value &&
-        (colorMode === 'normal' || colorMode === 'auto') &&
+        (colorMode === 'normal' || colorMode === 'auto' || colorMode === 'photo') &&
         isDabBrushResponseId(selection.brushId, aquarelleActiveTool.value)))
       ? {
           count: aquarellePhotoTips.value.count,

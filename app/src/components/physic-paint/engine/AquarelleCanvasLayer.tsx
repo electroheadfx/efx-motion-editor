@@ -27,8 +27,8 @@ import {
   DEFAULT_PAPER,
   engineToolForAquarelleTool,
   isAquarellePhotoEvent,
+  isBristleResponseId,
   isDabBrushResponseId,
-  isSurfaceBristleResponseId,
   isTexturedBristleResponse,
   maskGeneration,
   PAPERS,
@@ -501,19 +501,21 @@ function applyLiveConfig(
   // recorded brushId and the bake can never disagree. `brushIdForSelection`
   // stays as the historical stroke-end fallback only.
   const selection = aquarelleBrushForActiveTool();
-  // 261230-jsj / quick 261230-llr: the photoTips bag gate — Photo spray keeps
-  // its Medium-only + photo-availability law; the Dab brush is the independent
-  // session-only toggle, active in normal or auto colour mode only, and needs
-  // NO photo (any Medium or Watercolor response on a non-Lift tool binds the
-  // bag). Mirrors the record snapshot gate in aquarelleRecordState.
+  // 261230-jsj / quick 261230-llr / quick 261230-suy: the photoTips bag gate —
+  // Photo spray keeps its photo-availability law on the nine Medium bristle
+  // responses (the eight surface + Pen 1B, `isBristleResponseId`); the Dab
+  // brush is the independent session-only toggle, active in normal, auto or
+  // photo colour mode (reveal+dab scatters the reveal print), and needs NO
+  // photo (any Medium bristle or Watercolor response on a non-Lift tool binds
+  // the bag). Mirrors the record snapshot gate in aquarelleRecordState.
   const colorMode = aquarelleColorMode();
   const sprayEnabledForSelection =
     colorMode === 'spray' &&
     aquarellePhotoTipsAvailable.value &&
-    isSurfaceBristleResponseId(selection.brushId);
+    isBristleResponseId(selection.brushId);
   const dabEnabledForSelection =
     aquarelleDabBrushEnabled.value &&
-    (colorMode === 'normal' || colorMode === 'auto') &&
+    (colorMode === 'normal' || colorMode === 'auto' || colorMode === 'photo') &&
     aquarelleActiveTool.value !== 'lift' &&
     isDabBrushResponseId(selection.brushId, aquarelleActiveTool.value);
   engine.setBrush(buildBrushForStroke(selection.brushId, {
@@ -545,13 +547,14 @@ function applyLiveConfig(
     // engine reads a stroke's recorded value first, so already-painted strokes
     // keep their footprint and never need a re-bake.
     solidPressureSize: aquarelleSolidTuning.value.pressureSize,
-    // 261229-fu7 / 261229-m9x / 261230-jsj / quick 261230-llr: Photo spray and
-    // Dab brush — the live brush binds the SAME five-field bag the record
-    // snapshot gates (spray: 8 Medium surface responses + photo availability;
-    // dab: the independent toggle ON in normal/auto mode, any Medium or
-    // Watercolor response with no photo required). Outside those gates →
-    // undefined keeps the default path identical. applyLiveConfig runs every
-    // tick/poll — the peek-based reads are safe here.
+    // 261229-fu7 / 261229-m9x / 261230-jsj / quick 261230-llr / quick
+    // 261230-suy: Photo spray and Dab brush — the live brush binds the SAME
+    // five-field bag the record snapshot gates (spray: the 9 Medium bristle
+    // responses + photo availability; dab: the independent toggle ON in
+    // normal/auto/photo mode, any Medium bristle or Watercolor response with
+    // no photo required). Outside those gates → undefined keeps the default
+    // path identical. applyLiveConfig runs every tick/poll — the peek-based
+    // reads are safe here.
     photoTips: sprayEnabledForSelection || dabEnabledForSelection
       ? {
         count: aquarellePhotoTips.value.count,

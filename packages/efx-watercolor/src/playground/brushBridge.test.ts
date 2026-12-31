@@ -25,6 +25,7 @@ import { fileURLToPath } from 'node:url'
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
   buildBrushForStroke,
+  isBristleResponseId,
   isDabBrushResponseId,
   isSurfaceBristleResponseId,
   isTexturedBristleResponse,
@@ -679,7 +680,7 @@ describe('Photo spray default dab image (261229-m9x)', () => {
     expect(sameBytes(explicitNull.tipData, plain.tipData)).toBe(true)
   })
 
-  it('watercolor response attaches the bag but never the default mask; pen stays bag-less (quick 261230-jsj)', () => {
+  it('bristle responses attach the bag but never the default mask (quick 261230-suy)', () => {
     expect(registerMask(PHOTO_SPRAY_DEFAULT_TEXTURE_ID, DEFAULT_MASK)).toBe(true)
     const round = buildBrushForStroke('round', { photoTips: BAG })
     // The dab brush (quick 261230-jsj): the bag rides the eleven watercolor
@@ -691,10 +692,12 @@ describe('Photo spray default dab image (261229-m9x)', () => {
     expect(sponge.photoTips).toEqual(BAG)
     expect(sponge.textureId).toBe(null)
     expect(sponge.tipData === DEFAULT_MASK).toBe(false)
+    // quick 261230-suy: Pen 1B joins the attach gate through the nine-bristle
+    // predicate; the default dab image + solidPressureSize stay surface-only.
     const pen = buildBrushForStroke('pen', { photoTips: BAG })
+    expect(pen.photoTips).toEqual(BAG)
     expect(pen.textureId).toBe(null)
     expect(pen.tipData === DEFAULT_MASK).toBe(false)
-    expect('photoTips' in pen).toBe(false)
   })
 
   it('unregistered default mask falls back to the procedural tip (no crash)', () => {
@@ -765,17 +768,18 @@ describe('isWatercolorResponseId (quick 261230-jsj)', () => {
 })
 
 describe('isDabBrushResponseId (quick 261230-jsj)', () => {
-  it('is true for Medium surface responses on the Medium tool and watercolor responses on the Watercolor tool', () => {
+  it('is true for Medium bristle responses on the Medium tool and watercolor responses on the Watercolor tool', () => {
     expect(isDabBrushResponseId('bristle-round', 'brush')).toBe(true)
     expect(isDabBrushResponseId('bristle-solid', 'brush')).toBe(true)
+    // quick 261230-suy: Pen 1B joins the Medium dab set (the nine bristle responses).
+    expect(isDabBrushResponseId('pen', 'brush')).toBe(true)
     expect(isDabBrushResponseId('round', 'watercolor')).toBe(true)
     expect(isDabBrushResponseId('sponge', 'watercolor')).toBe(true)
   })
 
-  it('is false for cross-family pairs and pen', () => {
+  it('is false for cross-family pairs', () => {
     expect(isDabBrushResponseId('round', 'brush')).toBe(false)
     expect(isDabBrushResponseId('bristle-round', 'watercolor')).toBe(false)
-    expect(isDabBrushResponseId('pen', 'brush')).toBe(false)
     expect(isDabBrushResponseId('pen', 'watercolor')).toBe(false)
   })
 
@@ -787,8 +791,54 @@ describe('isDabBrushResponseId (quick 261230-jsj)', () => {
   })
 })
 
+// ---------------------------------------------------------------------------
+// quick 261230-suy — the nine-bristle predicate: the 8 Medium surface
+// responses + Pen 1B. One predicate for the photoTips attach gate, the three
+// spray gates and the dab-brush gate; the surface gates stay the 8.
+// ---------------------------------------------------------------------------
+
+describe('isBristleResponseId (quick 261230-suy)', () => {
+  const WATERCOLOR_IDS = [
+    'round',
+    'detail',
+    'rigger',
+    'flat',
+    'hake',
+    'filbert',
+    'mop',
+    'sponge',
+    'spatter',
+    'sumi',
+    'dagger',
+  ]
+  const SURFACE_IDS = [
+    'bristle-round',
+    'bristle-acrylic',
+    'bristle-impasto-soft',
+    'bristle-impasto-hard',
+    'bristle-chalk',
+    'bristle-fiber-soft',
+    'bristle-solid',
+    'bristle-solid-paint',
+  ]
+
+  it('is true for the eight surface responses and Pen 1B', () => {
+    for (const id of SURFACE_IDS) expect(isBristleResponseId(id), id).toBe(true)
+    expect(isBristleResponseId('pen')).toBe(true)
+  })
+
+  it('is false for the eleven watercolor responses and non-response ids', () => {
+    for (const id of WATERCOLOR_IDS) expect(isBristleResponseId(id), id).toBe(false)
+    for (const id of ['blender', 'lift', '', 'nope']) {
+      expect(isBristleResponseId(id), `id=${id}`).toBe(false)
+    }
+    // The surface predicate stays the eight surface responses — Pen 1B is not surface.
+    expect(isSurfaceBristleResponseId('pen')).toBe(false)
+  })
+})
+
 describe('playground root exports (quick 261230-jsj)', () => {
-  it('re-exports WATERCOLOR_RESPONSE_IDS, isWatercolorResponseId and isDabBrushResponseId', () => {
+  it('re-exports WATERCOLOR_RESPONSE_IDS, isWatercolorResponseId, isDabBrushResponseId and isBristleResponseId', () => {
     const indexSource = readFileSync(
       resolve(dirname(fileURLToPath(import.meta.url)), 'index.ts'),
       'utf8',
@@ -796,6 +846,7 @@ describe('playground root exports (quick 261230-jsj)', () => {
     expect(indexSource.includes('WATERCOLOR_RESPONSE_IDS,')).toBe(true)
     expect(indexSource.includes('isWatercolorResponseId,')).toBe(true)
     expect(indexSource.includes('isDabBrushResponseId,')).toBe(true)
+    expect(indexSource.includes('isBristleResponseId,')).toBe(true)
     // isWatercolorResponse stays module-internal (mirrors isSurfaceBristleResponse).
     expect(indexSource.includes('isWatercolorResponse,')).toBe(false)
   })

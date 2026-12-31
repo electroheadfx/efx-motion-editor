@@ -17,7 +17,7 @@
 // ============================================================
 
 import {
-  isSurfaceBristleResponseId,
+  isBristleResponseId,
   PHOTO_TIPS_COUNT_MAX,
   PHOTO_TIPS_COUNT_MIN,
 } from '@efxlab/efx-watercolor';
@@ -74,8 +74,10 @@ export function activateAutoColorMode(id: AutoColorAccordionId): void {
   }
 }
 
-/** 261229-m9x: the spray gate — disabled with the component, without photo
- *  tips availability, on the Lift tool, or for a null / non-surface tip.
+/** 261229-m9x / quick 261230-suy: the spray gate — disabled with the
+ *  component, without photo tips availability, on the Lift tool, or for a
+ *  null / non-bristle tip (the 9 Medium bristle responses — the 8 surface +
+ *  Pen 1B, `isBristleResponseId`).
  *  Reads the signals at call time (the caller's render body owns the read). */
 export function autoColorSprayDisabled(disabled: boolean): boolean {
   return (
@@ -83,7 +85,7 @@ export function autoColorSprayDisabled(disabled: boolean): boolean {
     !aquarellePhotoTipsAvailable.value ||
     aquarelleActiveTool.value === 'lift' ||
     aquarelleSelectedTipId.value === null ||
-    !isSurfaceBristleResponseId(aquarelleSelectedTipId.value)
+    !isBristleResponseId(aquarelleSelectedTipId.value)
   );
 }
 

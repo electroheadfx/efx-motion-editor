@@ -203,22 +203,22 @@ export function AquarelleGlobalsPanel(
   const dabBrushVisible =
     activeTool !== 'lift' &&
     isDabBrushResponseId(aquarelleBrushForActiveTool().brushId, activeTool);
-  // quick 261230-rcz: the dab group locks in Photo spray / Photo reveal — the
-  // spray drives the dab itself and the photo print does not use it. Narrow
-  // reads of the three mode signals so a colour-mode change re-renders the
-  // group; the precedence stays ONE law in `aquarelleColorModeFrom` (never
-  // call `aquarelleColorMode()` here — it peeks and would not subscribe).
+  // quick 261230-rcz / quick 261230-suy: the dab group locks in Photo spray
+  // only — the spray drives the dab itself with photo colour. In Photo reveal
+  // the dab is live and scatters the reveal print (the Quick 21 lock leaves
+  // reveal). Narrow reads of the three mode signals so a colour-mode change
+  // re-renders the group; the precedence stays ONE law in
+  // `aquarelleColorModeFrom` (never call `aquarelleColorMode()` here — it
+  // peeks and would not subscribe).
   const dabColorMode = aquarelleColorModeFrom(
     aquarellePhotoRevealEnabled.value,
     aquarellePhotoSprayEnabled.value,
     aquarelleAutoColorEnabled.value,
   );
-  const dabModeLocked = dabColorMode === 'photo' || dabColorMode === 'spray';
+  const dabModeLocked = dabColorMode === 'spray';
   const dabModeLockedTitle = dabColorMode === 'spray'
     ? 'Photo spray — the spray uses the dab with photo colour'
-    : dabColorMode === 'photo'
-      ? 'Photo reveal — the photo print does not use the dab'
-      : undefined;
+    : undefined;
   const toolMenuRef = useRef<HTMLDivElement>(null);
   const responseMenuRef = useRef<HTMLDivElement>(null);
 
@@ -649,14 +649,15 @@ export function AquarelleGlobalsPanel(
       {/* quick 261230-llr: the Paint-tab Dab brush group — an independent
           session-only toggle (never a colour mode) + the five shared photo-tips
           sliders bound to `aquarellePhotoTips`. Visible on the dab-capable
-          responses (the 8 Medium surface responses under Medium, the 11
+          responses (the 9 Medium bristle responses under Medium, the 11
           watercolor responses under Watercolor), no photo requirement (record
           option (a): the press seam pushes the `() => null` tip source).
-          quick 261230-rcz: the group is native-disabled in Photo spray / Photo
-          reveal (the spray owns the dab and the photo print does not use it)
-          with the reason on the row wrapper. Display-only: the toggle and the
-          five values are never written by the lock — leaving the mode
-          re-enables the group with its remembered state. */}
+          quick 261230-rcz / quick 261230-suy: the group is native-disabled in
+          Photo spray only (the spray owns the dab); in Photo reveal the dab
+          is live and scatters the reveal print. The reason rides the row
+          wrapper. Display-only: the toggle and the five values are never
+          written by the lock — leaving the mode re-enables the group with its
+          remembered state. */}
       {dabBrushVisible ? (
         <div data-testid="aquarelle-param-group-dabBrush">
           <RuleSectionHeader text="Dab brush" />

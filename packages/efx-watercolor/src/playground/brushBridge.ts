@@ -243,10 +243,10 @@ function resolveStrokeBrush(
   photoTips: AquarellePhotoTips | undefined = undefined,
 ): Brush {
   const base = presetFor(brushId)
-  // 261229-m9x: the surface-bristle predicate is read ONCE and reused by the
-  // three attach gates (Pressure size, Photo spray default dab image, photo
-  // tips) — the SAME predicate as the record gates (Pen 1B / watercolor
-  // excluded).
+  // 261229-m9x / quick 261230-suy: the surface-bristle predicate is read ONCE
+  // and reused by the two surface-only attach gates (Pressure size, Photo
+  // spray default dab image) — Pen 1B / watercolor excluded. The photo tips
+  // attach gate below reads the wider nine-bristle predicate (`isBristleResponse`).
   const photoSurface = isSurfaceBristleResponse(base)
   const resolved = resolveTextureMask(textureId)
   // 261229-m9x: a chip-less Photo spray stroke (bag present, surface response,
@@ -290,13 +290,14 @@ function resolveStrokeBrush(
     ...(solidPressureSize !== undefined && photoSurface
       ? { solidPressureSize }
       : {}),
-    // 261229-fu7 / 261229-m9x: the Photo tips bag rides the eight Medium
-    // surface responses AND — quick 261230-jsj, the Dab brush — the eleven
+    // 261229-fu7 / 261229-m9x / quick 261230-suy: the Photo tips bag rides the
+    // NINE Medium bristle responses (the eight surface responses + Pen 1B,
+    // `isBristleResponse`) AND — quick 261230-jsj, the Dab brush — the eleven
     // watercolor-group responses; absent keeps the pre-change brush shape.
     // Optional jitter members ride only when present (copyPhotoTips). The
     // Photo spray default dab image (sprayDefaultMask above) and
     // solidPressureSize stay surface-only (photoSurface unchanged).
-    ...(photoTips !== undefined && (photoSurface || isWatercolorResponse(base))
+    ...(photoTips !== undefined && (isBristleResponse(base) || isWatercolorResponse(base))
       ? { photoTips: copyPhotoTips(photoTips) }
       : {}),
   }
@@ -333,6 +334,17 @@ export function isSurfaceBristleResponseId(brushId: string): boolean {
 }
 
 /**
+ * quick 261230-suy: the nine Medium bristle responses — the eight surface
+ * responses + Pen 1B. The shared predicate of the photoTips attach gate, the
+ * three spray gates and the dab-brush gate; the surface-only features
+ * (tipOffset, solidPressureSize, burial, marker) stay
+ * `isSurfaceBristleResponseId`.
+ */
+export function isBristleResponseId(brushId: string): boolean {
+  return isBristleResponse(presetFor(brushId))
+}
+
+/**
  * quick 261230-jsj: the Watercolor-tool sibling of `isSurfaceBristleResponseId`
  * — true for the eleven watercolor-group responses. Reads the SAME presetFor
  * resolution the brush builds; a missing id falls back to 'round' (a watercolor
@@ -343,14 +355,15 @@ export function isWatercolorResponseId(brushId: string): boolean {
 }
 
 /**
- * quick 261230-jsj: the Dab brush response gate — Medium tool (tool 'brush')
- * + the eight surface responses, OR Watercolor tool (tool 'watercolor') + the
- * eleven watercolor responses. `tool` is the plain app tool id string; every
- * other tool (blender / water / lift / photoPrint / '') fails closed. Pen 1B
- * is in neither family.
+ * quick 261230-jsj / quick 261230-suy: the Dab brush response gate — Medium
+ * tool (tool 'brush') + the nine Medium bristle responses (the eight surface
+ * + Pen 1B, `isBristleResponseId`), OR Watercolor tool (tool 'watercolor') +
+ * the eleven watercolor responses. `tool` is the plain app tool id string;
+ * every other tool (blender / water / lift / photoPrint / '') fails closed.
+ * Pen 1B is out of the watercolor family.
  */
 export function isDabBrushResponseId(brushId: string, tool: string): boolean {
-  if (tool === 'brush') return isSurfaceBristleResponseId(brushId)
+  if (tool === 'brush') return isBristleResponseId(brushId)
   if (tool === 'watercolor') return isWatercolorResponseId(brushId)
   return false
 }

@@ -1962,29 +1962,30 @@ describe('quick 261230-llr — the Paint-tab Dab brush group', () => {
     expect(aquarellePhotoTips.value.count, 'the values are remembered').toBe(7);
   });
 
-  it('locks the group in Photo reveal with its own title and re-enables on leaving', () => {
+  it('the Photo reveal mode keeps the group interactive (the quick 261230-suy reveal arm leaves)', () => {
     aquarelleSelectedTipId.value = 'bristle-round';
     setAquarelleDabBrushEnabled(true);
     setAquarellePhotoTips({ count: 6 });
     setAquarellePhotoRevealEnabled(true);
-    const revealTitle = 'Photo reveal — the photo print does not use the dab';
     const tree = renderPanel();
-    expect(dabToggleRaw()!.props?.['title'], 'the raw switch carries the title').toBe(revealTitle);
-    expect(dabToggleRaw()!.props?.['disabled'], 'the raw switch is locked').toBe(true);
-    expect(findTestId(tree, 'aquarelle-dab-brush-toggle')!.props?.['disabled'], 'the native button is disabled').toBe(true);
+    expect(dabToggleRaw()!.props?.['disabled'], 'the raw switch stays interactive').toBe(false);
+    expect(dabToggleRaw()!.props?.['title'], 'no lock title in reveal').toBeUndefined();
+    expect(findTestId(tree, 'aquarelle-dab-brush-toggle')!.props?.['disabled'], 'the native button is interactive').toBe(false);
     for (const slider of dabSliders()) {
-      expect(slider.props?.['title'], `${String(slider.props?.['label'])} title`).toBe(revealTitle);
-      expect(slider.props?.['disabled'], `${String(slider.props?.['label'])} locked`).toBe(true);
+      expect(slider.props?.['title'], `${String(slider.props?.['label'])} title`).toBeUndefined();
+      expect(slider.props?.['disabled'], `${String(slider.props?.['label'])} follows !dabBrushOn`).toBe(false);
     }
-    const titles = groupTitles(tree);
-    expect(titles.length, 'one switch row + five slider rows').toBe(6);
-    for (const title of titles) expect(title).toBe(revealTitle);
+    expect(groupTitles(tree), 'no title in reveal').toEqual([]);
     expect(aquarelleDabBrushEnabled.value, 'nothing written').toBe(true);
     expect(aquarellePhotoTips.value.count, 'the five values are untouched').toBe(6);
+    // Toggle OFF: the sliders follow !dabBrushOn even in reveal.
+    setAquarelleDabBrushEnabled(false);
+    expect(dabSliders().every((slider) => slider.props?.['disabled'] === true), 'sliders follow !dabBrushOn').toBe(true);
+    setAquarelleDabBrushEnabled(true);
     setAquarellePhotoRevealEnabled(false);
     const after = renderPanel();
-    expect(findTestId(after, 'aquarelle-dab-brush-toggle')!.props?.['disabled'], 'leaving reveal re-enables the switch').toBe(false);
-    expect(groupTitles(after), 'no title once unlocked').toEqual([]);
+    expect(findTestId(after, 'aquarelle-dab-brush-toggle')!.props?.['disabled'], 'leaving reveal changes nothing').toBe(false);
+    expect(groupTitles(after), 'no title after leaving').toEqual([]);
     expect(aquarelleDabBrushEnabled.value, 'the toggle state is remembered').toBe(true);
     expect(aquarellePhotoTips.value.count, 'the values are remembered').toBe(6);
   });
@@ -2033,8 +2034,8 @@ describe('quick 261230-llr — the Paint-tab Dab brush group', () => {
       expect(findTestId(tree!, 'aquarelle-dab-brush-toggle')!.props?.['disabled'], 'auto unlocks the switch').toBe(false);
       setAquarellePhotoRevealEnabled(true);
       expect(runs, 'reveal ON re-renders').toBe(5);
-      expect(findTestId(tree!, 'aquarelle-dab-brush-toggle')!.props?.['disabled'], 'reveal locks the switch').toBe(true);
-      expect(groupTitles(tree!), 'the reveal title lands').toContain('Photo reveal — the photo print does not use the dab');
+      expect(findTestId(tree!, 'aquarelle-dab-brush-toggle')!.props?.['disabled'], 'reveal keeps the switch interactive').toBe(false);
+      expect(groupTitles(tree!), 'no reveal title').toEqual([]);
     } finally {
       dispose();
     }
@@ -2071,7 +2072,7 @@ describe('quick 261230-llr — the Paint-tab Dab brush group', () => {
     expect(aquarellePhotoTips.value.opacityJitter, 'Opacity jitter 80 → 0.8').toBeCloseTo(0.8, 10);
   });
 
-  it('follows the tool x response gate and needs no photo', () => {
+  it('follows the tool x response gate and needs no photo; Pen 1B on the Medium tool joins', () => {
     expect(aquarellePhotoTipsAvailable.value, 'this suite never sets photo availability').toBe(false);
     aquarelleActiveTool.value = 'watercolor';
     aquarelleSelectedTipId.value = 'round';
@@ -2088,9 +2089,10 @@ describe('quick 261230-llr — the Paint-tab Dab brush group', () => {
     aquarelleSelectedTipId.value = 'bristle-round';
     expect(dabGroupRaw(), 'watercolor + bristle-round cross pair').toBeUndefined();
 
+    // quick 261230-suy: Pen 1B joins the Medium dab set (the nine bristle responses).
     aquarelleActiveTool.value = 'brush';
     aquarelleSelectedTipId.value = 'pen';
-    expect(dabGroupRaw(), 'Pen 1B on the Medium tool').toBeUndefined();
+    expect(dabGroupRaw(), 'Pen 1B on the Medium tool').toBeTruthy();
     aquarelleActiveTool.value = 'watercolor';
     expect(dabGroupRaw(), 'Pen 1B on the Watercolor tool').toBeUndefined();
 

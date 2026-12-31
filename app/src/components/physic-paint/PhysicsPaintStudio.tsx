@@ -3214,21 +3214,21 @@ export function PhysicsPaintStudio() {
     exitRailMotionEditing();
     toggleAquarellePickerLatched();
   }, []);
-  // 261229-fu7 / 261229-m9x / 261230-jsj / quick 261230-llr: Photo spray and
-  // Dab brush — install the per-tip colour source at the press (the engine
-  // calls it once per emitted tip). The dab branch is gated by the
-  // independent session-only toggle in normal/auto mode and the response
-  // predicate (the toggle is not a colour mode); it carries the stroke base
-  // colour inline: the seam pushes `() => null` so the layer wrapper falls
-  // back to the stroke base hex (record option (a), zero codec change). Peek
-  // reads only: outside those gates, on a photo-less key (spray), or under
-  // Lift the seam pushes null and does zero DOM work, so the default path
-  // stays byte-identical (no silent single-colour tips — the bag and the
-  // record drop with it). Non-consuming — never preventDefault /
-  // stopPropagation / setPointerCapture.
+  // 261229-fu7 / 261229-m9x / 261230-jsj / quick 261230-llr / quick 261230-suy:
+  // Photo spray and Dab brush — install the per-tip colour source at the press
+  // (the engine calls it once per emitted tip). The dab branch is gated by the
+  // independent session-only toggle in normal/auto/photo mode (reveal+dab
+  // scatters the reveal print) and the response predicate (the toggle is not
+  // a colour mode); it carries the stroke base colour inline: the seam pushes
+  // `() => null` so the layer wrapper falls back to the stroke base hex
+  // (record option (a), zero codec change). Peek reads only: outside those
+  // gates, on a photo-less key (spray), or under Lift the seam pushes null and
+  // does zero DOM work, so the default path stays byte-identical (no silent
+  // single-colour tips — the bag and the record drop with it). Non-consuming —
+  // never preventDefault / stopPropagation / setPointerCapture.
   const handleAquarellePhotoTipsPress = useCallback((_event: PointerEvent, _stack: HTMLElement): void => {
     const mode = aquarelleColorMode();
-    if (aquarelleDabBrushEnabled.peek() && (mode === 'normal' || mode === 'auto') && aquarelleActiveTool.peek() !== 'lift' && isDabBrushResponseId(aquarelleBrushForActiveTool().brushId, aquarelleActiveTool.peek())) {
+    if (aquarelleDabBrushEnabled.peek() && (mode === 'normal' || mode === 'auto' || mode === 'photo') && aquarelleActiveTool.peek() !== 'lift' && isDabBrushResponseId(aquarelleBrushForActiveTool().brushId, aquarelleActiveTool.peek())) {
       pushAquarellePhotoTipSource(() => null);
       return;
     }
