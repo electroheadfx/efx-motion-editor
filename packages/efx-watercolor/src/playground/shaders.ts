@@ -2270,6 +2270,13 @@ export const BRISTLE_PRINT_GATHER = `${BRISTLE_GATHER_SURFACE}${BRISTLE_PRINT_UN
 export const BRISTLE_PRINT_GATHER_CORNER = `${BRISTLE_GATHER_SURFACE_CORNER}${BRISTLE_PRINT_UNIFORMS}`;
 export const BRISTLE_PRINT_GATHER_OFFSET = `${BRISTLE_GATHER_SURFACE_OFFSET}${BRISTLE_PRINT_UNIFORMS}`;
 export const BRISTLE_PRINT_GATHER_OFFSET_CORNER = `${BRISTLE_GATHER_SURFACE_OFFSET_CORNER}${BRISTLE_PRINT_UNIFORMS}`;
+/**
+ * quick 261230-suy: the neutral (extended, non-surface) print gather for Pen
+ * 1B photo reveal. Built from the EXTENDED `BRISTLE_GATHER` — the print alpha
+ * reads `g.shape`, which the non-extended `BRISTLE_GATHER_NEUTRAL` does not
+ * compute. The surface print gathers above stay byte-identical.
+ */
+export const BRISTLE_PRINT_GATHER_NEUTRAL = `${BRISTLE_GATHER}${BRISTLE_PRINT_UNIFORMS}`;
 
 // 64-22 — the ink deposit. The gathered coefficients are the carried
 // values ALREADY in the engine's coefficient space, and the gather's
@@ -4644,6 +4651,16 @@ export const bristleMarkerPrintOffsetCornerFS = photoPrintMarker(
   bristleMarkerFS,
   BRISTLE_PRINT_GATHER_OFFSET_CORNER,
 );
+
+// quick 261230-suy: the four NEUTRAL print consumers — the Pen 1B photo reveal
+// (gatherProgram's non-surface branch, printGatherNeutralProgram). Same
+// shipped photoPrintDeposit / photoPrintCover / photoPrintMarker helpers over
+// BRISTLE_PRINT_GATHER_NEUTRAL; no offset / corner variants (tipOffset 1 and
+// the corner seal are surface-only).
+export const bristleDepositPrintNeutralFS = photoPrintDeposit(bristleDepositFS, BRISTLE_PRINT_GATHER_NEUTRAL);
+export const bristleCoverPrintNeutralFS = photoPrintCover(bristleCoverFS, BRISTLE_PRINT_GATHER_NEUTRAL);
+export const bristleCoverLayerPrintNeutralFS = photoPrintCover(bristleCoverLayerFS, BRISTLE_PRINT_GATHER_NEUTRAL);
+export const bristleMarkerPrintNeutralFS = photoPrintMarker(bristleMarkerFS, BRISTLE_PRINT_GATHER_NEUTRAL);
 
 // 261222-fhh Law 2 direct path: the unified telescoped relief shader — the
 // base (BRISTLE_GATHER) is exported for source pins but never registered; the

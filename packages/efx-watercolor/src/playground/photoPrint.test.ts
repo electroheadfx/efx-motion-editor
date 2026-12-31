@@ -32,6 +32,7 @@ import {
   BRISTLE_GATHER_SURFACE_OFFSET_CORNER,
   BRISTLE_PRINT_GATHER,
   BRISTLE_PRINT_GATHER_CORNER,
+  BRISTLE_PRINT_GATHER_NEUTRAL,
   BRISTLE_PRINT_GATHER_OFFSET,
   BRISTLE_PRINT_GATHER_OFFSET_CORNER,
   BRISTLE_PRINT_UNIFORMS,
@@ -39,20 +40,24 @@ import {
   bristleCoverLayerFS,
   bristleCoverLayerPrintCornerFS,
   bristleCoverLayerPrintFS,
+  bristleCoverLayerPrintNeutralFS,
   bristleCoverLayerPrintOffsetCornerFS,
   bristleCoverLayerPrintOffsetFS,
   bristleCoverPrintCornerFS,
   bristleCoverPrintFS,
+  bristleCoverPrintNeutralFS,
   bristleCoverPrintOffsetCornerFS,
   bristleCoverPrintOffsetFS,
   bristleDepositFS,
   bristleDepositPrintCornerFS,
   bristleDepositPrintFS,
+  bristleDepositPrintNeutralFS,
   bristleDepositPrintOffsetCornerFS,
   bristleDepositPrintOffsetFS,
   bristleMarkerFS,
   bristleMarkerPrintCornerFS,
   bristleMarkerPrintFS,
+  bristleMarkerPrintNeutralFS,
   bristleMarkerPrintOffsetCornerFS,
   bristleMarkerPrintOffsetFS,
   coverDepositFS,
@@ -374,11 +379,13 @@ describe('photo-print watercolor deposit variants (quick 261228-moi + 261228-obg
 // ---------------------------------------------------------------------------
 
 const PRINT_GUARD =
-  "if (this.dabPhotoPrint && ((!isSurfaceBristleResponse(this.brush) && brushGroupOf(this.brush) !== 'watercolor') || !this.photoPrintBound())) break;"
+  "if (this.dabPhotoPrint && ((!isBristleResponse(this.brush) && brushGroupOf(this.brush) !== 'watercolor') || !this.photoPrintBound())) break;"
 const BLEND_GUARD =
   'if (blend && (!isSurfaceBristleResponse(this.brush) || P.blendStrength <= 0 || !(this.hasPaint || this.wetPeak > 0 || this.photoBaseBound()))) break;'
 const PRINT_BRANCH =
   "if (this.dabPhotoPrint && (which === 'bristleDeposit' || which === 'bristleCover' || which === 'bristleCoverLayer' || which === 'bristleMarker')) return this.printGatherProgram(which);"
+const NEUTRAL_PRINT_BRANCH =
+  "if (this.dabPhotoPrint && (which === 'bristleDeposit' || which === 'bristleCover' || which === 'bristleCoverLayer' || which === 'bristleMarker')) return this.printGatherNeutralProgram(which);"
 const WET_LINE =
   'if (wet > 0) this.brushWet(tip.x, tip.y, tip.r * (1 + 0.12 * b.wetRound), tip.angle, wet, b.wetRound, dryness, grainThr);'
 const SPLAT_LINE =
@@ -546,6 +553,31 @@ describe('photo-print Engine wiring', () => {
     expect(surfaceAt, 'surface branch').toBeGreaterThanOrEqual(0)
     expect(printAt, 'print branch').toBeGreaterThan(surfaceAt)
     expect(baseAt, 'basePickupActive line').toBeGreaterThan(printAt)
+    // quick 261230-suy: the non-surface print branch (Pen 1B photo reveal) —
+    // printGatherNeutralProgram sits directly after printGatherProgram and
+    // gathers through the lazy gatherPrintNeutral record (the four neutral
+    // print programs, no offset / corner variants).
+    const printGatherNeutralAt = ENGINE_SOURCE.indexOf('private printGatherNeutralProgram(')
+    expect(printGatherNeutralAt, 'printGatherNeutralProgram').toBeGreaterThan(printGatherAt)
+    expect(printGatherNeutralAt, 'printGatherNeutralProgram above gatherProgram').toBeLessThan(gatherProgramAt)
+    expect(ENGINE_SOURCE).toContain(
+      "private printGatherNeutralProgram(which: 'bristleDeposit' | 'bristleCover' | 'bristleCoverLayer' | 'bristleMarker'): Program {",
+    )
+    expect(ENGINE_SOURCE).toContain('private gatherPrintNeutral:')
+    expect(ENGINE_SOURCE).toContain(
+      "private gatherPrintNeutral: Record<'bristleDeposit' | 'bristleCover' | 'bristleCoverLayer' | 'bristleMarker', Program> | null = null;",
+    )
+    expect(ENGINE_SOURCE).toContain('bristleDeposit: this.g.program(S.bristleDepositPrintNeutralFS),')
+    expect(ENGINE_SOURCE).toContain('bristleCover: this.g.program(S.bristleCoverPrintNeutralFS),')
+    expect(ENGINE_SOURCE).toContain('bristleCoverLayer: this.g.program(S.bristleCoverLayerPrintNeutralFS),')
+    expect(ENGINE_SOURCE).toContain('bristleMarker: this.g.program(S.bristleMarkerPrintNeutralFS),')
+    const neutralAt = gp.indexOf(NEUTRAL_PRINT_BRANCH)
+    const nonSurfaceBaseAt = gp.indexOf('if (this.basePickupActive()) return this.baseGatherProgram(which, false);')
+    expect(nonSurfaceBaseAt, 'non-surface basePickupActive line').toBeGreaterThan(baseAt)
+    expect(neutralAt, 'non-surface print branch').toBeGreaterThan(baseAt)
+    expect(neutralAt, 'non-surface print branch above the non-surface basePickupActive line').toBeLessThan(
+      nonSurfaceBaseAt,
+    )
   })
 
   it('binds the print coefficient pair on units 14/15 after uPhotoBase and zeroes uSmear for a print dab', () => {
@@ -663,7 +695,7 @@ describe('photo-print watercolor reveal Engine wiring (quick 261228-moi)', () =>
     expect(deposit).toContain('gl.uniform1f(d.u.uDensity, density);')
   })
 
-  it('the print guard admits the watercolor group beside the eight surface responses; Pen 1B stays out', () => {
+  it('the print guard admits the nine bristle responses and the watercolor group', () => {
     expect(ENGINE_SOURCE).toContain(PRINT_GUARD)
     expect(PRINT_GUARD).toContain("brushGroupOf(this.brush) !== 'watercolor'")
     const watercolorIds = [
@@ -693,13 +725,15 @@ describe('photo-print watercolor reveal Engine wiring (quick 261228-moi)', () =>
         .map((p) => p.id)
         .sort(),
     ).toEqual([...watercolorIds].sort())
-    // Pen 1B is admitted by neither arm.
+    // quick 261230-suy: Pen 1B is admitted by the bristle arm — one of the
+    // nine Medium bristle responses (the 8 surface + Pen 1B), never a
+    // surface or watercolor response.
     const pen = byId.get('pen')
     expect(pen, 'pen').toBeDefined()
     expect(isBristleResponse(pen!), 'pen').toBe(true)
     expect(isSurfaceBristleResponse(pen!), 'pen').toBe(false)
     expect(brushGroupOf(pen!), 'pen').not.toBe('watercolor')
-    expect(!isSurfaceBristleResponse(pen!) && brushGroupOf(pen!) === 'watercolor', 'pen').toBe(false)
+    expect(!isBristleResponse(pen!) && brushGroupOf(pen!) === 'watercolor', 'pen').toBe(false)
     // The eight surface responses keep their surface arm.
     const surface = BRUSH_PRESETS.filter(isSurfaceBristleResponse)
     expect(surface.length).toBe(8)
@@ -707,6 +741,43 @@ describe('photo-print watercolor reveal Engine wiring (quick 261228-moi)', () =>
       expect(brushGroupOf(p), p.id).toBe('acrylic')
       expect(!isSurfaceBristleResponse(p) && brushGroupOf(p) === 'watercolor', p.id).toBe(false)
     }
+  })
+
+  it('derives the neutral print gather from the EXTENDED gather and the four neutral print consumers', () => {
+    // quick 261230-suy: the print alpha reads g.shape, so the neutral print
+    // gather must be built from the EXTENDED BRISTLE_GATHER (the non-extended
+    // BRISTLE_GATHER_NEUTRAL computes no g.shape).
+    expect(SHADERS_SOURCE).toContain(
+      'export const BRISTLE_PRINT_GATHER_NEUTRAL = `${BRISTLE_GATHER}${BRISTLE_PRINT_UNIFORMS}`;',
+    )
+    expect(SHADERS_SOURCE).toContain(
+      'export const bristleDepositPrintNeutralFS = photoPrintDeposit(bristleDepositFS, BRISTLE_PRINT_GATHER_NEUTRAL);',
+    )
+    expect(SHADERS_SOURCE).toContain(
+      'export const bristleCoverPrintNeutralFS = photoPrintCover(bristleCoverFS, BRISTLE_PRINT_GATHER_NEUTRAL);',
+    )
+    expect(SHADERS_SOURCE).toContain(
+      'export const bristleCoverLayerPrintNeutralFS = photoPrintCover(bristleCoverLayerFS, BRISTLE_PRINT_GATHER_NEUTRAL);',
+    )
+    expect(SHADERS_SOURCE).toContain(
+      'export const bristleMarkerPrintNeutralFS = photoPrintMarker(bristleMarkerFS, BRISTLE_PRINT_GATHER_NEUTRAL);',
+    )
+    // The existing surface print gather line stays.
+    expect(SHADERS_SOURCE).toContain(
+      'export const BRISTLE_PRINT_GATHER = `${BRISTLE_GATHER_SURFACE}${BRISTLE_PRINT_UNIFORMS}`;',
+    )
+    // The neutral print gathers carry the print alpha and the print samplers.
+    expect(BRISTLE_PRINT_GATHER_NEUTRAL).toBe(`${BRISTLE_GATHER}${BRISTLE_PRINT_UNIFORMS}`)
+    for (const [name, src] of [
+      ['bristleDepositPrintNeutralFS', bristleDepositPrintNeutralFS],
+      ['bristleCoverPrintNeutralFS', bristleCoverPrintNeutralFS],
+      ['bristleCoverLayerPrintNeutralFS', bristleCoverLayerPrintNeutralFS],
+    ] as const) {
+      expect(src, name).toContain('uniform float uEdgePress;')
+      expect(src, name).toContain(PRINT_ALPHA)
+    }
+    expect(bristleMarkerPrintNeutralFS).not.toContain(PRINT_ALPHA)
+    expect(bristleMarkerPrintNeutralFS).toContain('uniform sampler2D uPrintA;')
   })
 })
 
@@ -962,15 +1033,38 @@ describe('photo-print compositing over paint + Photo spray Cmd print (2026-12-29
     )
   })
 
+  it('threads the pointerdown-only sprayCmdPrint flag through the Stroke field and scriptBegin, never recorded', () => {
+    // quick 261230-suy: the spray Cmd print is the ONE neutral tip (no
+    // scatter, no seeded draws) — the pointerdown-only flag is computed
+    // BEFORE the retool mutates the local tool, defaults false in the
+    // scriptBegin literal (replay strokes carry it), and is never recorded.
+    expect(ENGINE_SOURCE).toContain('sprayCmdPrint: boolean;')
+    const pointerdown = sliceBetween(ENGINE_SOURCE, "on(c, 'pointerdown', e => {", "on(c, 'pointermove', e => {")
+    expect(pointerdown).toContain("const sprayCmdPrint = e.metaKey && tool === 'brush' && this.photoSprayArmed;")
+    expect(pointerdown.indexOf('const sprayCmdPrint =')).toBeLessThan(pointerdown.indexOf("tool = 'photoPrint';"))
+    expect(pointerdown).toContain('sprayCmdPrint,')
+    const script = sliceBetween(ENGINE_SOURCE, 'scriptBegin(tool: Tool,', 'this.openLayer(this.stroke);')
+    expect(script).toContain('sprayCmdPrint: false,')
+    // Never recorded: no payload / codec reference to the flag.
+    const toStudioStroke = readFileSync(resolve(HERE, '../payload/toStudioStroke.ts'), 'utf8')
+    const codec = readFileSync(resolve(HERE, '../payload/codec.ts'), 'utf8')
+    expect(toStudioStroke).not.toContain('sprayCmdPrint')
+    expect(codec).not.toContain('sprayCmdPrint')
+  })
+
   it('the Cmd-print marker is the spray-only flag armed by the layer (quick 261230-jsj)', () => {
     expect(ENGINE_SOURCE).toContain('private photoSprayArmed = false;')
     expect(ENGINE_SOURCE).toContain('setPhotoSprayArmed(armed: boolean): void {')
     expect(ENGINE_SOURCE).toContain('this.photoSprayArmed = armed;')
   })
 
-  it('a print dab uses the ONE neutral tip and never samples the tip colour source', () => {
-    expect(ENGINE_SOURCE).toContain('if (b.photoTips === undefined || this.dabPhotoPrint) {')
-    expect(ENGINE_SOURCE).toContain('b.photoTips !== undefined && !this.dabPhotoPrint && this.tipColorSource !== null')
+  it('a print dab scatters with a bag; the spray Cmd print keeps the ONE neutral tip and never samples the source (quick 261230-suy)', () => {
+    expect(ENGINE_SOURCE).toContain(
+      'if (b.photoTips === undefined || (this.dabPhotoPrint && s.sprayCmdPrint)) {',
+    )
+    expect(ENGINE_SOURCE).toContain(
+      'b.photoTips !== undefined && !(this.dabPhotoPrint && s.sprayCmdPrint) && this.tipColorSource !== null',
+    )
   })
 })
 

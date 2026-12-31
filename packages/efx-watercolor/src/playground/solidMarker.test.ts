@@ -794,11 +794,12 @@ describe('the direct path stamps the raw gather alpha (261206-gjh)', () => {
     expectContains(ENGINE, 'bristleMarker: this.g.program(S.bristleMarkerPrintCornerFS),')
     expectContains(ENGINE, 'bristleMarker: this.g.program(S.bristleMarkerPrintOffsetFS),')
     expectContains(ENGINE, 'bristleMarker: this.g.program(S.bristleMarkerPrintOffsetCornerFS),')
-    // The union type carries the fifth consumer in all eleven declarations:
+    // The union type carries the fifth consumer in all thirteen declarations:
     // five gather-map declarations + the gatherProgram `which` parameter +
-    // four gatherPrint record fields + the printGatherProgram signature
-    // (quick 261228-moi adds the last five — the print marker arm).
-    expect((ENGINE.match(/'bristleCoverLayer' \| 'bristleMarker'/g) ?? []).length).toBe(11)
+    // five gatherPrint record fields + the two print-gather signatures
+    // (quick 261228-moi adds the print marker arm; quick 261230-suy adds the
+    // gatherPrintNeutral field type + the printGatherNeutralProgram signature).
+    expect((ENGINE.match(/'bristleCoverLayer' \| 'bristleMarker'/g) ?? []).length).toBe(13)
   })
 })
 
@@ -1256,8 +1257,11 @@ describe('the gather binds the surface programs brush-strictly (261206-gjh)', ()
     // site — a Blend stroke only runs for a surface-bristle response.
     // quick 261228-fmr: the stamp() photo-print guard is the ELEVENTH —
     // a print dab only runs for a surface-bristle response with a photo base.
-    expect((ENGINE.match(/isSurfaceBristleResponse\(this\.brush\)/g) ?? []).length, 'exactly the eleven surface gates [HEAD=9 EXPECT==11]').toBe(11)
-    expect((ENGINE.match(/isBristleResponse\(this\.brush\)/g) ?? []).length, 'the layer and carrier gates stay family-strict — Pen 1B keeps its own fast path [HEAD=9 EXPECT==3]').toBe(3)
+    // quick 261230-suy: the pen print admission moves that guard onto the
+    // nine-bristle predicate (isBristleResponse) — the ten remaining surface
+    // sites stay surface-strict, and the guard joins the family-strict set.
+    expect((ENGINE.match(/isSurfaceBristleResponse\(this\.brush\)/g) ?? []).length, 'exactly the ten surface gates [HEAD=11 EXPECT==10]').toBe(10)
+    expect((ENGINE.match(/isBristleResponse\(this\.brush\)/g) ?? []).length, 'the layer and carrier gates plus the print guard [HEAD=3 EXPECT==4]').toBe(4)
     // The brush-id gates are closed: no `this.brush.id === 'bristle-solid'`
     // survives any path [HEAD=7 EXPECT==0] — the family predicate replaced
     // them. solidFilm deliberately KEEPS the Solid family gate: the

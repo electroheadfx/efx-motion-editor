@@ -92,6 +92,11 @@ function photoBrush(photoTips: PhotoTipsBag = PHOTO_BAG): Brush {
   return { ...BASE_BRUSH, photoTips: { ...photoTips } }
 }
 
+/** quick 261230-suy: the Pen 1B response (bristle, never surface), bag optional. */
+function penBrush(photoTips?: PhotoTipsBag): Brush {
+  return { ...buildBrush(preset('pen')), ...(photoTips ? { photoTips: { ...photoTips } } : {}) }
+}
+
 /** quick 261230-jsj: a Watercolor-tool response (round) carrying the dab bag. */
 function watercolorBrush(photoTips: PhotoTipsBag = PHOTO_BAG): Brush {
   return { ...buildBrush(preset('round')), photoTips: { ...photoTips } }
@@ -111,7 +116,7 @@ function seeded(seed: number): () => number {
 type TipColorSource = (u: number, v: number) => string | null
 
 interface StrokeLike {
-  tool: 'brush'
+  tool: 'brush' | 'photoPrint'
   dx: number
   dy: number
   azimuth: number | null
@@ -124,6 +129,7 @@ interface StrokeLike {
   directLevel: boolean
   smoothRelief: boolean
   photoFluid: boolean
+  sprayCmdPrint: boolean
   levelRadiusPx: number
   angle?: number
   tipStableCurvature?: number
@@ -183,6 +189,7 @@ interface EngineInternals {
   bristleStroke: StrokeLike | null
   fixed: { views: never[] }
   stroke: StrokeLike | null
+  photoBaseTarget: Record<string, never> | null
   tipColorSource: TipColorSource | null
   tipPigmentHex: string | null
   tipPigment: Pigment | null
@@ -237,6 +244,8 @@ interface MakeOptions {
   body?: number
   source?: TipColorSource | null
   baseColor?: string
+  /** quick 261230-suy: a bound photo base (photoPrintBound() = photoBaseTarget !== null). */
+  photoBase?: boolean
 }
 
 function makeEngine(
@@ -286,6 +295,7 @@ function makeEngine(
   engine.bristleStroke = null
   engine.fixed = { views: [] }
   engine.stroke = null
+  engine.photoBaseTarget = options.photoBase ? {} : null
   engine.tipColorSource = null
   engine.tipPigmentHex = null
   engine.tipPigment = null
@@ -355,6 +365,7 @@ function makeStroke(overrides: Partial<StrokeLike> = {}): StrokeLike {
     directLevel: false,
     smoothRelief: false,
     photoFluid: false,
+    sprayCmdPrint: false,
     levelRadiusPx: 0,
     ...overrides,
   }
@@ -946,7 +957,17 @@ describe('medium photo tips — the engine source law (261229-fu7)', () => {
   it('hoists the bristle travel prelude once per dab and builds a single-tip list with zero rng when the bag is absent (or on a Cmd photo-print dab)', () => {
     // 2026-12-29 orb-2: a Cmd print press on the spray brush is a photoPrint
     // stroke — the print uses the ONE neutral tip (no scatter, no seeded draws).
-    expectContains(ENGINE, 'if (b.photoTips === undefined || this.dabPhotoPrint) {')
+    // quick 261230-suy: the ONE neutral tip is the spray Cmd print only —
+    // a reveal+dab print stroke scatters like a brush stroke.
+    expectContains(ENGINE, 'if (b.photoTips === undefined || (this.dabPhotoPrint && s.sprayCmdPrint)) {')
+    expectContains(
+      ENGINE,
+      'b.photoTips !== undefined && !(this.dabPhotoPrint && s.sprayCmdPrint) && this.tipColorSource !== null',
+    )
+    expectContains(
+      ENGINE,
+      "if (this.dabPhotoPrint && ((!isBristleResponse(this.brush) && brushGroupOf(this.brush) !== 'watercolor') || !this.photoPrintBound())) break;",
+    )
     expectContains(ENGINE, 'tips.push({ x: dx, y: dy, r: dr, angle, bodyAlpha: bristleBodyAlpha });')
     expectContains(ENGINE, 'for (let k = 0; k < photoTips.count; k++) {')
     expectContains(ENGINE, 'tips.push({ x: dx + (Math.cos(a) * m) / aspect, y: dy + Math.sin(a) * m, r: tr, angle: tipAngle, bodyAlpha: tipBodyAlpha, depositScale: tipDepositScale });')
@@ -1133,5 +1154,68 @@ describe('quick 261230-jsj dab brush — the projected dab with the normal colou
       expect(jittered[i]!.c0[0]).toBeCloseTo(control[i]!.c0[0]! * scale, 12)
       expect(jittered[i]!.c1[3]).toBeCloseTo(control[i]!.c1[3]! * scale, 12)
     }
+  })
+})
+
+// --- Pen 1B photo reveal + reveal+dab scatter (quick 261230-suy) ------------
+
+describe('quick 261230-suy — the print scatters with a bag', () => {
+  it('a Pen 1B photoPrint stroke passes the guard when a photo base is bound and paints', () => {
+    const bound = makeEngine(penBrush(), { photoBase: true })
+    stampOnce(bound.engine, makeStroke({ tool: 'photoPrint' }))
+    expect(bound.log.ink.length).toBeGreaterThan(0)
+    // No photo base → the guard breaks before any bristle state is seeded.
+    const unbound = makeEngine(penBrush(), { photoBase: false })
+    stampOnce(unbound.engine, makeStroke({ tool: 'photoPrint' }))
+    expect(unbound.log.ink).toHaveLength(0)
+    expect(unbound.log.carrier).toHaveLength(0)
+    expect(unbound.log.beginBristles).toHaveLength(0)
+  })
+
+  it('a print stroke with a bag scatters count tips and calls the tip colour source once per tip', () => {
+    const bag = { count: 8, spread: 0.5, sizeJitter: 0.4 }
+    const { engine, log, rngCalls } = makeEngine(penBrush(bag), { photoBase: true, source: twoColourSource })
+    stampOnce(engine, makeStroke({ tool: 'photoPrint' }))
+    expect(log.source).toHaveLength(bag.count)
+    expect(log.ink).toHaveLength(bag.count)
+    expect(log.carrier).toHaveLength(bag.count)
+    expect(rngCalls()).toBeGreaterThan(0)
+    const red = coeffsOf(RED_HEX)
+    const blue = coeffsOf(BLUE_HEX)
+    let left = 0
+    let right = 0
+    for (let i = 0; i < log.ink.length; i += 1) {
+      const tip = log.ink[i]!
+      // The source is called at the tip's own landing position.
+      expect(log.source[i]!.u).toBe(tip.x)
+      expect(log.source[i]!.v).toBe(tip.y)
+      if (tip.x < 0.5) left += 1
+      else right += 1
+      expect(tip.coeffs).toEqual(tip.x < 0.5 ? red : blue)
+    }
+    // Tip pigments take both hexes (fixture guard: tips landed on both sides).
+    expect(left).toBeGreaterThan(0)
+    expect(right).toBeGreaterThan(0)
+  })
+
+  it('sprayCmdPrint keeps the ONE neutral tip and never calls the source', () => {
+    const cmd = makeEngine(penBrush(PHOTO_BAG), { photoBase: true, source: twoColourSource })
+    stampOnce(cmd.engine, makeStroke({ tool: 'photoPrint', sprayCmdPrint: true }))
+    expect(cmd.log.ink).toHaveLength(1)
+    expect(cmd.log.source).toHaveLength(0)
+    expect(cmd.rngCalls()).toBe(0)
+    // Equal to the bag-less print: the spray Cmd print ignores a bound bag.
+    const bagless = makeEngine(penBrush(), { photoBase: true, source: twoColourSource })
+    stampOnce(bagless.engine, makeStroke({ tool: 'photoPrint' }))
+    expect(digest(cmd.log)).toBe(digest(bagless.log))
+  })
+
+  it('a print stroke without the bag stays the single neutral tip', () => {
+    const { engine, log, rngCalls } = makeEngine(penBrush(), { photoBase: true, source: twoColourSource })
+    stampOnce(engine, makeStroke({ tool: 'photoPrint' }))
+    expect(log.ink).toHaveLength(1)
+    expect(log.carrier).toHaveLength(1)
+    expect(log.source).toHaveLength(0)
+    expect(rngCalls()).toBe(0)
   })
 })

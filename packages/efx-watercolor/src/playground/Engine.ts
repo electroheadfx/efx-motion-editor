@@ -538,6 +538,12 @@ interface Stroke {
   // start like smoothRelief; replayed strokes carry it from the recorded
   // script (photoFluid).
   photoFluid: boolean;
+  // quick 261230-suy: pointerdown-only — true ONLY when the pointerdown Cmd
+  // override retools a spray press to `photoPrint` (the ONE neutral tip: no
+  // scatter, no seeded draws, no tip colours). A brush stroke never carries a
+  // bag into print. Fixed at stroke start like smoothRelief; NEVER recorded
+  // (replay strokes enter via scriptBegin → false).
+  sprayCmdPrint: boolean;
   // 261222-fhh Law 2: the per-stroke equalization radius in doc px, frozen at
   // stroke start from the start radius (clamped 4..20 px); 0 until beginLevel.
   levelRadiusPx: number;
@@ -956,6 +962,12 @@ export class WatercolorEngine {
   private gatherPrintCorner: Record<'bristleDeposit' | 'bristleCover' | 'bristleCoverLayer' | 'bristleMarker', Program> | null = null;
   private gatherPrintOffset: Record<'bristleDeposit' | 'bristleCover' | 'bristleCoverLayer' | 'bristleMarker', Program> | null = null;
   private gatherPrintOffsetCorner: Record<'bristleDeposit' | 'bristleCover' | 'bristleCoverLayer' | 'bristleMarker', Program> | null = null;
+  /**
+   * quick 261230-suy: the neutral print record for Pen 1B photo reveal — the
+   * four `*PrintNeutralFS` programs, lazy. No offset / corner variants
+   * (tipOffset 1 and the corner seal are surface-only).
+   */
+  private gatherPrintNeutral: Record<'bristleDeposit' | 'bristleCover' | 'bristleCoverLayer' | 'bristleMarker', Program> | null = null;
   /**
    * 261217-h8y: the base-pickup gather permutations (the same five consumers
    * x the neutral/extended/surface/corner/offset flavors) and the base
@@ -2990,6 +3002,7 @@ export class WatercolorEngine {
       pigFrom: null, pigTo: null,
       smoothRelief,
       photoFluid,
+      sprayCmdPrint: false,
       levelRadiusPx: 0, directLevel: false,
       tipHeading: { angle: Number.NaN, accX: 0, accY: 0 },
       tipStableCurvature: 0,
@@ -4335,6 +4348,10 @@ export class WatercolorEngine {
       // longer the marker: the dab brush carries the same bag with the normal
       // colour and must never become a photo print. Fail-closed; the orb-2
       // Photo spray Cmd print keeps working (armed only in spray mode).
+      // quick 261230-suy: the sprayCmdPrint flag records the retool itself —
+      // computed BEFORE `tool` mutates, so the stamp keeps the spray Cmd
+      // print on its ONE neutral tip even when the brush carries the bag.
+      const sprayCmdPrint = e.metaKey && tool === 'brush' && this.photoSprayArmed;
       if (e.metaKey && tool === 'brush' && this.photoSprayArmed) tool = 'photoPrint';
       // 67-02 (PROJ-16) + 2026-12-29 orb: Shift held at the press = a
       // RELIEF-ONLY erosion stroke (the dig; brush only — every other tool
@@ -4356,6 +4373,7 @@ export class WatercolorEngine {
         pigFrom: null, pigTo: null,
         smoothRelief,
         photoFluid,
+        sprayCmdPrint,
         levelRadiusPx: 0, directLevel: false,
         tipHeading: { angle: Number.NaN, accX: 0, accY: 0 },
         tipStableCurvature: 0,
@@ -5398,10 +5416,13 @@ export class WatercolorEngine {
       case 'brush': {
         const blend = s.tool === 'blender';
         // quick 261228-moi: the reveal admits the Watercolor group beside the
-        // 8 Medium surface responses (Pen 1B stays excluded — neither a
-        // surface bristle response nor a watercolor response); no photo base
-        // → nothing for every response.
-        if (this.dabPhotoPrint && ((!isSurfaceBristleResponse(this.brush) && brushGroupOf(this.brush) !== 'watercolor') || !this.photoPrintBound())) break;
+        // 8 Medium surface responses; no photo base → nothing for every
+        // response. quick 261230-suy: Pen 1B joins — the reveal admits the 9
+        // Medium bristle responses (8 surface + Pen 1B) beside the 11
+        // watercolor responses; Pen 1B runs the NEUTRAL print gather selected
+        // in gatherProgram's non-surface branch (the surface permutations
+        // stay the 8 surface responses).
+        if (this.dabPhotoPrint && ((!isBristleResponse(this.brush) && brushGroupOf(this.brush) !== 'watercolor') || !this.photoPrintBound())) break;
         // 261226-qeu: a Blend dab only runs for a surface-bristle response with
         // blendStrength > 0 on a woken sheet (hasPaint || wetPeak > 0).
         // 261227-e2b: a bound photo base (the only base present) also wakes
@@ -5636,8 +5657,11 @@ export class WatercolorEngine {
           // 2026-12-29 orb-2: a Cmd print press on the spray brush is a
           // photoPrint stroke — the print uses the ONE neutral tip (no scatter,
           // no seeded draws), the same path a record without the bag replays.
+          // quick 261230-suy: the ONE neutral tip is the spray Cmd print only
+          // (s.sprayCmdPrint) — a reveal+dab print stroke scatters like a
+          // brush stroke.
           const tips: { x: number; y: number; r: number; angle: number; bodyAlpha: number; depositScale?: number }[] = [];
-          if (b.photoTips === undefined || this.dabPhotoPrint) {
+          if (b.photoTips === undefined || (this.dabPhotoPrint && s.sprayCmdPrint)) {
             tips.push({ x: dx, y: dy, r: dr, angle, bodyAlpha: bristleBodyAlpha });
           } else {
             const photoTips = b.photoTips;
@@ -5669,7 +5693,7 @@ export class WatercolorEngine {
             for (const tip of tips) {
               this.pigment = basePigment;
               const hex =
-                b.photoTips !== undefined && !this.dabPhotoPrint && this.tipColorSource !== null
+                b.photoTips !== undefined && !(this.dabPhotoPrint && s.sprayCmdPrint) && this.tipColorSource !== null
                   ? this.tipColorSource(tip.x, tip.y)
                   : null;
               if (hex !== null) this.pigment = this.tipPigmentFor(hex);
@@ -6715,6 +6739,22 @@ export class WatercolorEngine {
     return this.gatherPrint[which];
   }
 
+  /**
+   * quick 261230-suy: the NEUTRAL print gathers for Pen 1B photo reveal —
+   * selected by gatherProgram's non-surface branch (the mirror of the
+   * surface print branch above). No offset / corner variants: tipOffset 1
+   * and the corner seal are surface-only.
+   */
+  private printGatherNeutralProgram(which: 'bristleDeposit' | 'bristleCover' | 'bristleCoverLayer' | 'bristleMarker'): Program {
+    this.gatherPrintNeutral ??= {
+      bristleDeposit: this.g.program(S.bristleDepositPrintNeutralFS),
+      bristleCover: this.g.program(S.bristleCoverPrintNeutralFS),
+      bristleCoverLayer: this.g.program(S.bristleCoverLayerPrintNeutralFS),
+      bristleMarker: this.g.program(S.bristleMarkerPrintNeutralFS),
+    };
+    return this.gatherPrintNeutral[which];
+  }
+
   private gatherProgram(
     which: 'bristleDeposit' | 'bristleCover' | 'bristleRelief' | 'bristleCoverLayer' | 'bristleMarker',
   ): Program {
@@ -6762,6 +6802,12 @@ export class WatercolorEngine {
       };
       return this.gatherSurface[which];
     }
+    // quick 261230-suy: the non-surface print branch — the mirror of the
+    // surface print branch above. Pen 1B runs the neutral print gather; the
+    // layer path's bristleLayerInk gathers through this same branch.
+    // bristleRelief is not print-swapped (the pen relief stays the neutral
+    // relief gather).
+    if (this.dabPhotoPrint && (which === 'bristleDeposit' || which === 'bristleCover' || which === 'bristleCoverLayer' || which === 'bristleMarker')) return this.printGatherNeutralProgram(which);
     if (this.basePickupActive()) return this.baseGatherProgram(which, false);
     if (!this.featherLawActive()) return this.programs[which]!;
     this.gatherLaw ??= {
