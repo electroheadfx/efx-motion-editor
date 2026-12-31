@@ -34,8 +34,10 @@ the Engine consults it at exactly EIGHT sites (motionLayerActive,
 mergeStrokeLayer pass 4, gatherProgram surface selection, bristleInk stamp,
 drawDisplay solidPick, drawDisplay uSolidLive + uSolidLiveGain, the trace
 look-ahead hold gate, the tip-offset dab schedule `tipOffsetDabAllowed`) and
-keeps the family predicate `isBristleResponse` at three sites (edge-layer gate
-+ the two carrier gates) — both counts are pinned in tests. NEVER fork the
+keeps the family predicate `isBristleResponse` at four sites (edge-layer gate
++ the two carrier gates + the `photoPrint` dab guard, quick 261230-suy) —
+both counts are pinned in tests (the guard moved off the surface predicate, so
+the `isSurfaceBristleResponse(this.brush)` regex pin is 10). NEVER fork the
 gather law per brush; per-brush identity comes from BRUSH_PRESETS (physics,
 tip, feather/fiber row values, its own Emboss row as the default per-stroke
 surface amplitude — written into the RG16F marker's G lane at paint time, so a
@@ -48,12 +50,22 @@ marker's G lane), and the study
 arm (`uTipStudyRibbon`) stays `isStudyTipTexture`-keyed so only the three
 study crops sample the study branch.
 
-**Pen 1B exception (artist decision 2026-12-09).** `pen` stays a full bristle
-response (carrier, physics, relief, edge layer) but is EXCLUDED from the
-surface routing: its fine-edge identity does not need the surface features,
-and the shared routing measured +40 % bake on it (159 → 222 ms; 164 ms after
-the exclusion, byte-identical to its shipped pre-share look). Do not re-add
-`pen` to the surface set without an artist decision.
+**Pen 1B exception (artist decision 2026-12-09; photo/dab tools admitted
+quick 261230-suy).** `pen` stays a full bristle response (carrier, physics,
+relief, edge layer) but is EXCLUDED from the surface routing: its fine-edge
+identity does not need the surface features, and the shared routing measured
++40 % bake on it (159 → 222 ms; 164 ms after the exclusion, byte-identical to
+its shipped pre-share look). Do not re-add `pen` to the surface set without an
+artist decision — `SURFACE_BRISTLE_RESPONSE_IDS` stays the 8 surface responses.
+quick 261230-suy admits `pen` to the PHOTO/DAB tools instead: the `photoPrint`
+dab guard reads `isBristleResponse(this.brush)` (Pen 1B photo reveal runs the
+NEUTRAL print gather `BRISTLE_PRINT_GATHER_NEUTRAL` / the four
+`*PrintNeutralFS` via `printGatherNeutralProgram` in `gatherProgram`'s
+non-surface print branch — `Skill("efx-paint-photo-placement")`), and the Photo
+spray / Dab brush gates read `isBristleResponseId` (the nine Medium bristle
+responses = the 8 surface responses + Pen 1B). The surface-only features
+(`tipOffset`, `solidPressureSize`, the oil-large default dab image, burial and
+the corner seal) stay surface-only.
 
 **Bundled study tips.** `wc/default-bristle-solid` (the artist's bristle-01
 crop), `-02` and `-03` are 512² R8 masks derived deterministically

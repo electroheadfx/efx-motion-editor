@@ -4915,7 +4915,7 @@ describe('medium-engine probe — color-stops scenario', () => {
 //  brush stroke across a synthetic two-colour photo boundary
 //  (red left of u = 0.5, blue right).
 //
-//  The scenario drives five rows on a 512 sheet:
+//  The scenario drives seven rows on a 512 sheet:
 //    colourPosition  the left band paints red-dominant, the right
 //                    band blue-dominant, a far-blank rect zero
 //    replayDigest    the recorded { photoTips, tipColors } pair
@@ -4935,12 +4935,27 @@ describe('medium-engine probe — color-stops scenario', () => {
 //                    change the digest, both together are stable and
 //                    replay identically, a present 0 still draws,
 //                    call counts equal across arms), no wall-clock bar
+//    penPrint        quick 261230-suy: a Pen 1B photoPrint stroke over
+//                    a synthetic photo base (setPhotoBase) — left red,
+//                    right blue, far blank; live digest = replay digest
+//    revealDabScatter quick 261230-suy: a Pen 1B photoPrint stroke with
+//                    the photoTips bag and the null tip source (the
+//                    reveal+dab base-colour pair) — live = replay
+//                    twice and differs from the bag-less single tip
 // ============================================================
 
 describe('medium-engine probe — photo-tips scenario', () => {
   const BASELINES = resolve(HERE, 'baselines')
   const PHOTO_TIPS = JSON.parse(readFileSync(resolve(BASELINES, 'photo-tips.json'), 'utf8'))
-  const PHOTO_TIPS_ROWS = ['colourPosition', 'replayDigest', 'liveVsReplay', 'perf', 'jitter']
+  const PHOTO_TIPS_ROWS = [
+    'colourPosition',
+    'replayDigest',
+    'liveVsReplay',
+    'perf',
+    'jitter',
+    'penPrint',
+    'revealDabScatter',
+  ]
 
   it('registers the additive photo-tips scene in both closed lists and the usage', () => {
     expectContains(PROBE, "if (scenario === 'photo-tips') {")
@@ -4961,9 +4976,16 @@ describe('medium-engine probe — photo-tips scenario', () => {
     expectContains(RUN, '"photo-tips", ')
     expectContains(RUN, '|photo-blend|color-stops|photo-tips]')
     expectContains(RUN, "scenarioRaw === 'photo-tips' && sizeRaw === undefined")
+    // quick 261230-suy: the two appended Pen 1B photo rows.
+    expectContains(PROBE, "tool?: 'lift' | 'water' | 'blender' | 'photoPrint'")
+    expectContains(PROBE, 'const rowPenPrint = {')
+    expectContains(PROBE, 'const rowRevealDabScatter = {')
+    expectContains(PROBE, 'penPrint: rowPenPrint,')
+    expectContains(PROBE, 'revealDabScatter: rowRevealDabScatter,')
+    expectContains(PROBE, 'engine.setPhotoBase(photoBaseCanvas, 1)')
   })
 
-  it('carries the scene helpers and the four rows in the baseline', () => {
+  it('carries the scene helpers and the seven rows in the baseline', () => {
     expect(Object.keys(PHOTO_TIPS.rows)).toEqual(PHOTO_TIPS_ROWS)
     expect(PHOTO_TIPS.gate).toBe('photo-tips')
     expect(PHOTO_TIPS.scenario).toBe('photo-tips')
@@ -5093,6 +5115,36 @@ describe('medium-engine probe — photo-tips scenario', () => {
       expect(entry.ms).toBeGreaterThan(0)
       expect(entry.rightColour).toBeGreaterThan(0)
     }
+  })
+
+  it('records the Pen 1B photo reveal row: the neutral print gather reveals the photo and replays (quick 261230-suy)', () => {
+    const T = PHOTO_TIPS.thresholds
+    const penPrint = PHOTO_TIPS.rows.penPrint
+    expect(penPrint.pass).toBe(true)
+    expect(penPrint.digestsEqual).toBe(true)
+    expect(penPrint.liveDigest).toBe(penPrint.replayDigest)
+    expect(penPrint.left.redShare).toBeGreaterThan(penPrint.left.blueShare)
+    expect(penPrint.left.redShare).toBeGreaterThan(0)
+    expect(penPrint.right.blueShare).toBeGreaterThan(penPrint.right.redShare)
+    expect(penPrint.right.blueShare).toBeGreaterThan(0)
+    for (const key of ['colour', 'relief', 'cover', 'wet']) {
+      expect(Math.abs(penPrint.far.sums[key])).toBeLessThanOrEqual(T.fieldZeroMax)
+    }
+    expect(Math.abs(penPrint.far.red)).toBeLessThanOrEqual(T.fieldZeroMax)
+    expect(Math.abs(penPrint.far.blue)).toBeLessThanOrEqual(T.fieldZeroMax)
+  })
+
+  it('records the reveal+dab scatter row: live = replay twice and differs from the single tip (quick 261230-suy)', () => {
+    const scatter = PHOTO_TIPS.rows.revealDabScatter
+    expect(scatter.pass).toBe(true)
+    expect(scatter.scatterEqualsReplay).toBe(true)
+    expect(scatter.scatterDigest).toBe(scatter.replayDigest)
+    expect(scatter.replayStable).toBe(true)
+    expect(scatter.replayDigestB).toBe(scatter.replayDigest)
+    expect(scatter.scatterDiffersFromSingle).toBe(true)
+    expect(scatter.singleDigest).not.toBe(scatter.scatterDigest)
+    expect(scatter.sourceCalls).toBeGreaterThan(0)
+    expect(scatter.tipColorsLength).toBe(scatter.sourceCalls)
   })
 
   it('registers the Photo spray default dab image through the page query (quick 261229-m9x)', () => {

@@ -491,9 +491,15 @@ describe('the composition of order and opacity (MED-36)', () => {
     const brush = sliceBetween(ENGINE_SOURCE, "case 'brush': {", "case 'water': {")
     expect(
       (brush.match(/isBristleResponse\(/g) ?? []).length,
-      'one predicate call site in the brush case',
-    ).toBe(1)
+      'two predicate call sites in the brush case: the carrier gate + the photoPrint dab guard (quick 261230-suy admits Pen 1B to photo reveal through the neutral print gather)',
+    ).toBe(2)
     expectContains(brush, 'const bristle = isBristleResponse(b);')
+    // quick 261230-suy: the photoPrint dab guard reads the family predicate so
+    // Pen 1B (and the watercolor responses) reach the print gather.
+    expectContains(
+      brush,
+      "if (this.dabPhotoPrint && ((!isBristleResponse(this.brush) && brushGroupOf(this.brush) !== 'watercolor') || !this.photoPrintBound())) break;",
+    )
     expectContains(brush, 'if (bristle && this.bristleStroke !== s) {')
     expectContains(brush, 'this.beginBristles(r);')
     // Inside eachDab the carrier comes FIRST, before the cover pass and the

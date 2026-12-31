@@ -812,8 +812,12 @@ interface ScriptEntry {
   /** 64-14: run this entry as a LIFT stroke instead of a brush stroke (the
    *  standard bag already carries the lift strength). Omitted stays 'brush'.
    *  64-24 adds `water`: the wetness acceptance's re-wetting swash, which
-   *  writes only the wet channel — never coverage, never the last touch. */
-  readonly tool?: 'lift' | 'water' | 'blender'
+   *  writes only the wet channel — never coverage, never the last touch.
+   *  quick 261230-suy adds `photoPrint`: the Pen 1B photo-print rows replay
+   *  through the same script path — `makeStroke` already forwards
+   *  `entry.tool ?? 'brush'` to `toStudioStroke`, and `photoPrint` is a
+   *  first-class AquarelleTool. */
+  readonly tool?: 'lift' | 'water' | 'blender' | 'photoPrint'
   /** 64-24: advance the VIRTUAL clock by this many ms BEFORE the entry is
    *  driven — no simulation tick, no render, so the sheet's age moves while
    *  its fluid state does not. The only deterministic way to age one band of
@@ -18236,6 +18240,162 @@ async function run(
           jitterCallCountsEqual &&
           jitterCallsMatchLength,
       }
+      // quick 261230-suy: the two Pen 1B photo rows — the reveal stroke over a
+      // synthetic photo base (`penPrint`) and the reveal+dab scatter
+      // (`revealDabScatter`). Both are plain Pen 1B strokes (the existing
+      // 'pen' brush id, per the CONTEXT decision — never a new brush) over the
+      // SAME two-colour split photo: a sheet-sized canvas filled red on the
+      // left half and blue on the right (the photo-blend synthetic-canvas
+      // precedent). `setPhotoBase(canvas, 1)` uploads the full-opacity photo
+      // for the print gather (no white matte); resetSheet() never clears the
+      // photo base (not a document target), so it stays bound across the arms
+      // — bound again after each freshSheet() so each arm starts explicit.
+      const photoBaseCanvas = document.createElement('canvas')
+      photoBaseCanvas.width = sheet
+      photoBaseCanvas.height = sheet
+      const photoBaseCtx = photoBaseCanvas.getContext('2d')
+      if (!photoBaseCtx) throw new Error('photo-tips: photo base canvas has no 2D context')
+      photoBaseCtx.fillStyle = BLENDER_MIX_BLUE
+      photoBaseCtx.fillRect(0, 0, sheet, sheet)
+      photoBaseCtx.fillStyle = BLENDER_MIX_RED
+      photoBaseCtx.fillRect(0, 0, Math.round(sheet * 0.5), sheet)
+      const bindPhotoBase = () => engine.setPhotoBase(photoBaseCanvas, 1)
+      // The live queue cadence for a photoPrint stroke — the runLiveArm drive,
+      // retooled (the caller configures the engine and brush first).
+      const drivePenPrintLive = () => {
+        const live = engine as unknown as EndLiveEngine
+        const first = photoTipsPoints[0]!
+        adapter.advanceClock(END_TICK_MS)
+        engine.scriptBegin('photoPrint', first.x, first.y, first.p, 'Stroke')
+        engine.tick(END_DT)
+        for (let i = 1; i < photoTipsPoints.length; i += 1) {
+          adapter.advanceClock(END_TICK_MS)
+          const pt = photoTipsPoints[i]!
+          live.queue.push({ x: pt.x, y: pt.y, p: pt.p, t: live.clock(), tx: 0, ty: 0, w: 1 })
+          engine.tick(END_DT)
+        }
+        engine.scriptEnd()
+        adapter.advanceClock(END_TICK_MS)
+        engine.tick(END_DT)
+        settleAll()
+        return liveDigest()
+      }
+      // Row (f) — Pen 1B photo reveal (`penPrint`): the pen runs the neutral
+      // print gather over the photo base — the left band red, the right band
+      // blue, the far corner blank — and the live digest equals the adapter
+      // replay digest of the same recorded stroke.
+      const penPrintMut = BLENDER_MUTATION_BASE + 0xa1
+      const penPrintEntry: ScriptEntry = {
+        color: BLENDER_MIX_RED,
+        points: photoTipsPoints,
+        mutationId: penPrintMut,
+        tool: 'photoPrint',
+        params: photoTipsParams,
+        brushId: 'pen',
+      }
+      freshSheet()
+      bindPhotoBase()
+      configureLiveEnd(engine, photoTipsParams, penPrintMut, 'pen', BLENDER_MIX_RED)
+      engine.setBrush(buildBrushForStroke('pen', {}))
+      engine.setTipColorSource(null)
+      const penPrintLiveDigest = drivePenPrintLive()
+      const penPrintLeft = photoTipsRegion(left)
+      const penPrintRight = photoTipsRegion(right)
+      const penPrintFar = photoTipsRegion(far)
+      freshSheet()
+      bindPhotoBase()
+      adapter.applyStroke(makeStroke(penPrintEntry))
+      settleAll()
+      const penPrintReplayDigest = liveDigest()
+      const rowPenPrint = {
+        liveDigest: penPrintLiveDigest,
+        replayDigest: penPrintReplayDigest,
+        digestsEqual: penPrintLiveDigest === penPrintReplayDigest,
+        left: penPrintLeft,
+        right: penPrintRight,
+        far: penPrintFar,
+        pass:
+          penPrintLiveDigest === penPrintReplayDigest &&
+          penPrintLeft.redShare > penPrintLeft.blueShare &&
+          penPrintLeft.redShare > 0 &&
+          penPrintRight.blueShare > penPrintRight.redShare &&
+          penPrintRight.blueShare > 0 &&
+          blankAllZero(penPrintFar),
+      }
+      // Row (g) — reveal + dab scatter (`revealDabScatter`): the pen photoPrint
+      // stroke carries the photoTips bag, the tip colour source returns null
+      // (the reveal+dab base-colour source — every tip keeps the base
+      // pigment) and the app records the stroke base colour per emitted tip
+      // as the { photoTips, tipColors } pair. The live scatter digest replays
+      // identically twice through the adapter and differs from the bag-less
+      // single-tip control.
+      const revealScatterMut = BLENDER_MUTATION_BASE + 0xa2
+      freshSheet()
+      bindPhotoBase()
+      configureLiveEnd(engine, photoTipsParams, revealScatterMut, 'pen', BLENDER_MIX_RED)
+      engine.setBrush(buildBrushForStroke('pen', { photoTips: photoTipsBag }))
+      let revealSourceCalls = 0
+      const revealTipColors: string[] = []
+      engine.setTipColorSource(() => {
+        revealSourceCalls += 1
+        // The app layer wrapper records (hex ?? base) — this source returns
+        // null, so the recorded colour is the stroke base colour.
+        revealTipColors.push(BLENDER_MIX_RED)
+        return null
+      })
+      const scatterDigest = drivePenPrintLive()
+      const scatterEntry: ScriptEntry = {
+        color: BLENDER_MIX_RED,
+        points: photoTipsPoints,
+        mutationId: revealScatterMut,
+        tool: 'photoPrint',
+        params: photoTipsParams,
+        brushId: 'pen',
+        photoTips: photoTipsBag,
+        tipColors: revealTipColors,
+      }
+      freshSheet()
+      bindPhotoBase()
+      adapter.applyStroke(makeStroke(scatterEntry))
+      settleAll()
+      const scatterReplayDigest = liveDigest()
+      freshSheet()
+      bindPhotoBase()
+      adapter.applyStroke(makeStroke(scatterEntry))
+      settleAll()
+      const scatterReplayDigestB = liveDigest()
+      const singleEntry: ScriptEntry = {
+        color: BLENDER_MIX_RED,
+        points: photoTipsPoints,
+        mutationId: revealScatterMut,
+        tool: 'photoPrint',
+        params: photoTipsParams,
+        brushId: 'pen',
+      }
+      freshSheet()
+      bindPhotoBase()
+      adapter.applyStroke(makeStroke(singleEntry))
+      settleAll()
+      const singleTipDigest = liveDigest()
+      const rowRevealDabScatter = {
+        scatterDigest,
+        replayDigest: scatterReplayDigest,
+        replayDigestB: scatterReplayDigestB,
+        singleDigest: singleTipDigest,
+        sourceCalls: revealSourceCalls,
+        tipColorsLength: revealTipColors.length,
+        scatterEqualsReplay: scatterDigest === scatterReplayDigest,
+        replayStable: scatterReplayDigest === scatterReplayDigestB,
+        scatterDiffersFromSingle: scatterDigest !== singleTipDigest,
+        pass:
+          scatterDigest === scatterReplayDigest &&
+          scatterReplayDigest === scatterReplayDigestB &&
+          scatterDigest !== singleTipDigest &&
+          revealSourceCalls > 0 &&
+          revealTipColors.length === revealSourceCalls,
+      }
+      // Restore the scene: clear the photo base (the sheet keeps the last arm).
+      engine.setPhotoBase(null)
       dabEngine.bristleTravel = bristleTravelOriginal
       photoTipsCapture = {
         brush: BLENDER_SCENE_BRUSH,
@@ -18246,13 +18406,17 @@ async function run(
           liveVsReplay: rowLiveVsReplay,
           perf: rowPerf,
           jitter: rowJitter,
+          penPrint: rowPenPrint,
+          revealDabScatter: rowRevealDabScatter,
         },
         pass:
           rowColourPosition.pass &&
           rowReplayDigest.pass &&
           rowLiveVsReplay.pass &&
           rowPerf.pass &&
-          rowJitter.pass,
+          rowJitter.pass &&
+          rowPenPrint.pass &&
+          rowRevealDabScatter.pass,
       }
     }
     // 2026-12-07: the Render tab's sampler rows, applied BEFORE the paint so

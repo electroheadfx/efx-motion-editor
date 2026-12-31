@@ -166,9 +166,10 @@ preview). Decal relief depth / normal / AO / the shade fold:
 - **Watercolor reveal (quick 261228-moi + 261228-obg)** — the `photoPrint`
   dab guard admits `brushGroupOf(this.brush) === 'watercolor'` (the 11
   watercolor presets: Round, Detail, Rigger, Flat, Hake, Filbert, Mop,
-  Sponge, Spatter, Sumi, Dagger) beside the 8 Medium surface responses; Pen 1B
-  stays excluded (neither a surface response nor a watercolor response);
-  `photoPrintBound()` applies to every response. A watercolor photoPrint dab
+  Sponge, Spatter, Sumi, Dagger) beside the 9 Medium bristle responses
+  (`isBristleResponse(this.brush)` — the 8 surface responses + Pen 1B, quick
+  261230-suy, see the Pen 1B bullet below); `photoPrintBound()` applies to
+  every response. A watercolor photoPrint dab
   at Body 0 deposits the photo coefficient pair **source-over** in
   absorbance-coefficient space through `photoInk` (dispatched in `eachDab`
   ahead of `brushInk`, after the `coverAmount > 0` arm): per-dab alpha
@@ -189,6 +190,27 @@ preview). Decal relief depth / normal / AO / the shade fold:
   unless the watercolor fluid reveal is armed — the normal watercolor
   photo-print press; the Cmd-held press is the plain print (next bullet); the
   watercolor context keeps no Opacity / Edge blur rows.
+- **Pen 1B photo reveal (quick 261230-suy)** — the `photoPrint` dab guard now
+  reads `isBristleResponse(this.brush)`: Pen 1B joins the 8 Medium surface
+  responses beside the 11 watercolor presets (`SURFACE_BRISTLE_RESPONSE_IDS`
+  stays the 8 surface responses — Pen 1B's `tipOffset`, `solidPressureSize`,
+  burial and corner seal stay surface-only). Pen 1B runs the NEUTRAL print
+  gather: `BRISTLE_PRINT_GATHER_NEUTRAL` (`BRISTLE_GATHER` + the shipped
+  `BRISTLE_PRINT_UNIFORMS` — built from the EXTENDED gather because the print
+  alpha reads `g.shape`, which the non-extended `BRISTLE_GATHER_NEUTRAL` does
+  not compute) + the four `*PrintNeutralFS` exports
+  (`bristleDepositPrintNeutralFS`, `bristleCoverPrintNeutralFS`,
+  `bristleCoverLayerPrintNeutralFS`, `bristleMarkerPrintNeutralFS`, via the
+  shipped `photoPrintDeposit` / `photoPrintCover` / `photoPrintMarker`
+  helpers). `printGatherNeutralProgram(which)` (lazy `gatherPrintNeutral`
+  record; NO offset / corner variants) is selected by `gatherProgram`'s
+  NON-surface print branch — the mirror of the surface print branch:
+  `this.dabPhotoPrint && (which === 'bristleDeposit' || which ===
+  'bristleCover' || which === 'bristleCoverLayer' || which ===
+  'bristleMarker')` (`bristleRelief` is not print-swapped). The layer path
+  (`bristleLayerInk`) gathers through this same branch (layer print variants
+  covered); the surface print gathers stay byte-identical. The launch guard
+  stays `photoPrintBound()` (no photo base → nothing).
 - **Watercolor photo-print fluid reveal — normal press, Cmd = plain print
   (2026-12-28 UAT round 4; 2026-12-29 orb Cmd inversion)** — a WATERCOLOR
   photo-print press WITHOUT Cmd latches `photoFluid` (Engine pointerdown:
@@ -227,14 +249,23 @@ preview). Decal relief depth / normal / AO / the shade fold:
   Cmd held at the press on the Photo spray brush (`this.brush.photoTips !==
   undefined` — the bag is the spray-mode marker, Medium only) latches `tool =
   'photoPrint'` in Engine pointerdown — a PLAIN photo print at Photo opacity ×
-  pen pressure (the unified Cmd reveal across Medium and Watercolor); the
-  print dab uses the ONE neutral tip (`b.photoTips === undefined ||
-  this.dabPhotoPrint`) and never samples the tip colour source, so no seeded
-  draws / `tipColors` are emitted (the record keeps tool photoPrint, no
-  photoTips pair). Live `syncPhotoBase` binds the same photo base while the
-  spray colour mode is armed (gate 'spray', same placements as reveal). The
-  Photo spray accordion carries the SAME shared Photo opacity row + Default
-  reset (`aquarellePhotoRevealOpacity`).
+  pen pressure (the unified Cmd reveal across Medium and Watercolor). The
+  pointerdown computes `sprayCmdPrint = e.metaKey && tool === 'brush' &&
+  this.photoSprayArmed` BEFORE `tool` mutates (quick 261230-suy) — the ONE
+  stroke flag that keeps the spray Cmd print on its neutral single tip; it is
+  pointerdown-only and NEVER recorded (replay via `scriptBegin` → false). The
+  tip loop scatters a print stroke that carries a bag unless `sprayCmdPrint`
+  (`b.photoTips === undefined || (this.dabPhotoPrint && s.sprayCmdPrint)`) and
+  the tip colour source likewise reads `b.photoTips !== undefined &&
+  !(this.dabPhotoPrint && s.sprayCmdPrint) && this.tipColorSource !== null` —
+  the spray Cmd print never samples the tip colour source (no seeded draws /
+  `tipColors`; the record keeps tool photoPrint, no photoTips pair), while a
+  Photo reveal + Dab brush print stroke scatters and records the
+  `{ photoTips, tipColors }` pair like a brush stroke. Live `syncPhotoBase`
+  binds the same photo base while the spray colour mode is armed (gate
+  'spray', same placements as reveal). The Photo spray accordion carries the
+  SAME shared Photo opacity row + Default reset
+  (`aquarellePhotoRevealOpacity`).
 - **Four-accordion Auto-color menu (quick 261229-srh; 261230-7c0)** —
   `view/PhysicsPaintAutoColorMenu.tsx` (menu-only, returns null while closed)
   mounts beside the tools-rail FG colour thumb (`ForegroundBackgroundSwatch`
