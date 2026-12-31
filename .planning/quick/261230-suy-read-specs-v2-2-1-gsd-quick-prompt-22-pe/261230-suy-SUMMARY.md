@@ -183,7 +183,7 @@ coverage:
     description: "Artist live UAT rows 1-11 — Pen 1B photo reveal look (press faint/firm, accumulate, Opacity/Edge blur), no-photo no-paint, reveal+dab scatter + replay, spray on Pen 1B + Cmd print single tip, dab group on Pen 1B in Solid color, spray-locked vs reveal-interactive dab group, combined reveal+dab+Pen 1B, toggle-off single tip, existing records/baselines unchanged"
     verification: []
     human_judgment: true
-    rationale: "The live look of the Pen 1B reveal (press response, accumulation), the spray tips and the Paint-tab dab-group lock need the artist's eyes in the running app; live UAT pending — the artist runs the app (executor never runs the dev server)"
+    rationale: "The live look of the Pen 1B reveal (press response, accumulation), the spray tips and the Paint-tab dab-group lock need the artist's eyes in the running app; live UAT is the authority — APPROVED (artist) live UAT 2026-12-31 (11/11 rows)"
 
 # Metrics
 duration: 14min
@@ -361,34 +361,34 @@ Task 3 full gate chain (from the repo root, this session):
 
 None - no external service configuration required.
 
-## Artist live-UAT — PENDING
+## Artist live-UAT — APPROVED (artist live UAT 2026-12-31)
 
-Automated verification is not live UAT. Every acceptance row below is **PENDING** — the artist must confirm in the live app (the executor never runs the dev server). The automated tests pin the engine law, the gates, the record pair and the probe rows; live UAT is the authority.
+Automated verification is not live UAT. Every acceptance row below is **APPROVED** — confirmed by the artist in the live app on 2026-12-31 (artist: "approbated UAT"). The automated tests pin the engine law, the gates, the record pair and the probe rows; live UAT is the authority.
 
 | # | Scenario | Expected | Status |
 |---|---|---|---|
-| 1 | Photo reveal ON, Pen 1B, reveal stroke over the photo | the photo pixels are revealed through the pen's tip; light press faint, firm press full, repeated passes accumulate; Opacity / Edge blur behave as on the Medium rows | PENDING |
-| 2 | Photo reveal ON, Pen 1B, no photo on the key | nothing paints | PENDING |
-| 3 | Photo reveal ON, Dab brush ON (e.g. Solid Bristle) | the reveal stroke scatters: each tip reveals the photo at its landing position; undo/redo, leave-reopen and Play Script bake replay identically | PENDING |
-| 4 | Photo reveal ON, Dab brush OFF | single tip (unchanged) | PENDING |
-| 5 | Photo reveal ON, Dab brush ON, Watercolor response | scatter reveal (fluid reveal law unchanged) | PENDING |
-| 6 | Photo spray ON, Pen 1B (photo placement on the key) | the spray paints photo-coloured pen tips; the spray panel is enabled on Pen 1B; Cmd + press on the pen spray = plain single-tip print | PENDING |
-| 7 | Solid color, Dab brush ON, Pen 1B | the Paint-tab Dab brush group shows on Pen 1B and the pen scatters normal-colour pen dabs (per-response memory) | PENDING |
-| 8 | Photo spray mode ON vs Photo reveal mode ON | spray: the Dab brush group stays locked with its title; reveal: the group is interactive (Quick 21 lock removed for reveal only) | PENDING |
-| 9 | Photo reveal ON + Dab brush ON + Pen 1B | scatter reveal with the pen tip (both features together) | PENDING |
-| 10 | Photo reveal ON + Dab brush ON, then toggle Dab OFF and paint again | the next stroke is the single-tip print; the recorded strokes replay their own shape | PENDING |
-| 11 | Existing records, existing baselines | unchanged — every existing baseline digest byte-identical; no payload/codec/AQTL change | PENDING |
+| 1 | Photo reveal ON, Pen 1B, reveal stroke over the photo | the photo pixels are revealed through the pen's tip; light press faint, firm press full, repeated passes accumulate; Opacity / Edge blur behave as on the Medium rows | APPROVED |
+| 2 | Photo reveal ON, Pen 1B, no photo on the key | nothing paints | APPROVED |
+| 3 | Photo reveal ON, Dab brush ON (e.g. Solid Bristle) | the reveal stroke scatters: each tip reveals the photo at its landing position; undo/redo, leave-reopen and Play Script bake replay identically | APPROVED |
+| 4 | Photo reveal ON, Dab brush OFF | single tip (unchanged) | APPROVED |
+| 5 | Photo reveal ON, Dab brush ON, Watercolor response | scatter reveal (fluid reveal law unchanged) | APPROVED |
+| 6 | Photo spray ON, Pen 1B (photo placement on the key) | the spray paints photo-coloured pen tips; the spray panel is enabled on Pen 1B; Cmd + press on the pen spray = plain single-tip print | APPROVED |
+| 7 | Solid color, Dab brush ON, Pen 1B | the Paint-tab Dab brush group shows on Pen 1B and the pen scatters normal-colour pen dabs (per-response memory) | APPROVED |
+| 8 | Photo spray mode ON vs Photo reveal mode ON | spray: the Dab brush group stays locked with its title; reveal: the group is interactive (Quick 21 lock removed for reveal only) | APPROVED |
+| 9 | Photo reveal ON + Dab brush ON + Pen 1B | scatter reveal with the pen tip (both features together) | APPROVED |
+| 10 | Photo reveal ON + Dab brush ON, then toggle Dab OFF and paint again | the next stroke is the single-tip print; the recorded strokes replay their own shape | APPROVED |
+| 11 | Existing records, existing baselines | unchanged — every existing baseline digest byte-identical; no payload/codec/AQTL change | APPROVED |
 
 ## Next Phase Readiness
 
 - Pen 1B photo reveal (neutral print gathers + guard + branch), the widened `isBristleResponseId` gates, the reveal+dab scatter and the spray-only dab lock are in code, tested and documented in the five skill docs.
 - No new dependency; no persisted key; no payload/codec/AQTL change; every baseline byte-identical except the re-recorded `baselines/photo-tips.json`.
-- Artist live UAT PENDING (rows 1-11 above). The orchestrator commits this SUMMARY with STATE.md/PLAN.md.
+- Artist live UAT APPROVED 2026-12-31 (11/11 rows). The orchestrator committed this SUMMARY with STATE.md/PLAN.md.
 
 ## Self-Check: PASSED
 
 - SUMMARY.md exists: FOUND `.planning/quick/261230-suy-read-specs-v2-2-1-gsd-quick-prompt-22-pe/261230-suy-SUMMARY.md`
 - Commits are ancestors of HEAD: FOUND `b0aee945b`, `ab0cc7ecb`, `d86aa740e`
 - Skill files exist: FOUND `efx-paint-photo-placement/SKILL.md`, `efx-paint-solid-bristle/references/shared-engine.md`, `efx-paint-solid-bristle/references/photo-tips.md`, `efx-paint-solid-bristle/SKILL.md`, `efx-paint-auto-color/SKILL.md`
-- Coverage block: `gsd_run query uat.classify-coverage` exit 0, `errors: []`, `missing_block: false` (D1-D4 auto-covered pass, D5 artist live UAT pending)
+- Coverage block: `gsd_run query uat.classify-coverage` exit 0, `errors: []`, `missing_block: false` (D1-D4 auto-covered pass, D5 artist live UAT APPROVED 2026-12-31 (11/11 rows))
 - Plan ledger: `plan_head_before` cd99387293965b345f6113c83d8be8d6ef8765ac -> `plan_head_after` d86aa740ec270d0a51b8b03b598ad8d66d05a625, measured commits 3
