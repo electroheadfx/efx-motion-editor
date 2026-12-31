@@ -246,8 +246,9 @@ preview). Decal relief depth / normal / AO / the shade fold:
   instead of replacing it with a white-matted photo (2026-12-29: the print
   source is the FULL-opacity photo and the Photo opacity is the print alpha
   `uPrintOpacity` — see the photo-opacity = brush-opacity bullet).
-  Cmd held at the press on the Photo spray brush (`this.brush.photoTips !==
-  undefined` — the bag is the spray-mode marker, Medium only) latches `tool =
+  Cmd held at the press on the Photo spray brush (`this.photoSprayArmed` — the
+  spray-only armed flag, `setPhotoSprayArmed(sprayEnabledForSelection)`; never
+  the bag, which the dab carries too) latches `tool =
   'photoPrint'` in Engine pointerdown — a PLAIN photo print at Photo opacity ×
   pen pressure (the unified Cmd reveal across Medium and Watercolor). The
   pointerdown computes `sprayCmdPrint = e.metaKey && tool === 'brush' &&
