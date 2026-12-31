@@ -1837,7 +1837,7 @@ button.destructive {
   outline-offset: -2px;
 }
 
-/* Slim internal grip pill in the sidebar's 10px left gutter (same pill
+/* Slim internal grip in the sidebar's 10px left gutter (same grip icon
    language as the timeline strip-resize handle) — it stays inside the
    chrome and never overlaps the tab strip. */
 .physics-paint-panel-toggle {
@@ -1853,23 +1853,19 @@ button.destructive {
   padding: 0;
   border: 0;
   background: transparent;
-  font-size: 0;
+  color: #585a5c;
   cursor: pointer;
+  transition: color 0.12s ease;
 }
 
-.physics-paint-panel-toggle::before {
-  content: '';
-  width: 3px;
-  height: 56px;
-  border-radius: 999px;
-  background: #585a5c;
-  transition: background 0.12s ease;
+.physics-paint-panel-toggle svg {
+  pointer-events: none;
 }
 
-.physics-paint-panel-toggle:hover::before,
-.physics-paint-panel-toggle:active::before,
-.physics-paint-panel-toggle:focus-visible::before {
-  background: #6f90ff;
+.physics-paint-panel-toggle:hover,
+.physics-paint-panel-toggle:active,
+.physics-paint-panel-toggle:focus-visible {
+  color: #6f90ff;
 }
 
 .physics-paint-right-section {
@@ -5154,24 +5150,21 @@ button.destructive {
   height: 6px;
   z-index: 10;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
+  color: #585a5c;
   cursor: ns-resize;
   touch-action: none;
+  transition: color 0.12s ease;
 }
 
-.physics-paint-strip-resize-handle::before {
-  content: '';
-  width: 56px;
-  height: 3px;
-  border-radius: 999px;
-  background: #585a5c;
-  transition: background 0.12s ease;
+.physics-paint-strip-resize-handle svg {
+  pointer-events: none;
 }
 
-.physics-paint-strip-resize-handle:hover::before,
-.physics-paint-strip-resize-handle:active::before {
-  background: #6f90ff;
+.physics-paint-strip-resize-handle:hover,
+.physics-paint-strip-resize-handle:active {
+  color: #6f90ff;
 }
 
 .physics-paint-workflow-header,

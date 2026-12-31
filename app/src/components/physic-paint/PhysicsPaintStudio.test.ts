@@ -1177,7 +1177,7 @@ describe('Physics Paint navigation render localization', () => {
     expect(rightPanelRegion).toContain('class="physics-paint-right-panel-shell"');
     expect(rightPanelRegion).toContain('aria-label="Close brush options panel"');
     expect(rightPanelRegion).toContain('title="Close brush options panel"');
-    expect(rightPanelRegion).toContain('>▸</button>');
+    expect(rightPanelRegion).toContain('<GripVertical aria-hidden="true" size={14} strokeWidth={1.8} /></button>');
     expect(rightPanelRegion).toContain('<MemoizedPhysicsPaintRightPanel {...rightPanel} />');
     expect(studioView).toContain("import { PhysicsPaintRightPanelRegion } from './PhysicsPaintRightPanelRegion';");
     expect(countOccurrences(studioView, '<PhysicsPaintRightPanelRegion')).toBe(1);
