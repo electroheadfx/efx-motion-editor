@@ -1,4 +1,4 @@
-import { AlignHorizontalSpaceAround, BetweenVerticalStart, ChevronFirst, ChevronLast, ChevronsLeft, ChevronsRight, ClipboardCopy, ClipboardPaste, ClipboardPen, ClipboardX, CopyPlus, Focus, GripHorizontal, Info, ListChecks, MoveHorizontal, Paintbrush, Play, Plus, RotateCcw, Save, Scissors, Square, SquareSplitHorizontal, Stamp, ToolCase, Trash2, TriangleAlert, Volume2, VolumeX, X } from 'lucide-preact';
+import { AlignHorizontalSpaceAround, BetweenVerticalStart, ChevronFirst, ChevronLast, ChevronsLeft, ChevronsRight, ClipboardCopy, ClipboardPaste, ClipboardPen, ClipboardX, CopyPlus, Focus, Info, ListChecks, MoveHorizontal, Paintbrush, Play, Plus, RotateCcw, Save, Scissors, Square, SquareSplitHorizontal, Stamp, ToolCase, Trash2, TriangleAlert, Volume2, VolumeX, X } from 'lucide-preact';
 
 import { Fragment, type ComponentChildren, type CSSProperties, type RefObject } from 'preact';
 import { createPortal, memo } from 'preact/compat';
@@ -6,6 +6,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { signal, useSignal, type ReadonlySignal, type Signal } from '@preact/signals';
 import type { RotoCachedPlaybackTick } from '../hooks/useRotoCachedPlayback';
 import { PhysicsPaintStyledTooltip, useStyledTooltip } from './PhysicsPaintStyledTooltip';
+import { StudioGripDots } from './StudioGripDots';
 import {
   classifyLoopClipRailKind,
   collectRotoDragVacatedAppFrames,
@@ -6185,15 +6186,7 @@ export function PhysicsPaintWorkflowStrip(props: PhysicsPaintWorkflowStripProps)
         onPointerUp={handleStripResizePointerEnd}
         onPointerCancel={handleStripResizePointerEnd}
       >
-        <GripHorizontal aria-hidden="true" size={14} strokeWidth={1.8} />
-        <GripHorizontal aria-hidden="true" size={14} strokeWidth={1.8} />
-        <GripHorizontal aria-hidden="true" size={14} strokeWidth={1.8} />
-        <GripHorizontal aria-hidden="true" size={14} strokeWidth={1.8} />
-        <GripHorizontal aria-hidden="true" size={14} strokeWidth={1.8} />
-        <GripHorizontal aria-hidden="true" size={14} strokeWidth={1.8} />
-        <GripHorizontal aria-hidden="true" size={14} strokeWidth={1.8} />
-        <GripHorizontal aria-hidden="true" size={14} strokeWidth={1.8} />
-        <GripHorizontal aria-hidden="true" size={14} strokeWidth={1.8} />
+        <StudioGripDots orientation="horizontal" />
       </div>
       <PhysicsPaintWorkflowStaticChrome
         currentFrame={currentFrameSignal}

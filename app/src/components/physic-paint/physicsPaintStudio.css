@@ -1848,7 +1848,8 @@ button.destructive {
   z-index: 4;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  /* 261231: hug the sidebar's left edge — clear of the tab strip. */
+  align-items: flex-start;
   justify-content: center;
   width: 10px;
   padding: 0;
@@ -1859,17 +1860,13 @@ button.destructive {
   transition: color 0.12s ease;
 }
 
-.physics-paint-panel-toggle svg {
+/* Shared grip dot-grid (timeline handle + sidebar toggle): integer 2×2 rects
+   on a 4px pitch with crispEdges — exact 2px blocks at any pixel phase. */
+.physics-paint-grip-dots {
+  display: block;
+  flex: 0 0 auto;
   pointer-events: none;
-  /* 261231: hug the sidebar's left edge — clear of the tab strip. */
-  margin-left: -4px;
-  /* Same crisp dot rendering as the timeline grip (the 2px dots smear into
-     grey mush under subpixel antialiasing). */
   shape-rendering: crispEdges;
-}
-
-.physics-paint-panel-toggle svg + svg {
-  margin-top: -6px;
 }
 
 .physics-paint-panel-toggle:hover,
@@ -5168,15 +5165,10 @@ button.destructive {
   transition: color 0.12s ease;
 }
 
-/* 261231: the timeline grip — a long GripHorizontal series in the top band,
-   on its own row above the header (the header's top margin makes the room). */
-.physics-paint-strip-resize-handle svg {
-  pointer-events: none;
-  shape-rendering: crispEdges;
-}
-
-.physics-paint-strip-resize-handle svg + svg {
-  margin-left: -6px;
+/* 261231: the timeline grip sits in the top band, on its own row above the
+   header (the header's top margin makes the room). */
+.physics-paint-strip-resize-handle .physics-paint-grip-dots {
+  margin-top: 4px;
 }
 
 .physics-paint-strip-resize-handle:hover,
