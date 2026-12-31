@@ -106,7 +106,7 @@ export function RightPanelColorModesTab({
         })}
       </div>
       <div
-        class="physics-paint-color-mode-panel"
+        class={`physics-paint-color-mode-panel${active === 'color' ? '' : ' physics-paint-color-mode-panel-pad'}`}
         role="tabpanel"
         aria-label={AUTO_COLOR_SUB_TAB_LABELS[active]}
       >

@@ -470,12 +470,14 @@ const THEMED_LABEL_STYLE: CSSProperties = {
   fontWeight: 600,
 };
 
-/** The led-ladder label row — label left, LED counter right. */
+/** The led-ladder label row — the LED counter sits next to its label at the
+ *  left edge (UAT round 2; the legacy label row's flex-start law), the
+ *  dual-band pairs follow the same compact flow. */
 const THEMED_LABEL_ROW_STYLE: CSSProperties = {
   display: 'flex',
   flexDirection: 'row',
   alignItems: 'center',
-  justifyContent: 'space-between',
+  justifyContent: 'flex-start',
   gap: '6px',
 };
 
@@ -1175,7 +1177,15 @@ export function SliderStepper({
               ? 'slider-stepper-label slider-stepper-label-selectable slider-stepper-label-active'
               : 'slider-stepper-label slider-stepper-label-selectable'
         }
-        style={themed ? { ...THEMED_LABEL_STYLE, color: active ? '#ffffff' : '#8f99a3' } : LABEL_STYLE}
+        style={
+          themed
+            ? {
+                ...THEMED_LABEL_STYLE,
+                color: active ? '#ffffff' : '#8f99a3',
+                ...(band === 'secondary' ? { marginLeft: '10px' } : null),
+              }
+            : LABEL_STYLE
+        }
         disabled={disabled}
         aria-pressed={active}
         data-testid={`slider-stepper-label-${band}`}

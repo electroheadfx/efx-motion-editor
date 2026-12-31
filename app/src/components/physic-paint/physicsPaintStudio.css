@@ -2456,6 +2456,13 @@ button.destructive {
   min-width: 0;
 }
 
+/* quick 261231-lng UAT round 2 (artist): the Auto color / Photo reveal / Photo
+   spray sub-tab panels take a 12 px top pad under the sub-tab bar (the Solid
+   color picker stays flush). */
+.physics-paint-color-mode-panel-pad {
+  padding-top: 12px;
+}
+
 .physics-paint-auto-color-accordion-body-inner .physics-paint-mini-color-box-wrap {
   height: 116px;
   border-radius: 8px;
@@ -8331,6 +8338,13 @@ button.destructive {
   min-width: 0;
 }
 
+/* quick 261231-lng UAT round 2 (artist): the Photo Reference knob rows take a
+   padding gap under the Geometry tools / Compositing blend row before them. */
+.physics-paint-photo-reference-geometry-tools + .physics-paint-photo-reference-geometry,
+.physics-paint-photo-reference-blend-row + .physics-paint-photo-reference-rack-row {
+  padding-top: 8px;
+}
+
 /* quick 261218-vgz: Compositing panel — blend mode select row. */
 .physics-paint-photo-reference-blend-row {
   display: flex;
@@ -11358,18 +11372,23 @@ button.destructive {
 
 /* quick 261231-lng UAT round 1 (artist): a small vertical line separates the
    top bar's LED ladder settings, and the rack-knob cells of a sidebar / modal
-   rack row (the cells sit 6 px apart; the top bar controls 10 px apart). */
+   rack row (the cells sit 6 px apart; the top bar controls 10 px apart).
+   UAT round 2 (artist): the separator takes the whole height of the control
+   (label row + bar row, top 0 to bottom 0) and the settings breathe — the
+   adjacent slider gains a 10 px lead, so the seam centres in a 20 px gap. */
 .physics-paint-topbar-primary .physics-paint-topbar-slider { position: relative; }
+.physics-paint-topbar-primary .physics-paint-topbar-slider + .physics-paint-topbar-slider {
+  margin-left: 10px;
+}
 .physics-paint-topbar-primary .physics-paint-topbar-slider + .physics-paint-topbar-slider::before {
   content: '';
   position: absolute;
-  left: -5.5px;
-  top: 50%;
+  left: -10.5px;
+  top: 0;
+  bottom: 0;
   width: 1px;
-  height: 22px;
   border-radius: 1px;
   background: #565b61;
-  transform: translateY(-50%);
   pointer-events: none;
 }
 .aquarelle-param-cell { position: relative; }
