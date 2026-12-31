@@ -1837,31 +1837,39 @@ button.destructive {
   outline-offset: -2px;
 }
 
+/* Slim internal grip pill in the sidebar's 10px left gutter (same pill
+   language as the timeline strip-resize handle) — it stays inside the
+   chrome and never overlaps the tab strip. */
 .physics-paint-panel-toggle {
   position: absolute;
-  top: calc(50% - 65px);
+  top: 0;
+  bottom: 0;
   left: 0;
   z-index: 4;
-  display: inline-flex;
+  display: flex;
   align-items: center;
   justify-content: center;
-  width: 16px;
-  height: 40px;
+  width: 10px;
   padding: 0;
-  border: 1px solid #696d72;
-  border-left: 0;
-  border-radius: 0 8px 8px 0;
-  background: #505255;
-  color: #f4f7fa;
-  font-size: 10px;
+  border: 0;
+  background: transparent;
+  font-size: 0;
+  cursor: pointer;
 }
 
-.physics-paint-right-panel-rail .physics-paint-panel-toggle {
-  position: absolute;
-  left: 0;
-  border: 1px solid #696d72;
-  border-left: 0;
-  border-radius: 0 8px 8px 0;
+.physics-paint-panel-toggle::before {
+  content: '';
+  width: 3px;
+  height: 56px;
+  border-radius: 999px;
+  background: #585a5c;
+  transition: background 0.12s ease;
+}
+
+.physics-paint-panel-toggle:hover::before,
+.physics-paint-panel-toggle:active::before,
+.physics-paint-panel-toggle:focus-visible::before {
+  background: #6f90ff;
 }
 
 .physics-paint-right-section {
