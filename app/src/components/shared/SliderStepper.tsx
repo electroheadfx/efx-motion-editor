@@ -17,6 +17,7 @@ import {
   sliderDualBandPointerValue,
 } from './sliderStepperBands';
 import type { SliderBand } from './sliderStepperBands';
+import { knobFractionFromPointer } from './sliderStepperKnob';
 
 /**
  * SPECS/slider-stepper — the blended slider+stepper ("BLENDED — VALUE ON TOP").
@@ -61,6 +62,9 @@ export interface SliderDualBandProps {
   onSecondaryChange: (value: number) => void;
   onSecondaryCommit?: (value: number) => void;
 }
+
+/** quick 261231-lng — the Studio slider themes (SPEC §1). */
+export type SliderTheme = 'led-ladder' | 'rack-knob';
 
 export interface SliderStepperProps {
   label: string;
@@ -143,6 +147,15 @@ export interface SliderStepperProps {
    * ARIA) are unchanged.
    */
   studioBar?: boolean;
+  /**
+   * quick 261231-lng: the Studio slider themes (SPEC §1-§3). A theme implies
+   * the Studio layout family (the studioBar structure); absent = legacy
+   * byte-identical. `dualBand` renders in led-ladder only — dual band +
+   * rack-knob is NOT a call site (Brush size / Max size are separate knobs in
+   * the sidebar). Themed nodes emit ONLY `slider-stepper-themed*` class
+   * tokens, so the studio stylesheet's legacy overrides never match them.
+   */
+  theme?: SliderTheme;
   /**
    * quick 261221-lqu: optional second value band for the studioBar variant —
    * the blue thumb is the primary value, the yellow thumb the secondary value's
@@ -426,6 +439,165 @@ const KNOB_STYLE: CSSProperties = {
   boxShadow: '0 1px 3px rgba(0, 0, 0, 0.4)',
 };
 
+/* ---------------------------------------------------------------------------
+ * quick 261231-lng — the Studio slider themes (SPEC §2-§3). Themed nodes carry
+ * ONLY `slider-stepper-themed*` class tokens; the legacy studio overrides in
+ * physicsPaintStudio.css (4487-4524 / 4563-4586) never match them.
+ * ------------------------------------------------------------------------- */
+
+/** The led-ladder LED counter — 46x18 dark plate, amber mono tabular digits. */
+const THEMED_VALUE_STYLE: CSSProperties = {
+  width: '46px',
+  height: '18px',
+  boxSizing: 'border-box',
+  flexShrink: 0,
+  borderRadius: '3px',
+  background: '#131519',
+  border: '1px solid #2e343a',
+  outline: 'none',
+  padding: '0 5px',
+  fontSize: '11px',
+  fontWeight: 600,
+  fontFamily: 'monospace',
+  fontVariantNumeric: 'tabular-nums',
+  textAlign: 'right',
+  color: '#ffb454',
+};
+
+/** The led-ladder label — 11 600; the dual-band labels recolor per band. */
+const THEMED_LABEL_STYLE: CSSProperties = {
+  fontSize: '11px',
+  fontWeight: 600,
+};
+
+/** The led-ladder label row — label left, LED counter right. */
+const THEMED_LABEL_ROW_STYLE: CSSProperties = {
+  display: 'flex',
+  flexDirection: 'row',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  gap: '6px',
+};
+
+/** The led-ladder bar row — [22 px minus][strip][22 px plus], 22 px tall. */
+const THEMED_BAR_ROW_STYLE: CSSProperties = {
+  display: 'flex',
+  alignItems: 'stretch',
+  height: '22px',
+};
+
+/** The segmented strip — the bare gesture surface (trough, segments, caret). */
+const THEMED_BAR_STYLE: CSSProperties = {
+  position: 'relative',
+  flex: '1 1 0',
+  height: '22px',
+  minWidth: 0,
+  touchAction: 'none',
+};
+
+/** The trough the LED segments sit in (y 4, h 14, r 4). */
+const THEMED_TROUGH_STYLE: CSSProperties = {
+  position: 'absolute',
+  left: 0,
+  right: 0,
+  top: '4px',
+  height: '14px',
+  borderRadius: '4px',
+  background: '#15171a',
+  border: '1px solid #0c0d0e',
+  boxSizing: 'border-box',
+  boxShadow: 'inset 0 1px 2px rgba(0, 0, 0, 0.55)',
+};
+
+/**
+ * The led-ladder 22 px +/- cell — geometry ONLY. The themed stylesheet rules
+ * appended to physicsPaintStudio.css own the background (#2b2e32), the 1 px
+ * border (#565b61) and the :hover/:active/:disabled states.
+ */
+const THEMED_CELL_STYLE: CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  boxSizing: 'border-box',
+  width: '22px',
+  height: '22px',
+  padding: 0,
+  flexShrink: 0,
+  color: '#d3dae0',
+  cursor: 'pointer',
+  userSelect: 'none',
+  touchAction: 'none',
+};
+
+const THEMED_CELL_MINUS_EDGE: CSSProperties = {
+  borderRadius: '4px 0 0 4px',
+};
+
+const THEMED_CELL_PLUS_EDGE: CSSProperties = {
+  borderRadius: '0 4px 4px 0',
+};
+
+/**
+ * The rack-knob +/- glyph step. The transparent reset and the hover/pressed
+ * chrome live in the themed CSS rules — an inline background would out-rank
+ * the :hover/:active rules.
+ */
+const THEMED_KNOB_STEP_STYLE: CSSProperties = {
+  fontSize: '12px',
+  fontWeight: 600,
+  color: '#7b8792',
+  padding: 0,
+  lineHeight: 1,
+  cursor: 'pointer',
+};
+
+/** The rack-knob value input — 12.5 600 #f2f5f8 centred. */
+const THEMED_KNOB_VALUE_STYLE: CSSProperties = {
+  fontSize: '12.5px',
+  fontWeight: 600,
+  color: '#f2f5f8',
+  background: 'transparent',
+  border: 0,
+  textAlign: 'center',
+  width: '40px',
+  padding: 0,
+};
+
+/** The rack-knob field — the centred column stack. */
+const THEMED_KNOB_FIELD_STYLE: CSSProperties = {
+  ...FIELD_STYLE,
+  alignItems: 'center',
+  gap: '2px',
+};
+
+/** The 44 x 44 rack-knob dial frame. */
+const THEMED_KNOB_DIAL_STYLE: CSSProperties = {
+  position: 'relative',
+  width: '44px',
+  height: '44px',
+  touchAction: 'none',
+};
+
+/** The rack-knob minus/value/plus row (h 16, gap 4). */
+const THEMED_KNOB_ROW_STYLE: CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  gap: '4px',
+  height: '16px',
+};
+
+/** The rack-knob label — 9.5 500, centred, may wrap two lines. */
+const THEMED_KNOB_LABEL_STYLE: CSSProperties = {
+  fontSize: '9.5px',
+  fontWeight: 500,
+  color: '#9aa1aa',
+  textAlign: 'center',
+  lineHeight: 1.2,
+  whiteSpace: 'normal',
+  overflowWrap: 'anywhere',
+};
+
 function clampToStep(value: number, step: number, min?: number, max?: number): number {
   const snapped = step > 0 ? Math.round(value / step) * step : value;
   let next = Number(snapped.toFixed(6));
@@ -469,6 +641,7 @@ export function SliderStepper({
   mixed = false,
   allowOutOfRangeEntry = false,
   studioBar = false,
+  theme,
   dualBand,
   below,
   id,
@@ -514,6 +687,30 @@ export function SliderStepper({
    *  ('primary' = blue Brush size, 'secondary' = yellow Max size reach; null =
    *  the single-band path). */
   const dragBand = useRef<SliderBand | null>(null);
+  /** quick 261231-lng: the led-ladder rail element + its measured px width.
+   *  The segmented strip sizes its LEDs from the width; a signal keeps the
+   *  render reactive to resizes (read only inside the led-ladder branch). */
+  const railElRef = useRef<HTMLDivElement | null>(null);
+  const railWidthRef = useRef(signal(0));
+  const railObserverRef = useRef<ResizeObserver | null>(null);
+  /** quick 261231-lng: ref callback for the led-ladder rail — measures its px
+   *  width into `railWidthRef` and re-measures on resize (ResizeObserver is
+   *  guarded for the node test environment). */
+  const assignRail = (element: HTMLDivElement | null) => {
+    railObserverRef.current?.disconnect();
+    railObserverRef.current = null;
+    railElRef.current = element;
+    if (element === null) return;
+    const measure = () => {
+      railWidthRef.current.value = element.getBoundingClientRect().width;
+    };
+    measure();
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(measure);
+      observer.observe(element);
+      railObserverRef.current = observer;
+    }
+  };
 
   const display = mixed ? MIXED_DISPLAY : formatStepperValue(value, step, precision, presets);
   /** quick 261105-sk3: the draft wins while typing so the clamp/formatted
@@ -526,7 +723,9 @@ export function SliderStepper({
 
   // quick 261221-lqu: the dual-band props engage only on the studioBar variant;
   // absent (or non-studioBar) leaves every existing slider byte-identical.
-  const dual = studioBar ? dualBand : undefined;
+  // quick 261231-lng: dualBand also renders in the led-ladder theme (top-bar
+  // Brush size); dual band + rack-knob is not a call site.
+  const dual = studioBar || theme === 'led-ladder' ? dualBand : undefined;
   const dualLayout = dual
     ? sliderDualBandLayout({
         primaryValue: dual.primaryValue,
@@ -543,6 +742,7 @@ export function SliderStepper({
   useEffect(() => () => {
     if (delayTimer.current !== null) clearTimeout(delayTimer.current);
     if (repeatTimer.current !== null) clearInterval(repeatTimer.current);
+    railObserverRef.current?.disconnect();
   }, []);
 
   const clearRepeat = () => {
@@ -633,10 +833,8 @@ export function SliderStepper({
     return Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
   };
 
-  /** Map a pointer x to the track value, snapped to the commit grid. */
-  const valueFromPointer = (track: HTMLElement, clientX: number): number | null => {
-    const rawFraction = pointerFraction(track, clientX);
-    if (rawFraction === null) return null;
+  /** Map a fraction 0..1 on the track to a value, snapped to the commit grid. */
+  const valueFromFraction = (rawFraction: number): number => {
     const raw = trackFloor + rawFraction * trackSpan;
     if (presets && presets.length > 0) {
       let best = presets[0];
@@ -652,6 +850,26 @@ export function SliderStepper({
     }
     const effectiveStep = resolveStep ? resolveStep(raw) : step;
     return clampToStep(raw, effectiveStep, min, max);
+  };
+
+  /** Map a pointer x to the track value, snapped to the commit grid. */
+  const valueFromPointer = (track: HTMLElement, clientX: number): number | null => {
+    const rawFraction = pointerFraction(track, clientX);
+    if (rawFraction === null) return null;
+    return valueFromFraction(rawFraction);
+  };
+
+  /** quick 261231-lng: the rack-knob absolute angle grab — the pointer offset
+   *  from the dial centre maps to a fraction (knobFractionFromPointer) and
+   *  feeds the same clampToStep law as the track. Null inside the centre dead
+   *  zone keeps the current value. */
+  const knobValueFromPointer = (dial: HTMLElement, clientX: number, clientY: number): number | null => {
+    const rect = dial.getBoundingClientRect();
+    const dx = clientX - (rect.left + rect.width / 2);
+    const dy = clientY - (rect.top + rect.height / 2);
+    const fraction = knobFractionFromPointer(dx, dy);
+    if (fraction === null) return null;
+    return valueFromFraction(fraction);
   };
 
   /** Dual band: the dragged band's value at a pointer fraction on the 512 px track (trackMax = primaryMax). */
@@ -759,6 +977,26 @@ export function SliderStepper({
     stopCoalescing();
   };
 
+  /** quick 261231-lng: the rack-knob dial presses by ABSOLUTE angle (a
+   *  pointerdown jumps straight to the grabbed angle), the move follows the
+   *  angle, and pointerup/pointercancel reuse handleTrackPointerUp (one
+   *  commit at release). */
+  const handleKnobPointerDown = (event: TargetedPointerEvent<HTMLDivElement>) => {
+    if (disabled || pointerSpan <= 0) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    dragging.current = true;
+    lastTrackValue.current = null;
+    startCoalescing();
+    dragBand.current = null;
+    emitTrackValue(knobValueFromPointer(event.currentTarget, event.clientX, event.clientY));
+  };
+
+  const handleKnobPointerMove = (event: TargetedPointerEvent<HTMLDivElement>) => {
+    if (!dragging.current) return;
+    emitTrackValue(knobValueFromPointer(event.currentTarget, event.clientX, event.clientY));
+  };
+
   /** The one commit-option object — blur/Enter and the live input path must
    *  share it so a typed emit can never diverge from the authoritative parse
    *  (quick 261105-sk3, T-261105-SK3-01). */
@@ -825,8 +1063,10 @@ export function SliderStepper({
   };
 
   /** quick 261221-lqu: one dual-band readout box — its own band's value, typed
-   *  commit through that band's writer; focusing the box activates the band. */
-  const dualBandReadout = (band: SliderBand) => {
+   *  commit through that band's writer; focusing the box activates the band.
+   *  quick 261231-lng: `themed` renders the led-ladder LED counter variant
+   *  (themed-only class tokens, 46x18 dark plate, amber mono digits). */
+  const dualBandReadout = (band: SliderBand, themed = false) => {
     if (!dual) return null;
     const isPrimary = band === 'primary';
     const bandValue = isPrimary ? dual.primaryValue : dual.secondaryValue;
@@ -852,11 +1092,21 @@ export function SliderStepper({
         type="text"
         inputMode="decimal"
         class={
-          active
-            ? `slider-stepper-value slider-stepper-value-${band} slider-stepper-value-active`
-            : `slider-stepper-value slider-stepper-value-${band}`
+          themed
+            ? active
+              ? `slider-stepper-themed-value slider-stepper-themed-value-${band} slider-stepper-themed-value-active`
+              : `slider-stepper-themed-value slider-stepper-themed-value-${band}`
+            : active
+              ? `slider-stepper-value slider-stepper-value-${band} slider-stepper-value-active`
+              : `slider-stepper-value slider-stepper-value-${band}`
         }
-        style={active ? { ...VALUE_STYLE, borderColor: SLIDER_DUAL_BAND_COLORS[band] } : VALUE_STYLE}
+        style={
+          themed
+            ? { ...THEMED_VALUE_STYLE, border: active ? '1px solid #8a5f18' : '1px solid #2e343a' }
+            : active
+              ? { ...VALUE_STYLE, borderColor: SLIDER_DUAL_BAND_COLORS[band] }
+              : VALUE_STYLE
+        }
         value={bandDisplay}
         disabled={disabled}
         aria-label={bandLabel}
@@ -903,19 +1153,24 @@ export function SliderStepper({
    *  the chosen band's thumb comes to the top z-index and owns
    *  coincident-thumb drags. Only the selected label is white; the other
    *  keeps the studio label gray (studio stylesheet). */
-  const dualBandLabel = (band: SliderBand, text: string) => {
+  const dualBandLabel = (band: SliderBand, text: string, themed = false) => {
     if (!dual) return null;
+    const active = dual.active === band;
     return (
       <button
         type="button"
         class={
-          dual.active === band
-            ? 'slider-stepper-label slider-stepper-label-selectable slider-stepper-label-active'
-            : 'slider-stepper-label slider-stepper-label-selectable'
+          themed
+            ? active
+              ? 'slider-stepper-themed-label-selectable slider-stepper-themed-label-active'
+              : 'slider-stepper-themed-label-selectable slider-stepper-themed-label-inactive'
+            : active
+              ? 'slider-stepper-label slider-stepper-label-selectable slider-stepper-label-active'
+              : 'slider-stepper-label slider-stepper-label-selectable'
         }
-        style={LABEL_STYLE}
+        style={themed ? { ...THEMED_LABEL_STYLE, color: active ? '#ffffff' : '#8f99a3' } : LABEL_STYLE}
         disabled={disabled}
-        aria-pressed={dual.active === band}
+        aria-pressed={active}
         data-testid={`slider-stepper-label-${band}`}
         onClick={() => dual.onActiveChange(band)}
       >
@@ -924,19 +1179,111 @@ export function SliderStepper({
     );
   };
 
+  /** quick 261231-lng: the single-band value input, shared by the legacy tree
+   *  and both themed trees. The themed variants carry only themed class tokens
+   *  and the themed plate style; the commit handlers stay the one legacy law. */
+  const valueInput = (variant: 'legacy' | 'led-ladder' | 'rack-knob') => {
+    const inputClass =
+      variant === 'led-ladder'
+        ? 'slider-stepper-themed-value'
+        : variant === 'rack-knob'
+          ? 'slider-stepper-themed-knob-value'
+          : 'slider-stepper-value';
+    const baseStyle =
+      variant === 'led-ladder'
+        ? THEMED_VALUE_STYLE
+        : variant === 'rack-knob'
+          ? THEMED_KNOB_VALUE_STYLE
+          : VALUE_STYLE;
+    return (
+      <input
+        ref={assignValueInput}
+        type="text"
+        inputMode="decimal"
+        class={inputClass}
+        style={mixed ? { ...baseStyle, ...MIXED_VALUE_STYLE } : baseStyle}
+        value={inputValue}
+        disabled={disabled}
+        aria-label={ariaLabel}
+        aria-disabled={ariaDisabled ? 'true' : undefined}
+        aria-invalid={ariaInvalid ? 'true' : undefined}
+        aria-describedby={ariaDescribedBy}
+        data-testid="slider-stepper-value"
+        onFocus={(event) => {
+          // A marker orphaned by a blur that never fired (e.g. the element
+          // left the document) must not swallow this gesture's commit.
+          suppressBlurCommit.current = false;
+          startCoalescing();
+          // Focusing selects the whole readout: typing replaces it directly.
+          event.currentTarget.select();
+          keepSelectOnMouseUp.current = true;
+          onFocus?.(event);
+        }}
+        onMouseUp={(event) => {
+          // Keep the all-selected readout the focus just made: the default
+          // mouseup would collapse it to a caret. A drag or a later click
+          // never sets the marker, so normal caret placement still works.
+          if (!keepSelectOnMouseUp.current) return;
+          keepSelectOnMouseUp.current = false;
+          event.preventDefault();
+        }}
+        onBlur={(event) => {
+          keepSelectOnMouseUp.current = false;
+          const committed = commitInput(event.currentTarget);
+          // Enter/Escape already settled this gesture: the blur they trigger
+          // consumes the marker instead of committing a second time.
+          const suppressed = suppressBlurCommit.current;
+          suppressBlurCommit.current = false;
+          if (onCommit && !suppressed) onCommit(committed);
+          stopCoalescing();
+          onBlur?.();
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            const committed = commitInput(event.currentTarget);
+            suppressBlurCommit.current = true;
+            if (onCommit) onCommit(committed);
+            event.currentTarget.blur();
+          } else if (event.key === 'Escape') {
+            event.currentTarget.value = display;
+            liveDraft.current = null;
+            // Escape is a refusal, never a commit — silence its blur too.
+            suppressBlurCommit.current = true;
+            event.currentTarget.blur();
+          }
+        }}
+        {...(commitOnInput ? { onInput: handleLiveInput } : {})}
+      />
+    );
+  };
+
   // UAT 2026-11-30: the Studio cells sit OUTSIDE the bar (flanking it, at the
   // bar's height); the shipping variant keeps them inside. Same element either way.
+  // quick 261231-lng: the led-ladder cells use lucide icons (like studioBar) with
+  // themed class tokens; the rack-knob step glyphs carry the themed knurl class.
   const cell = (delta: -1 | 1) => {
     const minus = delta === -1;
+    const themedCellClass =
+      theme === 'led-ladder'
+        ? `slider-stepper-themed-cell slider-stepper-themed-cell-${minus ? 'minus' : 'plus'}`
+        : theme === 'rack-knob'
+          ? 'slider-stepper-themed-knob-step'
+          : null;
+    const legacyCellStyle = studioBar
+      ? { ...CELL_STUDIO_STYLE, ...(minus ? MINUS_STUDIO_EDGE : PLUS_STUDIO_EDGE) }
+      : CELL_STYLE;
+    const themedCellStyle =
+      theme === 'led-ladder'
+        ? { ...THEMED_CELL_STYLE, ...(minus ? THEMED_CELL_MINUS_EDGE : THEMED_CELL_PLUS_EDGE) }
+        : THEMED_KNOB_STEP_STYLE;
     return (
       <button
         type="button"
-        class={studioBar ? 'slider-stepper-cell slider-stepper-cell-studio' : 'slider-stepper-cell'}
-        style={
-          studioBar
-            ? { ...CELL_STUDIO_STYLE, ...(minus ? MINUS_STUDIO_EDGE : PLUS_STUDIO_EDGE) }
-            : CELL_STYLE
+        class={
+          themedCellClass ??
+          (studioBar ? 'slider-stepper-cell slider-stepper-cell-studio' : 'slider-stepper-cell')
         }
+        style={themedCellClass ? themedCellStyle : legacyCellStyle}
         tabIndex={-1}
         disabled={disabled || atPresetEnd(delta)}
         aria-label={`${minus ? 'Decrease' : 'Increase'} ${ariaLabel}`}
@@ -947,7 +1294,13 @@ export function SliderStepper({
         onPointerLeave={handlePressEnd}
         onClick={handleClick(delta)}
       >
-        {studioBar ? (
+        {theme === 'rack-knob' ? (
+          minus ? (
+            '-'
+          ) : (
+            '+'
+          )
+        ) : studioBar || theme === 'led-ladder' ? (
           minus ? (
             <Minus size={12} aria-hidden="true" />
           ) : (
@@ -964,6 +1317,221 @@ export function SliderStepper({
   const minusCell = cell(-1);
   const plusCell = cell(1);
 
+  // quick 261231-lng — the led-ladder theme (SPEC §2): label row + LED counter
+  // (single) or the blue/yellow dual band labels + counters, then the 22 px
+  // +/- cells flanking the segmented strip. Early return: the legacy tree
+  // below stays byte-identical.
+  if (theme === 'led-ladder') {
+    const railWidth = railWidthRef.current.value;
+    const segmentCount = Math.max(8, Math.round(railWidth / 8));
+    const segmentWidth = (railWidth - 6 - 2 * (segmentCount - 1)) / segmentCount;
+    const litCount = Math.round(shownFraction * segmentCount);
+    const blueCount = dualLayout ? Math.round(dualLayout.primaryFraction * segmentCount) : 0;
+    const yellowEnd = dualLayout ? Math.round(dualLayout.secondaryEndFraction * segmentCount) : 0;
+    const caretFraction = dualLayout
+      ? dual?.active === 'secondary'
+        ? dualLayout.secondaryEndFraction
+        : dualLayout.primaryFraction
+      : shownFraction;
+    const caretLeft = Math.max(2, Math.min(railWidth - 3, 3 + (railWidth - 6) * caretFraction - 1));
+    const segmentColor = (index: number): string => {
+      if (dualLayout) {
+        if (index < blueCount) return index === blueCount - 1 ? '#5fb2ea' : '#3289cc';
+        if (index < yellowEnd) return index === yellowEnd - 1 ? '#ffd166' : '#fbbf24';
+        return '#2a2e33';
+      }
+      if (index < litCount) return index === litCount - 1 ? '#ffd166' : '#f5a623';
+      return '#2a2e33';
+    };
+    return (
+      <div
+        id={id}
+        class={`${rootClass} slider-stepper-themed slider-stepper-themed-led-ladder`}
+        style={FIELD_STYLE}
+        data-testid="slider-stepper"
+      >
+        <div class="slider-stepper-themed-label-row" style={THEMED_LABEL_ROW_STYLE}>
+          {dual
+            ? [
+                dualBandLabel('primary', dual.primaryLabel, true),
+                dualBandReadout('primary', true),
+                dualBandLabel('secondary', dual.secondaryLabel, true),
+                dualBandReadout('secondary', true),
+              ]
+            : [
+                <span class="slider-stepper-themed-label" style={THEMED_LABEL_STYLE}>
+                  {label}
+                </span>,
+                valueInput('led-ladder'),
+              ]}
+        </div>
+        <div class="slider-stepper-themed-bar-row" style={THEMED_BAR_ROW_STYLE}>
+          {minusCell}
+          <div
+            ref={assignRail}
+            class="slider-stepper-themed-bar"
+            style={{ ...THEMED_BAR_STYLE, cursor: disabled ? 'default' : 'pointer' }}
+            data-testid="slider-stepper-track"
+            onPointerDown={handleTrackPointerDown}
+            onPointerMove={handleTrackPointerMove}
+            onPointerUp={handleTrackPointerUp}
+            onPointerCancel={handleTrackPointerUp}
+          >
+            <div class="slider-stepper-themed-trough" style={THEMED_TROUGH_STYLE} />
+            {!neutralMixed && railWidth > 0
+              ? Array.from({ length: segmentCount }, (_, index) => (
+                  <div
+                    key={index}
+                    class="slider-stepper-themed-segment"
+                    style={{
+                      position: 'absolute',
+                      top: 7,
+                      height: 8,
+                      borderRadius: 1.5,
+                      width: segmentWidth,
+                      left: 3 + index * (segmentWidth + 2),
+                      background: segmentColor(index),
+                    }}
+                  />
+                ))
+              : null}
+            {!neutralMixed && railWidth > 0 ? (
+              <div
+                class="slider-stepper-themed-caret"
+                style={{
+                  position: 'absolute',
+                  top: 1.5,
+                  height: 19,
+                  width: 2,
+                  borderRadius: 1,
+                  background: '#ffffff',
+                  left: `${caretLeft}px`,
+                }}
+              />
+            ) : null}
+          </div>
+          {plusCell}
+        </div>
+        {below ? (
+          <div class="slider-stepper-below" style={BELOW_STYLE} data-testid="slider-stepper-below">
+            {below}
+          </div>
+        ) : null}
+      </div>
+    );
+  }
+
+  // quick 261231-lng — the rack-knob theme (SPEC §3): a 44 px dial (arc ring,
+  // ticks, cap, needle) over the - / value / + row and a small wrapped label.
+  // The pointer grabs by absolute angle (knobFractionFromPointer). Early
+  // return: the legacy tree below stays byte-identical.
+  if (theme === 'rack-knob') {
+    const dialPoint = (angle: number, radius: number): [number, number] => {
+      const radians = (angle * Math.PI) / 180;
+      return [22 + radius * Math.cos(radians), 22 - radius * Math.sin(radians)];
+    };
+    const arcPath = (fromAngle: number, toAngle: number, radius: number): string => {
+      const [x0, y0] = dialPoint(fromAngle, radius);
+      const [x1, y1] = dialPoint(toAngle, radius);
+      const largeArc = Math.abs(toAngle - fromAngle) > 180 ? 1 : 0;
+      return `M ${x0} ${y0} A ${radius} ${radius} 0 ${largeArc} 1 ${x1} ${y1}`;
+    };
+    const valueAngle = 225 - 270 * shownFraction;
+    const [needleX, needleY] = dialPoint(valueAngle, 12.5);
+    const tickAngles = [225, 180, 135, 90, 45, 0, -45];
+    return (
+      <div
+        id={id}
+        class={`${rootClass} slider-stepper-themed slider-stepper-themed-rack-knob`}
+        style={THEMED_KNOB_FIELD_STYLE}
+        data-testid="slider-stepper"
+      >
+        <div
+          class="slider-stepper-themed-knob-dial"
+          style={{ ...THEMED_KNOB_DIAL_STYLE, cursor: disabled ? 'default' : 'pointer' }}
+          data-testid="slider-stepper-track"
+          onPointerDown={handleKnobPointerDown}
+          onPointerMove={handleKnobPointerMove}
+          onPointerUp={handleTrackPointerUp}
+          onPointerCancel={handleTrackPointerUp}
+        >
+          <svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true">
+            <defs>
+              <radialGradient id="slider-stepper-knob-cap" cx="0.38" cy="0.30" r="0.75">
+                <stop offset={0} stop-color="#565d65" />
+                <stop offset={0.55} stop-color="#2e3338" />
+                <stop offset={1} stop-color="#1d2124" />
+              </radialGradient>
+            </defs>
+            <path
+              class="slider-stepper-themed-knob-arc-track"
+              d={arcPath(225, -45, 16.7)}
+              fill="none"
+              stroke="#2c3036"
+              stroke-width={2.6}
+              stroke-linecap="round"
+            />
+            {shownFraction > 0 ? (
+              <path
+                class="slider-stepper-themed-knob-arc-value"
+                d={arcPath(225, valueAngle, 16.7)}
+                fill="none"
+                stroke="#f5a623"
+                stroke-width={2.6}
+                stroke-linecap="round"
+              />
+            ) : null}
+            {tickAngles.map((angle) => {
+              const [x0, y0] = dialPoint(angle, 19.4);
+              const [x1, y1] = dialPoint(angle, 21.4);
+              return (
+                <path
+                  key={angle}
+                  class="slider-stepper-themed-knob-tick"
+                  d={`M ${x0} ${y0} L ${x1} ${y1}`}
+                  fill="none"
+                  stroke="#6e757c"
+                  stroke-width={1.4}
+                  stroke-linecap="round"
+                />
+              );
+            })}
+            <circle
+              class="slider-stepper-themed-knob-cap"
+              cx={22}
+              cy={22}
+              r={13.5}
+              fill="url(#slider-stepper-knob-cap)"
+              stroke="#5c636a"
+              stroke-width={1}
+            />
+            <path
+              class="slider-stepper-themed-knob-needle"
+              d={`M 22 22 L ${needleX} ${needleY}`}
+              fill="none"
+              stroke="#f2f6fa"
+              stroke-width={2.2}
+              stroke-linecap="round"
+            />
+          </svg>
+        </div>
+        <div class="slider-stepper-themed-knob-row" style={THEMED_KNOB_ROW_STYLE}>
+          {minusCell}
+          {valueInput('rack-knob')}
+          {plusCell}
+        </div>
+        <span class="slider-stepper-themed-knob-label" style={THEMED_KNOB_LABEL_STYLE}>
+          {label}
+        </span>
+        {below ? (
+          <div class="slider-stepper-below" style={BELOW_STYLE} data-testid="slider-stepper-below">
+            {below}
+          </div>
+        ) : null}
+      </div>
+    );
+  }
+
   return (
     <div id={id} class={rootClass} style={FIELD_STYLE} data-testid="slider-stepper">
       <div class="slider-stepper-label-row" style={LABEL_ROW_STYLE}>
@@ -972,66 +1540,7 @@ export function SliderStepper({
             <span class="slider-stepper-label" style={LABEL_STYLE}>{label}</span>
           )}
         </div>
-        {dual ? dualBandReadout('primary') : (
-        <input
-          ref={assignValueInput}
-          type="text"
-          inputMode="decimal"
-          class="slider-stepper-value"
-          style={mixed ? { ...VALUE_STYLE, ...MIXED_VALUE_STYLE } : VALUE_STYLE}
-          value={inputValue}
-          disabled={disabled}
-          aria-label={ariaLabel}
-          aria-disabled={ariaDisabled ? 'true' : undefined}
-          aria-invalid={ariaInvalid ? 'true' : undefined}
-          aria-describedby={ariaDescribedBy}
-          data-testid="slider-stepper-value"
-          onFocus={(event) => {
-            // A marker orphaned by a blur that never fired (e.g. the element
-            // left the document) must not swallow this gesture's commit.
-            suppressBlurCommit.current = false;
-            startCoalescing();
-            // Focusing selects the whole readout: typing replaces it directly.
-            event.currentTarget.select();
-            keepSelectOnMouseUp.current = true;
-            onFocus?.(event);
-          }}
-          onMouseUp={(event) => {
-            // Keep the all-selected readout the focus just made: the default
-            // mouseup would collapse it to a caret. A drag or a later click
-            // never sets the marker, so normal caret placement still works.
-            if (!keepSelectOnMouseUp.current) return;
-            keepSelectOnMouseUp.current = false;
-            event.preventDefault();
-          }}
-          onBlur={(event) => {
-            keepSelectOnMouseUp.current = false;
-            const committed = commitInput(event.currentTarget);
-            // Enter/Escape already settled this gesture: the blur they trigger
-            // consumes the marker instead of committing a second time.
-            const suppressed = suppressBlurCommit.current;
-            suppressBlurCommit.current = false;
-            if (onCommit && !suppressed) onCommit(committed);
-            stopCoalescing();
-            onBlur?.();
-          }}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') {
-              const committed = commitInput(event.currentTarget);
-              suppressBlurCommit.current = true;
-              if (onCommit) onCommit(committed);
-              event.currentTarget.blur();
-            } else if (event.key === 'Escape') {
-              event.currentTarget.value = display;
-              liveDraft.current = null;
-              // Escape is a refusal, never a commit — silence its blur too.
-              suppressBlurCommit.current = true;
-              event.currentTarget.blur();
-            }
-          }}
-          {...(commitOnInput ? { onInput: handleLiveInput } : {})}
-        />
-        )}
+        {dual ? dualBandReadout('primary') : valueInput('legacy')}
         {dual ? (
           <div class="slider-stepper-label-cell" style={DUAL_LABEL_CELL_STYLE}>
             {dualBandLabel('secondary', dual.secondaryLabel)}

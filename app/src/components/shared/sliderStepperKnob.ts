@@ -9,7 +9,9 @@
  * (null).
  */
 export function knobFractionFromPointer(dx: number, dy: number): number | null {
-  void dx;
-  void dy;
-  return null;
+  if (Math.hypot(dx, dy) < 6) return null;
+  const theta = ((Math.atan2(-dy, dx) * 180) / Math.PI + 360) % 360;
+  if (theta <= 225) return (225 - theta) / 270;
+  if (theta >= 315) return (585 - theta) / 270;
+  return theta <= 270 ? 0 : 1;
 }

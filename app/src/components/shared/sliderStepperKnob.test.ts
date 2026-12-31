@@ -11,7 +11,7 @@ describe('knobFractionFromPointer (quick 261231-lng)', () => {
   it('maps the dial sweep 225 deg -> 0, 90 deg -> 0.5, -45 deg -> 1', () => {
     const start = pointAt(225);
     expect(knobFractionFromPointer(start.dx, start.dy)).toBeCloseTo(0, 6);
-    expect(knobFractionFromPointer(0, 10)).toBeCloseTo(0.5, 6); // 90 deg: straight up
+    expect(knobFractionFromPointer(0, -10)).toBeCloseTo(0.5, 6); // 90 deg: straight up (dy flipped)
     const end = pointAt(315);
     expect(knobFractionFromPointer(end.dx, end.dy)).toBeCloseTo(1, 6);
   });

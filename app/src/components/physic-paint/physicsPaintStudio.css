@@ -11341,3 +11341,13 @@ button.destructive {
      thing that should move — never a rectangle or its shadow. */
   box-shadow: none;
 }
+
+/* quick 261231-lng — Studio slider themes (SPEC §2-§3): the led-ladder +/- cells
+   and the rack-knob step glyphs. Themed nodes carry only slider-stepper-themed*
+   tokens, so no legacy studio override matches them. */
+.slider-stepper-themed-cell { background: #2b2e32; border: 1px solid #565b61; }
+.slider-stepper-themed-cell:hover:not(:disabled), .slider-stepper-themed-knob-step:hover:not(:disabled) { background: #365ed6; }
+.slider-stepper-themed-cell:active:not(:disabled), .slider-stepper-themed-knob-step:active:not(:disabled) { background: #f59e0b; }
+.slider-stepper-themed-cell:disabled, .slider-stepper-themed-knob-step:disabled { opacity: 0.45; }
+.slider-stepper-themed-knob-step { background: transparent; border: 0; }
+.slider-stepper-themed-label-selectable { appearance: none; background: none; border: 0; padding: 0; font: inherit; cursor: pointer; }
