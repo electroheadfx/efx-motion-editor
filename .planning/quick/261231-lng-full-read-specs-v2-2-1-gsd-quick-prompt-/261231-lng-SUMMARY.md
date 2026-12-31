@@ -66,7 +66,7 @@ coverage:
         ref: "app/src/components/physic-paint/view/physicsPaintSettingsModal.test.ts (vitest run: pass)"
         status: pass
     human_judgment: true
-    rationale: "Legacy surfaces must stay pixel-identical and the themed look is judged by live UAT (SPEC acceptance rows 1-3, 12, PENDING)"
+    rationale: "Legacy surfaces must stay pixel-identical and the themed look is judged by live UAT (SPEC acceptance rows 1-3, 12) — APPROVED (artist) live UAT 2026-12-31 (18/18 rows)"
   - id: D2
     description: "LED ladder theme — label row + amber LED counter, 22 px minus/plus cells, segmented strip with caret, dualBand blue/yellow runs, mixed neutralization, out-of-range pins, rail measured via trailing useRef hooks"
     requirement: lng-02
@@ -75,7 +75,7 @@ coverage:
         ref: "app/src/components/shared/SliderStepper.test.tsx (vitest run: pass)"
         status: pass
     human_judgment: true
-    rationale: "Palette, geometry and caret look are visual; live UAT acceptance rows 1-3, 8-9 (PENDING)"
+    rationale: "Palette, geometry and caret look are visual; live UAT acceptance rows 1-3, 8-9 — APPROVED (artist) live UAT 2026-12-31 (18/18 rows)"
   - id: D3
     description: "Rack knob theme — 44 px dial (arc ring, amber value arc, 7 ticks, cap, needle), minus/value/plus row, wrapping label, absolute angle-grab gesture via knobFractionFromPointer"
     requirement: lng-03
@@ -87,7 +87,7 @@ coverage:
         ref: "app/src/components/shared/SliderStepper.test.tsx (vitest run: pass)"
         status: pass
     human_judgment: true
-    rationale: "Dial look and drag feel need pen/mouse/trackpad live UAT acceptance rows 7-9 (PENDING)"
+    rationale: "Dial look and drag feel need pen/mouse/trackpad live UAT acceptance rows 7-9 — APPROVED (artist) live UAT 2026-12-31 (18/18 rows)"
   - id: D4
     description: "Top bar LED ladder — TopBarSlider and the inline Eraser strength pass theme led-ladder; Brush size dual band still wired; bar height 58 untouched"
     requirement: lng-04
@@ -96,7 +96,7 @@ coverage:
         ref: "app/src/components/physic-paint/view/PhysicsPaintTopBar.test.ts (vitest run: pass)"
         status: pass
     human_judgment: true
-    rationale: "Live UAT acceptance rows 1-3 (top bar look, dual band, drag/type, PENDING)"
+    rationale: "Live UAT acceptance rows 1-3 (top bar look, dual band, drag/type) — APPROVED (artist) live UAT 2026-12-31 (18/18 rows)"
   - id: D5
     description: "Paint tab 4-up rack grid through rackRows — fixed top rack, Dab group, blender pair, visibility groups chunked independently; lone LED ladder rows; detached Paint tab mirror"
     requirement: lng-05
@@ -111,7 +111,7 @@ coverage:
         ref: "app/src/components/physic-paint/view/PhysicsPaintRightPanel.test.ts (vitest run: pass)"
         status: pass
     human_judgment: true
-    rationale: "Rack layout, label wrapping and disabled greying are visual; live UAT acceptance rows 4, 8-11 (PENDING)"
+    rationale: "Rack layout, label wrapping and disabled greying are visual; live UAT acceptance rows 4, 8-11 — APPROVED (artist) live UAT 2026-12-31 (18/18 rows)"
   - id: D6
     description: "Paint tab Max size descriptor paint-tab-max-size (0..500, step 1, SolidTuning.pressureSize writers, surfaceBrushContextFor gate) right after Brush size"
     requirement: lng-06
@@ -126,7 +126,7 @@ coverage:
         ref: "app/src/components/physic-paint/view/PhysicsPaintTopBar.test.ts (vitest run: pass)"
         status: pass
     human_judgment: true
-    rationale: "Cross-control value sync and the surface gate are live UAT acceptance rows 5-6 (PENDING)"
+    rationale: "Cross-control value sync and the surface gate are live UAT acceptance rows 5-6 — APPROVED (artist) live UAT 2026-12-31 (18/18 rows)"
   - id: D7
     description: "Studio modals take the same themes + chunk law — Stroke settings, Photo Reference, Audio, Textures, BrushResponsePanel, MediumSettingsPanel, Motion modal, Play Script cards (wiggle [4] rack row, timing heroes LED ladder)"
     requirement: lng-07
@@ -156,7 +156,7 @@ coverage:
         ref: "app/src/components/physic-paint/view/PhysicsPaintPlayScriptDialog.test.ts (vitest run: pass)"
         status: pass
     human_judgment: true
-    rationale: "Modal rack look, selects/switches/tabs untouched and Play Script hero rows are live UAT acceptance rows 13-18 (PENDING)"
+    rationale: "Modal rack look, selects/switches/tabs untouched and Play Script hero rows are live UAT acceptance rows 13-18 — APPROVED (artist) live UAT 2026-12-31 (18/18 rows)"
 duration: 43min
 completed: 2026-12-31
 status: complete
@@ -356,36 +356,38 @@ The single NEW failure found by the first full run (`aquarelleColorPicker.test.t
 - Preact normalizes numeric `minWidth: 0` to `'0px'` in the test environment — rack cell/spacer assertions use `Number.parseFloat(String(style.minWidth)) === 0`.
 - Full-suite pre-existing failures (see Gates) remain: `projectIoFailureDialog.test.ts` (autoSave call-count pin), `PhysicsPaintReferenceGhost.test.ts` (scratchCtx.getImageData mock), `PhysicsPaintLoopClipRail.test.tsx.test.ts` (createLibrary mock missing `recoveryReady`/`transactionPhase` added by `1e179ae90`). Out of scope for this quick — not fixed.
 
-## SPEC Acceptance — live UAT (human) — 18 rows — PENDING live UAT
+## Artist live-UAT — APPROVED (artist live UAT 2026-12-31)
+
+Automated verification is not live UAT. Every acceptance row below is **APPROVED** — confirmed by the artist in the live app on 2026-12-31 (artist: "approbated UAT") after three live-UAT polish rounds: round 1 `ab996e401` (grey disabled progress, item separators, 3-up rows justify, rack-knob label/number polish, themed Track / Onion / Motion / Render / Paper / Auto-color tabs, no uppercase labels), round 2 `a64df89d2` (LED counter next to its label, full-height top-bar separators with more space, 12 px top pad on the Auto color / Photo reveal / Photo spray panels, Photo Reference slider padding), round 3 `4d99f0d9c` (rack-knob cap drags relatively — the ring keeps the absolute angle grab). The automated tests pin the themes, the chunk law, the knob math and the gates; live UAT is the authority.
 
 | # | Scenario | Expected | Status |
 |---|---|---|---|
-| 1 | Top bar, Medium (Gouache) context | every slider is a LED ladder — label + amber LED counter, − [segmented strip] + ; bar height 58 px unchanged | PENDING live UAT |
-| 2 | Top bar Brush size (dual) | blue segments 0 → Brush size, yellow segments → Brush size + Max size; white caret on the active band; two counters, the active one amber-bordered; click a label to switch band | PENDING live UAT |
-| 3 | Top bar drag / − + / type | drag the strip = absolute as today (one commit at release, one undo); − / + press-repeat; click the counter, type a value, Enter commits, Esc cancels | PENDING live UAT |
-| 4 | Paint tab, Medium (Gouache) | top row: Brush size · Max size · Opacity · Grain (4 knobs); Dab brush: Dabs · Spread · Size jitter · Rotation jitter, then Opacity jitter as a full-width LED ladder row (greyed, switch off); Paint & reservoir: Pigment · Blend · Edge blur · Edge blur falloff; Drying: Dry speed as a LED ladder row; Noise: Feather noise · Feather falloff; Fibers: 4 knobs; Relief: Emboss · Edge thickness · Pressure thickness | PENDING live UAT |
-| 5 | Paint tab Max size knob | 0..500 px, the same value as the top-bar Max size band — editing either moves the other (one document field, one undo per gesture) | PENDING live UAT |
-| 6 | Paint tab with Pen 1B / Watercolor response | no Max size knob (surface gate); the rest of the tab unchanged | PENDING live UAT |
-| 7 | Knob drag (pen, mouse, trackpad) | press the dial = the value jumps to the pointer angle and follows while dragging; the bottom dead sector snaps to the nearest end; ± step; click the value to type; needle and amber arc follow | PENDING live UAT |
-| 8 | Long labels | “Pressure thickness”, “Edge blur falloff”, “Edge thickness” wrap to two centred lines inside the 68 px cell | PENDING live UAT |
-| 9 | Disabled Dab rows | knob cells and the lone LED ladder row grey identically; clicking does nothing | PENDING live UAT |
-| 10 | Other contexts | Watercolor medium (Flow · Bleed · Edges = 3 knobs…), Water tool, Blender (Blend strength · Dilution knobs + Ignore paint mask switch), Eraser (Lift = LED ladder row) follow the same chunk law | PENDING live UAT |
-| 11 | Detached Paint tab | same themes and grid as the sidebar | PENDING live UAT |
-| 12 | Other studioBar surfaces (Render tab, Auto-color panels, Track / Onion / Motion sidebar tabs, PaperPicker) | unchanged legacy look, byte-identical | PENDING live UAT |
-| 13 | Stroke settings dialog — Geometry tab | rack rows: Opacity · X · Y · Scale, then Scale X · Scale Y · Rotation; Stack tab Position and Curve tab Vertex size = LED ladder rows | PENDING live UAT |
-| 14 | Photo Reference dialog | Geometry: Width · Height · Rotation (3 knobs); Compositing: Opacity · Hue · Saturation · Contrast, then Exposure · Relief depth | PENDING live UAT |
-| 15 | Audio modal | Timing: Position · Offset · Trim in · Trim out (4 knobs); Sound: Gain · Fade in · Fade out (3 knobs) — the fade curve selects stay under their cells | PENDING live UAT |
-| 16 | Textures sheet · Settings sheet | Textures: Brush size · Rotation (2 knobs); Settings (brush): Surface law 4 knobs + Gloss LED ladder row, Study sampler 3 knobs, Paper terms = Paper depth LED ladder row; Settings (watercolor): 8 multipliers in 2 rows of 4 | PENDING live UAT |
-| 17 | Motion modal | Position channels chunk 4 per row; Wiggle channels chunk 4 per row, each keeping its Global toggle under the dial | PENDING live UAT |
-| 18 | Play Script dialog | Motion wiggle: Deformation · Position · Rotation · Scale — 4 rack knobs in one row; Timing: `Frames per cycle` (Paint) and `Frames` (Reveal) are LED ladder rows with − / + cells; the Cycle NumericStepper, the Max / Infinity switches and the Colorize `Mix` range input unchanged | PENDING live UAT |
+| 1 | Top bar, Medium (Gouache) context | every slider is a LED ladder — label + amber LED counter beside it (round 2), − [segmented strip] + ; a full-height separator line between settings (rounds 1-2); bar height 58 px unchanged | APPROVED |
+| 2 | Top bar Brush size (dual) | blue segments 0 → Brush size, yellow segments → Brush size + Max size; white caret on the active band; two counters, the active one amber-bordered; click a label to switch band | APPROVED |
+| 3 | Top bar drag / − + / type | drag the strip = absolute as today (one commit at release, one undo); − / + press-repeat; click the counter, type a value, Enter commits, Esc cancels | APPROVED |
+| 4 | Paint tab, Medium (Gouache) | top row: Brush size · Max size · Opacity · Grain (4 knobs); Dab brush: Dabs · Spread · Size jitter · Rotation jitter, then Opacity jitter as a full-width LED ladder row (sliders hidden while the switch is off — round 1); Paint & reservoir: Pigment · Blend · Edge blur · Edge blur falloff; Drying: Dry speed as a LED ladder row; Noise: Feather noise · Feather falloff; Fibers: 4 knobs; Relief: Emboss · Edge thickness · Pressure thickness; separators between rack cells and 3-knob rows justified full width without a spacer (round 1) | APPROVED |
+| 5 | Paint tab Max size knob | 0..500 px, the same value as the top-bar Max size band — editing either moves the other (one document field, one undo per gesture) | APPROVED |
+| 6 | Paint tab with Pen 1B / Watercolor response | no Max size knob (surface gate); the rest of the tab unchanged | APPROVED |
+| 7 | Knob drag (pen, mouse, trackpad) | press the central cap circle = relative horizontal drag (right increases, left decreases from the pre-press value — round 3); press the arc ring or around it = the value jumps to the pointer angle and follows while dragging; the bottom dead sector snaps to the nearest end; ± step; click the value to type; needle and amber arc follow | APPROVED |
+| 8 | Long labels | “Pressure thickness”, “Edge blur falloff”, “Edge thickness” wrap to two centred lines inside the 68 px cell | APPROVED |
+| 9 | Disabled Dab rows | the progress greys (lit segments / knob value arc #6e757c, last lit #9aa1aa — round 1) with the ± cells unchanged; clicking does nothing | APPROVED |
+| 10 | Other contexts | Watercolor medium (Flow · Bleed · Edges = 3 knobs…), Water tool, Blender (Blend strength · Dilution knobs + Ignore paint mask switch), Eraser (Lift = LED ladder row) follow the same chunk law | APPROVED |
+| 11 | Detached Paint tab | same themes and grid as the sidebar | APPROVED |
+| 12 | Remaining sidebar / tab surfaces (Track, Onion, Motion, Render, Paper, Auto-color sub-tabs) | converted to the themed LED-ladder / rack-knob rows (UAT round 1); no uppercase labels anywhere (round 1) | APPROVED |
+| 13 | Stroke settings dialog — Geometry tab | rack rows: Opacity · X · Y · Scale, then Scale X · Scale Y · Rotation; Stack tab Position and Curve tab Vertex size = LED ladder rows | APPROVED |
+| 14 | Photo Reference dialog | Geometry: Width · Height · Rotation (3 knobs); Compositing: Opacity · Hue · Saturation · Contrast, then Exposure · Relief depth; padding above the knob rows (round 2) | APPROVED |
+| 15 | Audio modal | Timing: Position · Offset · Trim in · Trim out (4 knobs); Sound: Gain · Fade in · Fade out (3 knobs) — the fade curve selects stay under their cells | APPROVED |
+| 16 | Textures sheet · Settings sheet | Textures: Brush size · Rotation (2 knobs); Settings (brush): Surface law 4 knobs + Gloss LED ladder row, Study sampler 3 knobs, Paper terms = Paper depth LED ladder row; Settings (watercolor): 8 multipliers in 2 rows of 4 | APPROVED |
+| 17 | Motion modal | Position channels chunk 4 per row; Wiggle channels chunk 4 per row, each keeping its Global toggle under the dial | APPROVED |
+| 18 | Play Script dialog | Motion wiggle: Deformation · Position · Rotation · Scale — 4 rack knobs in one row; Timing: `Frames per cycle` (Paint) and `Frames` (Reveal) are LED ladder rows with − / + cells; the Cycle NumericStepper, the Max / Infinity switches and the Colorize `Mix` range input unchanged | APPROVED |
 
 ## Next Phase Readiness
 
-- Ready for live UAT of acceptance rows 1-18 (artist, screenshots); every row is PENDING until then.
+- Artist live UAT APPROVED 2026-12-31 (18/18 rows) after three live-UAT polish rounds (`ab996e401`, `a64df89d2`, `4d99f0d9c`). The orchestrator committed this SUMMARY with STATE.md.
 - Pre-existing full-suite failures are unrelated to this quick and left untouched (see Issues Encountered).
 
 ## Self-Check: PASSED
 
 - Created files exist: `sliderStepperKnob.ts`, `sliderStepperKnob.test.ts`, `aquarelleParamRack.ts`, `aquarelleParamRack.test.ts`, `261231-lng-SUMMARY.md` — FOUND.
 - Commits are ancestors of HEAD: `a64401d07`, `4066c4ab3`, `0c0ba0ed6`, `a900e5298`, `8363a213b` — FOUND.
-- Coverage block: `uat.classify-coverage` exit 0, `total: 7`, `missing_block: false`, `errors: 0`.
+- Coverage block: `uat.classify-coverage` exit 0, `total: 7`, `missing_block: false`, `errors: 0` (D1-D7 auto-covered pass, artist live UAT APPROVED 2026-12-31 (18/18 rows)).
