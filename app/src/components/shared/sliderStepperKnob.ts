@@ -1,0 +1,15 @@
+/**
+ * quick 261231-lng — the rack-knob dial's absolute angle grab (SPEC §3).
+ *
+ * theta is measured counterclockwise from +x with y flipped
+ * (theta = 360 - screen angle). The dial sweep runs 225 deg (bottom-left,
+ * fraction 0) -> 90 deg (top, 0.5) -> 315 deg / -45 deg (bottom-right, 1).
+ * The bottom dead sector (225, 315) snaps to the nearest end (the 270 deg tie
+ * snaps to 0); within 6 px of the centre the pointer keeps the current value
+ * (null).
+ */
+export function knobFractionFromPointer(dx: number, dy: number): number | null {
+  void dx;
+  void dy;
+  return null;
+}

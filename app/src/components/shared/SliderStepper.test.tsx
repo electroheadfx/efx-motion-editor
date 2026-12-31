@@ -1628,3 +1628,532 @@ describe('slider-stepper — value focus', () => {
     expect(onFocus).toHaveBeenCalledTimes(1);
   });
 });
+
+/**
+ * quick 261231-lng — the Studio slider themes (SPEC §1-§3). `theme="led-ladder"`
+ * renders the label row + LED counter + 22 px +/- cells + segmented strip
+ * (single band = amber ladder; dualBand = blue Brush size + yellow Max size,
+ * caret on the active band). Themed nodes carry ONLY `slider-stepper-themed*`
+ * class tokens; `theme` absent stays the legacy tree.
+ */
+describe('slider-stepper — led-ladder theme (quick 261231-lng)', () => {
+  function styleOf(vnode: AnyVNode): Record<string, unknown> {
+    return (vnode.props.style ?? {}) as Record<string, unknown>;
+  }
+
+  function tokensOf(vnode: AnyVNode): string[] {
+    return String(vnode.props?.class ?? '')
+      .split(/\s+/)
+      .filter(Boolean);
+  }
+
+  function byTestId(tree: AnyVNode, testId: string): AnyVNode | undefined {
+    return findAll(tree, (vnode) => typeof vnode.type !== 'function' && vnode.props?.['data-testid'] === testId)[0];
+  }
+
+  function segmentsOf(tree: AnyVNode): AnyVNode[] {
+    return findAll(
+      tree,
+      (vnode) => typeof vnode.type !== 'function' && tokensOf(vnode).includes('slider-stepper-themed-segment'),
+    );
+  }
+
+  /** Invoke the strip's ref callback with a fake rail element — Preact stores host-element refs on `vnode.ref`. */
+  function measureRail(strip: AnyVNode, width: number) {
+    const assign = (strip.ref ?? strip.props?.ref) as ((element: unknown) => void) | undefined;
+    expect(assign).toBeTypeOf('function');
+    assign!({ getBoundingClientRect: () => ({ width }) });
+  }
+
+  function baseDual() {
+    return {
+      primaryValue: 100,
+      primaryMin: 1,
+      primaryMax: 512,
+      secondaryValue: 50,
+      secondaryMin: 0,
+      secondaryMax: 500,
+      active: 'primary' as const,
+      onActiveChange: vi.fn(),
+      primaryLabel: 'Brush size',
+      secondaryLabel: 'Max size',
+      onPrimaryChange: vi.fn(),
+      onPrimaryCommit: vi.fn(),
+      onSecondaryChange: vi.fn(),
+      onSecondaryCommit: vi.fn(),
+    };
+  }
+
+  const SINGLE = {
+    theme: 'led-ladder' as const,
+    label: 'Opacity',
+    ariaLabel: 'Opacity',
+    value: 20,
+    min: 0,
+    max: 100,
+    step: 1,
+  };
+
+  it('renders the label row (label + LED counter), the -/+ cells and the segmented strip', () => {
+    const onChange = vi.fn();
+    const tree = renderStepper({ ...SINGLE, onChange });
+
+    expect(tokensOf(tree)).toEqual(
+      expect.arrayContaining(['slider-stepper', 'slider-stepper-themed', 'slider-stepper-themed-led-ladder']),
+    );
+    expect(tree.props['data-testid']).toBe('slider-stepper');
+
+    expect(byClass(tree, 'slider-stepper-themed-label-row')).toBeDefined();
+    expect(byClass(tree, 'slider-stepper-themed-label')!.props.children).toBe('Opacity');
+
+    const counter = byTestId(tree, 'slider-stepper-value')!;
+    expect(tokensOf(counter)).toContain('slider-stepper-themed-value');
+    expect(counter.props['aria-label']).toBe('Opacity');
+    expect(counter.props.value).toBe('20');
+    // The counter commits through the shared commit law (blur).
+    const counterEl = { value: '30', blur: vi.fn(), select: vi.fn() };
+    counter.props.onBlur({ currentTarget: counterEl });
+    expect(onChange).toHaveBeenCalledWith(30);
+    expect(counterEl.value).toBe('30');
+
+    const barRow = byClass(tree, 'slider-stepper-themed-bar-row')!;
+    const barChildren = barRow.props.children as AnyVNode[];
+    expect(barChildren.map((child) => child.props['data-testid'])).toEqual([
+      'slider-stepper-minus',
+      'slider-stepper-track',
+      'slider-stepper-plus',
+    ]);
+    const minus = byTestId(tree, 'slider-stepper-minus')!;
+    expect(tokensOf(minus)).toEqual(
+      expect.arrayContaining(['slider-stepper-themed-cell', 'slider-stepper-themed-cell-minus']),
+    );
+    expect(minus.props['aria-label']).toBe('Decrease Opacity');
+    const plus = byTestId(tree, 'slider-stepper-plus')!;
+    expect(tokensOf(plus)).toEqual(
+      expect.arrayContaining(['slider-stepper-themed-cell', 'slider-stepper-themed-cell-plus']),
+    );
+
+    const strip = byTestId(tree, 'slider-stepper-track')!;
+    expect(tokensOf(strip)).toContain('slider-stepper-themed-bar');
+    // Before the rail is measured no segment and no caret render.
+    expect(segmentsOf(tree)).toHaveLength(0);
+    expect(byClass(tree, 'slider-stepper-themed-caret')).toBeUndefined();
+  });
+
+  it('measures the rail: 31 segments at 248 px, all lit at 100, caret at the end', () => {
+    let tree = renderStepper({ ...SINGLE, value: 100 });
+    measureRail(byTestId(tree, 'slider-stepper-track')!, 248);
+    tree = renderStepper({ ...SINGLE, value: 100 });
+
+    // n = max(8, round(248 / 8)) = 31; segW = (248 - 6 - 2 * 30) / 31.
+    const segments = segmentsOf(tree);
+    expect(segments).toHaveLength(31);
+    expect(styleOf(segments[0]).width).toBeCloseTo(182 / 31, 10);
+    expect(styleOf(segments[1]).left).toBeCloseTo(3 + 182 / 31 + 2, 10);
+    expect(segments.slice(0, 30).every((segment) => styleOf(segment).background === '#f5a623')).toBe(true);
+    expect(styleOf(segments[30]).background).toBe('#ffd166');
+    // caret left = clamp(3 + (248 - 6) * 1 - 1, 2, 245) = 244.
+    expect(styleOf(byClass(tree, 'slider-stepper-themed-caret')!).left).toBe('244px');
+  });
+
+  it('pins an out-of-range value at the strip ends', () => {
+    const over = { ...SINGLE, value: 150, allowOutOfRangeEntry: true };
+    let tree = renderStepper(over);
+    measureRail(byTestId(tree, 'slider-stepper-track')!, 376);
+    tree = renderStepper(over);
+
+    // n = max(8, round(376 / 8)) = 47; shownFraction clamps to 1 -> caret at 3 + 370 - 1 = 372.
+    expect(segmentsOf(tree)).toHaveLength(47);
+    expect(segmentsOf(tree).every((segment) => styleOf(segment).background !== '#2a2e33')).toBe(true);
+    expect(styleOf(byClass(tree, 'slider-stepper-themed-caret')!).left).toBe('372px');
+
+    // Below the floor the fraction clamps to 0: caret at the clamp floor 2, nothing lit.
+    tree = renderStepper({ ...over, value: -20 });
+    expect(styleOf(byClass(tree, 'slider-stepper-themed-caret')!).left).toBe('2px');
+    expect(styleOf(segmentsOf(tree)[0]).background).toBe('#2a2e33');
+  });
+
+  it('mixed neutralizes: no segments, no caret, mixed display on the counter', () => {
+    const props = { ...SINGLE, value: 12, mixed: true };
+    let tree = renderStepper(props);
+    measureRail(byTestId(tree, 'slider-stepper-track')!, 248);
+    tree = renderStepper(props);
+
+    expect(segmentsOf(tree)).toHaveLength(0);
+    expect(byClass(tree, 'slider-stepper-themed-caret')).toBeUndefined();
+    const counter = byTestId(tree, 'slider-stepper-value')!;
+    expect(counter.props.value).toBe('Mixed');
+    expect(styleOf(counter).fontStyle).toBe('italic');
+    expect(styleOf(counter).color).toBe('#ef4444');
+    expect(tokensOf(tree)).toContain('slider-stepper-mixed');
+  });
+
+  it('dualBand renders in led-ladder only: blue Brush size, yellow Max size, caret on the active band', () => {
+    const dual = baseDual();
+    const props = {
+      theme: 'led-ladder' as const,
+      label: 'Brush size',
+      ariaLabel: 'Brush size',
+      value: 100,
+      min: 1,
+      max: 512,
+      step: 1,
+      dualBand: dual,
+    };
+    let tree = renderStepper(props);
+    measureRail(byTestId(tree, 'slider-stepper-track')!, 376);
+    tree = renderStepper(props);
+
+    // n = max(8, round(376 / 8)) = 47.
+    const segments = segmentsOf(tree);
+    expect(segments).toHaveLength(47);
+    // round(100 / 512 * 47) = 9 blue: 0..7 #3289cc, 8 (last) #5fb2ea.
+    expect(segments.slice(0, 8).every((segment) => styleOf(segment).background === '#3289cc')).toBe(true);
+    expect(styleOf(segments[8]).background).toBe('#5fb2ea');
+    // round(150 / 512 * 47) = 14: 9..12 #fbbf24, 13 (last) #ffd166, unlit from 14.
+    expect(segments.slice(9, 13).every((segment) => styleOf(segment).background === '#fbbf24')).toBe(true);
+    expect(styleOf(segments[13]).background).toBe('#ffd166');
+    expect(segments.slice(14).every((segment) => styleOf(segment).background === '#2a2e33')).toBe(true);
+
+    // Caret on the active (primary) band: 3 + 370 * (100 / 512) - 1 = 74.265625.
+    expect(styleOf(byClass(tree, 'slider-stepper-themed-caret')!).left).toBe('74.265625px');
+
+    const primaryLabel = byTestId(tree, 'slider-stepper-label-primary')!;
+    const secondaryLabel = byTestId(tree, 'slider-stepper-label-secondary')!;
+    expect(primaryLabel.props.children).toBe('Brush size');
+    expect(secondaryLabel.props.children).toBe('Max size');
+    expect(tokensOf(primaryLabel)).toEqual(
+      expect.arrayContaining(['slider-stepper-themed-label-selectable', 'slider-stepper-themed-label-active']),
+    );
+    expect(tokensOf(secondaryLabel)).toEqual(
+      expect.arrayContaining(['slider-stepper-themed-label-selectable', 'slider-stepper-themed-label-inactive']),
+    );
+    expect(primaryLabel.props['aria-pressed']).toBe(true);
+    expect(secondaryLabel.props['aria-pressed']).toBe(false);
+    expect(styleOf(primaryLabel).color).toBe('#ffffff');
+    expect(styleOf(secondaryLabel).color).toBe('#8f99a3');
+
+    const primaryValue = byTestId(tree, 'slider-stepper-value-primary')!;
+    const secondaryValue = byTestId(tree, 'slider-stepper-value-secondary')!;
+    expect(primaryValue.props.value).toBe('100');
+    expect(primaryValue.props['aria-label']).toBe('Brush size');
+    expect(secondaryValue.props.value).toBe('50');
+    expect(secondaryValue.props['aria-label']).toBe('Max size');
+    expect(tokensOf(primaryValue)).toEqual(
+      expect.arrayContaining([
+        'slider-stepper-themed-value',
+        'slider-stepper-themed-value-primary',
+        'slider-stepper-themed-value-active',
+      ]),
+    );
+    expect(tokensOf(secondaryValue)).toEqual(
+      expect.arrayContaining(['slider-stepper-themed-value', 'slider-stepper-themed-value-secondary']),
+    );
+    expect(tokensOf(secondaryValue)).not.toContain('slider-stepper-themed-value-active');
+    expect(styleOf(primaryValue).border).toBe('1px solid #8a5f18');
+    expect(styleOf(secondaryValue).border).toBe('1px solid #2e343a');
+
+    // Secondary active moves the caret to the yellow band's end: 3 + 370 * (150 / 512) - 1 = 110.3984375.
+    tree = renderStepper({ ...props, dualBand: { ...baseDual(), active: 'secondary' as const } });
+    expect(styleOf(byClass(tree, 'slider-stepper-themed-caret')!).left).toBe('110.3984375px');
+    expect(tokensOf(byTestId(tree, 'slider-stepper-label-secondary')!)).toContain('slider-stepper-themed-label-active');
+    expect(tokensOf(byTestId(tree, 'slider-stepper-value-secondary')!)).toContain('slider-stepper-themed-value-active');
+
+    // Clicking a label selects that band.
+    const clicked = baseDual();
+    tree = renderStepper({ ...props, dualBand: clicked });
+    byTestId(tree, 'slider-stepper-label-primary')!.props.onClick();
+    expect(clicked.onActiveChange).toHaveBeenCalledWith('primary');
+    byTestId(tree, 'slider-stepper-label-secondary')!.props.onClick();
+    expect(clicked.onActiveChange).toHaveBeenCalledWith('secondary');
+  });
+});
+
+describe('slider-stepper — rack-knob theme (quick 261231-lng)', () => {
+  function styleOf(vnode: AnyVNode): Record<string, unknown> {
+    return (vnode.props.style ?? {}) as Record<string, unknown>;
+  }
+
+  function tokensOf(vnode: AnyVNode): string[] {
+    return String(vnode.props?.class ?? '')
+      .split(/\s+/)
+      .filter(Boolean);
+  }
+
+  function byTestId(tree: AnyVNode, testId: string): AnyVNode | undefined {
+    return findAll(tree, (vnode) => typeof vnode.type !== 'function' && vnode.props?.['data-testid'] === testId)[0];
+  }
+
+  function withClass(tree: AnyVNode, token: string): AnyVNode[] {
+    return findAll(tree, (vnode) => typeof vnode.type !== 'function' && tokensOf(vnode).includes(token));
+  }
+
+  const KNOB = {
+    theme: 'rack-knob' as const,
+    label: 'Blend',
+    ariaLabel: 'Blend',
+    value: 0,
+    min: 0,
+    max: 100,
+    step: 1,
+  };
+
+  it('renders the 44 px dial (arc ring, ticks, cap, needle), the -/value/+ row and the label', () => {
+    const tree = renderStepper(KNOB);
+
+    expect(tokensOf(tree)).toEqual(
+      expect.arrayContaining(['slider-stepper', 'slider-stepper-themed', 'slider-stepper-themed-rack-knob']),
+    );
+
+    const dial = byTestId(tree, 'slider-stepper-track')!;
+    expect(tokensOf(dial)).toContain('slider-stepper-themed-knob-dial');
+    const svg = findAll(dial, (vnode) => vnode.type === 'svg')[0]!;
+    expect(svg).toBeDefined();
+    expect(svg.props.viewBox).toBe('0 0 44 44');
+
+    const arcTrack = withClass(dial, 'slider-stepper-themed-knob-arc-track')[0]!;
+    expect(arcTrack.props.stroke).toBe('#2c3036');
+    expect(arcTrack.props['stroke-width']).toBe(2.6);
+    expect(arcTrack.props.fill).toBe('none');
+
+    // At fraction 0 the amber value arc is absent; 7 scale ticks; the cap; the needle.
+    expect(withClass(dial, 'slider-stepper-themed-knob-arc-value')).toHaveLength(0);
+    expect(withClass(dial, 'slider-stepper-themed-knob-tick')).toHaveLength(7);
+
+    const cap = withClass(dial, 'slider-stepper-themed-knob-cap')[0]!;
+    expect(cap.type).toBe('circle');
+    expect(cap.props.cx).toBe(22);
+    expect(cap.props.cy).toBe(22);
+    expect(cap.props.r).toBe(13.5);
+    expect(cap.props.fill).toBe('url(#slider-stepper-knob-cap)');
+    expect(cap.props.stroke).toBe('#5c636a');
+
+    const gradient = findAll(dial, (vnode) => vnode.type === 'radialGradient')[0]!;
+    expect(gradient.props.id).toBe('slider-stepper-knob-cap');
+    const stops = findAll(gradient, (vnode) => vnode.type === 'stop');
+    expect(stops.map((stop) => stop.props['stop-color'])).toEqual(['#565d65', '#2e3338', '#1d2124']);
+    expect(stops.map((stop) => stop.props.offset)).toEqual([0, 0.55, 1]);
+
+    const needle = withClass(dial, 'slider-stepper-themed-knob-needle')[0]!;
+    expect(needle.props.stroke).toBe('#f2f6fa');
+    expect(String(needle.props.d).startsWith('M 22 22 L ')).toBe(true);
+
+    // Value row: minus glyph, editable input, plus glyph.
+    const row = byClass(tree, 'slider-stepper-themed-knob-row')!;
+    const rowChildren = row.props.children as AnyVNode[];
+    expect(rowChildren.map((child) => child.props['data-testid'])).toEqual([
+      'slider-stepper-minus',
+      'slider-stepper-value',
+      'slider-stepper-plus',
+    ]);
+    expect(tokensOf(rowChildren[0])).toContain('slider-stepper-themed-knob-step');
+    expect(rowChildren[0].props.children).toBe('-');
+    expect(tokensOf(rowChildren[1])).toContain('slider-stepper-themed-knob-value');
+    expect(rowChildren[1].props['aria-label']).toBe('Blend');
+    expect(rowChildren[1].props.value).toBe('0');
+    expect(tokensOf(rowChildren[2])).toContain('slider-stepper-themed-knob-step');
+    expect(rowChildren[2].props.children).toBe('+');
+
+    const label = byClass(tree, 'slider-stepper-themed-knob-label')!;
+    expect(label.props.children).toBe('Blend');
+    expect(styleOf(label).fontSize).toBe('9.5px');
+    expect(styleOf(label).fontWeight).toBe(500);
+    expect(styleOf(label).color).toBe('#9aa1aa');
+
+    // No legacy class tokens anywhere in the themed tree.
+    expect(byClass(tree, 'slider-stepper-bar')).toBeUndefined();
+    expect(withClass(tree, 'slider-stepper-cell')).toHaveLength(0);
+    expect(withClass(tree, 'slider-stepper-value')).toHaveLength(0);
+  });
+
+  it('renders the amber value arc and swings the needle with the value', () => {
+    const tree = renderStepper({ ...KNOB, value: 50 });
+    const dial = byTestId(tree, 'slider-stepper-track')!;
+
+    const arcValue = withClass(dial, 'slider-stepper-themed-knob-arc-value')[0]!;
+    expect(arcValue).toBeDefined();
+    expect(arcValue.props.stroke).toBe('#f5a623');
+    expect(arcValue.props.fill).toBe('none');
+    expect(arcValue.props['stroke-width']).toBe(2.6);
+
+    // 225 - 270 * 0.5 = 90 deg: straight up from the centre to r 12.5.
+    const needle = withClass(dial, 'slider-stepper-themed-knob-needle')[0]!;
+    const match = /^M 22 22 L ([0-9.eE+-]+) ([0-9.eE+-]+)$/.exec(String(needle.props.d));
+    expect(match).not.toBeNull();
+    expect(Number(match![1])).toBeCloseTo(22, 4);
+    expect(Number(match![2])).toBeCloseTo(9.5, 4);
+  });
+
+  it('grabs by absolute angle: pointerdown jumps to the angle, move follows, one commit at release', () => {
+    const onChange = vi.fn();
+    const onCommit = vi.fn();
+    const tree = renderStepper({ ...KNOB, onChange, onCommit });
+    const dial = byTestId(tree, 'slider-stepper-track')!;
+    const dialTarget = {
+      setPointerCapture: () => {},
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 44, height: 44, right: 44, bottom: 44 }),
+    };
+
+    // (22, 6): dx 0, dy -16 -> theta 90 deg -> fraction 0.5 -> 50.
+    dial.props.onPointerDown({
+      clientX: 22,
+      clientY: 6,
+      pointerId: 3,
+      preventDefault: () => {},
+      currentTarget: dialTarget,
+    });
+    expect(onChange).toHaveBeenLastCalledWith(50);
+    // (38, 22): dx 16, dy 0 -> theta 0 -> 5/6 -> 83.33 -> step 1 -> 83.
+    dial.props.onPointerMove({ clientX: 38, clientY: 22, currentTarget: dialTarget });
+    expect(onChange).toHaveBeenLastCalledWith(83);
+    dial.props.onPointerUp();
+    expect(onCommit).toHaveBeenCalledOnce();
+    expect(onCommit).toHaveBeenCalledWith(83);
+
+    // The centre (inside the 6 px dead zone) never emits.
+    onChange.mockClear();
+    onCommit.mockClear();
+    dial.props.onPointerDown({
+      clientX: 22,
+      clientY: 22,
+      pointerId: 4,
+      preventDefault: () => {},
+      currentTarget: dialTarget,
+    });
+    dial.props.onPointerUp();
+    expect(onChange).not.toHaveBeenCalled();
+    expect(onCommit).not.toHaveBeenCalled();
+  });
+
+  it('a disabled dial never emits', () => {
+    const onChange = vi.fn();
+    const tree = renderStepper({ ...KNOB, disabled: true, onChange });
+    const dial = byTestId(tree, 'slider-stepper-track')!;
+    dial.props.onPointerDown({
+      clientX: 22,
+      clientY: 6,
+      pointerId: 3,
+      preventDefault: () => {},
+      currentTarget: {
+        setPointerCapture: () => {},
+        getBoundingClientRect: () => ({ left: 0, top: 0, width: 44, height: 44 }),
+      },
+    });
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('ignores dualBand with rack-knob — no secondary label or counter (not a call site)', () => {
+    const dualBand = {
+      primaryValue: 100,
+      primaryMin: 1,
+      primaryMax: 512,
+      secondaryValue: 50,
+      secondaryMin: 0,
+      secondaryMax: 500,
+      active: 'primary' as const,
+      onActiveChange: vi.fn(),
+      primaryLabel: 'Brush size',
+      secondaryLabel: 'Max size',
+      onPrimaryChange: vi.fn(),
+      onPrimaryCommit: vi.fn(),
+      onSecondaryChange: vi.fn(),
+      onSecondaryCommit: vi.fn(),
+    };
+    const tree = renderStepper({ ...KNOB, dualBand });
+    expect(byTestId(tree, 'slider-stepper-label-secondary')).toBeUndefined();
+    expect(byTestId(tree, 'slider-stepper-value-secondary')).toBeUndefined();
+    expect(byClass(tree, 'slider-stepper-themed-knob-dial')).toBeDefined();
+  });
+});
+
+describe('slider-stepper — themed class-name contract (quick 261231-lng)', () => {
+  function tokensOf(vnode: AnyVNode): string[] {
+    return String(vnode.props?.class ?? '')
+      .split(/\s+/)
+      .filter(Boolean);
+  }
+
+  function byTestId(tree: AnyVNode, testId: string): AnyVNode | undefined {
+    return findAll(tree, (vnode) => typeof vnode.type !== 'function' && vnode.props?.['data-testid'] === testId)[0];
+  }
+
+  function measureRail(strip: AnyVNode, width: number) {
+    const assign = (strip.ref ?? strip.props?.ref) as ((element: unknown) => void) | undefined;
+    assign!({ getBoundingClientRect: () => ({ width }) });
+  }
+
+  const LEGACY_TOKENS = [
+    'slider-stepper-bar',
+    'slider-stepper-bar-studio',
+    'slider-stepper-value',
+    'slider-stepper-label',
+    'slider-stepper-label-selectable',
+    'slider-stepper-label-active',
+    'slider-stepper-cell',
+    'slider-stepper-cell-studio',
+    'slider-stepper-value-primary',
+    'slider-stepper-value-secondary',
+    'slider-stepper-value-active',
+  ];
+
+  function legacyHits(tree: AnyVNode): string[] {
+    const hits: string[] = [];
+    for (const vnode of findAll(tree, () => true)) {
+      for (const token of tokensOf(vnode)) {
+        if (LEGACY_TOKENS.includes(token)) hits.push(token);
+      }
+    }
+    return hits;
+  }
+
+  it('themed trees never emit legacy class tokens; the legacy tree still does', () => {
+    const single = {
+      theme: 'led-ladder' as const,
+      label: 'Opacity',
+      ariaLabel: 'Opacity',
+      value: 40,
+      min: 0,
+      max: 100,
+      step: 1,
+    };
+    let tree = renderStepper(single);
+    measureRail(byTestId(tree, 'slider-stepper-track')!, 248);
+    tree = renderStepper(single);
+    expect(legacyHits(tree)).toEqual([]);
+
+    const dual = {
+      theme: 'led-ladder' as const,
+      label: 'Brush size',
+      ariaLabel: 'Brush size',
+      value: 100,
+      min: 1,
+      max: 512,
+      step: 1,
+      dualBand: {
+        primaryValue: 100,
+        primaryMin: 1,
+        primaryMax: 512,
+        secondaryValue: 50,
+        secondaryMin: 0,
+        secondaryMax: 500,
+        active: 'primary' as const,
+        onActiveChange: vi.fn(),
+        primaryLabel: 'Brush size',
+        secondaryLabel: 'Max size',
+        onPrimaryChange: vi.fn(),
+        onPrimaryCommit: vi.fn(),
+        onSecondaryChange: vi.fn(),
+        onSecondaryCommit: vi.fn(),
+      },
+    };
+    tree = renderStepper(dual);
+    expect(legacyHits(tree)).toEqual([]);
+
+    tree = renderStepper({ theme: 'rack-knob', label: 'Blend', ariaLabel: 'Blend', value: 30, min: 0, max: 100, step: 1 });
+    expect(legacyHits(tree)).toEqual([]);
+
+    // The legacy tree (theme absent) still renders the legacy tokens.
+    tree = renderStepper({ studioBar: true, value: 10, min: 1, max: 512, step: 1 });
+    expect(legacyHits(tree)).toContain('slider-stepper-bar-studio');
+  });
+});
