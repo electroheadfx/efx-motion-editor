@@ -1861,6 +1861,8 @@ button.destructive {
 
 .physics-paint-panel-toggle svg {
   pointer-events: none;
+  /* 261231: hug the sidebar's left edge — clear of the tab strip. */
+  margin-left: -4px;
 }
 
 .physics-paint-panel-toggle svg + svg {
