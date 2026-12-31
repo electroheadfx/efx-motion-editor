@@ -1734,6 +1734,9 @@ button.destructive {
   min-width: 0;
   min-height: 0;
   padding: 10px 10px;
+  /* 261231: the grip gutter — 1px more air between the sidebar grip and the
+     tab strip. */
+  padding-left: 11px;
   overflow: hidden;
   background: #3e3f41;
   color: var(--sidebar-text-primary, #e5edf8);
@@ -1851,8 +1854,8 @@ button.destructive {
   /* 261231: hug the sidebar's left edge — clear of the tab strip. */
   align-items: flex-start;
   justify-content: center;
-  width: 10px;
-  padding: 0;
+  width: 11px;
+  padding: 0 0 0 2px;
   border: 0;
   background: transparent;
   color: #9aa1aa;
