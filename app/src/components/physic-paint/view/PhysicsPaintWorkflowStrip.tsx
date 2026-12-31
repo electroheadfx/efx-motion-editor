@@ -1597,6 +1597,11 @@ interface PhysicsPaintWorkflowStaticChromeProps {
   onCopyScript?: () => void;
   canCopyScriptAction: boolean;
   copyScriptActionDisabledReason: string | null;
+  /** 261231: the timeline grip's drag ports — the visible grip in the header
+   *  row shares the strip-resize pointer handlers with the top-edge band. */
+  onStripResizePointerDown?: (event: PointerEvent) => void;
+  onStripResizePointerMove?: (event: PointerEvent) => void;
+  onStripResizePointerEnd?: (event: PointerEvent) => void;
 }
 
 /**
@@ -1942,6 +1947,24 @@ function PhysicsPaintWorkflowStaticChromeImpl(props: PhysicsPaintWorkflowStaticC
       {/* Phase 60 (D-01): the timeline zoom pill — always visible between
           playback and the live status; percent display-only, 100% reset one-shot. */}
       <PhysicsPaintTimelineZoomBar />
+      {/* 261231: the visible timeline grip lives in the header row, beside the
+          status capsule — it can never overlap the capsule copy. The top-edge
+          band stays as a full-width drag target. */}
+      <div
+        class="physics-paint-strip-grip"
+        role="separator"
+        aria-orientation="horizontal"
+        aria-label="Resize timeline height"
+        title="Drag to resize the timeline height"
+        onPointerDown={props.onStripResizePointerDown}
+        onPointerMove={props.onStripResizePointerMove}
+        onPointerUp={props.onStripResizePointerEnd}
+        onPointerCancel={props.onStripResizePointerEnd}
+      >
+        <GripHorizontal aria-hidden="true" size={42} strokeWidth={1.8} />
+        <GripHorizontal aria-hidden="true" size={42} strokeWidth={1.8} />
+        <GripHorizontal aria-hidden="true" size={42} strokeWidth={1.8} />
+      </div>
       <PhysicsPaintWorkflowLiveStatus capsuleText={props.capsuleText} isError={props.capsuleIsError} warmProgress={props.warmProgress} />
       {/* quick-261025-awl (D-04): Raster sits immediately before Tools. Rendered
           only when the Studio supplies the ownership signal (older render-only
@@ -6175,19 +6198,12 @@ export function PhysicsPaintWorkflowStrip(props: PhysicsPaintWorkflowStripProps)
           (the rows-region + header-rows band scroll). */}
       <div
         class="physics-paint-strip-resize-handle"
-        role="separator"
-        aria-orientation="horizontal"
-        aria-label="Resize timeline height"
-        title="Drag to resize the timeline height"
+        aria-hidden="true"
         onPointerDown={handleStripResizePointerDown}
         onPointerMove={handleStripResizePointerMove}
         onPointerUp={handleStripResizePointerEnd}
         onPointerCancel={handleStripResizePointerEnd}
-      >
-        <GripHorizontal aria-hidden="true" size={14} strokeWidth={1.8} />
-        <GripHorizontal aria-hidden="true" size={14} strokeWidth={1.8} />
-        <GripHorizontal aria-hidden="true" size={14} strokeWidth={1.8} />
-      </div>
+      />
       <PhysicsPaintWorkflowStaticChrome
         currentFrame={currentFrameSignal}
         capsuleText={capsuleTextSignal}
@@ -6255,6 +6271,9 @@ export function PhysicsPaintWorkflowStrip(props: PhysicsPaintWorkflowStripProps)
         onCopyScript={props.onCopyScript}
         canCopyScriptAction={canCopyScriptAction}
         copyScriptActionDisabledReason={copyScriptActionDisabledReason}
+        onStripResizePointerDown={handleStripResizePointerDown}
+        onStripResizePointerMove={handleStripResizePointerMove}
+        onStripResizePointerEnd={handleStripResizePointerEnd}
       />
 
       <div class="physics-paint-timeline" aria-label="Physics Paint timeline">
