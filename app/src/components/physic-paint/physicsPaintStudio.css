@@ -506,12 +506,12 @@ button.destructive {
   font-weight: 600;
   line-height: 1.2;
   letter-spacing: 0.08em;
-  text-transform: uppercase;
+  /* UAT round 1 (artist): no uppercase labels — mixed case as written. */
 }
 
 /* SPECS/slider-stepper UAT: the topbar's own labels sit in the same row as the
-   blended fields, so they drop the caps + wide tracking and share the field
-   label's 11px / 0.08px metrics. Right-panel and section labels keep the caps. */
+   blended fields, so they drop the wide tracking and share the field
+   label's 11px / 0.08px metrics. */
 .physics-paint-topbar-control > span {
   letter-spacing: 0.08px;
   text-transform: none;
@@ -3075,7 +3075,6 @@ button.destructive {
   font-size: 9px;
   font-weight: 600;
   letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: #7799bb;
 }
 
@@ -4677,7 +4676,6 @@ button.destructive {
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.8px;
-  text-transform: uppercase;
   white-space: nowrap;
 }
 
@@ -11350,4 +11348,40 @@ button.destructive {
 .slider-stepper-themed-cell:active:not(:disabled), .slider-stepper-themed-knob-step:active:not(:disabled) { background: #f59e0b; }
 .slider-stepper-themed-cell:disabled, .slider-stepper-themed-knob-step:disabled { opacity: 0.45; }
 .slider-stepper-themed-knob-step { background: transparent; border: 0; }
-.slider-stepper-themed-label-selectable { appearance: none; background: none; border: 0; padding: 0; font: inherit; cursor: pointer; }
+.slider-stepper-themed-label-selectable { appearance: none; background: none; border: 0; padding: 0; font: inherit; cursor: pointer; text-transform: none; letter-spacing: normal; }
+/* quick 261231-lng UAT round 1 (artist): an inactive slider greys its progress
+   (SliderStepper paints the lit segments / knob value arc grey), never the
+   +/- cells — beat the global button:disabled background with the themed
+   resting chrome. */
+.slider-stepper-themed-cell:disabled { background: #2b2e32; border-color: #565b61; }
+.slider-stepper-themed-knob-step:disabled { background: transparent; border-color: transparent; color: #7b8792; }
+
+/* quick 261231-lng UAT round 1 (artist): a small vertical line separates the
+   top bar's LED ladder settings, and the rack-knob cells of a sidebar / modal
+   rack row (the cells sit 6 px apart; the top bar controls 10 px apart). */
+.physics-paint-topbar-primary .physics-paint-topbar-slider { position: relative; }
+.physics-paint-topbar-primary .physics-paint-topbar-slider + .physics-paint-topbar-slider::before {
+  content: '';
+  position: absolute;
+  left: -5.5px;
+  top: 50%;
+  width: 1px;
+  height: 22px;
+  border-radius: 1px;
+  background: #565b61;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.aquarelle-param-cell { position: relative; }
+.aquarelle-param-cell + .aquarelle-param-cell::before {
+  content: '';
+  position: absolute;
+  left: -3.5px;
+  top: 50%;
+  width: 1px;
+  height: 28px;
+  border-radius: 1px;
+  background: #565b61;
+  transform: translateY(-50%);
+  pointer-events: none;
+}

@@ -551,15 +551,15 @@ const THEMED_KNOB_STEP_STYLE: CSSProperties = {
   cursor: 'pointer',
 };
 
-/** The rack-knob value input — 12.5 600 #f2f5f8 centred. */
+/** The rack-knob value input — 12.5 600 #bdbdbd centred (UAT round 1). */
 const THEMED_KNOB_VALUE_STYLE: CSSProperties = {
   fontSize: '12.5px',
   fontWeight: 600,
-  color: '#f2f5f8',
+  color: '#bdbdbd',
   background: 'transparent',
   border: 0,
   textAlign: 'center',
-  width: '40px',
+  width: '34px',
   padding: 0,
 };
 
@@ -578,25 +578,32 @@ const THEMED_KNOB_DIAL_STYLE: CSSProperties = {
   touchAction: 'none',
 };
 
-/** The rack-knob minus/value/plus row (h 16, gap 4). */
+/** The rack-knob minus/value/plus row (h 16, gap 2 — compact, UAT round 1). */
 const THEMED_KNOB_ROW_STYLE: CSSProperties = {
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'center',
-  gap: '4px',
+  gap: '2px',
   height: '16px',
 };
 
-/** The rack-knob label — 9.5 500, centred, may wrap two lines. */
+/** The rack-knob label — 10.5 500 white, centred over the dial (UAT round 1),
+ *  may wrap two lines inside the cell. */
 const THEMED_KNOB_LABEL_STYLE: CSSProperties = {
-  fontSize: '9.5px',
+  fontSize: '10.5px',
   fontWeight: 500,
-  color: '#9aa1aa',
+  color: '#ffffff',
   textAlign: 'center',
   lineHeight: 1.2,
   whiteSpace: 'normal',
   overflowWrap: 'anywhere',
 };
+
+/** quick 261231-lng UAT round 1 (artist): an inactive themed slider greys its
+ *  progress (lit LED segments / the knob value arc) instead of gaining a
+ *  grey background on the +/- cells. */
+const THEMED_DISABLED_PROGRESS = '#6e757c';
+const THEMED_DISABLED_PROGRESS_EDGE = '#9aa1aa';
 
 function clampToStep(value: number, step: number, min?: number, max?: number): number {
   const snapped = step > 0 ? Math.round(value / step) * step : value;
@@ -1336,11 +1343,20 @@ export function SliderStepper({
     const caretLeft = Math.max(2, Math.min(railWidth - 3, 3 + (railWidth - 6) * caretFraction - 1));
     const segmentColor = (index: number): string => {
       if (dualLayout) {
-        if (index < blueCount) return index === blueCount - 1 ? '#5fb2ea' : '#3289cc';
-        if (index < yellowEnd) return index === yellowEnd - 1 ? '#ffd166' : '#fbbf24';
+        if (index < blueCount) {
+          if (disabled) return index === blueCount - 1 ? THEMED_DISABLED_PROGRESS_EDGE : THEMED_DISABLED_PROGRESS;
+          return index === blueCount - 1 ? '#5fb2ea' : '#3289cc';
+        }
+        if (index < yellowEnd) {
+          if (disabled) return index === yellowEnd - 1 ? THEMED_DISABLED_PROGRESS_EDGE : THEMED_DISABLED_PROGRESS;
+          return index === yellowEnd - 1 ? '#ffd166' : '#fbbf24';
+        }
         return '#2a2e33';
       }
-      if (index < litCount) return index === litCount - 1 ? '#ffd166' : '#f5a623';
+      if (index < litCount) {
+        if (disabled) return index === litCount - 1 ? THEMED_DISABLED_PROGRESS_EDGE : THEMED_DISABLED_PROGRESS;
+        return index === litCount - 1 ? '#ffd166' : '#f5a623';
+      }
       return '#2a2e33';
     };
     return (
@@ -1446,6 +1462,9 @@ export function SliderStepper({
         style={THEMED_KNOB_FIELD_STYLE}
         data-testid="slider-stepper"
       >
+        <span class="slider-stepper-themed-knob-label" style={THEMED_KNOB_LABEL_STYLE}>
+          {label}
+        </span>
         <div
           class="slider-stepper-themed-knob-dial"
           style={{ ...THEMED_KNOB_DIAL_STYLE, cursor: disabled ? 'default' : 'pointer' }}
@@ -1476,7 +1495,7 @@ export function SliderStepper({
                 class="slider-stepper-themed-knob-arc-value"
                 d={arcPath(225, valueAngle, 16.7)}
                 fill="none"
-                stroke="#f5a623"
+                stroke={disabled ? THEMED_DISABLED_PROGRESS : '#f5a623'}
                 stroke-width={2.6}
                 stroke-linecap="round"
               />
@@ -1520,9 +1539,6 @@ export function SliderStepper({
           {valueInput('rack-knob')}
           {plusCell}
         </div>
-        <span class="slider-stepper-themed-knob-label" style={THEMED_KNOB_LABEL_STYLE}>
-          {label}
-        </span>
         {below ? (
           <div class="slider-stepper-below" style={BELOW_STYLE} data-testid="slider-stepper-below">
             {below}

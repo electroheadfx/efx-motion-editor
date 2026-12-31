@@ -31,9 +31,11 @@ export function rackRowTheme(len: number): 'led-ladder' | 'rack-knob' {
   return len === 1 ? 'led-ladder' : 'rack-knob';
 }
 
-/** Unused slots in a 2/3-item rack row render invisible spacers to 4 slots. */
+/** Unused slots in a 2-item rack row render invisible spacers to 4 slots.
+ *  quick 261231-lng UAT round 1 (artist): a 3-item row drops the spacer — its
+ *  three cells justify across the full row width. */
 export function rackSpacerCount(len: number): number {
-  return 4 - len;
+  return len === 3 ? 0 : 4 - len;
 }
 
 /** The top bar's surfaceBrushContext predicate (PhysicsPaintTopBar.tsx 518). */

@@ -781,13 +781,8 @@ describe('Save user setting and the memory-aware Reset (quick 261202-m70)', () =
         typeof node.props?.['value'] === 'number'
         && typeof node.props?.['onChange'] === 'function',
     );
-    expect(sliders, 'the five dab sliders').toHaveLength(5);
-    for (const slider of sliders) {
-      expect(
-        slider.props?.['disabled'],
-        `${String(slider.props?.['label'])} disabled while OFF`,
-      ).toBe(true);
-    }
+    // UAT round 1 (artist): the five sliders hide while the toggle is OFF.
+    expect(sliders, 'the five dab sliders hide while OFF').toHaveLength(0);
   });
 });
 
@@ -1901,7 +1896,7 @@ describe('quick 261230-llr — the Paint-tab Dab brush group', () => {
     expect(textContent(tree).includes('Dab brush'), 'no Dab brush text').toBe(false);
   });
 
-  it('renders the group on brush + bristle-round: header, switch OFF, five disabled sliders in order', () => {
+  it('renders the group on brush + bristle-round: header, switch OFF, and the five sliders hide until the toggle is ON', () => {
     aquarelleSelectedTipId.value = 'bristle-round';
     const tree = renderPanel();
     const group = findTestId(tree, 'aquarelle-param-group-dabBrush');
@@ -1911,15 +1906,18 @@ describe('quick 261230-llr — the Paint-tab Dab brush group', () => {
     expect(toggle, 'the switch must render').toBeTruthy();
     expect(toggle!.props?.['role'], 'a native switch role').toBe('switch');
     expect(toggle!.props?.['aria-checked'], 'OFF by default').toBe('false');
+    // UAT round 1 (artist): the five sliders hide while the toggle is OFF.
+    expect(dabSliders(), 'no sliders while OFF').toHaveLength(0);
+    setAquarelleDabBrushEnabled(true);
     expect(
       dabSliders().map((node) => node.props?.['label']),
-      'the five shared photo-tips sliders in order',
+      'the five shared photo-tips sliders in order once ON',
     ).toEqual(['Dabs', 'Spread', 'Size jitter', 'Rotation jitter', 'Opacity jitter']);
     for (const slider of dabSliders()) {
       expect(
         slider.props?.['disabled'],
-        `${String(slider.props?.['label'])} disabled while OFF`,
-      ).toBe(true);
+        `${String(slider.props?.['label'])} enabled while ON`,
+      ).toBe(false);
     }
   });
 
@@ -1988,9 +1986,9 @@ describe('quick 261230-llr — the Paint-tab Dab brush group', () => {
     expect(groupTitles(tree), 'no title in reveal').toEqual([]);
     expect(aquarelleDabBrushEnabled.value, 'nothing written').toBe(true);
     expect(aquarellePhotoTips.value.count, 'the five values are untouched').toBe(6);
-    // Toggle OFF: the sliders follow !dabBrushOn even in reveal.
+    // Toggle OFF: the sliders hide (UAT round 1) even in reveal.
     setAquarelleDabBrushEnabled(false);
-    expect(dabSliders().every((slider) => slider.props?.['disabled'] === true), 'sliders follow !dabBrushOn').toBe(true);
+    expect(dabSliders(), 'the sliders hide while OFF').toHaveLength(0);
     setAquarelleDabBrushEnabled(true);
     setAquarellePhotoRevealEnabled(false);
     const after = renderPanel();
@@ -2241,7 +2239,7 @@ describe('quick 261231-lng — top rack descriptors and the rack chunk law', () 
     expect(spacersIn(topRack!), 'a full row needs no spacers').toHaveLength(0);
   });
 
-  it('renders a 3-item top rack as 3 cells + 1 hidden spacer', () => {
+  it('renders a 3-item top rack as 3 cells justified to the row width (no spacer)', () => {
     applyAquarelleMedium('acrylic');
     const tree = materialize(AquarelleGlobalsPanel({ leading: [leadingSize] })) as TestVNode;
     const topRack = rackRowsIn(tree).find((row) =>
@@ -2254,16 +2252,13 @@ describe('quick 261231-lng — top rack descriptors and the rack chunk law', () 
     const cells = cellsIn(topRack!);
     expect(cells).toHaveLength(3);
     const cellStyle = (cells[0]!.props?.style ?? {}) as Record<string, unknown>;
-    expect(cellStyle.flex, 'each cell takes one of four equal slots').toBe('1 1 0');
+    expect(cellStyle.flex, 'each cell takes one of three equal slots').toBe('1 1 0');
     expect(cellStyle.minWidth).toBe(0);
     expect(cellStyle.display).toBe('flex');
     expect(cellStyle.flexDirection).toBe('column');
-    const spacers = spacersIn(topRack!);
-    expect(spacers, 'one unused slot in a 3-item row').toHaveLength(1);
-    expect(spacers[0]!.props?.['aria-hidden']).toBe('true');
-    const spacerStyle = (spacers[0]!.props?.style ?? {}) as Record<string, unknown>;
-    expect(spacerStyle.flex).toBe('1 1 0');
-    expect(spacerStyle.minWidth).toBe(0);
+    // UAT round 1 (artist): a 3-item row drops the spacer — its cells justify
+    // across the full row width.
+    expect(spacersIn(topRack!), 'a 3-item row carries no spacer').toHaveLength(0);
   });
 
   it('chunks each watercolor group on its own: lone rows take LED ladder, pairs/triples take rack-knob cells', () => {
@@ -2297,7 +2292,7 @@ describe('quick 261231-lng — top rack descriptors and the rack chunk law', () 
       'rack-knob',
     ]);
     expect(cellsIn(watercolorOnly)).toHaveLength(3);
-    expect(spacersIn(watercolorOnly), '3 cells + 1 spacer').toHaveLength(1);
+    expect(spacersIn(watercolorOnly), 'a 3-cell row justifies full width — no spacer').toHaveLength(0);
 
     // Rack rows never span two groups.
     const rackRows = rackRowsIn(tree);
@@ -2309,7 +2304,7 @@ describe('quick 261231-lng — top rack descriptors and the rack chunk law', () 
     const grain = sliderRootsIn(tree).find((root) => labelOf(root) === 'Grain')!;
     expect(themeOf(grain), 'Grain alone renders the LED ladder theme').toBe('led-ladder');
     expect(cellsIn(tree), 'only the pair and triple racks carry cell wrappers').toHaveLength(5);
-    expect(spacersIn(tree)).toHaveLength(3);
+    expect(spacersIn(tree)).toHaveLength(2);
     expect(sliderRootsIn(tree), '7 group rows + Grain').toHaveLength(8);
   });
 
@@ -2363,7 +2358,7 @@ describe('quick 261231-lng — top rack descriptors and the rack chunk law', () 
     ]);
     expect(sliderRootsIn(relief).map(themeOf)).toEqual(['rack-knob', 'rack-knob', 'rack-knob']);
     expect(cellsIn(relief)).toHaveLength(3);
-    expect(spacersIn(relief)).toHaveLength(1);
+    expect(spacersIn(relief), 'a 3-cell row justifies full width — no spacer').toHaveLength(0);
 
     // Top rack: Opacity + Grain fill one 4-up row with 2 cells + 2 spacers.
     const topRack = rackRowsIn(tree).find((row) =>
@@ -2402,12 +2397,13 @@ describe('quick 261231-lng — top rack descriptors and the rack chunk law', () 
       'Pressure thickness',
     ]);
     expect(cellsIn(relief)).toHaveLength(3);
-    expect(spacersIn(relief)).toHaveLength(1);
+    expect(spacersIn(relief), 'a 3-cell row justifies full width — no spacer').toHaveLength(0);
     expect(sliderRootsIn(tree), 'the fixed pair + the Relief triple').toHaveLength(5);
   });
 
   it('chunks the dab group: four rack-knob cells then Opacity jitter as a lone LED ladder row', () => {
     aquarelleSelectedTipId.value = 'bristle-round';
+    setAquarelleDabBrushEnabled(true);
     const tree = renderPanel();
     const group = findTestId(tree, 'aquarelle-param-group-dabBrush');
     expect(group, 'the dab group renders on bristle-round').toBeTruthy();

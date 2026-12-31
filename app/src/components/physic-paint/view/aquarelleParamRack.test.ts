@@ -33,9 +33,9 @@ describe('rackRowTheme / rackSpacerCount', () => {
     expect(rackRowTheme(4)).toBe('rack-knob');
   });
 
-  it('pads a short rack row with spacers to 4 slots', () => {
+  it('pads a short rack row with spacers to 4 slots — a 3-cell row justifies full width', () => {
     expect(rackSpacerCount(4)).toBe(0);
-    expect(rackSpacerCount(3)).toBe(1);
+    expect(rackSpacerCount(3)).toBe(0);
     expect(rackSpacerCount(2)).toBe(2);
     expect(rackSpacerCount(1)).toBe(3);
   });

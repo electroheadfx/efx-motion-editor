@@ -376,13 +376,14 @@ describe('quick 261231-lng — Medium panel rack chunk law', () => {
     expect(themeOf('Paper depth'), 'a one-field section is a lone LED ladder row').toBe('led-ladder');
   });
 
-  it('renders 7 rack cells and 1 Study sampler spacer; the lone rows stay outside any cell', () => {
+  it('renders 7 rack cells and no spacer (the 3-cell Study sampler row justifies); the lone rows stay outside any cell', () => {
     const tree = renderLayout();
     const nodes = [...walk(tree)];
     const cells = nodes.filter((n) => classTokens(n).includes('aquarelle-param-cell'));
     expect(cells.length, '4 Surface law + 3 Study sampler rack cells').toBe(7);
     const spacers = nodes.filter((n) => classTokens(n).includes('aquarelle-param-spacer'));
-    expect(spacers.length, 'one spacer for the 3-cell Study sampler row').toBe(1);
+    // UAT round 1 (artist): the 3-cell Study sampler row justifies — no spacer.
+    expect(spacers.length, 'a 3-cell row carries no spacer').toBe(0);
     for (const field of ['filmScale', 'alongStretch']) {
       const row = nodes.find((n) => n.props?.['data-testid'] === `solid-tuning-${field}`);
       expect(row, `${field} row exists`).toBeTruthy();

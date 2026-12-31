@@ -1945,7 +1945,8 @@ describe('quick 261231-lng — Stroke settings rack themes', () => {
     const rows = rackRowsOf(tree);
     expect(rows).toHaveLength(2);
     expect(rows.map((row) => cellsOf(row).length)).toEqual([4, 3]);
-    expect(rows.map((row) => spacersOf(row).length)).toEqual([0, 1]);
+    // UAT round 1 (artist): a 3-cell row drops the spacer — its cells justify.
+    expect(rows.map((row) => spacersOf(row).length)).toEqual([0, 0]);
     for (const row of rows) {
       const style = row.props.style as Record<string, unknown>;
       expect(style.display).toBe('flex');
@@ -1961,11 +1962,7 @@ describe('quick 261231-lng — Stroke settings rack themes', () => {
       expect(style.display).toBe('flex');
       expect(style.flexDirection).toBe('column');
     }
-    const spacer = spacersOf(rows[1]!)[0]!;
-    const spacerStyle = spacer.props.style as Record<string, unknown>;
-    expect(spacerStyle.flex).toBe('1 1 0');
-    expect(Number.parseFloat(String(spacerStyle.minWidth))).toBe(0);
-    expect(spacer.props['aria-hidden']).toBe('true');
+    expect(spacersOf(rows[1]!), 'the 3-cell row carries no spacer').toHaveLength(0);
 
     expect(cellWrapperIds(rows)).toEqual(GEOMETRY_WRAPPER_IDS);
     expect(stepperThemes(rows)).toEqual([

@@ -204,7 +204,6 @@ export function AquarelleUserResponsesSection() {
           fontSize: '10px',
           fontWeight: 700,
           letterSpacing: '0.06em',
-          textTransform: 'uppercase',
           color: 'var(--sidebar-text-secondary, #9aa5b1)',
         }}
       >

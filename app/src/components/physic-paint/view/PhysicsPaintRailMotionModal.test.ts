@@ -918,16 +918,17 @@ describe('quick 261231-lng — Motion modal rack chunk law', () => {
     };
   }
 
-  it('partial bundle: 3 Position fields chunk into one rack-knob row with a spacer', () => {
+  it('partial bundle: 3 Position fields chunk into one rack-knob row justified (no spacer)', () => {
     const tree = renderModal({ dialog: signal(partialBundle()), onClose: vi.fn() });
     const nodes = collect(tree);
     const steppers = numericSteppers(tree);
     expect(steppers.map((node) => node.props?.theme)).toEqual(['rack-knob', 'rack-knob', 'rack-knob']);
     expect(steppers.every((node) => node.props?.studioBar === undefined)).toBe(true);
-    // One Position row (3 cells + 1 spacer) and one Wiggle row (3 cells + 1 spacer).
+    // One Position row (3 cells, justified) and one Wiggle row (3 cells,
+    // justified) — UAT round 1 (artist): a 3-item row carries no spacer.
     expect(nodes.filter(isFlexRow)).toHaveLength(2);
     expect(nodes.filter((node) => hasClass(node, 'aquarelle-param-cell'))).toHaveLength(6);
-    expect(nodes.filter((node) => hasClass(node, 'aquarelle-param-spacer'))).toHaveLength(2);
+    expect(nodes.filter((node) => hasClass(node, 'aquarelle-param-spacer'))).toHaveLength(0);
   });
 
   it('five present fields: 4 rack-knob cells + lone full-width LED ladder row, no spacers', () => {

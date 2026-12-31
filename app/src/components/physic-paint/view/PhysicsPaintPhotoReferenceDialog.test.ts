@@ -1678,7 +1678,7 @@ describe('quick 261231-lng — Photo Reference rack chunk law', () => {
     );
   };
 
-  it('Geometry renders Width - Height - Rotation as a 3-cell rack row with one spacer', () => {
+  it('Geometry renders Width - Height - Rotation as a 3-cell rack row justified (no spacer)', () => {
     const harness = createHarness(makeTrack());
     const tree = renderDialog({ ports: harness.ports });
     for (const ariaLabel of ['Width', 'Height', 'Rotation']) {
@@ -1691,7 +1691,8 @@ describe('quick 261231-lng — Photo Reference rack chunk law', () => {
     const cells = nodesOf(tree).filter((n) => classTokens(n).includes('aquarelle-param-cell'));
     expect(cells.length, '3 Geometry cells + 6 Compositing cells').toBe(9);
     const spacers = nodesOf(tree).filter((n) => classTokens(n).includes('aquarelle-param-spacer'));
-    expect(spacers.length, 'Geometry 3 -> 1 spacer + Compositing 2 -> 2 spacers').toBe(3);
+    // UAT round 1 (artist): the 3-cell Geometry row justifies — no spacer.
+    expect(spacers.length, 'Geometry 3 -> no spacer + Compositing 2 -> 2 spacers').toBe(2);
   });
 
   it('Compositing chunks [Opacity, Hue, Saturation, Contrast] + [Exposure, Relief depth]', () => {

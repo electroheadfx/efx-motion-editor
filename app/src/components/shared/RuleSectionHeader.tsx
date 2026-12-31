@@ -1,5 +1,5 @@
 /**
- * Studio section header — 1px rule + centered uppercase label + 1px rule.
+ * Studio section header — 1px rule + centered label + 1px rule.
  *
  * These values are the ONLY home of the section-header numbers (they were
  * previously forked in physicsPaintStudio.css .physics-paint-audio-section*;
@@ -8,6 +8,9 @@
  *
  * 261010-en9 R1: rule + label share the softer rgb(205, 201, 201) so headers
  * stop reading as harsh white bars.
+ *
+ * 261231-lng UAT round 1 (artist): no uppercase — the label renders mixed case
+ * exactly as written (the no-uppercase UI copy rule).
  *
  * Purely presentational — no state, no store reads.
  */
@@ -34,7 +37,6 @@ export function RuleSectionHeader({ text }: { text: string }) {
         style={{
           fontSize: '9.5px',
           fontWeight: 700,
-          textTransform: 'uppercase',
           letterSpacing: '0.12px',
           color: 'rgb(205, 201, 201)',
           whiteSpace: 'nowrap',

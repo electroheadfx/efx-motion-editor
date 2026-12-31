@@ -8,14 +8,67 @@
 //  by the Studio and written through its one handler — never
 //  local state, never a second signal, never a retyped default
 //  (D-09: `DEFAULT_LIGHT` comes from the package).
+//
+//  quick 261231-lng UAT round 1 (artist): the Render tab takes the
+//  Studio slider themes + the one §5 chunk law — the three light rows
+//  and the Brush & tip rows chunk 4 per row as rack-knob cells (a lone
+//  slider renders a full-width LED ladder row).
 // ============================================================
 
+import type { ComponentChildren, CSSProperties } from 'preact';
 import { DEFAULT_LIGHT, DEFAULT_MEDIUM_ID, DEFAULT_SOLID_TUNING, SOLID_TUNING_BANDS } from '@efxlab/efx-watercolor';
 import type { LightSettings, SolidTuning } from '@efxlab/efx-watercolor';
 import { RuleSectionHeader } from '../../shared/RuleSectionHeader';
-import { SliderStepper } from '../../shared/SliderStepper';
+import { SliderStepper, type SliderTheme } from '../../shared/SliderStepper';
 import { commitAquarelleSelectionParam } from './aquarellePaintControls';
 import { aquarelleActiveTool, aquarelleParams, aquarelleSelectedMediumId, setAquarelleParam } from './aquarelleRecordState';
+import { rackRows, rackRowTheme, rackSpacerCount } from './aquarelleParamRack';
+
+const RACK_ROW_STYLE: CSSProperties = {
+  display: 'flex',
+  flexDirection: 'row',
+  gap: '6px',
+  alignItems: 'stretch',
+};
+
+const RACK_CELL_STYLE: CSSProperties = {
+  flex: '1 1 0',
+  minWidth: 0,
+  display: 'flex',
+  flexDirection: 'column',
+};
+
+const RACK_SPACER_STYLE: CSSProperties = { flex: '1 1 0', minWidth: 0 };
+
+interface RackEntry {
+  key: string;
+  render: (theme: SliderTheme) => ComponentChildren;
+}
+
+function renderRackRows(entries: ReadonlyArray<RackEntry>): ComponentChildren {
+  return rackRows(entries).map((chunk) => {
+    const theme = rackRowTheme(chunk.length);
+    if (chunk.length === 1) {
+      return (
+        <div key={chunk[0]!.key} class="physics-paint-option-row">
+          {chunk[0]!.render(theme)}
+        </div>
+      );
+    }
+    return (
+      <div key={chunk[0]!.key} class="physics-paint-option-row" style={RACK_ROW_STYLE}>
+        {chunk.map((entry) => (
+          <div key={entry.key} class="aquarelle-param-cell" style={RACK_CELL_STYLE}>
+            {entry.render(theme)}
+          </div>
+        ))}
+        {Array.from({ length: rackSpacerCount(chunk.length) }, (_, index) => (
+          <div key={`spacer-${index}`} class="aquarelle-param-spacer" style={RACK_SPACER_STYLE} aria-hidden="true" />
+        ))}
+      </div>
+    );
+  });
+}
 
 export function RightPanelLightTab(props: {
   /** 64-09 (D-06): the paint-layer document's emboss light (absent → the
@@ -59,48 +112,59 @@ export function RightPanelLightTab(props: {
           light and emits a ONE-FIELD patch upward. */}
       <div class="physics-paint-option-group physics-paint-paper-section" data-testid="right-panel-light-group">
         <span class="physics-paint-right-label">Render</span>
-        <div class="physics-paint-option-row">
-           <SliderStepper studioBar
-            label="Azimuth"
-            value={light.azimuth}
-            onChange={(value) => props.onLightChange?.({ azimuth: value })}
-            onCommit={(next) => props.onLightCommit?.({ azimuth: next })}
-            step={1}
-            min={0}
-            max={360}
-            precision={1}
-            ariaLabel="Azimuth"
-            disabled={props.disabled}
-          />
-        </div>
-        <div class="physics-paint-option-row">
-           <SliderStepper studioBar
-            label="Elevation"
-            value={light.elevation}
-            onChange={(value) => props.onLightChange?.({ elevation: value })}
-            onCommit={(next) => props.onLightCommit?.({ elevation: next })}
-            step={1}
-            min={0}
-            max={90}
-            precision={2}
-            ariaLabel="Elevation"
-            disabled={props.disabled}
-          />
-        </div>
-        <div class="physics-paint-option-row">
-           <SliderStepper studioBar
-            label="Intensity"
-            value={light.intensity}
-            onChange={(value) => props.onLightChange?.({ intensity: value })}
-            onCommit={(next) => props.onLightCommit?.({ intensity: next })}
-            step={0.1}
-            min={0}
-            max={4}
-            precision={2}
-            ariaLabel="Intensity"
-            disabled={props.disabled}
-          />
-        </div>
+        {renderRackRows([
+          {
+            key: 'light-azimuth',
+            render: (theme) => (
+              <SliderStepper theme={theme}
+                label="Azimuth"
+                value={light.azimuth}
+                onChange={(value) => props.onLightChange?.({ azimuth: value })}
+                onCommit={(next) => props.onLightCommit?.({ azimuth: next })}
+                step={1}
+                min={0}
+                max={360}
+                precision={1}
+                ariaLabel="Azimuth"
+                disabled={props.disabled}
+              />
+            ),
+          },
+          {
+            key: 'light-elevation',
+            render: (theme) => (
+              <SliderStepper theme={theme}
+                label="Elevation"
+                value={light.elevation}
+                onChange={(value) => props.onLightChange?.({ elevation: value })}
+                onCommit={(next) => props.onLightCommit?.({ elevation: next })}
+                step={1}
+                min={0}
+                max={90}
+                precision={2}
+                ariaLabel="Elevation"
+                disabled={props.disabled}
+              />
+            ),
+          },
+          {
+            key: 'light-intensity',
+            render: (theme) => (
+              <SliderStepper theme={theme}
+                label="Intensity"
+                value={light.intensity}
+                onChange={(value) => props.onLightChange?.({ intensity: value })}
+                onCommit={(next) => props.onLightCommit?.({ intensity: next })}
+                step={0.1}
+                min={0}
+                max={4}
+                precision={2}
+                ariaLabel="Intensity"
+                disabled={props.disabled}
+              />
+            ),
+          },
+        ])}
         {/* 2026-12-07 (UAT), 2026-12-08 (the artist's order), 261209-ndg
             (the artist's 2026-12-09 decision, second design): the
             Brush & tip rows in their OWN titled section — the Brush tab's
@@ -122,68 +186,84 @@ export function RightPanelLightTab(props: {
             and the same tuning writer pair. */}
         <div class="physics-paint-module-section" data-testid="right-panel-brush-tip-section">
           <RuleSectionHeader text="Brush & tip" />
-          {/* quick 261221-fte: the per-brush Replace ceiling moved out of the
-              top bar — Medium (acrylic) context only, 0..100. */}
-          {replaceRowVisible && (
-            <div class="physics-paint-option-row">
-               <SliderStepper studioBar
-                label="Replace"
-                value={aquarelleParams.value.reliefReplace}
-                onChange={(value) => setAquarelleParam('reliefReplace', value)}
-                onCommit={(next) => {
-                  void commitAquarelleSelectionParam('reliefReplace', next);
-                }}
-                step={1}
-                min={0}
-                max={100}
-                precision={0}
-                ariaLabel="Replace"
-                disabled={props.disabled}
-              />
-            </div>
-          )}
-          <div class="physics-paint-option-row">
-             <SliderStepper studioBar
-              label="Tip blur"
-              value={solidTuning.tipBlur}
-              onChange={(value) => props.onSolidTuningChange?.({ tipBlur: value })}
-              onCommit={(next) => props.onSolidTuningCommit?.({ tipBlur: next })}
-              step={SOLID_TUNING_BANDS.tipBlur.step}
-              min={SOLID_TUNING_BANDS.tipBlur.min}
-              max={SOLID_TUNING_BANDS.tipBlur.max}
-              precision={SOLID_TUNING_BANDS.tipBlur.precision}
-              ariaLabel="Tip blur"
-              disabled={props.disabled}
-            />
-          </div>
-          <div class="physics-paint-option-row">
-             <SliderStepper studioBar
-              label="Sampling"
-              value={solidTuning.tipSample}
-              onChange={(value) => props.onSolidTuningChange?.({ tipSample: value })}
-              onCommit={(next) => props.onSolidTuningCommit?.({ tipSample: next })}
-              step={SOLID_TUNING_BANDS.tipSample.step}
-              min={SOLID_TUNING_BANDS.tipSample.min}
-              max={SOLID_TUNING_BANDS.tipSample.max}
-              precision={SOLID_TUNING_BANDS.tipSample.precision}
-              ariaLabel="Sampling"
-              disabled={props.disabled}
-            />
-          </div>
-          <div class="physics-paint-option-row">
-             <SliderStepper studioBar
-              label="Motion blur"
-              value={solidTuning.tipMotionBlur}
-              onChange={(value) => props.onSolidTuningChange?.({ tipMotionBlur: value })}
-              onCommit={(next) => props.onSolidTuningCommit?.({ tipMotionBlur: next })}
-              step={SOLID_TUNING_BANDS.tipMotionBlur.step}
-              min={SOLID_TUNING_BANDS.tipMotionBlur.min}
-              max={SOLID_TUNING_BANDS.tipMotionBlur.max}
-              precision={SOLID_TUNING_BANDS.tipMotionBlur.precision}
-              ariaLabel="Motion blur"
-              disabled={props.disabled}
-            />
-          </div>
+          {renderRackRows([
+            // quick 261221-fte: the per-brush Replace ceiling moved out of the
+            // top bar — Medium (acrylic) context only, 0..100.
+            ...(replaceRowVisible
+              ? [
+                  {
+                    key: 'reliefReplace',
+                    render: (theme: SliderTheme) => (
+                      <SliderStepper theme={theme}
+                        label="Replace"
+                        value={aquarelleParams.value.reliefReplace}
+                        onChange={(value) => setAquarelleParam('reliefReplace', value)}
+                        onCommit={(next) => {
+                          void commitAquarelleSelectionParam('reliefReplace', next);
+                        }}
+                        step={1}
+                        min={0}
+                        max={100}
+                        precision={0}
+                        ariaLabel="Replace"
+                        disabled={props.disabled}
+                      />
+                    ),
+                  },
+                ]
+              : []),
+            {
+              key: 'tipBlur',
+              render: (theme) => (
+                <SliderStepper theme={theme}
+                  label="Tip blur"
+                  value={solidTuning.tipBlur}
+                  onChange={(value) => props.onSolidTuningChange?.({ tipBlur: value })}
+                  onCommit={(next) => props.onSolidTuningCommit?.({ tipBlur: next })}
+                  step={SOLID_TUNING_BANDS.tipBlur.step}
+                  min={SOLID_TUNING_BANDS.tipBlur.min}
+                  max={SOLID_TUNING_BANDS.tipBlur.max}
+                  precision={SOLID_TUNING_BANDS.tipBlur.precision}
+                  ariaLabel="Tip blur"
+                  disabled={props.disabled}
+                />
+              ),
+            },
+            {
+              key: 'tipSample',
+              render: (theme) => (
+                <SliderStepper theme={theme}
+                  label="Sampling"
+                  value={solidTuning.tipSample}
+                  onChange={(value) => props.onSolidTuningChange?.({ tipSample: value })}
+                  onCommit={(next) => props.onSolidTuningCommit?.({ tipSample: next })}
+                  step={SOLID_TUNING_BANDS.tipSample.step}
+                  min={SOLID_TUNING_BANDS.tipSample.min}
+                  max={SOLID_TUNING_BANDS.tipSample.max}
+                  precision={SOLID_TUNING_BANDS.tipSample.precision}
+                  ariaLabel="Sampling"
+                  disabled={props.disabled}
+                />
+              ),
+            },
+            {
+              key: 'tipMotionBlur',
+              render: (theme) => (
+                <SliderStepper theme={theme}
+                  label="Motion blur"
+                  value={solidTuning.tipMotionBlur}
+                  onChange={(value) => props.onSolidTuningChange?.({ tipMotionBlur: value })}
+                  onCommit={(next) => props.onSolidTuningCommit?.({ tipMotionBlur: next })}
+                  step={SOLID_TUNING_BANDS.tipMotionBlur.step}
+                  min={SOLID_TUNING_BANDS.tipMotionBlur.min}
+                  max={SOLID_TUNING_BANDS.tipMotionBlur.max}
+                  precision={SOLID_TUNING_BANDS.tipMotionBlur.precision}
+                  ariaLabel="Motion blur"
+                  disabled={props.disabled}
+                />
+              ),
+            },
+          ])}
         </div>
       </div>
     </div>

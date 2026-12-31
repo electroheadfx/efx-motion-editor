@@ -395,6 +395,6 @@ describe('single-engine right panel (261027-klx)', () => {
     expect(
       lightBody,
       'the Replace row keeps its one mount',
-    ).toContain('{replaceRowVisible && (');
+    ).toContain('...(replaceRowVisible');
   });
 });

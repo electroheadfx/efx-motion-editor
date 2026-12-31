@@ -26,14 +26,15 @@
  * involvement in the picker (the composite seam is paperPass; this is
  * presentation only).
  */
-import type { JSX } from 'preact';
+import type { ComponentChildren, CSSProperties, JSX } from 'preact';
 import {
   PAPER_LIBRARY,
   type PaperDefinition,
 } from '@efxlab/efx-watercolor/papers';
 import { getPaperThumb } from './paperThumb';
-import { SliderStepper } from '../../shared/SliderStepper';
+import { SliderStepper, type SliderTheme } from '../../shared/SliderStepper';
 import { RuleSectionHeader } from '../../shared/RuleSectionHeader';
+import { rackRows, rackRowTheme, rackSpacerCount } from './aquarelleParamRack';
 import {
   GRAIN_SCALE_MAX,
   GRAIN_SCALE_MIN,
@@ -205,7 +206,6 @@ function PaperCard(props: {
           fontSize: '9px',
           fontWeight: 600,
           letterSpacing: '0.14em',
-          textTransform: 'uppercase',
           textAlign: 'center',
           // 261018-jlb move 4: name padding 3px 4px (was 2px 1px).
           padding: '3px 4px',
@@ -312,6 +312,57 @@ function BackgroundArmCell(props: {
   );
 }
 
+// quick 261231-lng UAT round 1 (artist): the Paper tab takes the Studio slider
+// themes + the one §5 chunk law — the grain rows chunk 4 per row as rack-knob
+// cells (spacers for unused slots), a lone slider renders a full-width LED
+// ladder row.
+const RACK_ROW_STYLE: CSSProperties = {
+  display: 'flex',
+  flexDirection: 'row',
+  gap: '6px',
+  alignItems: 'stretch',
+};
+
+const RACK_CELL_STYLE: CSSProperties = {
+  flex: '1 1 0',
+  minWidth: 0,
+  display: 'flex',
+  flexDirection: 'column',
+};
+
+const RACK_SPACER_STYLE: CSSProperties = { flex: '1 1 0', minWidth: 0 };
+
+interface RackEntry {
+  key: string;
+  render: (theme: SliderTheme) => ComponentChildren;
+  cellProps?: Record<string, unknown>;
+}
+
+function renderRackRows(entries: ReadonlyArray<RackEntry>): ComponentChildren {
+  return rackRows(entries).map((chunk) => {
+    const theme = rackRowTheme(chunk.length);
+    if (chunk.length === 1) {
+      return (
+        <div key={chunk[0]!.key} class="physics-paint-option-row" {...(chunk[0]!.cellProps ?? {})}>
+          {chunk[0]!.render(theme)}
+        </div>
+      );
+    }
+    return (
+      <div key={chunk[0]!.key} class="physics-paint-option-row" style={RACK_ROW_STYLE}>
+        {chunk.map((entry) => (
+          <div key={entry.key} class="aquarelle-param-cell" style={RACK_CELL_STYLE} {...(entry.cellProps ?? {})}>
+            {entry.render(theme)}
+          </div>
+        ))}
+        {Array.from({ length: rackSpacerCount(chunk.length) }, (_, index) => (
+          <div key={`spacer-${index}`} class="aquarelle-param-spacer" style={RACK_SPACER_STYLE} aria-hidden="true" />
+        ))}
+      </div>
+    );
+  });
+}
+
 export function PaperPicker(props: PaperPickerProps): JSX.Element {
   const procedural = PAPER_LIBRARY.filter((entry) => entry.group === 'procedural');
   const real = PAPER_LIBRARY.filter((entry) => entry.group === 'real');
@@ -339,52 +390,68 @@ export function PaperPicker(props: PaperPickerProps): JSX.Element {
             </button>
           ))}
         </div>
-         <SliderStepper studioBar
-          label="Grain scale"
-          value={props.grainScale}
-          step={grainScaleStep(props.grainScale)}
-          resolveStep={grainScaleStep}
-          min={GRAIN_SCALE_MIN}
-          max={GRAIN_SCALE_MAX}
-          ariaLabel="Grain scale"
-          disabled={props.disabled}
-          freeEntry
-          onChange={props.onGrainScaleChange}
-        />
-        {/* Oracle PaperPanel Texture slider (261018-ias): continuous 0..1 view
-            over the SAME grainStrength seam the segmented presets write. Rides
-            handleGrainStrengthChange unchanged — no second strength store
-            (261018-gqo). Tooltip is the oracle sentence on the row wrapper. */}
-        <div
-          class="paper-picker-texture-row"
-          data-paper-picker-texture
-          title="How strongly the paper's tooth, fibres and flecks show. Saved images use the same strength."
-        >
-           <SliderStepper studioBar
-            label="Texture"
-            value={props.grainStrength}
-            step={0.01}
-            min={0}
-            max={1}
-            ariaLabel="Texture"
-            disabled={props.disabled}
-            freeEntry
-            onChange={props.onGrainStrengthChange}
-          />
-        </div>
-        {/* quick 261222-tgt: the per-document "Paper emboss" slider (0..2,
-            default 0.3) — paper-level relief amplitude, the grainScale mirror. */}
-        <SliderStepper studioBar
-          label="Paper emboss"
-          value={props.paperEmboss}
-          step={0.1}
-          min={0}
-          max={2}
-          ariaLabel="Paper emboss"
-          disabled={props.disabled}
-          freeEntry
-          onChange={props.onPaperEmbossChange}
-        />
+        {renderRackRows([
+          {
+            key: 'grain-scale',
+            render: (theme) => (
+              <SliderStepper theme={theme}
+                label="Grain scale"
+                value={props.grainScale}
+                step={grainScaleStep(props.grainScale)}
+                resolveStep={grainScaleStep}
+                min={GRAIN_SCALE_MIN}
+                max={GRAIN_SCALE_MAX}
+                ariaLabel="Grain scale"
+                disabled={props.disabled}
+                freeEntry
+                onChange={props.onGrainScaleChange}
+              />
+            ),
+          },
+          {
+            // Oracle PaperPanel Texture slider (261018-ias): continuous 0..1
+            // view over the SAME grainStrength seam the segmented presets
+            // write. Rides handleGrainStrengthChange unchanged — no second
+            // strength store (261018-gqo). Tooltip is the oracle sentence on
+            // the cell wrapper.
+            key: 'texture',
+            cellProps: {
+              'data-paper-picker-texture': '',
+              title: "How strongly the paper's tooth, fibres and flecks show. Saved images use the same strength.",
+            },
+            render: (theme) => (
+              <SliderStepper theme={theme}
+                label="Texture"
+                value={props.grainStrength}
+                step={0.01}
+                min={0}
+                max={1}
+                ariaLabel="Texture"
+                disabled={props.disabled}
+                freeEntry
+                onChange={props.onGrainStrengthChange}
+              />
+            ),
+          },
+          {
+            // quick 261222-tgt: the per-document "Paper emboss" slider (0..2,
+            // default 0.3) — paper-level relief amplitude, the grainScale mirror.
+            key: 'paper-emboss',
+            render: (theme) => (
+              <SliderStepper theme={theme}
+                label="Paper emboss"
+                value={props.paperEmboss}
+                step={0.1}
+                min={0}
+                max={2}
+                ariaLabel="Paper emboss"
+                disabled={props.disabled}
+                freeEntry
+                onChange={props.onPaperEmbossChange}
+              />
+            ),
+          },
+        ])}
       </div>
 
       {/* Flat list (261018-f15): rule-and-label section titles, no card

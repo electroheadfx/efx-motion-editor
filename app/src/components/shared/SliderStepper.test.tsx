@@ -1956,9 +1956,14 @@ describe('slider-stepper — rack-knob theme (quick 261231-lng)', () => {
 
     const label = byClass(tree, 'slider-stepper-themed-knob-label')!;
     expect(label.props.children).toBe('Blend');
-    expect(styleOf(label).fontSize).toBe('9.5px');
+    // UAT round 1 (artist): label sits on top, white, 1 px larger; number #bdbdbd.
+    expect(styleOf(label).fontSize).toBe('10.5px');
     expect(styleOf(label).fontWeight).toBe(500);
-    expect(styleOf(label).color).toBe('#9aa1aa');
+    expect(styleOf(label).color).toBe('#ffffff');
+    expect(styleOf(rowChildren[1]).color).toBe('#bdbdbd');
+    const rootChildren = tree.props.children as AnyVNode[];
+    expect(tokensOf(rootChildren[0])).toContain('slider-stepper-themed-knob-label');
+    expect(tokensOf(rootChildren[1])).toContain('slider-stepper-themed-knob-dial');
 
     // No legacy class tokens anywhere in the themed tree.
     expect(byClass(tree, 'slider-stepper-bar')).toBeUndefined();

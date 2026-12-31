@@ -238,7 +238,8 @@ describe('PaperPicker (D-09..D-12)', () => {
     const nameStyle = (name!.props?.['style'] ?? {}) as Record<string, unknown>;
     expect(String(nameStyle['position'] ?? ''), 'name is not an overlay').not.toBe('absolute');
     expect(String(nameStyle['inset'] ?? ''), 'no inset overlay').toBe('');
-    expect(String(nameStyle['textTransform'] ?? '')).toBe('uppercase');
+    // UAT round 1 (artist): mixed-case labels — no uppercase transform.
+    expect(String(nameStyle['textTransform'] ?? ''), 'no uppercase transform').not.toBe('uppercase');
     const sourcePath = resolve(dirname(fileURLToPath(import.meta.url)), './PaperPicker.tsx');
     const body = stripComments(readFileSync(sourcePath, 'utf8'));
     expect(body, 'no caption-strip gradient').not.toContain('linear-gradient(transparent 55%');

@@ -759,7 +759,7 @@ describe('quick 261227-ikj Re-sample row', () => {
     return slider!;
   }
 
-  it('the open menu exposes the Re-sample SliderStepper with label, value, bounds, step and studioBar', () => {
+  it('the open menu exposes the Re-sample SliderStepper with label, value, bounds, step and the led-ladder theme', () => {
     setAquarelleAutoColorMenuOpen(true);
     const nodes = collect(PhysicsPaintAutoColorMenu({ disabled: false }));
     const slider = resampleSlider(nodes);
@@ -770,7 +770,9 @@ describe('quick 261227-ikj Re-sample row', () => {
     expect(slider.props?.step).toBe(1);
     expect(slider.props?.precision).toBe(0);
     expect(slider.props?.disabled).toBe(false);
-    expect(slider.props?.studioBar).toBe(true);
+    // quick 261231-lng UAT round 1: the lone row is a LED ladder, studioBar gone.
+    expect(slider.props?.theme).toBe('led-ladder');
+    expect(slider.props?.studioBar).toBeUndefined();
 
     // A non-default signal value renders through the value prop.
     setAquarelleAutoColorResamplePx(60);
@@ -998,7 +1000,11 @@ describe('quick 261228-qv5 + 261229-srh Photo opacity row and Default reset', ()
     expect(COMPONENT_SOURCE).toContain('onManualColorChange?.(color)');
     // Shared panel pins — pinned against the menu + panels union (the four
     // panels moved to PhysicsPaintAutoColorPanels.tsx in 261230-7c0).
-    expect(COMBINED_SOURCE).toContain('studioBar');
+    // quick 261231-lng UAT round 1: the panels carry the themed SliderStepper
+    // (theme prop), no studioBar.
+    expect(COMBINED_SOURCE).toContain('theme="led-ladder"');
+    expect(COMBINED_SOURCE).toContain('theme={theme}');
+    expect(COMBINED_SOURCE).not.toContain('studioBar');
     expect(COMBINED_SOURCE).toContain('Auto color');
     expect(COMBINED_SOURCE).toContain('Photo reveal');
     expect(COMBINED_SOURCE).toContain('Photo spray');
@@ -1426,8 +1432,10 @@ describe('261229-m9x Photo spray accordion and panel', () => {
 });
 
 // 261229-srh — every SliderStepper in the open menu uses the studioBar variant.
+// quick 261231-lng UAT round 1 (artist): the Studio themes replace studioBar —
+// every slider carries a theme (led-ladder lone rows, rack-knob inside a rack).
 describe('261229-srh studioBar SliderSteppers', () => {
-  it('every SliderStepper in the open menu uses the studioBar variant (8 total)', () => {
+  it('every SliderStepper in the open menu carries a Studio theme (8 total)', () => {
     aquarellePhotoTipsAvailable.value = true;
     setAquarellePhotoSprayEnabled(true);
     setAquarelleAutoColorMenuOpen(true);
@@ -1448,7 +1456,11 @@ describe('261229-srh studioBar SliderSteppers', () => {
     );
     expect(sliders, '8 SliderSteppers across the four panels').toHaveLength(8);
     for (const slider of sliders) {
-      expect(slider.props?.studioBar, `${String(slider.props?.ariaLabel)} studioBar`).toBe(true);
+      expect(slider.props?.studioBar, `${String(slider.props?.ariaLabel)} studioBar gone`).toBeUndefined();
+      expect(
+        ['led-ladder', 'rack-knob'],
+        `${String(slider.props?.ariaLabel)} theme`,
+      ).toContain(slider.props?.theme as string);
     }
   });
 });

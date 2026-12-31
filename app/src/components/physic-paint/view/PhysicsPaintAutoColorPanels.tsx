@@ -16,12 +16,14 @@
 //  colour mode — it is an independent session-only toggle in the Paint tab.
 // ============================================================
 
+import type { ComponentChildren, CSSProperties } from 'preact';
 import {
   isBristleResponseId,
   PHOTO_TIPS_COUNT_MAX,
   PHOTO_TIPS_COUNT_MIN,
 } from '@efxlab/efx-watercolor';
-import { SliderStepper } from '../../shared/SliderStepper';
+import { SliderStepper, type SliderTheme } from '../../shared/SliderStepper';
+import { rackRows, rackRowTheme, rackSpacerCount } from './aquarelleParamRack';
 import {
   AUTO_COLOR_GRID_PX_VALUES,
   AUTO_COLOR_RESAMPLE_PX_MAX,
@@ -48,6 +50,52 @@ import {
   aquarelleSelectedTipId,
   setAquarellePhotoTips,
 } from './aquarelleRecordState';
+
+// quick 261231-lng UAT round 1 (artist): the Color sub-tab panels take the
+// Studio slider themes + the one §5 chunk law — a section's sliders chunk 4
+// per row as rack-knob cells (spacers for unused slots), a lone slider is a
+// full-width LED ladder row.
+const RACK_ROW_STYLE: CSSProperties = {
+  display: 'flex',
+  flexDirection: 'row',
+  gap: '6px',
+  alignItems: 'stretch',
+};
+
+const RACK_CELL_STYLE: CSSProperties = {
+  flex: '1 1 0',
+  minWidth: 0,
+  display: 'flex',
+  flexDirection: 'column',
+};
+
+const RACK_SPACER_STYLE: CSSProperties = { flex: '1 1 0', minWidth: 0 };
+
+interface RackEntry {
+  key: string;
+  render: (theme: SliderTheme) => ComponentChildren;
+}
+
+function renderRackRows(entries: ReadonlyArray<RackEntry>): ComponentChildren {
+  return rackRows(entries).map((chunk) => {
+    const theme = rackRowTheme(chunk.length);
+    if (chunk.length === 1) {
+      return <div key={chunk[0]!.key}>{chunk[0]!.render(theme)}</div>;
+    }
+    return (
+      <div key={chunk[0]!.key} class="physics-paint-option-row" style={RACK_ROW_STYLE}>
+        {chunk.map((entry) => (
+          <div key={entry.key} class="aquarelle-param-cell" style={RACK_CELL_STYLE}>
+            {entry.render(theme)}
+          </div>
+        ))}
+        {Array.from({ length: rackSpacerCount(chunk.length) }, (_, index) => (
+          <div key={`spacer-${index}`} class="aquarelle-param-spacer" style={RACK_SPACER_STYLE} aria-hidden="true" />
+        ))}
+      </div>
+    );
+  });
+}
 
 export const AUTO_COLOR_SUB_TAB_LABELS: Record<AutoColorAccordionId, string> = Object.freeze({
   // 261230-7c0 UAT round 1 (artist): "Color" reads "Solid color" (the manual
@@ -160,7 +208,7 @@ export function AutoColorPanel({
         precision={0}
         ariaLabel="Auto-color re-sample distance"
         disabled={disabled}
-        studioBar
+        theme="led-ladder"
         onChange={(value) => setAquarelleAutoColorResamplePx(value)}
         onCommit={() => persistAquarelleAutoColor()}
       />
@@ -190,7 +238,7 @@ export function PhotoRevealPanel({
         precision={0}
         ariaLabel="Photo reveal opacity override"
         disabled={disabled}
-        studioBar
+        theme="led-ladder"
         onChange={(value) => setAquarellePhotoRevealOpacity(value)}
         onCommit={() => persistAquarelleAutoColor()}
       />
@@ -222,83 +270,115 @@ export function PhotoSprayPanel({
   const sprayGated = autoColorSprayDisabled(disabled);
   return (
     <>
-      <SliderStepper
-        label="Dabs"
-        value={photoTips.count}
-        min={PHOTO_TIPS_COUNT_MIN}
-        max={PHOTO_TIPS_COUNT_MAX}
-        step={1}
-        precision={0}
-        ariaLabel="Photo spray dabs"
-        disabled={sprayGated}
-        studioBar
-        onChange={(value) => setAquarellePhotoTips({ count: value })}
-      />
-      <SliderStepper
-        label="Spread"
-        value={Math.round(photoTips.spread * 100)}
-        min={0}
-        max={100}
-        step={1}
-        precision={0}
-        ariaLabel="Photo spray spread"
-        disabled={sprayGated}
-        studioBar
-        onChange={(value) => setAquarellePhotoTips({ spread: value / 100 })}
-      />
-      <SliderStepper
-        label="Size jitter"
-        value={Math.round(photoTips.sizeJitter * 100)}
-        min={0}
-        max={100}
-        step={1}
-        precision={0}
-        ariaLabel="Photo spray size jitter"
-        disabled={sprayGated}
-        studioBar
-        onChange={(value) => setAquarellePhotoTips({ sizeJitter: value / 100 })}
-      />
-      <SliderStepper
-        label="Rotation jitter"
-        value={Math.round(photoTips.rotationJitter * 100)}
-        min={0}
-        max={100}
-        step={1}
-        precision={0}
-        ariaLabel="Photo spray rotation jitter"
-        disabled={sprayGated}
-        studioBar
-        onChange={(value) => setAquarellePhotoTips({ rotationJitter: value / 100 })}
-      />
-      <SliderStepper
-        label="Opacity jitter"
-        value={Math.round(photoTips.opacityJitter * 100)}
-        min={0}
-        max={100}
-        step={1}
-        precision={0}
-        ariaLabel="Photo spray opacity jitter"
-        disabled={sprayGated}
-        studioBar
-        onChange={(value) => setAquarellePhotoTips({ opacityJitter: value / 100 })}
-      />
-      {/* 2026-12-29 orb-2: Cmd + drag on the spray brush is a plain photo
-          print — its Photo opacity is the SAME shared reveal override
-          (aquarellePhotoRevealOpacity), so the row and the Default reset here
-          read and write the Photo reveal value. */}
-      <SliderStepper
-        label="Photo opacity"
-        value={photoRevealOpacity ?? photoRevealFollowOpacity ?? 0}
-        min={0}
-        max={100}
-        step={1}
-        precision={0}
-        ariaLabel="Photo reveal opacity override"
-        disabled={disabled}
-        studioBar
-        onChange={(value) => setAquarellePhotoRevealOpacity(value)}
-        onCommit={() => persistAquarelleAutoColor()}
-      />
+      {renderRackRows([
+        {
+          key: 'spray-dabs',
+          render: (theme) => (
+            <SliderStepper
+              theme={theme}
+              label="Dabs"
+              value={photoTips.count}
+              min={PHOTO_TIPS_COUNT_MIN}
+              max={PHOTO_TIPS_COUNT_MAX}
+              step={1}
+              precision={0}
+              ariaLabel="Photo spray dabs"
+              disabled={sprayGated}
+              onChange={(value) => setAquarellePhotoTips({ count: value })}
+            />
+          ),
+        },
+        {
+          key: 'spray-spread',
+          render: (theme) => (
+            <SliderStepper
+              theme={theme}
+              label="Spread"
+              value={Math.round(photoTips.spread * 100)}
+              min={0}
+              max={100}
+              step={1}
+              precision={0}
+              ariaLabel="Photo spray spread"
+              disabled={sprayGated}
+              onChange={(value) => setAquarellePhotoTips({ spread: value / 100 })}
+            />
+          ),
+        },
+        {
+          key: 'spray-size-jitter',
+          render: (theme) => (
+            <SliderStepper
+              theme={theme}
+              label="Size jitter"
+              value={Math.round(photoTips.sizeJitter * 100)}
+              min={0}
+              max={100}
+              step={1}
+              precision={0}
+              ariaLabel="Photo spray size jitter"
+              disabled={sprayGated}
+              onChange={(value) => setAquarellePhotoTips({ sizeJitter: value / 100 })}
+            />
+          ),
+        },
+        {
+          key: 'spray-rotation-jitter',
+          render: (theme) => (
+            <SliderStepper
+              theme={theme}
+              label="Rotation jitter"
+              value={Math.round(photoTips.rotationJitter * 100)}
+              min={0}
+              max={100}
+              step={1}
+              precision={0}
+              ariaLabel="Photo spray rotation jitter"
+              disabled={sprayGated}
+              onChange={(value) => setAquarellePhotoTips({ rotationJitter: value / 100 })}
+            />
+          ),
+        },
+        {
+          key: 'spray-opacity-jitter',
+          render: (theme) => (
+            <SliderStepper
+              theme={theme}
+              label="Opacity jitter"
+              value={Math.round(photoTips.opacityJitter * 100)}
+              min={0}
+              max={100}
+              step={1}
+              precision={0}
+              ariaLabel="Photo spray opacity jitter"
+              disabled={sprayGated}
+              onChange={(value) => setAquarellePhotoTips({ opacityJitter: value / 100 })}
+            />
+          ),
+        },
+        {
+          // 2026-12-29 orb-2: Cmd + drag on the spray brush is a plain photo
+          // print — its Photo opacity is the SAME shared reveal override
+          // (aquarellePhotoRevealOpacity), so the row and the Default reset here
+          // read and write the Photo reveal value.
+          key: 'spray-photo-opacity',
+          render: (theme) => (
+            <SliderStepper
+              theme={theme}
+              label="Photo opacity"
+              value={photoRevealOpacity ?? photoRevealFollowOpacity ?? 0}
+              min={0}
+              max={100}
+              step={1}
+              precision={0}
+              ariaLabel="Photo reveal opacity override"
+              disabled={disabled}
+              onChange={(value) => setAquarellePhotoRevealOpacity(value)}
+              onCommit={() => persistAquarelleAutoColor()}
+            />
+          ),
+        },
+      ])}
       <button
         type="button"
         class="physics-paint-auto-color-photo-opacity-reset"

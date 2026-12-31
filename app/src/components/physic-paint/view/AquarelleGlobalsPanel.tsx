@@ -926,7 +926,9 @@ export function AquarelleGlobalsPanel(
             title={dabModeLockedTitle}
             onChange={(next) => setAquarelleDabBrushEnabled(next)}
           />
-          {chunkRowSpecs(dabRows).map((chunk) => renderSliderChunk(chunk))}
+          {/* quick 261231-lng UAT round 1 (artist): the five sliders hide while
+              the Dab brush toggle is off — only the switch row stays. */}
+          {dabBrushOn ? chunkRowSpecs(dabRows).map((chunk) => renderSliderChunk(chunk)) : null}
         </div>
       ) : null}
 

@@ -374,7 +374,7 @@ describe('64-09 / 2026-12-07 Light tab', () => {
     expect(body).not.toContain('reliefPressure');
     expect(body).not.toContain("setAquarelleParam('reliefPressure'");
     expect(
-      (body.match(/\{replaceRowVisible && \(/g) ?? []).length,
+      (body.match(/\.\.\.\(replaceRowVisible/g) ?? []).length,
       'Replace alone mounts under the Medium/acrylic gate',
     ).toBe(1);
     expect(body).toContain('label="Replace"');
