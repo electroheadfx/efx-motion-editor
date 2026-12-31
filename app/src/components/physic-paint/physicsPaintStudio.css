@@ -1864,7 +1864,7 @@ button.destructive {
 }
 
 .physics-paint-panel-toggle svg + svg {
-  margin-top: -18px;
+  margin-top: -6px;
 }
 
 .physics-paint-panel-toggle:hover,
@@ -5155,36 +5155,26 @@ button.destructive {
   height: 6px;
   z-index: 10;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
-  cursor: ns-resize;
-  touch-action: none;
-}
-
-/* 261231: the visible timeline grip — three GripHorizontal icons in a row,
-   laid out in the header row beside the status capsule so it never overlaps
-   the capsule copy. Shares the top-edge band's strip-resize drag handlers. */
-.physics-paint-strip-grip {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
   color: #9aa1aa;
   cursor: ns-resize;
   touch-action: none;
   transition: color 0.12s ease;
 }
 
-.physics-paint-strip-grip svg {
+/* 261231: the timeline grip — a long GripHorizontal series in the top band,
+   on its own row above the header (the header's top margin makes the room). */
+.physics-paint-strip-resize-handle svg {
   pointer-events: none;
 }
 
-.physics-paint-strip-grip svg + svg {
-  margin-left: -18px;
+.physics-paint-strip-resize-handle svg + svg {
+  margin-left: -6px;
 }
 
-.physics-paint-strip-grip:hover,
-.physics-paint-strip-grip:active {
+.physics-paint-strip-resize-handle:hover,
+.physics-paint-strip-resize-handle:active {
   color: #6f90ff;
 }
 
@@ -5203,6 +5193,9 @@ button.destructive {
   flex-wrap: nowrap;
   align-items: center;
   gap: 8px;
+  /* 261231: the header row sits below the timeline grip band so the grip
+     never overlaps the status capsule. */
+  margin-top: 8px;
   height: 46px;
   min-height: 46px;
   padding: 0 8px;

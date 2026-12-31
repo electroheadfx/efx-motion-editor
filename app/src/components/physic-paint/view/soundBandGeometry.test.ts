@@ -251,8 +251,8 @@ describe('soundBandGeometry — band surface source contract (plan acceptance cr
 
   it('(t10) the strip renderer carries the 36px chrome height and renders the stain behind the ticks', () => {
     const strip = readSource('./PhysicsPaintWorkflowStrip.tsx');
-    expect(strip.includes('46 + 1 + 1 + 36 + 34 + 14 = 132')).toBe(true);
-    expect(strip.includes('const STRIP_CHROME_HEIGHT_PX = 132')).toBe(true);
+    expect(strip.includes('8 + 46 + 1 + 1 + 36 + 34 + 14 = 140')).toBe(true);
+    expect(strip.includes('const STRIP_CHROME_HEIGHT_PX = 140')).toBe(true);
     // the stain layer is rendered BEFORE the tick spans (numbers stay on top)
     const stainAt = strip.indexOf('physics-paint-sound-stain');
     const tickAt = strip.indexOf('physics-paint-ruler-tick');
