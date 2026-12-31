@@ -1863,6 +1863,9 @@ button.destructive {
   pointer-events: none;
   /* 261231: hug the sidebar's left edge — clear of the tab strip. */
   margin-left: -4px;
+  /* Same crisp dot rendering as the timeline grip (the 2px dots smear into
+     grey mush under subpixel antialiasing). */
+  shape-rendering: crispEdges;
 }
 
 .physics-paint-panel-toggle svg + svg {
@@ -5169,6 +5172,7 @@ button.destructive {
    on its own row above the header (the header's top margin makes the room). */
 .physics-paint-strip-resize-handle svg {
   pointer-events: none;
+  shape-rendering: crispEdges;
 }
 
 .physics-paint-strip-resize-handle svg + svg {
