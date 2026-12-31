@@ -884,3 +884,106 @@ describe('261107-qgj floating Motion modal', () => {
     expect(STUDIO_CSS).toContain('.physics-paint-motion-wiggle-global[aria-pressed="true"]');
   });
 });
+
+describe('quick 261231-lng — Motion modal rack chunk law', () => {
+  const classTokens = (node: TestVNode): string[] => String(node.props?.class ?? '').split(/\s+/);
+  const hasClass = (node: TestVNode, token: string): boolean => classTokens(node).includes(token);
+  const isFlexRow = (node: TestVNode): boolean => {
+    const style = node.props?.style as Record<string, unknown> | undefined;
+    return style?.display === 'flex'
+      && style?.flexDirection === 'row'
+      && style?.gap === '6px'
+      && style?.alignItems === 'stretch';
+  };
+
+  function fiveFieldBundle(): RailMotionDialogBundle {
+    return {
+      presentation: {
+        railId: 'rail-1',
+        frame: 5,
+        fields: [
+          field('position-x', 'Position X', 'px', 120, true),
+          field('position-y', 'Position Y', 'px', -12, true),
+          field('scale', 'Scale', '%', 150, true),
+          field('rotation', 'Rotation', '°', 45, true),
+          field('opacity', 'Opacity', '%', 100, true),
+        ],
+      },
+      commit: () => null,
+      reset: () => null,
+      keyEasing: null,
+      motionEasing: motionEasingHandle(),
+      channels: [],
+      applyEasingToAllKeys: null,
+    };
+  }
+
+  it('partial bundle: 3 Position fields chunk into one rack-knob row with a spacer', () => {
+    const tree = renderModal({ dialog: signal(partialBundle()), onClose: vi.fn() });
+    const nodes = collect(tree);
+    const steppers = numericSteppers(tree);
+    expect(steppers.map((node) => node.props?.theme)).toEqual(['rack-knob', 'rack-knob', 'rack-knob']);
+    expect(steppers.every((node) => node.props?.studioBar === undefined)).toBe(true);
+    // One Position row (3 cells + 1 spacer) and one Wiggle row (3 cells + 1 spacer).
+    expect(nodes.filter(isFlexRow)).toHaveLength(2);
+    expect(nodes.filter((node) => hasClass(node, 'aquarelle-param-cell'))).toHaveLength(6);
+    expect(nodes.filter((node) => hasClass(node, 'aquarelle-param-spacer'))).toHaveLength(2);
+  });
+
+  it('five present fields: 4 rack-knob cells + lone full-width LED ladder row, no spacers', () => {
+    const tree = renderModal({ dialog: signal(fiveFieldBundle()), onClose: vi.fn() });
+    const nodes = collect(tree);
+    const steppers = numericSteppers(tree);
+    expect(steppers.map((node) => node.props?.ariaLabel)).toEqual([
+      'Position X', 'Position Y', 'Scale', 'Rotation', 'Opacity',
+    ]);
+    expect(steppers.map((node) => node.props?.theme)).toEqual([
+      'rack-knob', 'rack-knob', 'rack-knob', 'rack-knob', 'led-ladder',
+    ]);
+    expect(nodes.filter(isFlexRow)).toHaveLength(1);
+    expect(nodes.filter((node) => hasClass(node, 'aquarelle-param-cell'))).toHaveLength(4);
+    expect(nodes.filter((node) => hasClass(node, 'aquarelle-param-spacer'))).toHaveLength(0);
+    // 5 fields -> 2 rows: one RACK row + one lone LED ladder row.
+    expect(nodes.filter((node) => hasClass(node, 'physics-paint-motion-rack-row'))).toHaveLength(2);
+  });
+
+  it('wiggle cells: rack-knob dial with the Global button stacked under it', () => {
+    const tree = renderModal({ dialog: signal(partialBundle()), onClose: vi.fn() });
+    const nodes = collect(tree);
+    const wiggle = wiggleSteppers(tree);
+    expect(wiggle.map((node) => node.props?.theme)).toEqual(['rack-knob', 'rack-knob', 'rack-knob']);
+    expect(wiggle.every((node) => node.props?.studioBar === undefined)).toBe(true);
+    const cells = nodes.filter((node) => hasClass(node, 'aquarelle-param-cell'));
+    const globalCells = cells.filter((cell) =>
+      collect(cell).some((node) => node.props?.['data-motion-wiggle-global'] !== undefined));
+    expect(globalCells).toHaveLength(3);
+    const wiggleRows = nodes.filter((node) => hasClass(node, 'physics-paint-motion-wiggle-row'));
+    expect(wiggleRows).toHaveLength(3);
+    for (const row of wiggleRows) {
+      const style = row.props?.style as Record<string, unknown>;
+      expect(style?.display).toBe('flex');
+      expect(style?.flexDirection).toBe('column');
+      expect(style?.alignItems).toBe('center');
+    }
+    // The Global button sits AFTER the dial inside its wiggle cell.
+    const firstRow = collect(wiggleRows[0]);
+    const stepperIndex = firstRow.findIndex((node) => node.type === SliderStepper);
+    const buttonIndex = firstRow.findIndex(
+      (node) => node.props?.['data-motion-wiggle-global'] !== undefined,
+    );
+    expect(stepperIndex).toBeGreaterThanOrEqual(0);
+    expect(buttonIndex).toBeGreaterThan(stepperIndex);
+  });
+
+  it('source: both sections route through the shared rack helper, theme replaces studioBar', () => {
+    expect(MODAL_SOURCE).toContain(
+      "import { rackRows, rackRowTheme, rackSpacerCount } from './aquarelleParamRack';",
+    );
+    expect(MODAL_SOURCE).toContain('renderRailMotionRackRows(fieldEntries)');
+    expect(MODAL_SOURCE).toContain('renderRailMotionRackRows(wiggleEntries)');
+    expect(MODAL_SOURCE).not.toContain('studioBar');
+    // The rejection remount keys survive the rack restructure.
+    expect(MODAL_SOURCE).toContain('key={`${field.channelId}:${rejectionSeq}`}');
+    expect(MODAL_SOURCE).toContain('key={`${row.channelId}:${rejectionSeq}`}');
+  });
+});

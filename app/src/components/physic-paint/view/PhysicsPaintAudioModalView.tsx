@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
+import type { ComponentChildren, CSSProperties } from 'preact';
 import { AudioWaveform, Trash2, Volume2, VolumeX, X } from 'lucide-preact';
-import { SliderStepper } from '../../shared/SliderStepper';
+import { SliderStepper, type SliderTheme } from '../../shared/SliderStepper';
 import { RuleSectionHeader } from '../../shared/RuleSectionHeader';
+import { rackRows, rackRowTheme, rackSpacerCount } from './aquarelleParamRack';
 import { GAIN_DB_MAX, GAIN_DB_MIN, formatAudioMaxTime, framesToSeconds, secondsToFrames } from '../../../lib/audioGain';
 import { resolveSlipTotalFrames, slipOffsetBoundsSeconds } from '../../../lib/slipOffsetBounds';
 import { audioPeaksCache } from '../../../lib/audioPeaksCache';
@@ -117,6 +119,60 @@ const FADE_CURVE_OPTIONS: readonly SoundFadeCurve[] = ['linear', 'exponential', 
  *  `rightCanvasCenterSeatOffset` law as the Photo Reference dialog (quick
  *  261230-fe1). */
 let rememberedAudioOffset: { x: number; y: number } | null = null;
+
+// quick 261231-lng — the shared rack chunk law (SPEC §5): 2..4 sliders per row
+// sit as rack-knob cells with the leftover slots as invisible spacers; a lone
+// slider takes the full-width LED ladder row.
+const RACK_ROW_STYLE: CSSProperties = {
+  display: 'flex',
+  flexDirection: 'row',
+  gap: '6px',
+  alignItems: 'stretch',
+};
+
+const RACK_CELL_STYLE: CSSProperties = {
+  flex: '1 1 0',
+  minWidth: 0,
+  display: 'flex',
+  flexDirection: 'column',
+};
+
+const RACK_SPACER_STYLE: CSSProperties = { flex: '1 1 0', minWidth: 0 };
+
+interface AudioRackEntry {
+  key: string;
+  render: (theme: SliderTheme) => ComponentChildren;
+}
+
+function renderAudioRackRows(entries: ReadonlyArray<AudioRackEntry>): ComponentChildren {
+  return rackRows(entries).map((chunk) => {
+    const theme = rackRowTheme(chunk.length);
+    if (chunk.length === 1) {
+      return (
+        <div key={chunk[0]!.key} class="physics-paint-audio-rack-row">
+          {chunk[0]!.render(theme)}
+        </div>
+      );
+    }
+    return (
+      <div key={chunk[0]!.key} class="physics-paint-audio-rack-row" style={RACK_ROW_STYLE}>
+        {chunk.map((entry) => (
+          <div key={entry.key} class="aquarelle-param-cell" style={RACK_CELL_STYLE}>
+            {entry.render(theme)}
+          </div>
+        ))}
+        {Array.from({ length: rackSpacerCount(chunk.length) }, (_, index) => (
+          <div
+            key={`spacer-${index}`}
+            class="aquarelle-param-spacer"
+            style={RACK_SPACER_STYLE}
+            aria-hidden="true"
+          />
+        ))}
+      </div>
+    );
+  });
+}
 
 export interface PhysicsPaintAudioModalViewProps {
   /** Dialog visibility (owned by the Studio — set from the strip launcher). */
@@ -422,60 +478,23 @@ export function PhysicsPaintAudioModalView({
               {/* 3. TIMING section header — centered title between two rules */}
               <RuleSectionHeader text={AUDIO_SECTION_TIMING} />
 
-              {/* 4. Position (frames) — band placement; per-step commit, integer >= 0, no upper clamp */}
-              <div class="physics-paint-audio-row">
-                 <SliderStepper studioBar
-                  label={`${AUDIO_POSITION_LABEL} (frames)`}
-                  value={sound.startFrame}
-                  step={1}
-                  min={0}
-                  sliderMax={Math.max(sound.outFrame, sound.startFrame, 1)}
-                  onChange={(value) => commitStartFrame(value)}
-                  ariaLabel={AUDIO_POSITION_LABEL}
-                  disabled={controlsDisabled}
-                  ariaDisabled={controlsDisabled}
-                />
-              </div>
-
-              {/* 4b. Offset (s) — content slip inside the in/out window (261010-en9 R6).
-                   Same sign + bounds as the editor: UI positive = earlier source. */}
+              {/* quick 261231-lng — TIMING sliders share the rack chunk law
+                  (SPEC §5): Position, Offset (s), Trim in (s) and Trim out (s)
+                  sit in ONE row of four rack-knob cells. */}
               {(() => {
                 const fps = controller.getFps();
                 // 261010 UAT: resolveSlipTotalFrames skips 0/NaN holes on the
                 // persisted field and falls back to the peaks cache. No
                 // outFrame fallback here — that collapsed the bounds to a point
                 // and froze the slider at 0. Unknown source length → [0, 0].
-                const sourceFrames = resolveSlipTotalFrames(
+                const slipSourceFrames = resolveSlipTotalFrames(
                   sound.sourceFrames,
                   audioPeaksCache.getSourceFrames(sound.sourceId),
                 ) ?? 0;
                 const slipBounds = slipOffsetBoundsSeconds(
-                  { inFrame: sound.inFrame, outFrame: sound.outFrame, totalFramesInFile: sourceFrames },
+                  { inFrame: sound.inFrame, outFrame: sound.outFrame, totalFramesInFile: slipSourceFrames },
                   fps,
                 );
-                return (
-                  <div class="physics-paint-audio-row">
-                     <SliderStepper studioBar
-                      label={AUDIO_OFFSET_LABEL}
-                      value={framesToSeconds(-sound.slipOffset, fps)}
-                      step={0.1}
-                      min={slipBounds.min}
-                      max={slipBounds.max}
-                      sliderMin={slipBounds.min}
-                      sliderMax={slipBounds.max}
-                      precision={1}
-                      onChange={(value) => commitSlipOffset(-secondsToFrames(value, fps))}
-                      ariaLabel="Offset seconds"
-                      disabled={controlsDisabled}
-                      ariaDisabled={controlsDisabled}
-                    />
-                  </div>
-                );
-              })()}
-
-              {/* Trim in/out share one row as two columns (UAT) — audio seconds. */}
-              {(() => {
-                const fps = controller.getFps();
                 // Prefer the persisted sourceFrames; peaks-cache is secondary only
                 // (261010-ht0 F4) — the trim-out fallback is gone.
                 const sourceFrames = resolveSlipTotalFrames(
@@ -488,40 +507,101 @@ export function PhysicsPaintAudioModalView({
                 // max-left Offset still let Out run past the last sample.
                 const inMinFrames = Math.max(0, -sound.slipOffset);
                 const outMaxFrames = Math.max(sound.outFrame, sourceFrames - sound.slipOffset, 1);
-                return (
-                  <div class="physics-paint-audio-pair">
-                    {/* 5. Trim in (s) — source trim start; 1-frame minimum span
-                        preserved in frame space on commit. */}
-                     <SliderStepper studioBar
-                      label={`${AUDIO_IN_LABEL} (s)`}
-                      value={framesToSeconds(sound.inFrame, fps)}
-                      step={0.1}
-                      min={framesToSeconds(inMinFrames, fps)}
-                      max={framesToSeconds(sound.outFrame - 1, fps)}
-                      sliderMin={framesToSeconds(inMinFrames, fps)}
-                      sliderMax={framesToSeconds(Math.max(sound.outFrame - 1, inMinFrames), fps)}
-                      precision={1}
-                      onChange={(value) => commitInFrame(secondsToFrames(value, fps))}
-                      ariaLabel="In seconds"
-                    />
-
-                    {/* 6. Trim out (s) — source trim end; 1-frame minimum span
-                        (min = in + 1 frames). sliderMax is the available audio
-                        given the current Offset, not the raw file length. */}
-                     <SliderStepper studioBar
-                      label={`${AUDIO_OUT_LABEL} (s)`}
-                      value={framesToSeconds(sound.outFrame, fps)}
-                      step={0.1}
-                      min={framesToSeconds(sound.inFrame + 1, fps)}
-                      max={framesToSeconds(outMaxFrames, fps)}
-                      sliderMin={framesToSeconds(sound.inFrame + 1, fps)}
-                      sliderMax={framesToSeconds(outMaxFrames, fps)}
-                      precision={1}
-                      onChange={(value) => commitOutFrame(secondsToFrames(value, fps))}
-                      ariaLabel="Out seconds"
-                    />
-                  </div>
-                );
+                const timingEntries: AudioRackEntry[] = [
+                  {
+                    key: 'position',
+                    render: (theme) => (
+                      <>
+                        {/* 4. Position (frames) — band placement; per-step commit, integer >= 0, no upper clamp */}
+                        <SliderStepper
+                          theme={theme}
+                          label={`${AUDIO_POSITION_LABEL} (frames)`}
+                          value={sound.startFrame}
+                          step={1}
+                          min={0}
+                          sliderMax={Math.max(sound.outFrame, sound.startFrame, 1)}
+                          onChange={(value) => commitStartFrame(value)}
+                          ariaLabel={AUDIO_POSITION_LABEL}
+                          disabled={controlsDisabled}
+                          ariaDisabled={controlsDisabled}
+                        />
+                      </>
+                    ),
+                  },
+                  {
+                    key: 'offset',
+                    render: (theme) => (
+                      <>
+                        {/* 4b. Offset (s) — content slip inside the in/out window (261010-en9 R6).
+                             Same sign + bounds as the editor: UI positive = earlier source. */}
+                        <SliderStepper
+                          theme={theme}
+                          label={AUDIO_OFFSET_LABEL}
+                          value={framesToSeconds(-sound.slipOffset, fps)}
+                          step={0.1}
+                          min={slipBounds.min}
+                          max={slipBounds.max}
+                          sliderMin={slipBounds.min}
+                          sliderMax={slipBounds.max}
+                          precision={1}
+                          onChange={(value) => commitSlipOffset(-secondsToFrames(value, fps))}
+                          ariaLabel="Offset seconds"
+                          disabled={controlsDisabled}
+                          ariaDisabled={controlsDisabled}
+                        />
+                      </>
+                    ),
+                  },
+                  // Trim in/out share one row as two columns (UAT) — audio seconds.
+                  // quick 261231-lng: the rack chunk law keeps the whole TIMING
+                  // group in one row, so the pair become rack-knob cells.
+                  {
+                    key: 'trimIn',
+                    render: (theme) => (
+                      <>
+                        {/* 5. Trim in (s) — source trim start; 1-frame minimum span
+                            preserved in frame space on commit. */}
+                        <SliderStepper
+                          theme={theme}
+                          label={`${AUDIO_IN_LABEL} (s)`}
+                          value={framesToSeconds(sound.inFrame, fps)}
+                          step={0.1}
+                          min={framesToSeconds(inMinFrames, fps)}
+                          max={framesToSeconds(sound.outFrame - 1, fps)}
+                          sliderMin={framesToSeconds(inMinFrames, fps)}
+                          sliderMax={framesToSeconds(Math.max(sound.outFrame - 1, inMinFrames), fps)}
+                          precision={1}
+                          onChange={(value) => commitInFrame(secondsToFrames(value, fps))}
+                          ariaLabel="In seconds"
+                        />
+                      </>
+                    ),
+                  },
+                  {
+                    key: 'trimOut',
+                    render: (theme) => (
+                      <>
+                        {/* 6. Trim out (s) — source trim end; 1-frame minimum span
+                            (min = in + 1 frames). sliderMax is the available audio
+                            given the current Offset, not the raw file length. */}
+                        <SliderStepper
+                          theme={theme}
+                          label={`${AUDIO_OUT_LABEL} (s)`}
+                          value={framesToSeconds(sound.outFrame, fps)}
+                          step={0.1}
+                          min={framesToSeconds(sound.inFrame + 1, fps)}
+                          max={framesToSeconds(outMaxFrames, fps)}
+                          sliderMin={framesToSeconds(sound.inFrame + 1, fps)}
+                          sliderMax={framesToSeconds(outMaxFrames, fps)}
+                          precision={1}
+                          onChange={(value) => commitOutFrame(secondsToFrames(value, fps))}
+                          ariaLabel="Out seconds"
+                        />
+                      </>
+                    ),
+                  },
+                ];
+                return <>{renderAudioRackRows(timingEntries)}</>;
               })()}
 
               {/* 6b. Fit to view + waveform gain x1..x4 (261010-ht0 F5 / UAT
@@ -555,73 +635,98 @@ export function PhysicsPaintAudioModalView({
               {/* 7. SOUND section header — centered title between two rules */}
               <RuleSectionHeader text={AUDIO_SECTION_SOUND} />
 
-              {/* 8. Gain — step 1, dB -20..+20 (per-step commit); the dB unit
-                  is the label (261010-bkv). */}
-              <div class="physics-paint-audio-row">
-                 <SliderStepper studioBar
-                  label={`${AUDIO_GAIN_LABEL} (dB)`}
-                  value={previewGain}
-                  step={1}
-                  min={GAIN_DB_MIN}
-                  max={GAIN_DB_MAX}
-                  onChange={(value) => commitGain(value)}
-                  ariaLabel={AUDIO_GAIN_LABEL}
-                  disabled={controlsDisabled}
-                  ariaDisabled={controlsDisabled}
-                />
-              </div>
-
-              {/* Fade in/out share one row as two columns; the curve select sits
-                  on a second row under the bar (UAT). */}
-              <div class="physics-paint-audio-pair">
-                {/* 9. Fade in (frames) — curve select under the bar. Values are
-                    FRAMES (the model field is fadeInFrames); the unit is in the
-                    label so it never reads as seconds. Integer >= 0, no 99 cap. */}
-                 <SliderStepper studioBar
-                  label={`${AUDIO_FADE_IN_LABEL} (frames)`}
-                  value={sound.fadeInFrames}
-                  step={1}
-                  min={0}
-                  sliderMax={Math.max(sound.fadeInFrames, sound.outFrame - sound.inFrame, 1)}
-                  onChange={(value) => commitFadeIn(value)}
-                  ariaLabel="Fade in frames"
-                  below={
-                    <select
-                      aria-label={`${AUDIO_FADE_IN_LABEL} curve`}
-                      value={sound.fadeInCurve}
-                      disabled={controlsDisabled}
-                      onChange={(event) => commitFadeInCurve((event.currentTarget as HTMLSelectElement).value as SoundFadeCurve)}
-                    >
-                      {FADE_CURVE_OPTIONS.map((curve) => (
-                        <option key={curve} value={curve}>{curve}</option>
-                      ))}
-                    </select>
-                  }
-                />
-
-                {/* 10. Fade out (frames) — same row shape as Fade in */}
-                 <SliderStepper studioBar
-                  label={`${AUDIO_FADE_OUT_LABEL} (frames)`}
-                  value={sound.fadeOutFrames}
-                  step={1}
-                  min={0}
-                  sliderMax={Math.max(sound.fadeOutFrames, sound.outFrame - sound.inFrame, 1)}
-                  onChange={(value) => commitFadeOut(value)}
-                  ariaLabel="Fade out frames"
-                  below={
-                    <select
-                      aria-label={`${AUDIO_FADE_OUT_LABEL} curve`}
-                      value={sound.fadeOutCurve}
-                      disabled={controlsDisabled}
-                      onChange={(event) => commitFadeOutCurve((event.currentTarget as HTMLSelectElement).value as SoundFadeCurve)}
-                    >
-                      {FADE_CURVE_OPTIONS.map((curve) => (
-                        <option key={curve} value={curve}>{curve}</option>
-                      ))}
-                    </select>
-                  }
-                />
-              </div>
+              {/* quick 261231-lng — SOUND sliders share the rack chunk law:
+                  Gain, Fade in and Fade out sit in ONE row of three rack-knob
+                  cells (the fourth slot is a spacer); the fade curve selects
+                  stay in each stepper's below slot. */}
+              {(() => {
+                const soundEntries: AudioRackEntry[] = [
+                  {
+                    key: 'gain',
+                    render: (theme) => (
+                      <>
+                        {/* 8. Gain — step 1, dB -20..+20 (per-step commit); the dB unit
+                            is the label (261010-bkv). */}
+                        <SliderStepper
+                          theme={theme}
+                          label={`${AUDIO_GAIN_LABEL} (dB)`}
+                          value={previewGain}
+                          step={1}
+                          min={GAIN_DB_MIN}
+                          max={GAIN_DB_MAX}
+                          onChange={(value) => commitGain(value)}
+                          ariaLabel={AUDIO_GAIN_LABEL}
+                          disabled={controlsDisabled}
+                          ariaDisabled={controlsDisabled}
+                        />
+                      </>
+                    ),
+                  },
+                  {
+                    key: 'fadeIn',
+                    render: (theme) => (
+                      <>
+                        {/* 9. Fade in (frames) — curve select under the bar. Values are
+                            FRAMES (the model field is fadeInFrames); the unit is in the
+                            label so it never reads as seconds. Integer >= 0, no 99 cap. */}
+                        <SliderStepper
+                          theme={theme}
+                          label={`${AUDIO_FADE_IN_LABEL} (frames)`}
+                          value={sound.fadeInFrames}
+                          step={1}
+                          min={0}
+                          sliderMax={Math.max(sound.fadeInFrames, sound.outFrame - sound.inFrame, 1)}
+                          onChange={(value) => commitFadeIn(value)}
+                          ariaLabel="Fade in frames"
+                          below={
+                            <select
+                              aria-label={`${AUDIO_FADE_IN_LABEL} curve`}
+                              value={sound.fadeInCurve}
+                              disabled={controlsDisabled}
+                              onChange={(event) => commitFadeInCurve((event.currentTarget as HTMLSelectElement).value as SoundFadeCurve)}
+                            >
+                              {FADE_CURVE_OPTIONS.map((curve) => (
+                                <option key={curve} value={curve}>{curve}</option>
+                              ))}
+                            </select>
+                          }
+                        />
+                      </>
+                    ),
+                  },
+                  {
+                    key: 'fadeOut',
+                    render: (theme) => (
+                      <>
+                        {/* 10. Fade out (frames) — same row shape as Fade in */}
+                        <SliderStepper
+                          theme={theme}
+                          label={`${AUDIO_FADE_OUT_LABEL} (frames)`}
+                          value={sound.fadeOutFrames}
+                          step={1}
+                          min={0}
+                          sliderMax={Math.max(sound.fadeOutFrames, sound.outFrame - sound.inFrame, 1)}
+                          onChange={(value) => commitFadeOut(value)}
+                          ariaLabel="Fade out frames"
+                          below={
+                            <select
+                              aria-label={`${AUDIO_FADE_OUT_LABEL} curve`}
+                              value={sound.fadeOutCurve}
+                              disabled={controlsDisabled}
+                              onChange={(event) => commitFadeOutCurve((event.currentTarget as HTMLSelectElement).value as SoundFadeCurve)}
+                            >
+                              {FADE_CURVE_OPTIONS.map((curve) => (
+                                <option key={curve} value={curve}>{curve}</option>
+                              ))}
+                            </select>
+                          }
+                        />
+                      </>
+                    ),
+                  },
+                ];
+                return <>{renderAudioRackRows(soundEntries)}</>;
+              })()}
             </>
               ) : null}
             </>

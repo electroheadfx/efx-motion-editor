@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef } from 'preact/hooks';
 import { signal, type Signal } from '@preact/signals';
 import { memo } from 'preact/compat';
-import type { CSSProperties, TargetedPointerEvent } from 'preact';
+import type { ComponentChildren, CSSProperties, TargetedPointerEvent } from 'preact';
 import { CopyPlus, Eye, EyeOff, Image, ListChecks, SlidersHorizontal, Spline, SplinePointer, Trash2, X } from 'lucide-preact';
-import { SliderStepper } from '../../shared/SliderStepper';
+import { SliderStepper, type SliderTheme } from '../../shared/SliderStepper';
 import { SidebarScrollArea } from '../../sidebar/SidebarScrollArea';
 import { StrokeColorFilterSelect } from './StrokeColorFilterSelect';
 import {
@@ -68,6 +68,7 @@ import {
   type StrokeSettingsDialogBundle,
   type StrokeToolFilterValue,
 } from './strokeSettingsModel';
+import { rackRows, rackRowTheme, rackSpacerCount } from './aquarelleParamRack';
 import {
   draftMode,
   frozenCacheVisible,
@@ -407,6 +408,62 @@ const RESIZE_GRIP_STYLE: CSSProperties = {
   borderRadius: '2px',
   background: 'rgba(255, 255, 255, 0.22)',
 };
+
+// quick 261231-lng — the shared rack chunk law (SPEC §5): a section's visible
+// sliders chunk 4 per rack-knob row (2..4 per row = rack-knob cells, exactly 1
+// = a full-width LED ladder row), both on the Paint tab and in the modals.
+const RACK_ROW_STYLE: CSSProperties = {
+  display: 'flex',
+  flexDirection: 'row',
+  gap: '6px',
+  alignItems: 'stretch',
+};
+
+const RACK_CELL_STYLE: CSSProperties = {
+  flex: '1 1 0',
+  minWidth: 0,
+  display: 'flex',
+  flexDirection: 'column',
+};
+
+const RACK_SPACER_STYLE: CSSProperties = { flex: '1 1 0', minWidth: 0 };
+
+interface StrokeSettingsRackEntry {
+  key: string;
+  render: (theme: SliderTheme) => ComponentChildren;
+}
+
+function renderStrokeSettingsRackRows(
+  entries: ReadonlyArray<StrokeSettingsRackEntry>,
+): ComponentChildren {
+  return rackRows(entries).map((chunk) => {
+    const theme = rackRowTheme(chunk.length);
+    if (chunk.length === 1) {
+      return (
+        <div key={chunk[0]!.key} class="physics-paint-stroke-settings-rack-row">
+          {chunk[0]!.render(theme)}
+        </div>
+      );
+    }
+    return (
+      <div key={chunk[0]!.key} class="physics-paint-stroke-settings-rack-row" style={RACK_ROW_STYLE}>
+        {chunk.map((entry) => (
+          <div key={entry.key} class="aquarelle-param-cell" style={RACK_CELL_STYLE}>
+            {entry.render(theme)}
+          </div>
+        ))}
+        {Array.from({ length: rackSpacerCount(chunk.length) }, (_, index) => (
+          <div
+            key={`spacer-${index}`}
+            class="aquarelle-param-spacer"
+            style={RACK_SPACER_STYLE}
+            aria-hidden="true"
+          />
+        ))}
+      </div>
+    );
+  });
+}
 
 export function PhysicsPaintStrokeSettingsDialog({
   bundle,
@@ -926,6 +983,167 @@ export function PhysicsPaintStrokeSettingsDialog({
     if (!delta) return;
     void Promise.resolve(bundle.moveStrokes(ids, delta.dxPx, delta.dyPx));
   };
+
+  // quick 261231-lng — the Geometry sliders as rack slot specs (SPEC §5):
+  // Opacity (when the stroke has one), X, Y, Scale, Scale X, Scale Y and
+  // Rotation chunk through rackRows — [Opacity?, X, Y, Scale] then
+  // [Scale X, Scale Y, Rotation]. Each entry keeps its data-testid wrapper
+  // and the shipped props/handlers, taking the row theme.
+  const geometryEntries: StrokeSettingsRackEntry[] = [];
+  if (liveCenter) {
+    const center = liveCenter;
+    if (opacityField && opacityReading) {
+      const field = opacityField;
+      const reading = opacityReading;
+      geometryEntries.push({
+        key: 'opacity',
+        render: (theme) => (
+          <div key="opacity" data-testid="stroke-settings-geometry-opacity">
+            <SliderStepper
+              theme={theme}
+              label="Opacity"
+              ariaLabel="Opacity"
+              value={reading.value}
+              min={field.min}
+              max={field.max}
+              step={field.step}
+              mixed={reading.mixed}
+              commitOnRelease
+              allowOutOfRangeEntry
+              onChange={(value) => {
+                void bundle.applyAppearance(
+                  ids,
+                  buildAppearancePatch(engineModule, field.key, value),
+                );
+              }}
+            />
+          </div>
+        ),
+      });
+    }
+    geometryEntries.push(
+      {
+        key: 'x',
+        render: (theme) => (
+          <div key="x" data-testid="stroke-settings-geometry-x">
+            <SliderStepper
+              theme={theme}
+              label="X"
+              ariaLabel="X"
+              value={Math.round(center.x)}
+              min={STROKE_POSITION_RANGE.min}
+              max={STROKE_POSITION_RANGE.max}
+              step={1}
+              freeEntry
+              commitOnRelease
+              allowOutOfRangeEntry
+              onChange={(value) => commitGeometryMove('x', value)}
+            />
+          </div>
+        ),
+      },
+      {
+        key: 'y',
+        render: (theme) => (
+          <div key="y" data-testid="stroke-settings-geometry-y">
+            <SliderStepper
+              theme={theme}
+              label="Y"
+              ariaLabel="Y"
+              value={Math.round(center.y)}
+              min={STROKE_POSITION_RANGE.min}
+              max={STROKE_POSITION_RANGE.max}
+              step={1}
+              freeEntry
+              commitOnRelease
+              allowOutOfRangeEntry
+              onChange={(value) => commitGeometryMove('y', value)}
+            />
+          </div>
+        ),
+      },
+      {
+        key: 'scale',
+        render: (theme) => (
+          <div key="scale" data-testid="stroke-settings-geometry-scale">
+            <SliderStepper
+              theme={theme}
+              label="Scale"
+              ariaLabel="Scale"
+              value={geometrySession.uniformPct}
+              min={STROKE_SCALE_RANGE.min}
+              max={STROKE_SCALE_RANGE.max}
+              step={1}
+              freeEntry
+              commitOnRelease
+              allowOutOfRangeEntry
+              onChange={(value) => commitGeometryTransform('uniform', value)}
+            />
+          </div>
+        ),
+      },
+      {
+        key: 'scale-x',
+        render: (theme) => (
+          <div key="scale-x" data-testid="stroke-settings-geometry-scale-x">
+            <SliderStepper
+              theme={theme}
+              label="Scale X"
+              ariaLabel="Scale X"
+              value={geometrySession.scaleXPct}
+              min={STROKE_SCALE_RANGE.min}
+              max={STROKE_SCALE_RANGE.max}
+              step={1}
+              freeEntry
+              commitOnRelease
+              allowOutOfRangeEntry
+              onChange={(value) => commitGeometryTransform('scaleX', value)}
+            />
+          </div>
+        ),
+      },
+      {
+        key: 'scale-y',
+        render: (theme) => (
+          <div key="scale-y" data-testid="stroke-settings-geometry-scale-y">
+            <SliderStepper
+              theme={theme}
+              label="Scale Y"
+              ariaLabel="Scale Y"
+              value={geometrySession.scaleYPct}
+              min={STROKE_SCALE_RANGE.min}
+              max={STROKE_SCALE_RANGE.max}
+              step={1}
+              freeEntry
+              commitOnRelease
+              allowOutOfRangeEntry
+              onChange={(value) => commitGeometryTransform('scaleY', value)}
+            />
+          </div>
+        ),
+      },
+      {
+        key: 'rotation',
+        render: (theme) => (
+          <div key="rotation" data-testid="stroke-settings-geometry-rotation">
+            <SliderStepper
+              theme={theme}
+              label="Rotation"
+              ariaLabel="Rotation"
+              value={geometrySession.rotationDeg}
+              min={STROKE_ROTATION_RANGE.min}
+              max={STROKE_ROTATION_RANGE.max}
+              step={1}
+              freeEntry
+              commitOnRelease
+              allowOutOfRangeEntry
+              onChange={(value) => commitGeometryTransform('rotation', value)}
+            />
+          </div>
+        ),
+      },
+    );
+  }
 
   const onHeaderPointerDown = (event: TargetedPointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
@@ -1632,111 +1850,7 @@ export function PhysicsPaintStrokeSettingsDialog({
                   </button>
                 </div>
               ) : null}
-              {opacityField && opacityReading ? (
-                <div data-testid="stroke-settings-geometry-opacity">
-                   <SliderStepper studioBar
-                    label="Opacity"
-                    ariaLabel="Opacity"
-                    value={opacityReading.value}
-                    min={opacityField.min}
-                    max={opacityField.max}
-                    step={opacityField.step}
-                    mixed={opacityReading.mixed}
-                    commitOnRelease
-                    allowOutOfRangeEntry
-                    onChange={(value) => {
-                      void bundle.applyAppearance(
-                        ids,
-                        buildAppearancePatch(engineModule, opacityField.key, value),
-                      );
-                    }}
-                  />
-                </div>
-              ) : null}
-              <div data-testid="stroke-settings-geometry-x">
-                 <SliderStepper studioBar
-                  label="X"
-                  ariaLabel="X"
-                  value={Math.round(liveCenter.x)}
-                  min={STROKE_POSITION_RANGE.min}
-                  max={STROKE_POSITION_RANGE.max}
-                  step={1}
-                  freeEntry
-                  commitOnRelease
-                  allowOutOfRangeEntry
-                  onChange={(value) => commitGeometryMove('x', value)}
-                />
-              </div>
-              <div data-testid="stroke-settings-geometry-y">
-                 <SliderStepper studioBar
-                  label="Y"
-                  ariaLabel="Y"
-                  value={Math.round(liveCenter.y)}
-                  min={STROKE_POSITION_RANGE.min}
-                  max={STROKE_POSITION_RANGE.max}
-                  step={1}
-                  freeEntry
-                  commitOnRelease
-                  allowOutOfRangeEntry
-                  onChange={(value) => commitGeometryMove('y', value)}
-                />
-              </div>
-              <div data-testid="stroke-settings-geometry-scale">
-                 <SliderStepper studioBar
-                  label="Scale"
-                  ariaLabel="Scale"
-                  value={geometrySession.uniformPct}
-                  min={STROKE_SCALE_RANGE.min}
-                  max={STROKE_SCALE_RANGE.max}
-                  step={1}
-                  freeEntry
-                  commitOnRelease
-                  allowOutOfRangeEntry
-                  onChange={(value) => commitGeometryTransform('uniform', value)}
-                />
-              </div>
-              <div data-testid="stroke-settings-geometry-scale-x">
-                 <SliderStepper studioBar
-                  label="Scale X"
-                  ariaLabel="Scale X"
-                  value={geometrySession.scaleXPct}
-                  min={STROKE_SCALE_RANGE.min}
-                  max={STROKE_SCALE_RANGE.max}
-                  step={1}
-                  freeEntry
-                  commitOnRelease
-                  allowOutOfRangeEntry
-                  onChange={(value) => commitGeometryTransform('scaleX', value)}
-                />
-              </div>
-              <div data-testid="stroke-settings-geometry-scale-y">
-                 <SliderStepper studioBar
-                  label="Scale Y"
-                  ariaLabel="Scale Y"
-                  value={geometrySession.scaleYPct}
-                  min={STROKE_SCALE_RANGE.min}
-                  max={STROKE_SCALE_RANGE.max}
-                  step={1}
-                  freeEntry
-                  commitOnRelease
-                  allowOutOfRangeEntry
-                  onChange={(value) => commitGeometryTransform('scaleY', value)}
-                />
-              </div>
-              <div data-testid="stroke-settings-geometry-rotation">
-                 <SliderStepper studioBar
-                  label="Rotation"
-                  ariaLabel="Rotation"
-                  value={geometrySession.rotationDeg}
-                  min={STROKE_ROTATION_RANGE.min}
-                  max={STROKE_ROTATION_RANGE.max}
-                  step={1}
-                  freeEntry
-                  commitOnRelease
-                  allowOutOfRangeEntry
-                  onChange={(value) => commitGeometryTransform('rotation', value)}
-                />
-              </div>
+              {renderStrokeSettingsRackRows(geometryEntries)}
               </div>
             ) : (
               <span data-testid="stroke-settings-geometry-empty" style={PAINT_ROW_LABEL_STYLE}>
@@ -1932,7 +2046,8 @@ export function PhysicsPaintStrokeSettingsDialog({
                     </span>
                   </div>
                   <div data-testid="stroke-settings-stack-stepper">
-                     <SliderStepper studioBar
+                     <SliderStepper
+                      theme="led-ladder"
                       key={`stack-position-${stackSyncNonce}`}
                       label="Position (1 = top)"
                       ariaLabel="Stack position"
@@ -2037,7 +2152,8 @@ function AnchorWidthControl(props: AnchorWidthControlProps) {
   const anchorWidthEmpty = anchorWidthReading.count === 0;
   return (
     <div data-testid="stroke-settings-anchor-width">
-       <SliderStepper studioBar
+       <SliderStepper
+        theme="led-ladder"
         label="Vertex size"
         ariaLabel="Vertex size"
         value={anchorWidthEmpty

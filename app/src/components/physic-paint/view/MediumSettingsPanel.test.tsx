@@ -353,3 +353,55 @@ describe('quick 261213-tpo UAT follow-up — the row moved to the Paint tab', ()
     expect(rows.length, 'no Tip offset row in the Settings sheet').toBe(0);
   });
 });
+
+// quick 261231-lng — the shared rack chunk law per section: 4-up rack-knob
+// cells, a lone slider takes the full-width LED ladder row.
+describe('quick 261231-lng — Medium panel rack chunk law', () => {
+  function classTokens(node: TestVNode): string[] {
+    const cls = node.props?.['class'];
+    return typeof cls === 'string' ? cls.split(/\s+/) : [];
+  }
+
+  it('chunks each section independently: Surface law [4] + Gloss lone, Study sampler [3], Paper terms lone', () => {
+    const tree = renderLayout();
+    const themeOf = (label: string) => findSlider(tree, label)?.props.theme;
+    expect(themeOf('Film scale')).toBe('rack-knob');
+    expect(themeOf('Relief height')).toBe('rack-knob');
+    expect(themeOf('Shade lift')).toBe('rack-knob');
+    expect(themeOf('Cavity')).toBe('rack-knob');
+    expect(themeOf('Gloss'), 'the fifth row is a lone LED ladder row').toBe('led-ladder');
+    expect(themeOf('Along stretch')).toBe('rack-knob');
+    expect(themeOf('Tip alpha low')).toBe('rack-knob');
+    expect(themeOf('Tip alpha high')).toBe('rack-knob');
+    expect(themeOf('Paper depth'), 'a one-field section is a lone LED ladder row').toBe('led-ladder');
+  });
+
+  it('renders 7 rack cells and 1 Study sampler spacer; the lone rows stay outside any cell', () => {
+    const tree = renderLayout();
+    const nodes = [...walk(tree)];
+    const cells = nodes.filter((n) => classTokens(n).includes('aquarelle-param-cell'));
+    expect(cells.length, '4 Surface law + 3 Study sampler rack cells').toBe(7);
+    const spacers = nodes.filter((n) => classTokens(n).includes('aquarelle-param-spacer'));
+    expect(spacers.length, 'one spacer for the 3-cell Study sampler row').toBe(1);
+    for (const field of ['filmScale', 'alongStretch']) {
+      const row = nodes.find((n) => n.props?.['data-testid'] === `solid-tuning-${field}`);
+      expect(row, `${field} row exists`).toBeTruthy();
+      expect(
+        [...walk(row)].some((n) => classTokens(n).includes('aquarelle-param-cell')),
+        `${field} sits in a rack cell`,
+      ).toBe(true);
+    }
+    for (const field of ['gloss', 'paperDepth']) {
+      const row = nodes.find((n) => n.props?.['data-testid'] === `solid-tuning-${field}`);
+      expect(row, `${field} row exists`).toBeTruthy();
+      expect(
+        classTokens(row!).includes('aquarelle-param-cell'),
+        `${field} lone row carries no cell wrapper`,
+      ).toBe(false);
+      expect(
+        [...walk(row)].some((n) => classTokens(n).includes('aquarelle-param-cell')),
+        `${field} has no nested cell wrapper`,
+      ).toBe(false);
+    }
+  });
+});

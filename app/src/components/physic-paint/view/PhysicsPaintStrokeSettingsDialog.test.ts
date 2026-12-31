@@ -52,9 +52,11 @@ import {
   setAquarelleSelectMode,
 } from './aquarelleStrokeSelection';
 import {
+  clearVectorAnchorSelection,
   enterPathEdit,
   exitPathEdit,
   setPendingPathEditAnchors,
+  setVectorAnchorSelection,
 } from './vectorPathSession';
 import { resetFloatingSheetStack } from './floatingSheetStack';
 
@@ -1425,11 +1427,19 @@ const TRAVERSAL_REF_BASE = 1000;
 
 function withTraversalRefs<Value>(run: () => Value): Value {
   const saved = hooks.cursor;
+  // quick 261231-lng: a FRESH ref map per traversal — a sub-tree lookup
+  // (findByTestId(stepper, …)) expands a different component sequence than a
+  // whole-tree lookup, so sharing the band's entries across traversals would
+  // hand a component a foreign ref value (the themed SliderStepper reads its
+  // rail-width signal through one).
+  const savedRefs = hooks.refs;
   hooks.cursor = TRAVERSAL_REF_BASE;
+  hooks.refs = new Map();
   try {
     return run();
   } finally {
     hooks.cursor = saved;
+    hooks.refs = savedRefs;
   }
 }
 
@@ -1833,5 +1843,282 @@ describe('quick 261217-s2u — photo-object rows in the List tab', () => {
     const tree = renderDialog(bundle);
     expect(findByTestId(tree, 'stroke-settings-photo-row-1')).toBeUndefined();
     expect(testIdsOf(tree).some((id) => id.startsWith('stroke-settings-photo-row-'))).toBe(false);
+  });
+});
+
+// ============================================================
+//  quick 261231-lng — the rack chunk law and themes on the Stroke
+//  settings sheet (SPEC §5/§7): the Geometry sliders chunk four
+//  per rack-knob row (the paint-seed switch stays outside the
+//  rack), and the Stack position and Curve Vertex size controls
+//  are lone LED ladder rows.
+// ============================================================
+
+describe('quick 261231-lng — Stroke settings rack themes', () => {
+  const GEOMETRY_WRAPPER_IDS = [
+    'stroke-settings-geometry-opacity',
+    'stroke-settings-geometry-x',
+    'stroke-settings-geometry-y',
+    'stroke-settings-geometry-scale',
+    'stroke-settings-geometry-scale-x',
+    'stroke-settings-geometry-scale-y',
+    'stroke-settings-geometry-rotation',
+  ];
+  const GEOMETRY_LABELS = ['Opacity', 'X', 'Y', 'Scale', 'Scale X', 'Scale Y', 'Rotation'];
+  const ANCHORS = [
+    { x: 0, y: 0, kind: 'auto' as const },
+    { x: 40, y: 0, kind: 'auto' as const },
+  ];
+
+  function findComponent(
+    tree: unknown,
+    predicate: (props: Record<string, any>) => boolean,
+  ): AnyVNode | undefined {
+    return withTraversalRefs(() => childrenOf(tree).find((node) => {
+      const vnode = node as AnyVNode;
+      return typeof vnode.type === 'function' && predicate(vnode.props ?? {});
+    })) as AnyVNode | undefined;
+  }
+
+  function classTokens(node: unknown): string[] {
+    const klass = (node as AnyVNode | undefined)?.props?.class;
+    return typeof klass === 'string' ? klass.split(/\s+/).filter(Boolean) : [];
+  }
+
+  function withClass(nodes: unknown[], token: string): AnyVNode[] {
+    return nodes.filter((node) => {
+      const vnode = node as AnyVNode;
+      return typeof vnode.type !== 'function' && classTokens(vnode).includes(token);
+    }) as AnyVNode[];
+  }
+
+  function rackRowsOf(tree: unknown): AnyVNode[] {
+    return withTraversalRefs(() => withClass(
+      childrenOf(tree),
+      'physics-paint-stroke-settings-rack-row',
+    ));
+  }
+
+  function cellsOf(container: unknown): AnyVNode[] {
+    return withTraversalRefs(() => withClass(childrenOf(container), 'aquarelle-param-cell'));
+  }
+
+  function spacersOf(container: unknown): AnyVNode[] {
+    return withTraversalRefs(() => withClass(childrenOf(container), 'aquarelle-param-spacer'));
+  }
+
+  function cellWrapperIds(rows: AnyVNode[]): string[] {
+    return rows.flatMap((row) => cellsOf(row).map((cell) => {
+      const wrapper = withTraversalRefs(() => childrenOf(cell).find((node) => {
+        const vnode = node as AnyVNode;
+        return typeof vnode.type !== 'function'
+          && typeof vnode.props?.['data-testid'] === 'string'
+          && vnode.props['data-testid'].startsWith('stroke-settings-geometry-');
+      })) as AnyVNode | undefined;
+      return wrapper?.props['data-testid'] as string;
+    }));
+  }
+
+  function stepperThemes(scope: unknown): Array<string | undefined> {
+    return withTraversalRefs(() => childrenOf(scope)
+      .filter((node) => {
+        const vnode = node as AnyVNode;
+        return typeof vnode.type === 'function' && typeof vnode.props?.theme === 'string';
+      })
+      .map((node) => (node as AnyVNode).props.theme as string));
+  }
+
+  function selectStroke(id = 7): void {
+    setAquarelleSelectMode(true);
+    setScriptStrokeSelection([id]);
+  }
+
+  it('brush Geometry renders two rack-knob rows [Opacity, X, Y, Scale] + [Scale X, Scale Y, Rotation]', () => {
+    const { bundle } = paintedBundle({
+      module: 'brush',
+      brushMoveActive: true,
+      listStrokes: () => [strokeRowFixture(7)],
+    });
+    selectStroke();
+    const tree = renderDialogTab(bundle, 'geometry');
+
+    const rows = rackRowsOf(tree);
+    expect(rows).toHaveLength(2);
+    expect(rows.map((row) => cellsOf(row).length)).toEqual([4, 3]);
+    expect(rows.map((row) => spacersOf(row).length)).toEqual([0, 1]);
+    for (const row of rows) {
+      const style = row.props.style as Record<string, unknown>;
+      expect(style.display).toBe('flex');
+      expect(style.flexDirection).toBe('row');
+      expect(style.gap).toBe('6px');
+      expect(style.alignItems).toBe('stretch');
+    }
+    const cells = rows.flatMap((row) => cellsOf(row));
+    for (const cell of cells) {
+      const style = cell.props.style as Record<string, unknown>;
+      expect(style.flex).toBe('1 1 0');
+      expect(Number.parseFloat(String(style.minWidth))).toBe(0);
+      expect(style.display).toBe('flex');
+      expect(style.flexDirection).toBe('column');
+    }
+    const spacer = spacersOf(rows[1]!)[0]!;
+    const spacerStyle = spacer.props.style as Record<string, unknown>;
+    expect(spacerStyle.flex).toBe('1 1 0');
+    expect(Number.parseFloat(String(spacerStyle.minWidth))).toBe(0);
+    expect(spacer.props['aria-hidden']).toBe('true');
+
+    expect(cellWrapperIds(rows)).toEqual(GEOMETRY_WRAPPER_IDS);
+    expect(stepperThemes(rows)).toEqual([
+      'rack-knob',
+      'rack-knob',
+      'rack-knob',
+      'rack-knob',
+      'rack-knob',
+      'rack-knob',
+      'rack-knob',
+    ]);
+    for (const [index, label] of GEOMETRY_LABELS.entries()) {
+      const stepper = findComponent(tree, (props) => props.ariaLabel === label);
+      expect(stepper, label).toBeDefined();
+      expect(stepper!.props.theme, label).toBe('rack-knob');
+      expect(stepper!.props.studioBar, label).toBeUndefined();
+      expect(findByTestId(tree, GEOMETRY_WRAPPER_IDS[index]!)).toBeDefined();
+    }
+    // Brush geometry has no paint-seed switch.
+    expect(findByTestId(tree, 'stroke-settings-paint-seed-variation')).toBeUndefined();
+  });
+
+  it('watercolor Geometry drops Opacity and chunks [X, Y, Scale, Scale X] + [Scale Y, Rotation]', () => {
+    const { bundle } = paintedBundle({
+      listStrokes: () => [strokeRowFixture(7)],
+    });
+    selectStroke();
+    const tree = renderDialogTab(bundle, 'geometry');
+
+    const rows = rackRowsOf(tree);
+    expect(rows).toHaveLength(2);
+    expect(rows.map((row) => cellsOf(row).length)).toEqual([4, 2]);
+    expect(rows.map((row) => spacersOf(row).length)).toEqual([0, 2]);
+    expect(cellWrapperIds(rows)).toEqual([
+      'stroke-settings-geometry-x',
+      'stroke-settings-geometry-y',
+      'stroke-settings-geometry-scale',
+      'stroke-settings-geometry-scale-x',
+      'stroke-settings-geometry-scale-y',
+      'stroke-settings-geometry-rotation',
+    ]);
+    expect(stepperThemes(rows)).toEqual([
+      'rack-knob',
+      'rack-knob',
+      'rack-knob',
+      'rack-knob',
+      'rack-knob',
+      'rack-knob',
+    ]);
+    expect(findByTestId(tree, 'stroke-settings-geometry-opacity')).toBeUndefined();
+    expect(findComponent(tree, (props) => props.ariaLabel === 'Opacity')).toBeUndefined();
+
+    // The paint-seed switch row stays outside the rack, ahead of the rows.
+    const geometry = findByTestId(tree, 'stroke-settings-geometry')!;
+    const flat = withTraversalRefs(() => childrenOf(geometry));
+    const switchAt = flat.findIndex(
+      (node) => (node as AnyVNode).props?.['data-testid'] === 'stroke-settings-paint-seed-variation',
+    );
+    const firstRowAt = flat.findIndex(
+      (node) => typeof (node as AnyVNode).type !== 'function'
+        && classTokens(node).includes('physics-paint-stroke-settings-rack-row'),
+    );
+    expect(switchAt).toBeGreaterThan(-1);
+    expect(firstRowAt).toBeGreaterThan(-1);
+    expect(switchAt).toBeLessThan(firstRowAt);
+    // The switch div is not inside any rack cell.
+    const switchInCell = cellsOf(geometry).some(
+      (cell) => withTraversalRefs(() => childrenOf(cell)).some(
+        (node) => (node as AnyVNode).props?.['data-testid'] === 'stroke-settings-paint-seed-variation',
+      ),
+    );
+    expect(switchInCell).toBe(false);
+  });
+
+  it('Stack position is a lone LED ladder row with its wrapper and remount key kept', () => {
+    const { bundle } = paintedBundle({
+      module: 'brush',
+      brushMoveActive: true,
+      listStrokes: () => [strokeRowFixture(7)],
+      reorderStroke: () => true,
+    });
+    selectStroke();
+    const tree = renderDialogTab(bundle, 'stack');
+
+    const slider = findComponent(tree, (props) => props.ariaLabel === 'Stack position');
+    expect(slider).toBeDefined();
+    expect(slider!.props.theme).toBe('led-ladder');
+    expect(slider!.props.studioBar).toBeUndefined();
+    expect(slider!.props.label).toBe('Position (1 = top)');
+    expect(slider!.key).toBeDefined();
+    expect(rackRowsOf(tree)).toHaveLength(0);
+
+    const wrapper = findByTestId(tree, 'stroke-settings-stack-stepper')!;
+    expect(wrapper).toBeDefined();
+    expect(findByTestId(wrapper, 'slider-stepper-minus')).toBeDefined();
+    expect(findByTestId(wrapper, 'slider-stepper-plus')).toBeDefined();
+    expect(findByTestId(wrapper, 'slider-stepper-value')).toBeDefined();
+    const root = findByTestId(wrapper, 'slider-stepper')!;
+    expect(root.props.class).toContain('slider-stepper-themed-led-ladder');
+  });
+
+  it('Curve Vertex size is a lone LED ladder row keeping the below readout', () => {
+    const { bundle } = paintedBundle({
+      listStrokes: () => [strokeRowFixture(7)],
+      readAppearance: (ids) => ids.map((id) => ({
+        mutationId: id,
+        params: { size: 12 },
+        color: null,
+        vector: true,
+      })),
+      readVectorAnchors: () => ANCHORS,
+      applyAnchorWidths: () => true,
+    });
+    selectStroke();
+    enterPathEdit('7');
+    setVectorAnchorSelection([1]);
+    try {
+      const tree = renderDialogTab(bundle, 'curve');
+
+      const slider = findComponent(tree, (props) => props.ariaLabel === 'Vertex size');
+      expect(slider).toBeDefined();
+      expect(slider!.props.theme).toBe('led-ladder');
+      expect(slider!.props.studioBar).toBeUndefined();
+      expect(slider!.props.label).toBe('Vertex size');
+      expect(slider!.props.sliderMax).toBe(AQUARELLE_ANCHOR_WIDTH_SLIDER_MAX);
+      expect(slider!.props.precision).toBe(1);
+      expect(rackRowsOf(tree)).toHaveLength(0);
+
+      const wrapper = findByTestId(tree, 'stroke-settings-anchor-width')!;
+      expect(wrapper).toBeDefined();
+      expect(findByTestId(wrapper, 'slider-stepper-minus')).toBeDefined();
+      expect(findByTestId(wrapper, 'slider-stepper-plus')).toBeDefined();
+      expect(findByTestId(wrapper, 'stroke-settings-anchor-width-readout')).toBeDefined();
+      const root = findByTestId(wrapper, 'slider-stepper')!;
+      expect(root.props.class).toContain('slider-stepper-themed-led-ladder');
+    } finally {
+      exitPathEdit();
+      clearVectorAnchorSelection();
+    }
+  });
+
+  it('source pins: the rack helper replaces studioBar, 7 themed geometry cells and 2 lone ladders', () => {
+    expect(dialogSource).toContain(
+      "import { rackRows, rackRowTheme, rackSpacerCount } from './aquarelleParamRack';",
+    );
+    expect(dialogSource).toContain('renderStrokeSettingsRackRows(geometryEntries)');
+    expect(dialogSource).toContain('class="physics-paint-stroke-settings-rack-row"');
+    expect(dialogSource).toContain('class="aquarelle-param-cell"');
+    expect(dialogSource).toContain('class="aquarelle-param-spacer"');
+    expect(dialogSource.match(/<SliderStepper\b/g) ?? []).toHaveLength(9);
+    expect(dialogSource.match(/theme=\{theme\}/g) ?? []).toHaveLength(7);
+    expect(dialogSource.match(/theme="led-ladder"/g) ?? []).toHaveLength(2);
+    expect(dialogSource.match(/allowOutOfRangeEntry/g) ?? []).toHaveLength(8);
+    expect(dialogSource).not.toContain('studioBar');
   });
 });

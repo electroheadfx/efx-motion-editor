@@ -33,11 +33,12 @@
 // ============================================================
 
 import { useEffect, useRef } from 'preact/hooks';
-import type { CSSProperties, TargetedPointerEvent } from 'preact';
+import type { ComponentChildren, CSSProperties, TargetedPointerEvent } from 'preact';
 import { signal } from '@preact/signals';
 import { Grid2x2, X } from 'lucide-preact';
 import { SidebarScrollArea } from '../../sidebar/SidebarScrollArea';
-import { SliderStepper } from '../../shared/SliderStepper';
+import { SliderStepper, type SliderTheme } from '../../shared/SliderStepper';
+import { rackRows, rackRowTheme, rackSpacerCount } from './aquarelleParamRack';
 import {
   aquarellePaintCanonicalFromPx,
   aquarellePaintSizePx,
@@ -239,6 +240,60 @@ const CONTENT_STYLE: CSSProperties = {
   padding: '10px 2px 12px 12px',
 };
 
+// quick 261231-lng — the shared rack chunk law (SPEC §5): 2..4 sliders per row
+// sit as rack-knob cells with the leftover slots as invisible spacers; a lone
+// slider takes the full-width LED ladder row.
+const RACK_ROW_STYLE: CSSProperties = {
+  display: 'flex',
+  flexDirection: 'row',
+  gap: '6px',
+  alignItems: 'stretch',
+};
+
+const RACK_CELL_STYLE: CSSProperties = {
+  flex: '1 1 0',
+  minWidth: 0,
+  display: 'flex',
+  flexDirection: 'column',
+};
+
+const RACK_SPACER_STYLE: CSSProperties = { flex: '1 1 0', minWidth: 0 };
+
+interface TextureRackEntry {
+  key: string;
+  render: (theme: SliderTheme) => ComponentChildren;
+}
+
+function renderTextureRackRows(entries: ReadonlyArray<TextureRackEntry>): ComponentChildren {
+  return rackRows(entries).map((chunk) => {
+    const theme = rackRowTheme(chunk.length);
+    if (chunk.length === 1) {
+      return (
+        <div key={chunk[0]!.key} class="physics-paint-texture-rack-row">
+          {chunk[0]!.render(theme)}
+        </div>
+      );
+    }
+    return (
+      <div key={chunk[0]!.key} class="physics-paint-texture-rack-row" style={RACK_ROW_STYLE}>
+        {chunk.map((entry) => (
+          <div key={entry.key} class="aquarelle-param-cell" style={RACK_CELL_STYLE}>
+            {entry.render(theme)}
+          </div>
+        ))}
+        {Array.from({ length: rackSpacerCount(chunk.length) }, (_, index) => (
+          <div
+            key={`spacer-${index}`}
+            class="aquarelle-param-spacer"
+            style={RACK_SPACER_STYLE}
+            aria-hidden="true"
+          />
+        ))}
+      </div>
+    );
+  });
+}
+
 /**
  * D-1: the shared brush Size. ONE narrow read of the live aquarelle size; the
  * continuous path forwards straight to the top bar's handler (which writes the
@@ -248,6 +303,8 @@ const CONTENT_STYLE: CSSProperties = {
 export function TextureSizeControl(props: {
   onBrushSizeChange: (value: number) => void;
   disabled?: boolean;
+  /** quick 261231-lng: the row theme handed down by the rack chunk law. */
+  theme?: SliderTheme;
 }) {
   // quick 261116-inu / Task 8: the SAME px mapping as the top bar — one
   // handler, one law. This sheet is a surface, not a state owner.
@@ -257,7 +314,7 @@ export function TextureSizeControl(props: {
       data-testid="watercolor-texture-modal-size"
       title="Brush size — the same shared value as the top bar's Brush size"
     >
-       <SliderStepper studioBar
+       <SliderStepper theme={props.theme}
         id="physics-texture-size"
         label="Brush size"
         value={aquarellePaintSizePx()}
@@ -289,7 +346,7 @@ export function TextureSizeControl(props: {
  * main realm mutates, publishes and answers; the request's post-answer pull
  * then re-renders this row from the committed degrees.
  */
-export function TextureRotationControl(props: { disabled?: boolean }) {
+export function TextureRotationControl(props: { disabled?: boolean; theme?: SliderTheme }) {
   const selectedId = aquarelleSelectedTextureId.value;
   const row = selectedId === null ? null : libraryRowFor(selectedId);
   if (selectedId === null || row === null) return null;
@@ -339,7 +396,7 @@ export function TextureRotationControl(props: { disabled?: boolean }) {
       data-testid="watercolor-texture-modal-rotation"
       title="Rotation — saved with this texture on this machine"
     >
-       <SliderStepper studioBar
+       <SliderStepper theme={props.theme}
         id="physics-texture-rotation"
         label="Rotation"
         value={degrees}
@@ -625,6 +682,32 @@ export function PhysicsPaintTextureModal(props: {
   const pendingDelete = pendingTextureDelete.value;
   const deleteInFlight = textureDeleteInFlight.value;
 
+  // quick 261231-lng — the visible slider list: Brush size always, Rotation
+  // only from a machine-library row (the same predicate TextureRotationControl
+  // applies). The rack chunk law gives the pair one row of two rack-knob
+  // cells; a lone Brush size takes the full-width LED ladder row.
+  const selectedTextureId = aquarelleSelectedTextureId.value;
+  const hasRotationRow =
+    selectedTextureId !== null && libraryRowFor(selectedTextureId) !== null;
+  const textureEntries: TextureRackEntry[] = [
+    {
+      key: 'size',
+      render: (theme) => (
+        <TextureSizeControl
+          onBrushSizeChange={props.onBrushSizeChange}
+          disabled={props.disabled}
+          theme={theme}
+        />
+      ),
+    },
+  ];
+  if (hasRotationRow) {
+    textureEntries.push({
+      key: 'rotation',
+      render: (theme) => <TextureRotationControl disabled={props.disabled} theme={theme} />,
+    });
+  }
+
   return (
     <div
       ref={surfaceRef}
@@ -694,13 +777,11 @@ export function PhysicsPaintTextureModal(props: {
       >
         <SidebarScrollArea class="physics-paint-texture-modal-scroll" interactive>
           <div style={CONTENT_STYLE}>
-            <TextureSizeControl
-              onBrushSizeChange={props.onBrushSizeChange}
-              disabled={props.disabled}
-            />
-            {/* quick 261116-inu / Task 10: the rotation row sits directly under
-                Brush size; it renders only from a library row (never Default). */}
-            <TextureRotationControl disabled={props.disabled} />
+            {/* quick 261231-lng — Brush size and Rotation render through the
+                shared rack chunk law (SPEC §5): 2 visible -> one rack row of
+                two rack-knob cells; Rotation absent (Default / external tip)
+                -> the lone Brush size takes the full-width LED ladder row. */}
+            {renderTextureRackRows(textureEntries)}
             {/* quick 261116-gcn: the SAME import control the brush catalog uses
                 (one decode/register path), seated ABOVE the strip with breathing
                 room on both sides. Its own testid prefix keeps the two mounted

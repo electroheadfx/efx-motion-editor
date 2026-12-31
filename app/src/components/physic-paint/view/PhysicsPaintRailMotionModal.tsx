@@ -13,10 +13,11 @@
 // ============================================================
 
 import { useEffect, useRef } from 'preact/hooks';
-import type { CSSProperties, TargetedPointerEvent } from 'preact';
+import type { ComponentChildren, CSSProperties, TargetedPointerEvent } from 'preact';
 import { signal, type ReadonlySignal } from '@preact/signals';
 import { Move, RotateCcw, X } from 'lucide-preact';
-import { SliderStepper } from '../../shared/SliderStepper';
+import { SliderStepper, type SliderTheme } from '../../shared/SliderStepper';
+import { rackRows, rackRowTheme, rackSpacerCount } from './aquarelleParamRack';
 import {
   SHEET_ID_RAIL_MOTION,
   bringSheetToFront,
@@ -87,6 +88,69 @@ const MOTION_SLIDER_RANGE: Readonly<
   rotation: { min: -360, max: 360 },
   opacity: { min: 0, max: 100 },
 });
+
+// quick 261231-lng — the shared rack chunk law (SPEC §5): 2..4 sliders per row
+// sit as rack-knob cells with the leftover slots as invisible spacers; a lone
+// slider takes the full-width LED ladder row.
+const RACK_ROW_STYLE: CSSProperties = {
+  display: 'flex',
+  flexDirection: 'row',
+  gap: '6px',
+  alignItems: 'stretch',
+};
+
+const RACK_CELL_STYLE: CSSProperties = {
+  flex: '1 1 0',
+  minWidth: 0,
+  display: 'flex',
+  flexDirection: 'column',
+};
+
+const RACK_SPACER_STYLE: CSSProperties = { flex: '1 1 0', minWidth: 0 };
+
+// The wiggle cell stacks the rack-knob dial above the existing Global button
+// (column override of the legacy flex row; the CSS stays untouched).
+const WIGGLE_CELL_STYLE: CSSProperties = {
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'center',
+  gap: '6px',
+};
+
+interface RailMotionRackEntry {
+  key: string;
+  render: (theme: SliderTheme) => ComponentChildren;
+}
+
+function renderRailMotionRackRows(entries: ReadonlyArray<RailMotionRackEntry>): ComponentChildren {
+  return rackRows(entries).map((chunk) => {
+    const theme = rackRowTheme(chunk.length);
+    if (chunk.length === 1) {
+      return (
+        <div key={chunk[0]!.key} class="physics-paint-motion-rack-row">
+          {chunk[0]!.render(theme)}
+        </div>
+      );
+    }
+    return (
+      <div key={chunk[0]!.key} class="physics-paint-motion-rack-row" style={RACK_ROW_STYLE}>
+        {chunk.map((entry) => (
+          <div key={entry.key} class="aquarelle-param-cell" style={RACK_CELL_STYLE}>
+            {entry.render(theme)}
+          </div>
+        ))}
+        {Array.from({ length: rackSpacerCount(chunk.length) }, (_, index) => (
+          <div
+            key={`spacer-${index}`}
+            class="aquarelle-param-spacer"
+            style={RACK_SPACER_STYLE}
+            aria-hidden="true"
+          />
+        ))}
+      </div>
+    );
+  });
+}
 
 const RESIZE_HANDLE_STYLE: CSSProperties = {
   flex: '0 0 12px',
@@ -306,6 +370,83 @@ export function PhysicsPaintRailMotionModal({
 
   const { reason, rejectionSeq } = commitState.value;
 
+  // quick 261231-lng — the shared rack chunk law (SPEC §5): the present
+  // channel sliders chunk 4 per row as rack-knob cells (leftover slots stay
+  // spacers); a lone field takes the full-width LED ladder row.
+  const fieldEntries: RailMotionRackEntry[] = bundle.presentation.fields
+    .filter((field) => field.present)
+    .map((field) => {
+      const range = MOTION_SLIDER_RANGE[field.channelId];
+      return {
+        key: field.channelId,
+        // The plain wrapper mirrors the Stroke settings rows: SliderStepper
+        // carries `flex: 1 1 0`, so as a direct flex-column child it would
+        // grow to fill the sheet instead of hugging its own two lines.
+        render: (theme: SliderTheme) => (
+          <div key={field.channelId} class="physics-paint-motion-field">
+            <SliderStepper
+              theme={theme}
+              key={`${field.channelId}:${rejectionSeq}`}
+              label={`${field.label} (${field.unit})`}
+              ariaLabel={field.label}
+              value={field.value}
+              min={range.min}
+              max={range.max}
+              step={1}
+              precision={3}
+              freeEntry
+              allowOutOfRangeEntry
+              commitOnRelease
+              onChange={(value) => commitValue(field.channelId, value)}
+            />
+          </div>
+        ),
+      };
+    });
+
+  const wiggleEntries: RailMotionRackEntry[] = bundle.channels.map((row) => ({
+    key: `${row.channelId}:${rejectionSeq}`,
+    // The rejection sequence remounts the rejected row at the
+    // projected value, exactly like the numeric fields above.
+    render: (theme: SliderTheme) => (
+      <div
+        key={`${row.channelId}:${rejectionSeq}`}
+        class="physics-paint-motion-field physics-paint-motion-wiggle"
+      >
+        <div class="physics-paint-motion-wiggle-row" style={WIGGLE_CELL_STYLE}>
+          <SliderStepper
+            theme={theme}
+            label={`${row.label} wiggle`}
+            ariaLabel={`${row.label} wiggle`}
+            value={row.wiggle}
+            min={0}
+            // 261108-gh0 UAT: a gesture range, not the stored 0..1e6 cap.
+            max={row.wiggleMax}
+            sliderMax={row.wiggleMax}
+            step={1}
+            precision={0}
+            freeEntry
+            allowOutOfRangeEntry
+            commitOnRelease
+            onChange={(value) => reportReason(row.setWiggle(value))}
+          />
+          <button
+            type="button"
+            class="physics-paint-roto-key-icon-button physics-paint-motion-wiggle-global"
+            data-motion-wiggle-global={row.channelId}
+            aria-pressed={row.wiggleGlobal ? 'true' : 'false'}
+            title={row.wiggleGlobal
+              ? 'Wiggle applies to the whole rail — click for the per-key span wiggle'
+              : 'Wiggle follows each key span — click to apply it to the whole rail'}
+            onClick={() => reportReason(row.setWiggleGlobal(!row.wiggleGlobal))}
+          >
+            Global
+          </button>
+        </div>
+      </div>
+    ),
+  }));
+
   return (
     <div
       ref={surfaceRef}
@@ -372,32 +513,7 @@ export function PhysicsPaintRailMotionModal({
       <div style={BODY_STYLE}>
         <section class="physics-paint-motion-section" aria-label="Position">
           <span class="physics-paint-motion-section-title">Position</span>
-          {bundle.presentation.fields
-            .filter((field) => field.present)
-            .map((field) => {
-              const range = MOTION_SLIDER_RANGE[field.channelId];
-              // The plain wrapper mirrors the Stroke settings rows: SliderStepper
-              // carries `flex: 1 1 0`, so as a direct flex-column child it would
-              // grow to fill the sheet instead of hugging its own two lines.
-              return (
-                <div key={field.channelId} class="physics-paint-motion-field">
-                   <SliderStepper studioBar
-                    key={`${field.channelId}:${rejectionSeq}`}
-                    label={`${field.label} (${field.unit})`}
-                    ariaLabel={field.label}
-                    value={field.value}
-                    min={range.min}
-                    max={range.max}
-                    step={1}
-                    precision={3}
-                    freeEntry
-                    allowOutOfRangeEntry
-                    commitOnRelease
-                    onChange={(value) => commitValue(field.channelId, value)}
-                  />
-                </div>
-              );
-            })}
+          {renderRailMotionRackRows(fieldEntries)}
         </section>
         {rowEasing !== null ? (
           <section class="physics-paint-motion-section" aria-label="Keys">
@@ -422,44 +538,7 @@ export function PhysicsPaintRailMotionModal({
         {bundle.channels.length > 0 ? (
           <section class="physics-paint-motion-section" aria-label="Wiggle">
             <span class="physics-paint-motion-section-title">Wiggle</span>
-            {bundle.channels.map((row) => (
-              // The rejection sequence remounts the rejected row at the
-              // projected value, exactly like the numeric fields above.
-              <div
-                key={`${row.channelId}:${rejectionSeq}`}
-                class="physics-paint-motion-field physics-paint-motion-wiggle"
-              >
-                <div class="physics-paint-motion-wiggle-row">
-                   <SliderStepper studioBar
-                    label={`${row.label} wiggle`}
-                    ariaLabel={`${row.label} wiggle`}
-                    value={row.wiggle}
-                    min={0}
-                    // 261108-gh0 UAT: a gesture range, not the stored 0..1e6 cap.
-                    max={row.wiggleMax}
-                    sliderMax={row.wiggleMax}
-                    step={1}
-                    precision={0}
-                    freeEntry
-                    allowOutOfRangeEntry
-                    commitOnRelease
-                    onChange={(value) => reportReason(row.setWiggle(value))}
-                  />
-                  <button
-                    type="button"
-                    class="physics-paint-roto-key-icon-button physics-paint-motion-wiggle-global"
-                    data-motion-wiggle-global={row.channelId}
-                    aria-pressed={row.wiggleGlobal ? 'true' : 'false'}
-                    title={row.wiggleGlobal
-                      ? 'Wiggle applies to the whole rail — click for the per-key span wiggle'
-                      : 'Wiggle follows each key span — click to apply it to the whole rail'}
-                    onClick={() => reportReason(row.setWiggleGlobal(!row.wiggleGlobal))}
-                  >
-                    Global
-                  </button>
-                </div>
-              </div>
-            ))}
+            {renderRailMotionRackRows(wiggleEntries)}
           </section>
         ) : null}
         {reason !== null ? (

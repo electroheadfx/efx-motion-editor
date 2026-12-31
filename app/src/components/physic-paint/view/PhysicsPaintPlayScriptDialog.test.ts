@@ -2786,3 +2786,94 @@ describe('PhysicsPaintPlayScriptDialog Reveal run surface (261101-1pc)', () => {
     expect(findAll(tree, byClass('physics-paint-play-script-ref-chip'))).toHaveLength(0);
   });
 });
+
+describe('quick 261231-lng — Play Script cards rack themes', () => {
+  function renderStepper(vnode: TestVNode): unknown {
+    hooks.cursor = 0;
+    hooks.refs = new Map();
+    return (vnode.type as (props: Record<string, unknown>) => unknown)(vnode.props);
+  }
+
+  const MOTION_IDS = [
+    'physics-play-script-motion-deformation',
+    'physics-play-script-motion-position',
+    'physics-play-script-motion-rotation',
+    'physics-play-script-motion-scale',
+  ];
+
+  it('motion wiggle: one rack-knob flex row of four cells replaces the 2x2 grid', () => {
+    const { controller } = createFakeController();
+    const tree = renderDialog(controller);
+    const card = findOne(tree, byClass('physics-paint-play-script-card-motion'));
+    for (const id of MOTION_IDS) {
+      expect(findOne(card, byId(id)).props.theme, id).toBe('rack-knob');
+    }
+    expect(findAll(card, byClass('physics-paint-play-script-motion-grid'))).toHaveLength(0);
+    const row = findOne(card, byClass('physics-paint-play-script-motion-rack-row'));
+    const style = row.props.style as Record<string, unknown>;
+    expect(style.display).toBe('flex');
+    expect(style.flexDirection).toBe('row');
+    expect(style.gap).toBe('6px');
+    expect(style.alignItems).toBe('stretch');
+    const cells = findAll(row, byClass('aquarelle-param-cell'));
+    expect(cells).toHaveLength(4);
+    expect(findAll(row, byClass('aquarelle-param-spacer'))).toHaveLength(0);
+    const ordered = cells.map((cell) =>
+      findOne(cell, (vnode) => MOTION_IDS.includes(String(vnode.props?.id))).props.id);
+    expect(ordered).toEqual(MOTION_IDS);
+  });
+
+  it('timing heroes: Paint Frames and Reveal Frames take the led-ladder theme with minus/plus cells', () => {
+    const paint = renderDialog(createFakeController().controller);
+    const count = findOne(paint, byId('physics-play-script-count'));
+    expect(count.props.theme).toBe('led-ladder');
+    const paintStepper = renderStepper(count) as TestVNode;
+    expect(findAll(paintStepper, (v) => v.props?.['data-testid'] === 'slider-stepper-minus')).toHaveLength(1);
+    expect(findAll(paintStepper, (v) => v.props?.['data-testid'] === 'slider-stepper-plus')).toHaveLength(1);
+    const paintRoot = findOne(paintStepper, (v) => v.props?.['data-testid'] === 'slider-stepper');
+    expect(hasClass(paintRoot, 'slider-stepper-themed-led-ladder')).toBe(true);
+    expect(hasClass(paintRoot, 'physics-paint-play-script-hero-stepper')).toBe(true);
+    expect(hasClass(paintRoot, 'physics-paint-play-script-count')).toBe(true);
+
+    const reveal = renderDialog(createFakeController({ railTab: 'reveal' }).controller);
+    const revealCount = findOne(reveal, byId('physics-play-script-reveal-count'));
+    expect(revealCount.props.theme).toBe('led-ladder');
+    const revealStepper = renderStepper(revealCount) as TestVNode;
+    expect(findAll(revealStepper, (v) => v.props?.['data-testid'] === 'slider-stepper-minus')).toHaveLength(1);
+    expect(findAll(revealStepper, (v) => v.props?.['data-testid'] === 'slider-stepper-plus')).toHaveLength(1);
+    const revealRoot = findOne(revealStepper, (v) => v.props?.['data-testid'] === 'slider-stepper');
+    expect(hasClass(revealRoot, 'slider-stepper-themed-led-ladder')).toBe(true);
+    expect(hasClass(revealRoot, 'physics-paint-play-script-hero-stepper')).toBe(true);
+  });
+
+  it('leaves Cycle, Max, Infinity and the Colorize Mix input untouched', () => {
+    const paint = renderDialog(createFakeController().controller);
+    const repeat = findOne(paint, byId('physics-play-script-repeat'));
+    expect(repeat.props.theme).toBeUndefined();
+    expect(hasClass(repeat, 'physics-paint-play-script-cycle-stepper')).toBe(true);
+    const max = findOne(paint, byId('physics-play-script-max'));
+    expect(max.props.role).toBe('switch');
+    expect(max.props['aria-checked']).toBe('false');
+    const infinity = findOne(paint, byId('physics-play-script-infinity'));
+    expect(infinity.props.role).toBe('switch');
+
+    const reveal = renderDialog(createFakeController({ railTab: 'reveal', colorize: true, colorizeMix: 40 }).controller);
+    const mix = findOne(reveal, byId('physics-play-script-colorize-mix'));
+    expect(mix.type).toBe('input');
+    expect(mix.props.type).toBe('range');
+    expect(mix.props.min).toBe(0);
+    expect(mix.props.max).toBe(100);
+    expect(mix.props.value).toBe(40);
+  });
+
+  it('source: four rack-knob motion sliders, two led-ladder heroes, no motion-grid left', () => {
+    expect(source.match(/theme="rack-knob"/g) ?? []).toHaveLength(4);
+    expect(source.match(/theme="led-ladder"/g) ?? []).toHaveLength(2);
+    expect(source).toContain('class="physics-paint-play-script-motion-rack-row"');
+    expect(source).toContain('class="aquarelle-param-cell"');
+    expect(source).not.toContain('physics-paint-play-script-motion-grid');
+    // The Colorize Mix range input and the Cycle stepper stay as they were.
+    expect(source).toContain('id="physics-play-script-colorize-mix"');
+    expect(source).toContain('id="physics-play-script-repeat"');
+  });
+});

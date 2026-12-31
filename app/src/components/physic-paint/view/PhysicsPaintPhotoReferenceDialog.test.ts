@@ -643,7 +643,8 @@ describe('PhysicsPaintPhotoReferenceDialog view (50-UAT, render + accessibility)
     expect(stepper.props.step).toBe(1);
     expect(stepper.props.precision).toBe(0);
     expect(stepper.props.disabled).toBe(false);
-    expect(stepper.props.studioBar).toBe(true);
+    expect(stepper.props.theme).toBe('rack-knob');
+    expect(stepper.props.studioBar).toBeUndefined();
     expect(stepper.props.class).toBe('physics-paint-photo-reference-opacity');
     expect(stepper.props.sliderMin).toBeUndefined();
     expect(stepper.props.sliderMax).toBeUndefined();
@@ -663,7 +664,8 @@ describe('PhysicsPaintPhotoReferenceDialog view (50-UAT, render + accessibility)
     expect(stepper.props.step).toBe(1);
     expect(stepper.props.precision).toBe(0);
     expect(stepper.props.disabled).toBe(false);
-    expect(stepper.props.studioBar).toBe(true);
+    expect(stepper.props.theme).toBe('rack-knob');
+    expect(stepper.props.studioBar).toBeUndefined();
     expect(findByClass(tree, 'physics-paint-photo-reference-relief')).toBeDefined();
     const input = findByLabel(tree, 'Relief depth');
     expect(input.props.value).toBe('40');
@@ -680,7 +682,8 @@ describe('PhysicsPaintPhotoReferenceDialog view (50-UAT, render + accessibility)
     expect(hue.props.step).toBe(1);
     expect(hue.props.precision).toBe(0);
     expect(hue.props.disabled).toBe(false);
-    expect(hue.props.studioBar).toBe(true);
+    expect(hue.props.theme).toBe('rack-knob');
+    expect(hue.props.studioBar).toBeUndefined();
     expect(hue.props.class).toBe('physics-paint-photo-reference-hue');
     expect(findByLabel(tree, 'Hue').props.value).toBe('-45');
     const saturation = findSliderStepper(tree, 'Saturation');
@@ -1656,5 +1659,61 @@ describe('dialog position memory + first-open seat', () => {
     const closeBlock = dialogSource.slice(closeStart, dialogSource.indexOf('};', closeStart));
     expect(closeBlock).not.toContain('dragOffsetRef');
     expect(closeBlock).toContain('onClose();');
+  });
+});
+
+// ============================================================
+//  quick 261231-lng — the shared rack chunk law (SPEC §5)
+// ============================================================
+describe('quick 261231-lng — Photo Reference rack chunk law', () => {
+  const classTokens = (node: AnyVNode): string[] => String(node.props?.class ?? '').split(/\s+/);
+  const nodesOf = (tree: AnyVNode): AnyVNode[] => childrenOf(tree) as AnyVNode[];
+  const isFlexRow = (node: AnyVNode): boolean => {
+    const style = node.props?.style as Record<string, unknown> | undefined;
+    return (
+      style?.display === 'flex' &&
+      style?.flexDirection === 'row' &&
+      style?.gap === '6px' &&
+      style?.alignItems === 'stretch'
+    );
+  };
+
+  it('Geometry renders Width - Height - Rotation as a 3-cell rack row with one spacer', () => {
+    const harness = createHarness(makeTrack());
+    const tree = renderDialog({ ports: harness.ports });
+    for (const ariaLabel of ['Width', 'Height', 'Rotation']) {
+      const stepper = findSliderStepper(tree, ariaLabel);
+      expect(stepper.props.theme, `${ariaLabel} rack-knob`).toBe('rack-knob');
+      expect(stepper.props.studioBar, 'studioBar leaves the call site').toBeUndefined();
+    }
+    const geometryEntry = findByClass(tree, 'physics-paint-photo-reference-geometry-field');
+    expect(geometryEntry).toBeDefined();
+    const cells = nodesOf(tree).filter((n) => classTokens(n).includes('aquarelle-param-cell'));
+    expect(cells.length, '3 Geometry cells + 6 Compositing cells').toBe(9);
+    const spacers = nodesOf(tree).filter((n) => classTokens(n).includes('aquarelle-param-spacer'));
+    expect(spacers.length, 'Geometry 3 -> 1 spacer + Compositing 2 -> 2 spacers').toBe(3);
+  });
+
+  it('Compositing chunks [Opacity, Hue, Saturation, Contrast] + [Exposure, Relief depth]', () => {
+    const harness = createHarness(makeTrack());
+    const tree = renderDialog({ ports: harness.ports });
+    const compositing = findByClass(tree, 'physics-paint-photo-reference-compositing');
+    expect(compositing).toBeDefined();
+    const nodes = nodesOf(compositing!);
+    const rows = nodes.filter(isFlexRow);
+    expect(rows.length, 'two rack rows in Compositing').toBe(2);
+    const firstCells = nodesOf(rows[0]!).filter((n) => classTokens(n).includes('aquarelle-param-cell'));
+    expect(firstCells.length, '4-up first row').toBe(4);
+    const secondCells = nodesOf(rows[1]!).filter((n) => classTokens(n).includes('aquarelle-param-cell'));
+    expect(secondCells.length, '2-down second row').toBe(2);
+    const secondSpacers = nodesOf(rows[1]!).filter((n) => classTokens(n).includes('aquarelle-param-spacer'));
+    expect(secondSpacers.length, '2-item row pads to 4 slots').toBe(2);
+    const firstSpacers = nodesOf(rows[0]!).filter((n) => classTokens(n).includes('aquarelle-param-spacer'));
+    expect(firstSpacers.length, 'a 4-cell row needs no spacer').toBe(0);
+    // Blend mode select row stays a select row outside the rack, before it.
+    const blendAt = nodes.findIndex((n) => n.props?.['aria-label'] === 'Blend mode');
+    const firstRowAt = nodes.findIndex((n) => isFlexRow(n));
+    expect(blendAt).toBeGreaterThan(-1);
+    expect(firstRowAt).toBeGreaterThan(blendAt);
   });
 });

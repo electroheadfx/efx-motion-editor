@@ -837,3 +837,78 @@ function stroke10801(points: readonly AquarellePoint[]): AquarelleStroke {
     playFrame: 801,
   };
 }
+
+// ============================================================
+//  quick 261231-lng — the shared rack chunk law (SPEC §5)
+// ============================================================
+describe('quick 261231-lng — Textures sheet rack chunk law', () => {
+  const classTokens = (node: TestVNode): string[] => String(node.props?.class ?? '').split(/\s+/);
+  const isFlexRow = (node: TestVNode): boolean => {
+    const style = node.props?.style as Record<string, unknown> | undefined;
+    return (
+      style?.display === 'flex' &&
+      style?.flexDirection === 'row' &&
+      style?.gap === '6px' &&
+      style?.alignItems === 'stretch'
+    );
+  };
+
+  it('with a library row selected, Brush size + Rotation share one rack row of two rack-knob cells', () => {
+    seedTextureRow(0);
+    setAquarelleSelectedTextureId(TEXTURE_ENTRY.id);
+    setAquarelleTextureModalOpen(true);
+    const sheet = PhysicsPaintTextureModal({ onBrushSizeChange: vi.fn() }) as TestVNode;
+    const nodes = collect(sheet);
+    const sizeControl = nodes.find((node) => node.type === TextureSizeControl);
+    const rotationControl = nodes.find((node) => node.type === TextureRotationControl);
+    expect(sizeControl, 'the Size control mounts').toBeTruthy();
+    expect(rotationControl, 'the Rotation control mounts').toBeTruthy();
+    expect(sizeControl!.props?.theme, 'Size rack-knob').toBe('rack-knob');
+    expect(rotationControl!.props?.theme, 'Rotation rack-knob').toBe('rack-knob');
+    const rows = nodes.filter(isFlexRow);
+    expect(rows, 'one rack row').toHaveLength(1);
+    const cells = nodes.filter((n) => classTokens(n).includes('aquarelle-param-cell'));
+    expect(cells, 'two rack cells').toHaveLength(2);
+    const spacers = nodes.filter((n) => classTokens(n).includes('aquarelle-param-spacer'));
+    expect(spacers, 'a two-item row pads to four slots').toHaveLength(2);
+  });
+
+  it('without a library row, the lone Brush size takes the full-width LED ladder row', () => {
+    setAquarelleSelectedTextureId(null);
+    setAquarelleTextureModalOpen(true);
+    const sheet = PhysicsPaintTextureModal({ onBrushSizeChange: vi.fn() }) as TestVNode;
+    const nodes = collect(sheet);
+    const sizeControl = nodes.find((node) => node.type === TextureSizeControl);
+    expect(sizeControl, 'the Size control mounts').toBeTruthy();
+    expect(sizeControl!.props?.theme, 'a lone slider is the LED ladder row').toBe('led-ladder');
+    expect(
+      nodes.find((node) => node.type === TextureRotationControl),
+      'no Rotation control without a library row',
+    ).toBeUndefined();
+    expect(nodes.filter(isFlexRow), 'no rack row for a lone slider').toHaveLength(0);
+    expect(nodes.filter((n) => classTokens(n).includes('aquarelle-param-cell')), 'no rack cells').toHaveLength(0);
+    expect(
+      nodes.filter((n) => classTokens(n).includes('physics-paint-texture-rack-row')),
+      'one full-width row holds the lone slider',
+    ).toHaveLength(1);
+  });
+
+  it('forwards the row theme into each control SliderStepper (theme replaces studioBar)', () => {
+    const sizeSlider = collect(TextureSizeControl({ onBrushSizeChange: vi.fn(), theme: 'rack-knob' })).find(
+      (node) => node.props?.id === 'physics-texture-size',
+    );
+    expect(sizeSlider!.props?.theme).toBe('rack-knob');
+    expect(sizeSlider!.props?.studioBar).toBeUndefined();
+    seedTextureRow(0);
+    setAquarelleSelectedTextureId(TEXTURE_ENTRY.id);
+    const rotated = rotationSlider(TextureRotationControl({ theme: 'rack-knob' }));
+    expect(rotated!.props?.theme).toBe('rack-knob');
+    expect(rotated!.props?.studioBar).toBeUndefined();
+  });
+
+  it('source: both controls take the row theme through the rack helper, no studioBar left', () => {
+    expect(MODAL_SOURCE).toContain("import { rackRows, rackRowTheme, rackSpacerCount } from './aquarelleParamRack';");
+    expect(MODAL_SOURCE).not.toContain('studioBar');
+    expect(MODAL_SOURCE).toContain('renderTextureRackRows(textureEntries)');
+  });
+});

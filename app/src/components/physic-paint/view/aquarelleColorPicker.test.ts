@@ -546,7 +546,8 @@ describe('wiring pins — UAT round 2/3 (visor, photo sampling, slider hit area)
     expect(css).toContain('.physics-paint-photo-reference-dialog .physics-paint-photo-reference-label {');
     expect(css).toContain('text-transform: none;');
     const dialog = readFileSync(resolve(__dirname, './PhysicsPaintPhotoReferenceDialog.tsx'), 'utf8');
-    expect(dialog).toContain("import { SliderStepper } from '../../shared/SliderStepper';");
+    // quick 261231-lng: the themed dialogs also pull the SliderTheme type.
+    expect(dialog).toContain("import { SliderStepper, type SliderTheme } from '../../shared/SliderStepper';");
     expect(dialog).toContain('class="physics-paint-photo-reference-slider-field"');
     expect(dialog).not.toContain('BipolarSlider');
     expect(dialog).not.toContain('type="range"');

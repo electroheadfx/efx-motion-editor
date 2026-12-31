@@ -266,11 +266,19 @@ const TRAVERSAL_REF_BASE = 1000;
 
 function withTraversalRefs<Value>(run: () => Value): Value {
   const saved = hooks.cursor;
+  // quick 261231-lng: a FRESH ref map per traversal — a sub-tree lookup
+  // (stackInputValue reads the stepper's own subtree) expands a different
+  // component sequence than a whole-tree lookup, so sharing the band's
+  // entries across traversals would hand the themed SliderStepper a foreign
+  // ref value where it reads its rail-width signal.
+  const savedRefs = hooks.refs;
   hooks.cursor = TRAVERSAL_REF_BASE;
+  hooks.refs = new Map();
   try {
     return run();
   } finally {
     hooks.cursor = saved;
+    hooks.refs = savedRefs;
   }
 }
 

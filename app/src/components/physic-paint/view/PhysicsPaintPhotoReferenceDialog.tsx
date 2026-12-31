@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
+import type { ComponentChildren, CSSProperties } from 'preact';
 import { Camera, ChevronDown, Image, ImageUp, Stamp, Trash2, X } from 'lucide-preact';
-import { SliderStepper } from '../../shared/SliderStepper';
+import { SliderStepper, type SliderTheme } from '../../shared/SliderStepper';
+import { rackRows, rackRowTheme, rackSpacerCount } from './aquarelleParamRack';
 import {
   usePhysicsPaintPhotoReferenceController,
   PHOTO_REFERENCE_EMPTY_SOURCE,
@@ -54,6 +56,64 @@ import { rightCanvasCenterSeatOffset } from './floatingDialogSeat';
  * `rightCanvasCenterSeatOffset` law, quick 261230-fe1).
  */
 let rememberedOffset: { x: number; y: number } | null = null;
+
+// quick 261231-lng — the shared rack chunk law (SPEC §5): 2..4 sliders per row
+// sit as rack-knob cells with the leftover slots as invisible spacers; a lone
+// slider takes the full-width LED ladder row.
+const RACK_ROW_STYLE: CSSProperties = {
+  display: 'flex',
+  flexDirection: 'row',
+  gap: '6px',
+  alignItems: 'stretch',
+};
+
+const RACK_CELL_STYLE: CSSProperties = {
+  flex: '1 1 0',
+  minWidth: 0,
+  display: 'flex',
+  flexDirection: 'column',
+};
+
+const RACK_SPACER_STYLE: CSSProperties = { flex: '1 1 0', minWidth: 0 };
+
+interface PhotoRackEntry {
+  key: string;
+  render: (theme: SliderTheme) => ComponentChildren;
+}
+
+function renderPhotoRackRows(entries: ReadonlyArray<PhotoRackEntry>): ComponentChildren {
+  return rackRows(entries).map((chunk) => {
+    const theme = rackRowTheme(chunk.length);
+    if (chunk.length === 1) {
+      return (
+        <div key={chunk[0]!.key} class="physics-paint-photo-reference-rack-row">
+          {chunk[0]!.render(theme)}
+        </div>
+      );
+    }
+    return (
+      <div
+        key={chunk[0]!.key}
+        class="physics-paint-photo-reference-rack-row"
+        style={RACK_ROW_STYLE}
+      >
+        {chunk.map((entry) => (
+          <div key={entry.key} class="aquarelle-param-cell" style={RACK_CELL_STYLE}>
+            {entry.render(theme)}
+          </div>
+        ))}
+        {Array.from({ length: rackSpacerCount(chunk.length) }, (_, index) => (
+          <div
+            key={`spacer-${index}`}
+            class="aquarelle-param-spacer"
+            style={RACK_SPACER_STYLE}
+            aria-hidden="true"
+          />
+        ))}
+      </div>
+    );
+  });
+}
 
 export interface PhysicsPaintPhotoReferenceDialogProps {
   /** Dialog visibility (owned by the Studio — set from the strip camera icon). */
@@ -232,6 +292,196 @@ export function PhysicsPaintPhotoReferenceDialog({
   const geometryIsDefault = transform.x === 0 && transform.y === 0
     && transform.scaleX === 1 && transform.scaleY === 1 && transform.rotation === 0;
   const geometryResetDisabled = !hasSource || geometryIsDefault;
+
+  // quick 261231-lng: the Geometry accordion's three knobs chunk as one rack
+  // row of 3 (Width - Height - Rotation) with one spacer.
+  const geometryEntries: PhotoRackEntry[] = [
+    {
+      key: 'width',
+      render: (theme) => (
+        <div class="physics-paint-photo-reference-geometry-field">
+          <SliderStepper
+            theme={theme}
+            label="Width (px)"
+            ariaLabel="Width"
+            value={widthValue}
+            sliderMin={1}
+            sliderMax={widthSliderMax}
+            step={1}
+            precision={0}
+            disabled={geometrySizeDisabled}
+            onChange={(value) => commitGeometry('width', String(value), referenceImageSize)}
+            onCommit={(value) => commitGeometry('width', String(value), referenceImageSize)}
+          />
+        </div>
+      ),
+    },
+    {
+      key: 'height',
+      render: (theme) => (
+        <div class="physics-paint-photo-reference-geometry-field">
+          <SliderStepper
+            theme={theme}
+            label="Height (px)"
+            ariaLabel="Height"
+            value={heightValue}
+            sliderMin={1}
+            sliderMax={heightSliderMax}
+            step={1}
+            precision={0}
+            disabled={geometrySizeDisabled}
+            onChange={(value) => commitGeometry('height', String(value), referenceImageSize)}
+            onCommit={(value) => commitGeometry('height', String(value), referenceImageSize)}
+          />
+        </div>
+      ),
+    },
+    {
+      key: 'rotation',
+      render: (theme) => (
+        <div class="physics-paint-photo-reference-geometry-field">
+          <SliderStepper
+            theme={theme}
+            label="Rotation (°)"
+            ariaLabel="Rotation"
+            value={rotationValue}
+            sliderMin={-180}
+            sliderMax={180}
+            step={1}
+            precision={0}
+            disabled={!hasSource}
+            onChange={(value) => commitGeometry('rotation', String(value))}
+            onCommit={(value) => commitGeometry('rotation', String(value))}
+          />
+        </div>
+      ),
+    },
+  ];
+
+  // quick 261231-lng: the Compositing accordion's six sliders chunk 4 per row:
+  // [Opacity, Hue, Saturation, Contrast] + [Exposure, Relief depth].
+  const compositingEntries: PhotoRackEntry[] = [
+    {
+      key: 'opacity',
+      render: (theme) => (
+        <div class="physics-paint-photo-reference-slider-field">
+          <SliderStepper
+            theme={theme}
+            label="Opacity"
+            ariaLabel="Opacity"
+            value={opacityPercent}
+            min={0}
+            max={100}
+            step={1}
+            precision={0}
+            disabled={!hasSource}
+            onChange={commitOpacity}
+            class="physics-paint-photo-reference-opacity"
+          />
+        </div>
+      ),
+    },
+    {
+      key: 'hue',
+      render: (theme) => (
+        // 67-UAT-2 colour grade — bipolar ranges, 0 = neutral middle.
+        <div class="physics-paint-photo-reference-slider-field">
+          <SliderStepper
+            theme={theme}
+            label="Hue"
+            ariaLabel="Hue"
+            value={hueDegrees}
+            min={-180}
+            max={180}
+            step={1}
+            precision={0}
+            disabled={!hasSource}
+            onChange={commitHue}
+            class="physics-paint-photo-reference-hue"
+          />
+        </div>
+      ),
+    },
+    {
+      key: 'saturation',
+      render: (theme) => (
+        <div class="physics-paint-photo-reference-slider-field">
+          <SliderStepper
+            theme={theme}
+            label="Saturation"
+            ariaLabel="Saturation"
+            value={saturationPercent}
+            min={-100}
+            max={100}
+            step={1}
+            precision={0}
+            disabled={!hasSource}
+            onChange={commitSaturation}
+            class="physics-paint-photo-reference-saturation"
+          />
+        </div>
+      ),
+    },
+    {
+      key: 'contrast',
+      render: (theme) => (
+        <div class="physics-paint-photo-reference-slider-field">
+          <SliderStepper
+            theme={theme}
+            label="Contrast"
+            ariaLabel="Contrast"
+            value={contrastPercent}
+            min={-100}
+            max={100}
+            step={1}
+            precision={0}
+            disabled={!hasSource}
+            onChange={commitContrast}
+            class="physics-paint-photo-reference-contrast"
+          />
+        </div>
+      ),
+    },
+    {
+      key: 'exposure',
+      render: (theme) => (
+        <div class="physics-paint-photo-reference-slider-field">
+          <SliderStepper
+            theme={theme}
+            label="Exposure"
+            ariaLabel="Exposure"
+            value={exposureEv}
+            min={-2}
+            max={2}
+            step={0.1}
+            precision={1}
+            disabled={!hasSource}
+            onChange={commitExposure}
+            class="physics-paint-photo-reference-exposure"
+          />
+        </div>
+      ),
+    },
+    {
+      key: 'relief',
+      render: (theme) => (
+        <div class="physics-paint-photo-reference-relief" title={reliefDepthTitle}>
+          <SliderStepper
+            theme={theme}
+            label="Relief depth"
+            ariaLabel="Relief depth"
+            value={reliefDepthPercent}
+            min={0}
+            max={100}
+            step={1}
+            precision={0}
+            disabled={reliefDepthDisabled}
+            onChange={commitReliefDepth}
+          />
+        </div>
+      ),
+    },
+  ];
 
   return (
     <div
@@ -413,51 +663,7 @@ export function PhysicsPaintPhotoReferenceDialog({
                       </button>
                     </div>
                     <div class="physics-paint-photo-reference-geometry">
-                      <div class="physics-paint-photo-reference-geometry-field">
-                        <SliderStepper
-                          studioBar
-                          label="Width (px)"
-                          ariaLabel="Width"
-                          value={widthValue}
-                          sliderMin={1}
-                          sliderMax={widthSliderMax}
-                          step={1}
-                          precision={0}
-                          disabled={geometrySizeDisabled}
-                          onChange={(value) => commitGeometry('width', String(value), referenceImageSize)}
-                          onCommit={(value) => commitGeometry('width', String(value), referenceImageSize)}
-                        />
-                      </div>
-                      <div class="physics-paint-photo-reference-geometry-field">
-                        <SliderStepper
-                          studioBar
-                          label="Height (px)"
-                          ariaLabel="Height"
-                          value={heightValue}
-                          sliderMin={1}
-                          sliderMax={heightSliderMax}
-                          step={1}
-                          precision={0}
-                          disabled={geometrySizeDisabled}
-                          onChange={(value) => commitGeometry('height', String(value), referenceImageSize)}
-                          onCommit={(value) => commitGeometry('height', String(value), referenceImageSize)}
-                        />
-                      </div>
-                      <div class="physics-paint-photo-reference-geometry-field">
-                        <SliderStepper
-                          studioBar
-                          label="Rotation (°)"
-                          ariaLabel="Rotation"
-                          value={rotationValue}
-                          sliderMin={-180}
-                          sliderMax={180}
-                          step={1}
-                          precision={0}
-                          disabled={!hasSource}
-                          onChange={(value) => commitGeometry('rotation', String(value))}
-                          onCommit={(value) => commitGeometry('rotation', String(value))}
-                        />
-                      </div>
+                      {renderPhotoRackRows(geometryEntries)}
                     </div>
                   </div>
                 </div>
@@ -496,96 +702,7 @@ export function PhysicsPaintPhotoReferenceDialog({
                         <option value="add">Add</option>
                       </select>
                     </div>
-                    <div class="physics-paint-photo-reference-slider-field">
-                      <SliderStepper
-                        studioBar
-                        label="Opacity"
-                        ariaLabel="Opacity"
-                        value={opacityPercent}
-                        min={0}
-                        max={100}
-                        step={1}
-                        precision={0}
-                        disabled={!hasSource}
-                        onChange={commitOpacity}
-                        class="physics-paint-photo-reference-opacity"
-                      />
-                    </div>
-                    {/* 67-UAT-2 colour grade — bipolar ranges, 0 = neutral middle. */}
-                    <div class="physics-paint-photo-reference-slider-field">
-                      <SliderStepper
-                        studioBar
-                        label="Hue"
-                        ariaLabel="Hue"
-                        value={hueDegrees}
-                        min={-180}
-                        max={180}
-                        step={1}
-                        precision={0}
-                        disabled={!hasSource}
-                        onChange={commitHue}
-                        class="physics-paint-photo-reference-hue"
-                      />
-                    </div>
-                    <div class="physics-paint-photo-reference-slider-field">
-                      <SliderStepper
-                        studioBar
-                        label="Saturation"
-                        ariaLabel="Saturation"
-                        value={saturationPercent}
-                        min={-100}
-                        max={100}
-                        step={1}
-                        precision={0}
-                        disabled={!hasSource}
-                        onChange={commitSaturation}
-                        class="physics-paint-photo-reference-saturation"
-                      />
-                    </div>
-                    <div class="physics-paint-photo-reference-slider-field">
-                      <SliderStepper
-                        studioBar
-                        label="Contrast"
-                        ariaLabel="Contrast"
-                        value={contrastPercent}
-                        min={-100}
-                        max={100}
-                        step={1}
-                        precision={0}
-                        disabled={!hasSource}
-                        onChange={commitContrast}
-                        class="physics-paint-photo-reference-contrast"
-                      />
-                    </div>
-                    <div class="physics-paint-photo-reference-slider-field">
-                      <SliderStepper
-                        studioBar
-                        label="Exposure"
-                        ariaLabel="Exposure"
-                        value={exposureEv}
-                        min={-2}
-                        max={2}
-                        step={0.1}
-                        precision={1}
-                        disabled={!hasSource}
-                        onChange={commitExposure}
-                        class="physics-paint-photo-reference-exposure"
-                      />
-                    </div>
-                    <div class="physics-paint-photo-reference-relief" title={reliefDepthTitle}>
-                      <SliderStepper
-                        studioBar
-                        label="Relief depth"
-                        ariaLabel="Relief depth"
-                        value={reliefDepthPercent}
-                        min={0}
-                        max={100}
-                        step={1}
-                        precision={0}
-                        disabled={reliefDepthDisabled}
-                        onChange={commitReliefDepth}
-                      />
-                    </div>
+                    {renderPhotoRackRows(compositingEntries)}
                   </div>
                 </div>
               </div>

@@ -21,8 +21,10 @@
 //  beside the per-stroke Emboss surface-marker law (D-2/D-6).
 // ============================================================
 
-import { SliderStepper } from '../../shared/SliderStepper';
+import { SliderStepper, type SliderTheme } from '../../shared/SliderStepper';
 import { RuleSectionHeader } from '../../shared/RuleSectionHeader';
+import type { CSSProperties } from 'preact';
+import { rackRows, rackRowTheme, rackSpacerCount } from './aquarelleParamRack';
 import {
   DEFAULT_SOLID_TUNING,
   SOLID_TUNING_BANDS,
@@ -71,9 +73,30 @@ const SECTIONS: ReadonlyArray<{
   },
 ];
 
+// quick 261231-lng — the shared rack chunk law (SPEC §5): 2..4 sliders per row
+// sit as rack-knob cells with the leftover slots as invisible spacers; a lone
+// slider takes the full-width LED ladder row.
+const RACK_ROW_STYLE: CSSProperties = {
+  display: 'flex',
+  flexDirection: 'row',
+  gap: '6px',
+  alignItems: 'stretch',
+};
+
+const RACK_CELL_STYLE: CSSProperties = {
+  flex: '1 1 0',
+  minWidth: 0,
+  display: 'flex',
+  flexDirection: 'column',
+};
+
+const RACK_SPACER_STYLE: CSSProperties = { flex: '1 1 0', minWidth: 0 };
+
 function TuningRow(props: {
   field: keyof SolidTuning;
   tuning: SolidTuning;
+  theme: SliderTheme;
+  cell?: boolean;
   onChange?: (patch: Partial<SolidTuning>) => void;
   onCommit?: (patch: Partial<SolidTuning>) => void;
 }) {
@@ -81,8 +104,13 @@ function TuningRow(props: {
   const label = ROW_LABELS[props.field];
   const patch = (value: number) => ({ [props.field]: value } as Partial<SolidTuning>);
   return (
-    <div class="physics-paint-option-row" data-testid={`solid-tuning-${props.field}`}>
-      <SliderStepper studioBar
+    <div
+      class={props.cell === true ? 'aquarelle-param-cell' : 'physics-paint-option-row'}
+      style={props.cell === true ? RACK_CELL_STYLE : undefined}
+      data-testid={`solid-tuning-${props.field}`}
+    >
+      <SliderStepper
+        theme={props.theme}
         label={label}
         value={props.tuning[props.field]}
         onChange={(value) => props.onChange?.(patch(value))}
@@ -112,15 +140,44 @@ export function MediumSettingsPanel(props: {
       {SECTIONS.map((section) => (
         <div key={section.title}>
           <RuleSectionHeader text={section.title} />
-          {section.fields.map((field) => (
-            <TuningRow
-              key={field}
-              field={field}
-              tuning={solidTuning}
-              onChange={props.onSolidTuningChange}
-              onCommit={props.onSolidTuningCommit}
-            />
-          ))}
+          {rackRows(section.fields).map((chunk) => {
+            const theme = rackRowTheme(chunk.length);
+            if (chunk.length === 1) {
+              return (
+                <TuningRow
+                  key={chunk[0]!}
+                  field={chunk[0]!}
+                  tuning={solidTuning}
+                  theme={theme}
+                  onChange={props.onSolidTuningChange}
+                  onCommit={props.onSolidTuningCommit}
+                />
+              );
+            }
+            return (
+              <div key={chunk[0]!} class="physics-paint-option-row" style={RACK_ROW_STYLE}>
+                {chunk.map((field) => (
+                  <TuningRow
+                    key={field}
+                    field={field}
+                    tuning={solidTuning}
+                    theme={theme}
+                    cell
+                    onChange={props.onSolidTuningChange}
+                    onCommit={props.onSolidTuningCommit}
+                  />
+                ))}
+                {Array.from({ length: rackSpacerCount(chunk.length) }, (_, index) => (
+                  <div
+                    key={`spacer-${index}`}
+                    class="aquarelle-param-spacer"
+                    style={RACK_SPACER_STYLE}
+                    aria-hidden="true"
+                  />
+                ))}
+              </div>
+            );
+          })}
         </div>
       ))}
     </div>

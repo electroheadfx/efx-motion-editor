@@ -1,4 +1,4 @@
-import type { Ref } from 'preact';
+import type { CSSProperties, Ref } from 'preact';
 import { NumericStepper } from '../../shared/NumericStepper';
 import { SliderStepper } from '../../shared/SliderStepper';
 import type {
@@ -55,6 +55,24 @@ function clampMotionValue(value: number): number {
   if (!Number.isFinite(value)) return 0;
   return Math.max(0, Math.min(100, Math.trunc(value)));
 }
+
+// quick 261231-lng — the shared rack chunk law (SPEC §5): 2..4 sliders per row
+// sit as rack-knob cells with the leftover slots as invisible spacers; a lone
+// slider takes the full-width LED ladder row. The Motion wiggle card always
+// carries all four sliders, so its single row has no spacer slots.
+const RACK_ROW_STYLE: CSSProperties = {
+  display: 'flex',
+  flexDirection: 'row',
+  gap: '6px',
+  alignItems: 'stretch',
+};
+
+const RACK_CELL_STYLE: CSSProperties = {
+  flex: '1 1 0',
+  minWidth: 0,
+  display: 'flex',
+  flexDirection: 'column',
+};
 
 function dialogIntegerValue(text: string, floor: number): number {
   const trimmed = text.trim();
@@ -286,55 +304,67 @@ export function MotionWiggleCard(props: {
           Reset defaults
         </button>
       </div>
-      <div class="physics-paint-play-script-motion-grid">
-        <SliderStepper
-          id="physics-play-script-motion-deformation"
-          class="physics-paint-play-script-slim-stepper"
-          label="Deformation"
-          ariaLabel="Deformation"
-          value={props.playScript.dialogMotion.value.deformation}
-          onChange={set('deformation')}
-          min={0}
-          max={100}
-          step={1}
-          disabled={disabled}
-        />
-        <SliderStepper
-          id="physics-play-script-motion-position"
-          class="physics-paint-play-script-slim-stepper"
-          label="Position"
-          ariaLabel="Position"
-          value={props.playScript.dialogMotion.value.position}
-          onChange={set('position')}
-          min={0}
-          max={100}
-          step={1}
-          disabled={disabled}
-        />
-        <SliderStepper
-          id="physics-play-script-motion-rotation"
-          class="physics-paint-play-script-slim-stepper"
-          label="Rotation"
-          ariaLabel="Rotation"
-          value={props.playScript.dialogMotion.value.rotation}
-          onChange={set('rotation')}
-          min={0}
-          max={100}
-          step={1}
-          disabled={disabled}
-        />
-        <SliderStepper
-          id="physics-play-script-motion-scale"
-          class="physics-paint-play-script-slim-stepper"
-          label="Scale"
-          ariaLabel="Scale"
-          value={props.playScript.dialogMotion.value.scale}
-          onChange={set('scale')}
-          min={0}
-          max={100}
-          step={1}
-          disabled={disabled}
-        />
+      <div class="physics-paint-play-script-motion-rack-row" style={RACK_ROW_STYLE}>
+        <div class="aquarelle-param-cell" style={RACK_CELL_STYLE}>
+          <SliderStepper
+            theme="rack-knob"
+            id="physics-play-script-motion-deformation"
+            class="physics-paint-play-script-slim-stepper"
+            label="Deformation"
+            ariaLabel="Deformation"
+            value={props.playScript.dialogMotion.value.deformation}
+            onChange={set('deformation')}
+            min={0}
+            max={100}
+            step={1}
+            disabled={disabled}
+          />
+        </div>
+        <div class="aquarelle-param-cell" style={RACK_CELL_STYLE}>
+          <SliderStepper
+            theme="rack-knob"
+            id="physics-play-script-motion-position"
+            class="physics-paint-play-script-slim-stepper"
+            label="Position"
+            ariaLabel="Position"
+            value={props.playScript.dialogMotion.value.position}
+            onChange={set('position')}
+            min={0}
+            max={100}
+            step={1}
+            disabled={disabled}
+          />
+        </div>
+        <div class="aquarelle-param-cell" style={RACK_CELL_STYLE}>
+          <SliderStepper
+            theme="rack-knob"
+            id="physics-play-script-motion-rotation"
+            class="physics-paint-play-script-slim-stepper"
+            label="Rotation"
+            ariaLabel="Rotation"
+            value={props.playScript.dialogMotion.value.rotation}
+            onChange={set('rotation')}
+            min={0}
+            max={100}
+            step={1}
+            disabled={disabled}
+          />
+        </div>
+        <div class="aquarelle-param-cell" style={RACK_CELL_STYLE}>
+          <SliderStepper
+            theme="rack-knob"
+            id="physics-play-script-motion-scale"
+            class="physics-paint-play-script-slim-stepper"
+            label="Scale"
+            ariaLabel="Scale"
+            value={props.playScript.dialogMotion.value.scale}
+            onChange={set('scale')}
+            min={0}
+            max={100}
+            step={1}
+            disabled={disabled}
+          />
+        </div>
       </div>
     </div>
   );
@@ -502,6 +532,7 @@ export function PaintTimingCard(props: {
           {/* quick 261105-sk3: typing applies live here — only the Frames and
               Cycle fields of this card and RevealTimingCard opt in. */}
           <SliderStepper
+            theme="led-ladder"
             id="physics-play-script-count"
             class="physics-paint-play-script-hero-stepper physics-paint-play-script-count"
             inputRef={props.inputRef}
@@ -626,6 +657,7 @@ export function RevealTimingCard(props: {
           {/* quick 261105-sk3: typing applies live here — only the Frames and
               Cycle fields of this card and RevealTimingCard opt in. */}
           <SliderStepper
+            theme="led-ladder"
             id="physics-play-script-reveal-count"
             class="physics-paint-play-script-hero-stepper"
             inputRef={props.inputRef}

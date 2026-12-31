@@ -30,6 +30,7 @@ import {
   aquarelleToolOverrides,
 } from './aquarelleRecordState';
 import { BrushResponsePanel } from './BrushResponsePanel';
+import { SliderStepper } from '../../shared/SliderStepper';
 
 vi.mock('preact/hooks', async (importOriginal) => {
   const actual = await importOriginal<typeof import('preact/hooks')>();
@@ -243,3 +244,88 @@ describe('quick 261213-tpo UAT follow-up — the row moved to the Paint tab', ()
 function stripComments(source: string): string {
   return source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
 }
+
+// quick 261231-lng — the shared rack chunk law: 4 per row, rack-knob cells.
+describe('quick 261231-lng — Brush response rack chunk law', () => {
+  const RACK_FIELDS = ['tip', 'aspect', 'rotation', 'sizeCurve', 'scatter', 'capacity', 'grain', 'wetRound'];
+
+  function renderStopped(): TestVNode {
+    return materialize(BrushResponsePanel(), new Set([SliderStepper])) as TestVNode;
+  }
+
+  function classTokens(node: TestVNode): string[] {
+    const cls = node.props?.['class'];
+    return typeof cls === 'string' ? cls.split(/\s+/) : [];
+  }
+
+  function flexRowWrappers(tree: TestVNode): TestVNode[] {
+    return [...walk(tree)].filter((n) => {
+      const style = n.props?.style as Record<string, unknown> | undefined;
+      return (
+        style?.display === 'flex' &&
+        style?.flexDirection === 'row' &&
+        style?.gap === '6px' &&
+        style?.alignItems === 'stretch'
+      );
+    });
+  }
+
+  it('chunks the 8 multipliers into two rack rows of 4 rack-knob cells', () => {
+    selectAquarelleTip('wc/round-medium');
+    const tree = renderStopped();
+    const steppers = [...walk(tree)].filter((n) => n.type === SliderStepper);
+    expect(steppers.map((n) => n.props.label)).toEqual([
+      'Tip',
+      'Aspect',
+      'Rotation',
+      'SizeCurve',
+      'Scatter',
+      'Capacity',
+      'Grain',
+      'Wet round',
+    ]);
+    for (const stepper of steppers) {
+      expect(stepper.props.theme, `${String(stepper.props.label)} rack-knob`).toBe('rack-knob');
+      expect(stepper.props.studioBar, 'studioBar leaves the call site').toBeUndefined();
+    }
+    const rows = flexRowWrappers(tree);
+    expect(rows.length, 'two rack rows of four').toBe(2);
+    for (const row of rows) {
+      expect(
+        [...walk(row)].filter((n) => classTokens(n).includes('aquarelle-param-cell')).length,
+        'four cells per rack row',
+      ).toBe(4);
+    }
+    const cells = [...walk(tree)].filter((n) => classTokens(n).includes('aquarelle-param-cell'));
+    expect(cells.length, '8 rack cells').toBe(8);
+    for (const cell of cells) {
+      expect(
+        [...walk(cell)].filter((n) => n.type === SliderStepper).length,
+        'each cell wraps one SliderStepper',
+      ).toBe(1);
+    }
+    const spacers = [...walk(tree)].filter((n) => classTokens(n).includes('aquarelle-param-spacer'));
+    expect(spacers.length, '4 + 4 leaves no spacer').toBe(0);
+  });
+
+  it('each cell keeps its effective readout in the below slot', () => {
+    selectAquarelleTip('wc/round-medium');
+    const tree = renderStopped();
+    const steppers = [...walk(tree)].filter((n) => n.type === SliderStepper);
+    steppers.forEach((stepper, index) => {
+      const below = stepper.props.below as TestVNode | undefined;
+      expect(below?.props?.['data-testid'], `${RACK_FIELDS[index]} below readout`).toBe(
+        `effective-${RACK_FIELDS[index]}`,
+      );
+    });
+  });
+
+  it('no multiplier slider renders as a lone LED ladder row', () => {
+    selectAquarelleTip('wc/round-medium');
+    const tree = renderStopped();
+    const themes = [...walk(tree)]
+      .filter((n) => n.type === SliderStepper)
+      .map((n) => n.props.theme);
+    expect(themes).not.toContain('led-ladder');
+  });
+});

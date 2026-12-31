@@ -312,3 +312,43 @@ describe('quick 261230-fe1 — sound modal first-open seat is the shared right-c
     expect(closeBlock).toContain('onClose();');
   });
 });
+
+describe('quick 261231-lng — Audio modal rack chunk law', () => {
+  it('routes every audio slider through the shared rack helper with themed SliderSteppers', () => {
+    expect(source).toContain("import { rackRows, rackRowTheme, rackSpacerCount } from './aquarelleParamRack';");
+    expect(source).toContain('renderAudioRackRows(timingEntries)');
+    expect(source).toContain('renderAudioRackRows(soundEntries)');
+    expect(source.match(/theme=\{theme\}/g) ?? []).toHaveLength(7);
+    expect(source).not.toContain('studioBar');
+  });
+
+  it('groups Timing into one 4-cell rack row and Sound into one 3-cell rack row', () => {
+    const timingStart = source.indexOf('const timingEntries');
+    const timingEnd = source.indexOf('renderAudioRackRows(timingEntries)');
+    expect(timingStart).toBeGreaterThan(-1);
+    expect(timingEnd).toBeGreaterThan(timingStart);
+    const timing = source.slice(timingStart, timingEnd);
+    expect(timing.match(/key: '(position|offset|trimIn|trimOut)'/g)).toHaveLength(4);
+    const soundStart = source.indexOf('const soundEntries');
+    const soundEnd = source.indexOf('renderAudioRackRows(soundEntries)');
+    expect(soundStart).toBeGreaterThan(-1);
+    expect(soundEnd).toBeGreaterThan(soundStart);
+    const sound = source.slice(soundStart, soundEnd);
+    expect(sound.match(/key: '(gain|fadeIn|fadeOut)'/g)).toHaveLength(3);
+  });
+
+  it('keeps the fade curve selects in the below slot of each fade stepper', () => {
+    const fadeInStart = source.indexOf('{/* 9.');
+    const fadeOutStart = source.indexOf('{/* 10.');
+    expect(fadeInStart).toBeGreaterThan(-1);
+    expect(fadeOutStart).toBeGreaterThan(fadeInStart);
+    const fadeIn = source.slice(fadeInStart, fadeOutStart);
+    expect(fadeIn).toContain('below={');
+    expect(fadeIn).toContain('`${AUDIO_FADE_IN_LABEL} curve`');
+    expect(fadeIn).toContain('commitFadeInCurve');
+    const fadeOut = source.slice(fadeOutStart, source.indexOf('{/* 11.'));
+    expect(fadeOut).toContain('below={');
+    expect(fadeOut).toContain('`${AUDIO_FADE_OUT_LABEL} curve`');
+    expect(fadeOut).toContain('commitFadeOutCurve');
+  });
+});
