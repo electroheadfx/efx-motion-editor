@@ -1,4 +1,4 @@
-import { AlignHorizontalSpaceAround, BetweenVerticalStart, ChevronFirst, ChevronLast, ChevronsLeft, ChevronsRight, ClipboardCopy, ClipboardPaste, ClipboardPen, ClipboardX, CopyPlus, Focus, GripVertical, Info, ListChecks, MoveHorizontal, Paintbrush, Play, Plus, RotateCcw, Save, Scissors, Square, SquareSplitHorizontal, Stamp, ToolCase, Trash2, TriangleAlert, Volume2, VolumeX, X } from 'lucide-preact';
+import { AlignHorizontalSpaceAround, BetweenVerticalStart, ChevronFirst, ChevronLast, ChevronsLeft, ChevronsRight, ClipboardCopy, ClipboardPaste, ClipboardPen, ClipboardX, CopyPlus, Focus, GripHorizontal, Info, ListChecks, MoveHorizontal, Paintbrush, Play, Plus, RotateCcw, Save, Scissors, Square, SquareSplitHorizontal, Stamp, ToolCase, Trash2, TriangleAlert, Volume2, VolumeX, X } from 'lucide-preact';
 
 import { Fragment, type ComponentChildren, type CSSProperties, type RefObject } from 'preact';
 import { createPortal, memo } from 'preact/compat';
@@ -6184,7 +6184,9 @@ export function PhysicsPaintWorkflowStrip(props: PhysicsPaintWorkflowStripProps)
         onPointerUp={handleStripResizePointerEnd}
         onPointerCancel={handleStripResizePointerEnd}
       >
-        <GripVertical aria-hidden="true" size={14} strokeWidth={1.8} />
+        <GripHorizontal aria-hidden="true" size={14} strokeWidth={1.8} />
+        <GripHorizontal aria-hidden="true" size={14} strokeWidth={1.8} />
+        <GripHorizontal aria-hidden="true" size={14} strokeWidth={1.8} />
       </div>
       <PhysicsPaintWorkflowStaticChrome
         currentFrame={currentFrameSignal}

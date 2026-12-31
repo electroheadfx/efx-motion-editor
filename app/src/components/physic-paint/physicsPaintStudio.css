@@ -1847,6 +1847,7 @@ button.destructive {
   left: 0;
   z-index: 4;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
   width: 10px;
@@ -1860,6 +1861,10 @@ button.destructive {
 
 .physics-paint-panel-toggle svg {
   pointer-events: none;
+}
+
+.physics-paint-panel-toggle svg + svg {
+  margin-top: -6px;
 }
 
 .physics-paint-panel-toggle:hover,
@@ -5160,6 +5165,10 @@ button.destructive {
 
 .physics-paint-strip-resize-handle svg {
   pointer-events: none;
+}
+
+.physics-paint-strip-resize-handle svg + svg {
+  margin-left: -6px;
 }
 
 .physics-paint-strip-resize-handle:hover,
