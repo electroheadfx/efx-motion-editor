@@ -152,7 +152,7 @@ describe('native-approved Physics Paint right sidebar', () => {
   it('locks the approved eight-column three-row palette and the selected-swatch accent outline', () => {
     expect(rule('.physics-paint-swatch-grid')).toMatch(/grid-template-columns:\s*repeat\(8,\s*minmax\(0,\s*1fr\)\)/);
     expect(rule('.physics-paint-swatch-grid')).toMatch(/grid-auto-rows:\s*32px/);
-    expect(rule('.physics-paint-swatch-grid')).toMatch(/gap:\s*7px/);
+    expect(rule('.physics-paint-swatch-grid')).toMatch(/gap:\s*0;/);
     expect(rule('.physics-paint-swatch-grid')).toMatch(/min-height:\s*110px/);
     expect(rule('.physics-paint-swatch-cell')).toMatch(/height:\s*32px/);
     // 261025-co0: the per-swatch removal control and its CSS rules are gone.
