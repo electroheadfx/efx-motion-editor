@@ -356,6 +356,20 @@ export const SOLID_SHADE_LIFT = 0.5;
 export const SOLID_CAVITY = 0.035;
 /** The hybrid preset's gloss (0.03; the shader multiplies by 0.32, renderer.js). */
 export const SOLID_GLOSS = 0.03;
+/** The Medium relief crest light (quick 270101-kz9, SPECS/v2.2.1 Quick 24):
+ *  the additive crest lift on the surface display arm —
+ *  `crestLift = solidAmp * max(studyShadeC - 1.0, 0.0) * RELIEF_CREST_GAIN`,
+ *  added to the lit transmittance as `crestLift * solidW * vec3(1.0, 0.98,
+ *  0.94)` and clamped at 1 (the paper white). Crest-only: exactly 0 at the
+ *  flat field (studyShadeC 1) and on the shadow side (studyShadeC < 1), and it
+ *  scales through studyShadeC (Light Intensity, Shade lift), solidAmp (the
+ *  per-stroke Emboss amplitude) and solidW (the marker union weight).
+ *  CALIBRATION START 2.0 — the probe scene `relief-crest` steps it up (2.0 ->
+ *  2.5 -> 3.0 -> 4.0) until `darkCrestContrast` reads at least +0.15 sRGB on the
+ *  dark stroke while `lightControl` stays unclipped; the committed value is
+ *  whichever the calibration settles on. No UI row: the existing Shade lift
+ *  row is the master. */
+export const RELIEF_CREST_GAIN = 2.0;
 /** The diffuse normal's steepness at 1 and 2 px, softened 25 % below the study
  *  shader's 1.2 / 1.8. The artist asked for a softer read beyond what the
  *  Emboss row can do; the heights, shade lift, cavity and gloss carry the rest

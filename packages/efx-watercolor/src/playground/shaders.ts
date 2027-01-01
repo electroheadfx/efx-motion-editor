@@ -6,6 +6,7 @@ import { displayBasisGLSL, pigmentFromDisplayGLSL } from './spectral';
 // imported here: the study's shade clamp, the softened normal steepness and
 // the gather-aligned tooth band.
 import {
+  RELIEF_CREST_GAIN,
   SOLID_NORMAL_STEEP,
   SOLID_NORMAL_STEEP_FAR,
   SOLID_SHADE_MAX,
@@ -3930,6 +3931,7 @@ float solidSurfC(float T, float tooth, float amp, float visC){
   float crestGlint = neutralCrestGlint * (1.0 - solidW);
   float occ = 0.0;
   vec3 nSurf = vec3(0.0, 0.0, 1.0);
+  float crestLift = 0.0;
   // The study page's surface law (spike-012 renderer.js:47-145) at its hybrid
   // amplitude preset replaces the neutral shade wherever the marker is set —
   // at EVERY gain. The per-texel amplitude is solidAmp (the RGBA16F marker's
@@ -3992,6 +3994,7 @@ float solidSurfC(float T, float tooth, float amp, float visC){
     studyShade *= 1.0 - clamp(uSolidCavity * 2.0 * occ, 0.0, 0.5);
     float studyShadeC = clamp(1.0 + uLightIntensity * (studyShade - 1.0), ${glslFloat(SOLID_SHADE_MIN)}, ${glslFloat(SOLID_SHADE_MAX)});
     shade = neutralShade + solidW * (studyShadeC - neutralShade);
+    crestLift = solidAmp * max(studyShadeC - 1.0, 0.0) * ${glslFloat(RELIEF_CREST_GAIN)};
   }`
     : `  // Phase 67 (D-16..D-18): light the paint thickness field. EMBOSS_STRIDE
   // (2.0) document texels of central difference — the gradient is fixed in
@@ -4133,6 +4136,9 @@ float solidSurfC(float T, float tooth, float amp, float visC){
   // the fond). Unpainted texels (lit 1, gPaper 1) keep lit 1 exactly.
   const fondComp = surface
     ? `
+  // quick 270101-kz9: the Medium relief crest light — additive after the glint,
+  // bounded at 1, alpha never scaled.
+  if (crestLift > 0.0) lit = min(lit + vec3(crestLift * solidW) * vec3(1.0, 0.98, 0.94), vec3(1.0));
   if ((uMode == 4 || uMode == 2) && uPaperFond > 0.5){
     vec3 fondSrb = toSRGB(paperColourT(paper, uPaperTint, 1.0));
     vec3 targetSrb = toSRGB(fromSRGB(lit) * paperColourT(paper, uPaperTint, gPaper));
@@ -4141,8 +4147,10 @@ float solidSurfC(float T, float tooth, float amp, float visC){
     : '';
   // 261222-fhh UAT: flag-on mode 4 must take the lit-derived branch — the
   // neutral reconstruction reads the uncompensated tSrgb and would discard the
-  // pre-compensated lit.
-  const neutralGate = surface ? ' && uPaperFond < 0.5' : '';
+  // pre-compensated lit. quick 270101-kz9: the Medium relief crest light is a
+  // lit-only lift, so the surface arm also closes the neutral shortcut while
+  // any crest light is present (crestLift > 0) and the lit-derived else runs.
+  const neutralGate = surface ? ' && uPaperFond < 0.5 && crestLift == 0.0' : '';
   return `${HEADER}${layer ? `${STROKE_LAYER_BLUR}
 ${LATERAL_WEIGHT}` : ''}
 out vec4 o;

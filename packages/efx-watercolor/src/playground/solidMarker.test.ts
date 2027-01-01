@@ -232,6 +232,7 @@ describe('the neutral display variants stay byte-identical (261206-gjh)', () => 
         '0.06 * 0.32',
         'hueSh',
         'hueLit',
+        'crestLift',
       ]) {
         expectNotContains(source, token)
       }
@@ -458,6 +459,38 @@ describe('the surface display variants carry the blended study law (261206-gjh)'
       )
       // The ungated form must not survive anywhere in the generated text.
       expectNotContains(variant, 'paperCol *= 1.0 + solidW * solidAmp')
+    }
+  })
+
+  it('adds the Medium relief crest light on the surface arm only (270101-kz9)', () => {
+    for (const variant of [surfaceFS(), surfaceLayerFS()]) {
+      // Declared beside crestGlint, AFTER the contiguous nSurf declaration
+      // chunk (the chunk pin above stays green).
+      expectContains(variant, '\n  vec3 nSurf = vec3(0.0, 0.0, 1.0);\n  float crestLift = 0.0;')
+      // Computed inside the study block right after the blended shade, with
+      // the calibration constant interpolated through the same glslFloat twin.
+      expectContains(
+        variant,
+        `\n    shade = neutralShade + solidW * (studyShadeC - neutralShade);\n    crestLift = solidAmp * max(studyShadeC - 1.0, 0.0) * ${glsl(BRISTLES_NS.RELIEF_CREST_GAIN!)};`,
+      )
+      // Applied at the transmittance (embedded at the top of the existing
+      // fondComp surface template — no new interpolation, neutral bytes stay
+      // identical), bounded at the paper white.
+      expectContains(
+        variant,
+        'if (crestLift > 0.0) lit = min(lit + vec3(crestLift * solidW) * vec3(1.0, 0.98, 0.94), vec3(1.0));',
+      )
+      const computeAt = variant.indexOf('    crestLift = solidAmp * max(studyShadeC - 1.0, 0.0) * ')
+      const glintAt = variant.indexOf('lit += vec3(crestGlint);')
+      const applyAt = variant.indexOf('if (crestLift > 0.0) lit = min(lit + vec3(crestLift * solidW)')
+      const mode5At = variant.indexOf('if (uMode == 5){')
+      const mode4At = variant.indexOf('if (uMode == 4){')
+      expect(computeAt, 'crest lift compute line').toBeGreaterThanOrEqual(0)
+      expect(applyAt, 'crest lift apply line').toBeGreaterThan(computeAt)
+      expect(glintAt, 'crest glint line').toBeGreaterThanOrEqual(0)
+      expect(applyAt, 'crest lift applies after the crest glint').toBeGreaterThan(glintAt)
+      expect(mode5At, 'mode 5 arm').toBeGreaterThan(applyAt)
+      expect(mode4At, 'mode 4 arm').toBeGreaterThan(applyAt)
     }
   })
 })
@@ -1380,8 +1413,10 @@ describe('Law 1 paper-grain burial (261222-fhh)', () => {
       expectContains(variant, 'vec3 targetSrb = toSRGB(fromSRGB(lit) * paperColourT(paper, uPaperTint, gPaper));')
       expectContains(variant, 'lit = min(targetSrb / max(fondSrb, vec3(1e-4)), vec3(1.0));')
       // Flag-on mode 4 leaves the neutral reconstruction (which reads the
-      // uncompensated tSrgb) for the lit-derived branch.
-      expectContains(variant, 'if (shade == 1.0 && crestGlint == 0.0 && uPaperFond < 0.5){')
+      // uncompensated tSrgb) for the lit-derived branch. quick 270101-kz9: the
+      // Medium relief crest light is a lit-only lift — any crestLift > 0 takes
+      // the lit-derived else too.
+      expectContains(variant, 'if (shade == 1.0 && crestGlint == 0.0 && uPaperFond < 0.5 && crestLift == 0.0){')
     }
     for (const source of [displayFS, displayLayerFS]) {
       expectNotContains(source, 'fondSrb')

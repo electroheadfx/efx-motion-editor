@@ -165,15 +165,33 @@ describe('displaySource emboss law — wider stride, shadow floor, additive cres
     }
   })
 
+  it('adds the Medium relief crest light after the glint on the surface arm only (270101-kz9)', () => {
+    for (const [name, source] of SURFACE_VARIANTS) {
+      const glintAt = source.indexOf('lit += vec3(crestGlint);')
+      const crestAt = source.indexOf('if (crestLift > 0.0) lit = min(')
+      const mode5At = source.indexOf('if (uMode == 5){')
+      const mode4At = source.indexOf('if (uMode == 4){')
+      expect(glintAt, `${name}: glint line`).toBeGreaterThanOrEqual(0)
+      expect(crestAt, `${name}: crest light line`).toBeGreaterThan(glintAt)
+      expect(crestAt, `${name}: crest light before mode 5`).toBeLessThan(mode5At)
+      expect(crestAt, `${name}: crest light before mode 4`).toBeLessThan(mode4At)
+    }
+    for (const [name, source] of NEUTRAL_VARIANTS) {
+      expect(source.includes('crestLift'), `${name}: the neutral arm carries no crest light`).toBe(false)
+    }
+  })
+
   it('wraps the shipped mode-4 lines in the neutral guard with the lit-derived else', () => {
     for (const [name, source] of ALL_VARIANTS) {
       const mode4 = sliceBetween(source, 'if (uMode == 4){', 'if (uMode == 2){')
       // 261222-fhh UAT: the surface arms close the neutral guard while the DOM
       // fond is aligned (uPaperFond 1) — they must take the lit-derived else
       // so the pre-compensated lit is not discarded. Neutral variants keep the
-      // shipped guard byte-identical.
+      // shipped guard byte-identical. quick 270101-kz9: the surface guard also
+      // closes while any Medium relief crest light is present (crestLift > 0),
+      // because the crest light is a lit-only lift.
       const guard = name.startsWith('displaySurface')
-        ? 'if (shade == 1.0 && crestGlint == 0.0 && uPaperFond < 0.5){'
+        ? 'if (shade == 1.0 && crestGlint == 0.0 && uPaperFond < 0.5 && crestLift == 0.0){'
         : 'if (shade == 1.0 && crestGlint == 0.0){'
       expect(mode4.includes(guard), `${name}: conditional guard`).toBe(true)
       const legacy = sliceBetween(mode4, guard, '} else {')
