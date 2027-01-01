@@ -785,15 +785,17 @@ describe('resolveStrokeBaseColor / resolveStrokeColors (261111-wd6)', () => {
 })
 
 // ---------------------------------------------------------------------------
-// 9b. 261227-ikj — resolveStrokeColorFeed: the colorStops per-sample law.
-//    The ONE per-sample pigment feed: the 261111-wd6 vector-anchor bridge
-//    plus the multi-colour colorStops law. A stroke with colorStops resolves
-//    a per-sample Pigment list where sample i takes the latest stop with
-//    stop.i <= i (else the base colour) — the SAME list a live Auto-color
-//    stroke carries on its queued samples (the host onSamplePigment seam),
-//    so the 261111-wd6 ramp interpolates live and replay identically
-//    (261227-ikj UAT round 2: no hold-step flag — the ramp is the law). A
-//    stroke without stops keeps the vector-anchor path untouched.
+// 9b. 261227-ikj / 270101-fsi — resolveStrokeColorFeed: the colorStops
+//    per-sample law. The ONE per-sample pigment feed: the 261111-wd6
+//    vector-anchor bridge plus the multi-colour colorStops law. A stroke with
+//    colorStops resolves a per-sample Pigment list through sampleStopColors —
+//    linear sRGB between consecutive stops along the path (station = sample
+//    arc length, base before the first stop, held at the last) — the SAME
+//    list a live Auto-color stroke carries on its queued samples (the host
+//    onSamplePigment seam), so live = committed by the ramp law itself. A
+//    dense-stop live stroke (one stop per processed sample) puts every sample
+//    exactly on a stop colour. A stroke without stops keeps the vector-anchor
+//    path untouched.
 // ---------------------------------------------------------------------------
 
 describe('resolveStrokeColorFeed (261227-ikj)', () => {
@@ -819,7 +821,7 @@ describe('resolveStrokeColorFeed (261227-ikj)', () => {
     expect(feed).toEqual(resolveStrokeColors(stroke, stroke.pts))
   })
 
-  it('resolves [red, red, red, green, ...] from stops [{ i: 0 }, { i: 3 }] over the base', () => {
+  it('ramps linearly in sRGB along the arc length from stops [{ i: 0 }, { i: 3 }] over the base', () => {
     const stroke = stopsProjected([
       { i: 0, color: '#ff0000' },
       { i: 3, color: '#00ff00' },
@@ -828,8 +830,27 @@ describe('resolveStrokeColorFeed (261227-ikj)', () => {
     const feed = resolveStrokeColorFeed(stroke, pts)
     expect(feed).toEqual([
       pigmentFromHex('#ff0000'),
+      pigmentFromHex('#aa5500'),
+      pigmentFromHex('#55aa00'),
+      pigmentFromHex('#00ff00'),
+      pigmentFromHex('#00ff00'),
+      pigmentFromHex('#00ff00'),
+    ])
+  })
+
+  it('dense stops (one per processed sample) put every sample exactly on its stop colour', () => {
+    const stroke = stopsProjected([
+      { i: 0, color: '#ff0000' },
+      { i: 1, color: '#aa5500' },
+      { i: 2, color: '#55aa00' },
+      { i: 3, color: '#00ff00' },
+    ])
+    const pts = [point(0), point(0.25), point(0.5), point(0.75), point(1), point(1.25)]
+    const feed = resolveStrokeColorFeed(stroke, pts)
+    expect(feed).toEqual([
       pigmentFromHex('#ff0000'),
-      pigmentFromHex('#ff0000'),
+      pigmentFromHex('#aa5500'),
+      pigmentFromHex('#55aa00'),
       pigmentFromHex('#00ff00'),
       pigmentFromHex('#00ff00'),
       pigmentFromHex('#00ff00'),

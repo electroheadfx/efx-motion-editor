@@ -33,6 +33,7 @@ import {
   normaliseVectorAnchors,
   pathLength,
   resolveAnchorHandles,
+  sampleStopColors,
   sampleVectorColors,
   sampleVectorPath,
   sampleVectorWidths,
@@ -497,6 +498,119 @@ describe('sampleVectorColors', () => {
     expect(isUniformColorProfile(malformed)).toBe(false)
     const path = sampleVectorPath(malformed)
     expect(sampleVectorColors(malformed, path.points, BASE)).toEqual(path.points.map(() => BASE))
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 6b. 270101-fsi — the colorStops gradient law: the arc-length linear sRGB
+//     twin of sampleVectorColors. One colour per point, stations keyed by
+//     sample ARC LENGTH (stop.i is a sample index), base before the first
+//     stop, held at the last stop, malformed stop colour -> the base.
+// ---------------------------------------------------------------------------
+
+describe('sampleStopColors (270101-fsi)', () => {
+  const row = (xs: readonly number[]) => xs.map((x) => ({ x, y: 0.5 }))
+
+  it('ramps linearly in sRGB between stops and holds the last (stops at 0 and 3 over a five-point row)', () => {
+    expect(
+      sampleStopColors(
+        [
+          { i: 0, color: '#ff0000' },
+          { i: 3, color: '#00ff00' },
+        ],
+        row([0, 0.25, 0.5, 0.75, 1]),
+        '#000000',
+      ),
+    ).toEqual(['#ff0000', '#aa5500', '#55aa00', '#00ff00', '#00ff00'])
+  })
+
+  it('stations the stops by sample arc length, not by sample index', () => {
+    // stop i = 3 sits at the end of the row (station 1); an index-proportional
+    // mapping would read '#aa5500' at point 1 instead of the arc-length '#bf4000'.
+    expect(
+      sampleStopColors(
+        [
+          { i: 0, color: '#ff0000' },
+          { i: 3, color: '#00ff00' },
+        ],
+        row([0, 0.25, 0.5, 1]),
+        '#000000',
+      ),
+    ).toEqual(['#ff0000', '#bf4000', '#808000', '#00ff00'])
+  })
+
+  it('interpolates across three stops bracket by bracket', () => {
+    expect(
+      sampleStopColors(
+        [
+          { i: 0, color: '#ff0000' },
+          { i: 2, color: '#0000ff' },
+          { i: 4, color: '#00ff00' },
+        ],
+        row([0, 0.25, 0.5, 0.75, 1]),
+        '#000000',
+      ),
+    ).toEqual(['#ff0000', '#800080', '#0000ff', '#008080', '#00ff00'])
+  })
+
+  it('paints the base before a single stop and holds that stop after it', () => {
+    expect(
+      sampleStopColors([{ i: 2, color: '#ff0000' }], row([0, 0.25, 0.5, 0.75, 1]), '#2244aa'),
+    ).toEqual(['#2244aa', '#2244aa', '#ff0000', '#ff0000', '#ff0000'])
+  })
+
+  it('falls back to the base channels for a malformed stop colour, never throws', () => {
+    expect(
+      sampleStopColors(
+        [
+          { i: 1, color: '#xyz' },
+          { i: 3, color: '#00ff00' },
+        ],
+        row([0, 0.25, 0.5, 0.75, 1]),
+        '#2244aa',
+      ),
+    ).toEqual(['#2244aa', '#2244aa', '#11a255', '#00ff00', '#00ff00'])
+  })
+
+  it('clamps an out-of-range stop index onto the last sample and a negative or NaN index onto the first', () => {
+    expect(sampleStopColors([{ i: 99, color: '#00ff00' }], row([0, 0.25, 0.5]), '#2244aa')).toEqual([
+      '#2244aa',
+      '#2244aa',
+      '#00ff00',
+    ])
+    for (const bad of [-3, Number.NaN]) {
+      expect(sampleStopColors([{ i: bad, color: '#00ff00' }], row([0, 0.25, 0.5]), '#2244aa')).toEqual([
+        '#00ff00',
+        '#00ff00',
+        '#00ff00',
+      ])
+    }
+  })
+
+  it('normalises the base, returns it verbatim for empty stops or an un-normalisable base, and [] for no points', () => {
+    expect(
+      sampleStopColors([{ i: 2, color: '#ff0000' }], row([0, 0.25, 0.5, 0.75, 1]), '#ABC'),
+    ).toEqual(['#aabbcc', '#aabbcc', '#ff0000', '#ff0000', '#ff0000'])
+    const points = row([0, 0.5, 1])
+    expect(sampleStopColors([], points, '#ABC')).toEqual(['#ABC', '#ABC', '#ABC'])
+    expect(sampleStopColors([{ i: 0, color: '#ff0000' }], points, 'not-a-colour')).toEqual([
+      'not-a-colour',
+      'not-a-colour',
+      'not-a-colour',
+    ])
+    expect(sampleStopColors([{ i: 0, color: '#ff0000' }], [], '#2244aa')).toEqual([])
+  })
+
+  it('returns one entry for a one-point grid and is deterministic across calls', () => {
+    const stops = [
+      { i: 0, color: '#ff0000' },
+      { i: 1, color: '#0000ff' },
+    ]
+    const points = row([0, 0.5])
+    expect(sampleStopColors([{ i: 0, color: '#ff0000' }], [{ x: 0.5, y: 0.5 }], '#2244aa')).toEqual([
+      '#ff0000',
+    ])
+    expect(sampleStopColors(stops, points, '#2244aa')).toEqual(sampleStopColors(stops, points, '#2244aa'))
   })
 })
 

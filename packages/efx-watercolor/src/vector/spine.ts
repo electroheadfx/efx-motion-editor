@@ -505,3 +505,80 @@ export function sampleVectorColors(
     )
   })
 }
+
+// ---------------------------------------------------------------------------
+//  270101-fsi — the colorStops gradient law: the arc-length linear sRGB twin
+//  of sampleVectorColors. Each stop's `i` is a SAMPLE INDEX mapped onto that
+//  sample's arc-length station; the colour ramps linearly in sRGB between
+//  consecutive stops along the path, the base colour precedes the first stop
+//  and the last stop colour is held. One station list, one mixer, pure and
+//  total — the module keeps its zero-import contract.
+// ---------------------------------------------------------------------------
+
+/**
+ * 270101-fsi: one canonical colour per input point from a recorded
+ * `colorStops` list — the arc-length gradient twin of `sampleVectorColors`
+ * (Quick 12). The law, in order:
+ *
+ *  - stations are cumulative sample ARC LENGTH (`distance` between
+ *    consecutive points — the same mapping `sampleVectorWidths` uses);
+ *  - `stop.i` is a sample index, truncated and clamped to
+ *    `[0, points.length - 1]` (a non-finite index reads 0) and mapped onto
+ *    that sample's station;
+ *  - the base colour precedes the first stop (a stop at station 0 paints the
+ *    stop colour AT station 0), consecutive stops mix component-wise in
+ *    linear sRGB `mixAnchorColor`, the last stop colour is held after it,
+ *    and a stop whose colour does not normalise falls back to the base
+ *    channels;
+ *  - an empty stop list or a base the normaliser cannot canonicalise leaves
+ *    nothing to interpolate from, so every point reads `baseColor` verbatim;
+ *    an empty point grid returns [].
+ *
+ * Pure, total, zero imports — this function never throws and never invents a
+ * colour.
+ */
+export function sampleStopColors(
+  stops: readonly { readonly i: number; readonly color: string }[],
+  points: readonly Vec2[],
+  baseColor: string,
+): readonly string[] {
+  if (points.length === 0) return []
+  if (stops.length === 0) return points.map(() => baseColor)
+  const normalisedBase = normaliseAnchorColor(baseColor)
+  if (normalisedBase === undefined) return points.map(() => baseColor)
+  const baseChannels = anchorColorChannels(normalisedBase)
+
+  const stations: number[] = [0]
+  for (let index = 1; index < points.length; index += 1) {
+    stations.push(stations[index - 1]! + distance(points[index - 1]!, points[index]!))
+  }
+
+  const lastPoint = points.length - 1
+  const stopStations = stops.map((stop) => {
+    const raw = Number.isFinite(stop.i) ? Math.trunc(stop.i) : 0
+    const clamped = Math.min(lastPoint, Math.max(0, raw))
+    return stations[clamped]!
+  })
+  const stopColors = stops.map((stop) =>
+    anchorColorChannels(normaliseAnchorColor(stop.color) ?? normalisedBase),
+  )
+
+  const last = stopStations.length - 1
+  return points.map((_, index) => {
+    const station = stations[index]!
+    if (!Number.isFinite(station) || station < stopStations[0]!) return formatAnchorColor(baseChannels)
+    if (last === 0) return formatAnchorColor(stopColors[0]!)
+    if (station >= stopStations[last]!) return formatAnchorColor(stopColors[last]!)
+    for (let k = 0; k < last; k += 1) {
+      const start = stopStations[k]!
+      const end = stopStations[k + 1]!
+      if (station > end) continue
+      const span = end - start
+      if (span <= 0) return formatAnchorColor(stopColors[k + 1]!)
+      return formatAnchorColor(
+        mixAnchorColor(stopColors[k]!, stopColors[k + 1]!, (station - start) / span),
+      )
+    }
+    return formatAnchorColor(stopColors[last]!)
+  })
+}

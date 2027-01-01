@@ -34,6 +34,7 @@ import { toStudioStroke } from '../payload/toStudioStroke'
 import {
   isUniformColorProfile,
   isUniformWidthProfile,
+  sampleStopColors,
   sampleVectorColors,
   sampleVectorWidths,
 } from '../vector/spine'
@@ -298,21 +299,25 @@ export function resolveStrokeColors(
 }
 
 /**
- * 261227-ikj: the ONE per-sample pigment feed — the 261111-wd6 vector-anchor
- * bridge plus the multi-colour colorStops law. Pure, derived once per active
- * stroke, never persisted.
+ * 261227-ikj / 270101-fsi: the ONE per-sample pigment feed — the 261111-wd6
+ * vector-anchor bridge plus the Quick 12 colorStops gradient law. Pure,
+ * derived once per active stroke, never persisted.
  *
  *  - colorStops absent/empty -> the resolveStrokeColors result (the
  *    vector-anchor path untouched);
  *  - anchors present and non-empty -> the same vector path (a vector stroke
  *    never carries colorStops; anchors keep their own colour law);
  *  - base colour null -> fail closed to the configured base pigment;
- *  - else a per-sample Pigment[] where sample i takes the latest stop with
- *    stop.i <= i, else the base colour. 261227-ikj UAT round 2: the feed IS
- *    the live ramp — the engine interpolates pigFrom -> pigTo between
- *    consecutive samples' pigments, and a live Auto-color stroke carries the
- *    same per-sample pigments on its queued samples (the host onSamplePigment
- *    seam), so live = committed.
+ *  - else sample i resolves through `sampleStopColors`: linear sRGB between
+ *    consecutive stops ALONG THE PATH (station = sample arc length, the base
+ *    colour before the first stop, held at the last, a malformed stop colour
+ *    falls back to the base). The replay feed IS the committed per-sample
+ *    colour series: a live Auto-color stroke records DENSE stops (one per
+ *    processed sample) so feed[i] equals the live colour(i) and live =
+ *    committed by the ramp law itself — the engine interpolates
+ *    pigFrom -> pigTo through the same advanceSample path live and scripted
+ *    (the host onSamplePigment seam puts the live pigment on the queued
+ *    sample's `pig`).
  */
 export function resolveStrokeColorFeed(
   stroke: StudioStroke<AquarelleStrokePayload>,
@@ -328,17 +333,7 @@ export function resolveStrokeColorFeed(
   }
   const base = resolveStrokeBaseColor(stroke)
   if (base === null) return null
-  const colors: Pigment[] = []
-  let stopIndex = 0
-  let current = pigmentFromHex(base)
-  for (let i = 0; i < pts.length; i += 1) {
-    while (stopIndex < stops.length && stops[stopIndex]!.i <= i) {
-      current = pigmentFromHex(stops[stopIndex]!.color)
-      stopIndex += 1
-    }
-    colors.push(current)
-  }
-  return colors
+  return sampleStopColors(stops, pts, base).map((hex) => pigmentFromHex(hex))
 }
 
 /**
