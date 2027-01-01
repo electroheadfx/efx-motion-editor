@@ -9907,6 +9907,20 @@ function registerProbeTip(): void {
  * frozen 261203-h8x tip scene and its committed baselines stay byte-identical.
  */
 function solidLandingParams(strokeSize: number, embossOverride?: number): Record<string, number> {
+  const canonical = solidCanonicalParams(strokeSize, embossOverride)
+  return toEngineParams(canonical as unknown as Record<string, number>) as unknown as Record<string, number>
+}
+
+/** quick 270101-kz9: the canonical (0..100) Solid landing bag BEFORE the
+ *  engine conversion. solidLandingParams returns toEngineParams(canonical) —
+ *  and makeStroke → the adapter's configure() runs toEngineParams on the
+ *  payload params AGAIN, so a scene that puts that engine-space bag into the
+ *  stroke payload lands engine params at 1/100 (Emboss row 2 → engine 0.0002
+ *  → solidAmp 0.01), never the Studio's recorded-stroke bag (Emboss row 2 →
+ *  engine 0.02 → solidAmp 1). The relief-crest calibration must measure the
+ *  artist's real amplitude, so it writes the canonical bag (the app's
+ *  recorded payload shape) and lets configure() convert it once. */
+function solidCanonicalParams(strokeSize: number, embossOverride?: number): Record<string, number> {
   const preset = BRUSH_PRESETS.find((candidate) => candidate.id === 'bristle-solid')
   const presetEmboss = preset?.defaults?.emboss
   const resolvedEmboss = embossOverride ?? presetEmboss
@@ -9925,7 +9939,7 @@ function solidLandingParams(strokeSize: number, embossOverride?: number): Record
     size: preset?.defaults?.sizePx ?? strokeSize,
     emboss: resolvedEmboss,
   }
-  return toEngineParams(canonical as unknown as Record<string, number>) as unknown as Record<string, number>
+  return canonical as unknown as Record<string, number>
 }
 
 function bristleTipScript(
@@ -12851,7 +12865,7 @@ async function run(
   // canvas off-screen for the solid scenes only (headless dpr 1), so every
   // existing scenario's construction stays byte-identical.
   const solidScene =
-    scenario === 'solid-mixed' || scenario === 'solid-twin' || scenario === 'solid-parity' || scenario === 'solid-emboss-pair' || scenario === 'relief-replace-pair' || scenario === 'tooth-burial' || scenario === 'blender' || scenario === 'photo-blend' || scenario === 'color-stops' || scenario === 'photo-tips' || scenario === 'watercolor-gradient'
+    scenario === 'solid-mixed' || scenario === 'solid-twin' || scenario === 'solid-parity' || scenario === 'solid-emboss-pair' || scenario === 'relief-replace-pair' || scenario === 'tooth-burial' || scenario === 'blender' || scenario === 'photo-blend' || scenario === 'color-stops' || scenario === 'photo-tips' || scenario === 'watercolor-gradient' || scenario === 'relief-crest'
   let solidCanvas: HTMLCanvasElement | null = null
   if (solidScene) {
     solidCanvas = document.createElement('canvas')
@@ -13469,6 +13483,9 @@ async function run(
     // numbers; the pass flags carry the acceptance bar and the thresholds are
     // echoed).
     let watercolorGradientCapture: Record<string, unknown> | null = null
+    // quick 270101-kz9: the relief-crest scene's rows (raw measured numbers;
+    // the pass flags carry the acceptance bar and the thresholds are echoed).
+    let reliefCrestCapture: Record<string, unknown> | null = null
     // quick 261229-fu7: the photo-tips scene's rows (raw measured numbers;
     // the pass flags carry the acceptance bar and the thresholds are echoed).
     let photoTipsCapture: Record<string, unknown> | null = null
@@ -18036,6 +18053,303 @@ async function run(
         pass: rowRamp.pass && rowReplayDigest.pass && rowLiveVsReplay.pass && rowStops.pass,
       }
     }
+    // quick 270101-kz9 (Quick 24): the Medium relief crest light scene — the
+    // additive crest lift on the surface display arm (crestLift = solidAmp *
+    // max(studyShadeC - 1.0, 0.0) * RELIEF_CREST_GAIN, added to the lit
+    // transmittance after the glint, bounded at paper white). Six rows:
+    // (1) darkCrestContrast — a dark stroke (#2a1a12) reads a positive mean
+    // light-facing crest lift at intensity 1 vs the intensity-0 term-off
+    // control twin (uLightIntensity 0 -> studyShadeC 1 -> crestLift 0 exactly);
+    // (2) lightControl — a light pigment's crests stay unclipped below paper
+    // white; (3) flatNeutral — the bare sheet exports byte-identically at
+    // intensity 1 and 0 (exact zero at the flat field); (4) embossZero — Emboss
+    // row 0: the marker amp reads 0 (solidAmp 0 -> crestLift 0 analytically)
+    // and the thick-paint center band exports identically at both intensities
+    // (the shipped paper-tooth study response at thin edges is recorded as
+    // evidence only, never asserted to zero); (5) replayDigest — two fresh
+    // replays agree; (6) liveVsCommitted — the single-dab open-layer live
+    // screen equals the committed screen byte-for-byte.
+    if (scenario === 'relief-crest') {
+      engine.setSolidTuning({ pressureSize: 0 })
+      // The shared setLight runs AFTER the scenario blocks, so the scene sets
+      // the probe light itself (PROBE_LIGHT_AZIMUTH 130 / PROBE_LIGHT_ELEVATION 38).
+      engine.setLight({ azimuth: PROBE_LIGHT_AZIMUTH, elevation: PROBE_LIGHT_ELEVATION, intensity: 1 })
+      const DARK_PIGMENT = '#2a1a12'
+      // Light pigment: the lightest of the calibrated sweep that minimised
+      // clipped texels at RELIEF_CREST_GAIN 4.0 — #b8ad9c clipped 40, #8f8576
+      // clipped 7, #6f6558 clipped 1 (further darkening never reached 0: the
+      // remaining clip is a thin-fringe end-cap texel whose transmittance is
+      // near paper white; open calibration question in the quick SUMMARY).
+      const LIGHT_PIGMENT = '#6f6558'
+      const thresholds = { crestLiftMin: 0.15 }
+      const settleAll = () => {
+        for (let tick = 0; tick <= SETTLE_TICKS; tick += 1) adapter.stepTick(tick)
+        adapter.fix()
+        let settleDrain = 0
+        while (adapter.isAwake() && settleDrain < 1200) {
+          adapter.stepTick(0)
+          settleDrain += 1
+        }
+        adapter.stepTick(0)
+      }
+      const freshSheet = () => {
+        adapter.resetSheet()
+        pinStrokeStart(engine)
+        const internals = engine as unknown as Record<string, unknown>
+        internals['minAwakeUntil'] = 0
+        internals['growCarry'] = 0
+        internals['maskCounter'] = 0
+        internals['brushNow'] = { x: 0, y: 0, r: 0 }
+      }
+      const rectUV = (u0: number, v0: number, u1: number, v1: number): EdgeRect => ({
+        x0: Math.round(u0 * sheet),
+        y0: Math.round(v0 * sheet),
+        x1: Math.round(u1 * sheet),
+        y1: Math.round(v1 * sheet),
+      })
+      const liveDigest = (): string =>
+        digestCanvas(engine.exportCanvas('transparent', true, true)).digest
+      const strokeRect = rectUV(LINE_X0 - 0.03, LINE_Y - 0.04, LINE_X1 + 0.03, LINE_Y + 0.04)
+      const entryAt = (colour: string, embossRow: number, y: number, edgeFade = 0): ScriptEntry => {
+        const base = bristleTipScript('bristle-solid', strokeSize, embossRow)[0]!
+        // quick 270101-kz9: the canonical (0..100) landing bag — the app's
+        // recorded payload shape. The adapter converts it ONCE in configure()
+        // (toEngineParams), so Emboss row 2 lands engine 0.02 → solidAmp 1
+        // (the Studio's real amplitude); the engine-space bag bristleTipScript
+        // returns would be converted a second time (see solidCanonicalParams).
+        // The entry-level `pickup` rides the canonical value too — paramsBag
+        // copies entry.pickup over the bag, and bristleTipScript's is the
+        // engine-space one (1, not 100).
+        const canonical = solidCanonicalParams(strokeSize, embossRow)
+        const params: Record<string, number> = {}
+        for (const [key, value] of Object.entries(canonical)) {
+          if (typeof value === 'number') params[key] = value
+        }
+        params['edgeFade'] = edgeFade
+        return {
+          ...base,
+          color: colour,
+          points: straightLine(y),
+          params,
+          ...(typeof canonical['pickup'] === 'number' ? { pickup: canonical['pickup'] } : {}),
+        }
+      }
+      const luma = (data: Uint8ClampedArray, i: number): number =>
+        0.2126 * data[i]! + 0.7152 * data[i + 1]! + 0.0722 * data[i + 2]!
+      const liftReport = (rect: EdgeRect) => {
+        engine.setLight({ intensity: 1 })
+        const lit = engine.exportCanvas('transparent')
+        engine.setLight({ intensity: 0 })
+        const gate = engine.exportCanvas('transparent')
+        engine.setLight({ intensity: 1 })
+        const pigment = engine.exportCanvas('pigment')
+        const width = rect.x1 - rect.x0
+        const height = rect.y1 - rect.y0
+        // Export rows are top-first: the doc y-up rect [y0, y1) maps to the
+        // image row sheet - y1.
+        const imgY = sheet - rect.y1
+        const litData = lit.getContext('2d')!.getImageData(rect.x0, imgY, width, height).data
+        const gateData = gate.getContext('2d')!.getImageData(rect.x0, imgY, width, height).data
+        const paintData = pigment.getContext('2d')!.getImageData(rect.x0, imgY, width, height).data
+        let paintedTexels = 0
+        let positiveTexels = 0
+        let positiveSum = 0
+        let signedSum = 0
+        let maxLiftPx = 0
+        let maxAbsLumaDeltaPx = 0
+        let clippedPainted = 0
+        let maxChannelLit = 0
+        for (let i = 0; i < litData.length; i += 4) {
+          if (paintData[i + 3]! < 8) continue
+          paintedTexels += 1
+          const delta = luma(litData, i) - luma(gateData, i)
+          signedSum += delta
+          if (delta > 0) {
+            positiveTexels += 1
+            positiveSum += delta
+            if (delta > maxLiftPx) maxLiftPx = delta
+          }
+          const absDelta = Math.abs(delta)
+          if (absDelta > maxAbsLumaDeltaPx) maxAbsLumaDeltaPx = absDelta
+          const peakChannel = Math.max(litData[i]!, litData[i + 1]!, litData[i + 2]!)
+          if (peakChannel > maxChannelLit) maxChannelLit = peakChannel
+          if (litData[i] === 255 || litData[i + 1] === 255 || litData[i + 2] === 255) clippedPainted += 1
+        }
+        return {
+          paintedTexels,
+          positiveTexels,
+          meanPositiveLift: positiveTexels > 0 ? round4(positiveSum / positiveTexels / 255) : 0,
+          meanSignedLift: paintedTexels > 0 ? round4(signedSum / paintedTexels / 255) : 0,
+          maxLift: round4(maxLiftPx / 255),
+          maxAbsLumaDelta: round4(maxAbsLumaDeltaPx / 255),
+          clippedPainted,
+          maxChannelLit,
+          digestsEqual: hashPixels(litData) === hashPixels(gateData),
+          litDigest: hashPixels(litData),
+          gateDigest: hashPixels(gateData),
+        }
+      }
+      // Row (1) — darkCrestContrast: a dark stroke reads a positive mean
+      // light-facing crest lift at intensity 1 against the intensity-0
+      // control twin (crestLift 0 exactly).
+      freshSheet()
+      adapter.applyStroke(makeStroke(entryAt(DARK_PIGMENT, 2, LINE_Y)))
+      settleAll()
+      const dark = liftReport(strokeRect)
+      const rowDarkCrestContrast = {
+        pigment: DARK_PIGMENT,
+        ...dark,
+        pass:
+          dark.paintedTexels > 0 &&
+          dark.positiveTexels > 0 &&
+          dark.meanPositiveLift >= thresholds.crestLiftMin,
+      }
+      // Row (2) — lightControl: the light pigment's crests stay below paper
+      // white (no painted texel clips any channel at 255).
+      freshSheet()
+      adapter.applyStroke(makeStroke(entryAt(LIGHT_PIGMENT, 2, LINE_Y)))
+      settleAll()
+      const light = liftReport(strokeRect)
+      const rowLightControl = {
+        pigment: LIGHT_PIGMENT,
+        ...light,
+        pass: light.paintedTexels > 0 && light.clippedPainted === 0,
+      }
+      // Row (3) — flatNeutral: the bare sheet (no stroke) exports byte-equal
+      // at intensity 1 and 0 — the flat field's studyShadeC is 1, crestLift 0.
+      freshSheet()
+      const exportAt = (intensity: number): ImageData => {
+        engine.setLight({ intensity })
+        const canvas = engine.exportCanvas('transparent')
+        return canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height)
+      }
+      const flatLit = exportAt(1)
+      const flatGate = exportAt(0)
+      engine.setLight({ intensity: 1 })
+      let flatExact = flatLit.data.length === flatGate.data.length
+      if (flatExact) {
+        for (let i = 0; i < flatLit.data.length; i += 1) {
+          if (flatLit.data[i] !== flatGate.data[i]) {
+            flatExact = false
+            break
+          }
+        }
+      }
+      let flatMaxAbsLumaDeltaPx = 0
+      for (let i = 0; i < flatLit.data.length; i += 4) {
+        const absDelta = Math.abs(luma(flatLit.data, i) - luma(flatGate.data, i))
+        if (absDelta > flatMaxAbsLumaDeltaPx) flatMaxAbsLumaDeltaPx = absDelta
+      }
+      const flatLitDigest = hashPixels(flatLit.data)
+      const flatGateDigest = hashPixels(flatGate.data)
+      const rowFlatNeutral = {
+        litDigest: flatLitDigest,
+        gateDigest: flatGateDigest,
+        digestsEqual: flatLitDigest === flatGateDigest,
+        exactBytesEqual: flatExact,
+        maxAbsLumaDelta: round4(flatMaxAbsLumaDeltaPx / 255),
+        pass: flatLitDigest === flatGateDigest && flatExact,
+      }
+      // Row (4) — embossZero: Emboss row 0 -> solidAmp 0 -> crestLift 0
+      // analytically (the marker amp proof: ampMax 0, gMax 0). The center band
+      // is thick paint (visC 0, solidW 1): studyShadeC 1 -> shade 1 -> lit =
+      // tSrgb at both intensities, so the band digests must equal with zero
+      // lift. The whole-stroke reading keeps the shipped paper-tooth study
+      // response at thin edges (the uPaperEmboss term) as evidence only.
+      freshSheet()
+      adapter.applyStroke(makeStroke(entryAt(DARK_PIGMENT, 0, LINE_Y)))
+      settleAll()
+      const zeroAmp = solidMarkerAmpStats(engine, sheet, strokeRect)
+      const centerBand = liftReport(rectUV(0.45, LINE_Y - 0.006, 0.55, LINE_Y + 0.006))
+      const wholeStroke = liftReport(strokeRect)
+      const rowEmbossZero = {
+        ampMax: zeroAmp.ampMax,
+        gMax: zeroAmp.gMax,
+        paintedTexels: zeroAmp.paintedTexels,
+        centerBandDigestsEqual: centerBand.digestsEqual,
+        centerBandMaxLift: centerBand.maxLift,
+        centerBandMeanPositiveLift: centerBand.meanPositiveLift,
+        wholeStrokeMeanPositiveLift: wholeStroke.meanPositiveLift,
+        wholeStrokeMaxLift: wholeStroke.maxLift,
+        pass:
+          zeroAmp.ampMax === 0 &&
+          zeroAmp.gMax === 0 &&
+          centerBand.digestsEqual &&
+          centerBand.maxLift === 0,
+      }
+      // Row (5) — replayDigest: two fresh replays of the same dark stroke agree.
+      freshSheet()
+      adapter.applyStroke(makeStroke(entryAt(DARK_PIGMENT, 2, LINE_Y)))
+      settleAll()
+      const replayDigestA = liveDigest()
+      freshSheet()
+      adapter.applyStroke(makeStroke(entryAt(DARK_PIGMENT, 2, LINE_Y)))
+      settleAll()
+      const replayDigestB = liveDigest()
+      const rowReplayDigest = {
+        digestA: replayDigestA,
+        digestB: replayDigestB,
+        pass: replayDigestA === replayDigestB,
+      }
+      // Row (6) — liveVsCommitted: the single-dab open-layer stroke's live
+      // screen equals the committed screen byte-for-byte (the tooth-burial v3
+      // row 6(c) precedent: renderPartialStrokes opens the layer, processInput
+      // closes it). The single dab is deliberate: the recorded Q2b ruling is
+      // that byte-exact live/committed screen equality is not an engine
+      // invariant for a multi-dab stroke — the shipped bristle-round brush
+      // fails it identically through the same layer path (solid-parity's
+      // control) — while one dab is exact (measured on the LINE stroke twin
+      // through this same open-layer path: 30275 differing bytes spread over
+      // the whole stroke bbox vs 0 for the single dab). blankScreenDigest
+      // guards against a vacuous pair (both sides rendering nothing).
+      freshSheet()
+      const blankScreenDigest = digestScreenPixels(screenPixels(engine))
+      const singlePoint: AquarellePoint[] = [{ x: 0.5, y: LINE_Y, p: 0.75, tx: 0, ty: 0, tw: 0 }]
+      adapter.renderPartialStrokes([
+        {
+          stroke: makeStroke({ ...entryAt(DARK_PIGMENT, 2, LINE_Y, 45), points: singlePoint }),
+          pointCount: Number.MAX_SAFE_INTEGER,
+        },
+      ])
+      const livePixels = screenPixels(engine)
+      const liveScreenDigest = digestScreenPixels(livePixels)
+      ;(engine as unknown as { processInput: (dt: number) => void }).processInput(1 / 60)
+      const committedPixels = screenPixels(engine)
+      const committedScreenDigest = digestScreenPixels(committedPixels)
+      const pairDiff = screenPairDiff(livePixels, committedPixels)
+      const liveNonEmpty = liveScreenDigest !== blankScreenDigest
+      const rowLiveVsCommitted = {
+        liveScreenDigest,
+        committedScreenDigest,
+        blankScreenDigest,
+        liveNonEmpty,
+        screenPairDiff: pairDiff,
+        digestsEqual: liveScreenDigest === committedScreenDigest,
+        pass:
+          liveNonEmpty &&
+          liveScreenDigest === committedScreenDigest &&
+          pairDiff.differingBytes === 0,
+      }
+      reliefCrestCapture = {
+        brush: 'bristle-solid',
+        thresholds,
+        rows: {
+          darkCrestContrast: rowDarkCrestContrast,
+          lightControl: rowLightControl,
+          flatNeutral: rowFlatNeutral,
+          embossZero: rowEmbossZero,
+          replayDigest: rowReplayDigest,
+          liveVsCommitted: rowLiveVsCommitted,
+        },
+        pass:
+          rowDarkCrestContrast.pass &&
+          rowLightControl.pass &&
+          rowFlatNeutral.pass &&
+          rowEmbossZero.pass &&
+          rowReplayDigest.pass &&
+          rowLiveVsCommitted.pass,
+      }
+    }
     // quick 261229-fu7: the photo-tips scene — the per-stroke Photo tips bag
     // (count 2..8, spread 0..1, sizeJitter 0..1) + its paired tipColors series
     // on a Medium surface response. One brush stroke across a synthetic
@@ -18702,6 +19016,8 @@ async function run(
       if (scenario === 'photo-tips') return
       // quick 270101-fsi: the watercolor-gradient scene drives its own rows above.
       if (scenario === 'watercolor-gradient') return
+      // quick 270101-kz9: the relief-crest scene drives its own rows above.
+      if (scenario === 'relief-crest') return
       // 64-24: the acceptance's clock-only age — the virtual clock moves, the
       // fluid does not, so "thirty seconds old" and "just re-wetted" are
       // independent facts. Applied BEFORE the entry, so the entry's own dabs
@@ -19191,6 +19507,7 @@ async function run(
     const colorStopsReport = scenario === 'color-stops' && colorStopsCapture !== null ? colorStopsCapture : {}
     const photoTipsReport = scenario === 'photo-tips' && photoTipsCapture !== null ? photoTipsCapture : {}
     const watercolorGradientReport = scenario === 'watercolor-gradient' && watercolorGradientCapture !== null ? watercolorGradientCapture : {}
+    const reliefCrestReport = scenario === 'relief-crest' && reliefCrestCapture !== null ? reliefCrestCapture : {}
 
     writeResult({
       gate,
@@ -19240,6 +19557,7 @@ async function run(
       ...colorStopsReport,
       ...photoTipsReport,
       ...watercolorGradientReport,
+      ...reliefCrestReport,
       ...solidCostBlock,
       ...embossSmoothReport,
       ...reliefBlurReport,
@@ -19343,14 +19661,14 @@ function readScenario(): string {
   // quick 261128-r9p: `edge-blur` is APPENDED LAST so every earlier adjacency
   // pin (bristle-line / bristle-blend / bristle-tip included) survives as a
   // prefix — the khp precedent.
-  if (raw !== 'cover' && raw !== 'cover-over-wet' && raw !== 'watercolor-50' && raw !== 'white-over-blue' && raw !== 'cover-advect' && raw !== 'cover-lift' && raw !== 'cover-textured' && raw !== 'red-over-blue-50' && raw !== 'bristle-edge' && raw !== 'bristle-wet' && raw !== 'bristle-line' && raw !== 'bristle-blend' && raw !== 'bristle-tip' && raw !== 'bristle-end' && raw !== 'emboss-smooth' && raw !== 'edge-layer' && raw !== 'edge-rim' && raw !== 'feather-noise' && raw !== 'pickup-under' && raw !== 'relief-blur' && raw !== 'edge-blur' && raw !== 'solid-mixed' && raw !== 'solid-twin' && raw !== 'solid-parity' && raw !== 'solid-emboss-pair' && raw !== 'relief-replace-pair' && raw !== 'tooth-burial' && raw !== 'blender' && raw !== 'photo-blend' && raw !== 'color-stops' && raw !== 'photo-tips' && raw !== 'watercolor-gradient') {
+  if (raw !== 'cover' && raw !== 'cover-over-wet' && raw !== 'watercolor-50' && raw !== 'white-over-blue' && raw !== 'cover-advect' && raw !== 'cover-lift' && raw !== 'cover-textured' && raw !== 'red-over-blue-50' && raw !== 'bristle-edge' && raw !== 'bristle-wet' && raw !== 'bristle-line' && raw !== 'bristle-blend' && raw !== 'bristle-tip' && raw !== 'bristle-end' && raw !== 'emboss-smooth' && raw !== 'edge-layer' && raw !== 'edge-rim' && raw !== 'feather-noise' && raw !== 'pickup-under' && raw !== 'relief-blur' && raw !== 'edge-blur' && raw !== 'solid-mixed' && raw !== 'solid-twin' && raw !== 'solid-parity' && raw !== 'solid-emboss-pair' && raw !== 'relief-replace-pair' && raw !== 'tooth-burial' && raw !== 'blender' && raw !== 'photo-blend' && raw !== 'color-stops' && raw !== 'photo-tips' && raw !== 'watercolor-gradient' && raw !== 'relief-crest') {
     throw new Error(
       // quick 261206-gjh (Q2b): the three solid scenes are APPENDED to the
       // chain tail and named BEFORE the pinned `"edge-rim", "pickup-under" or
       // "bristle-tip"` clause, so every existing message pin survives
       // verbatim (the r9p placement rule). quick 261225-hvk appends `blender`
       // the same way.
-      `invalid scenario "${raw}" (expected "cover", "cover-over-wet", "watercolor-50", "white-over-blue", "cover-advect", "cover-lift", "cover-textured", "red-over-blue-50", "bristle-edge", "bristle-wet", "bristle-line", "bristle-blend", "feather-noise", "bristle-end", "emboss-smooth", "relief-blur", "edge-blur", "edge-layer", "solid-mixed", "solid-twin", "solid-parity", "solid-emboss-pair", "relief-replace-pair", "tooth-burial", "blender", "photo-blend", "color-stops", "photo-tips", "watercolor-gradient", "edge-rim", "pickup-under" or "bristle-tip")`,
+      `invalid scenario "${raw}" (expected "cover", "cover-over-wet", "watercolor-50", "white-over-blue", "cover-advect", "cover-lift", "cover-textured", "red-over-blue-50", "bristle-edge", "bristle-wet", "bristle-line", "bristle-blend", "feather-noise", "bristle-end", "emboss-smooth", "relief-blur", "edge-blur", "edge-layer", "solid-mixed", "solid-twin", "solid-parity", "solid-emboss-pair", "relief-replace-pair", "tooth-burial", "blender", "photo-blend", "color-stops", "photo-tips", "watercolor-gradient", "relief-crest", "edge-rim", "pickup-under" or "bristle-tip")`,
     )
   }
   return raw

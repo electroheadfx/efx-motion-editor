@@ -364,12 +364,16 @@ export const SOLID_GLOSS = 0.03;
  *  flat field (studyShadeC 1) and on the shadow side (studyShadeC < 1), and it
  *  scales through studyShadeC (Light Intensity, Shade lift), solidAmp (the
  *  per-stroke Emboss amplitude) and solidW (the marker union weight).
- *  CALIBRATION START 2.0 — the probe scene `relief-crest` steps it up (2.0 ->
- *  2.5 -> 3.0 -> 4.0) until `darkCrestContrast` reads at least +0.15 sRGB on the
- *  dark stroke while `lightControl` stays unclipped; the committed value is
- *  whichever the calibration settles on. No UI row: the existing Shade lift
- *  row is the master. */
-export const RELIEF_CREST_GAIN = 2.0;
+ *  CALIBRATION STOP at the ladder top 4.0 — the probe scene `relief-crest`
+ *  stepped it 2.0 -> 2.5 -> 3.0 -> 4.0 and the dark stroke's
+ *  darkCrestContrast.meanPositiveLift read 0.0198 / 0.0241 / 0.0285 / 0.0371
+ *  (maxLift 0.1862 / 0.2243 / 0.2633 / 0.3383) — the SPEC's >= 0.15 bar was
+ *  NOT reached (the measured max studyShadeC - 1 is ~0.085, so the bar would
+ *  need a gain near 16). Per the plan stop rule the law is untouched and the
+ *  measured value is recorded as an open calibration question in the quick
+ *  SUMMARY; lightControl stays at 1 clipped fringe texel at this gain. No UI
+ *  row: the existing Shade lift row is the master. */
+export const RELIEF_CREST_GAIN = 4.0;
 /** The diffuse normal's steepness at 1 and 2 px, softened 25 % below the study
  *  shader's 1.2 / 1.8. The artist asked for a softer read beyond what the
  *  Emboss row can do; the heights, shade lift, cavity and gloss carry the rest

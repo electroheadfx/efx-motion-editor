@@ -3559,8 +3559,8 @@ describe('the edge-blur scene registration (261128-r9p)', () => {
     // relaxed).
     expectContains(PROBE, "raw !== 'relief-blur' && raw !== 'edge-blur' && raw !== 'solid-mixed'")
     expectContains(RUN, "scenarioRaw !== 'relief-blur' && scenarioRaw !== 'edge-blur' && scenarioRaw !== 'solid-mixed'")
-    expectContains(PROBE, "raw !== 'edge-blur' && raw !== 'solid-mixed' && raw !== 'solid-twin' && raw !== 'solid-parity' && raw !== 'solid-emboss-pair' && raw !== 'relief-replace-pair' && raw !== 'tooth-burial' && raw !== 'blender' && raw !== 'photo-blend' && raw !== 'color-stops' && raw !== 'photo-tips' && raw !== 'watercolor-gradient')")
-    expectContains(RUN, "scenarioRaw !== 'edge-blur' && scenarioRaw !== 'solid-mixed' && scenarioRaw !== 'solid-twin' && scenarioRaw !== 'solid-parity' && scenarioRaw !== 'solid-emboss-pair' && scenarioRaw !== 'relief-replace-pair' && scenarioRaw !== 'tooth-burial' && scenarioRaw !== 'blender' && scenarioRaw !== 'photo-blend' && scenarioRaw !== 'color-stops' && scenarioRaw !== 'photo-tips' && scenarioRaw !== 'watercolor-gradient')")
+    expectContains(PROBE, "raw !== 'edge-blur' && raw !== 'solid-mixed' && raw !== 'solid-twin' && raw !== 'solid-parity' && raw !== 'solid-emboss-pair' && raw !== 'relief-replace-pair' && raw !== 'tooth-burial' && raw !== 'blender' && raw !== 'photo-blend' && raw !== 'color-stops' && raw !== 'photo-tips' && raw !== 'watercolor-gradient' && raw !== 'relief-crest')")
+    expectContains(RUN, "scenarioRaw !== 'edge-blur' && scenarioRaw !== 'solid-mixed' && scenarioRaw !== 'solid-twin' && scenarioRaw !== 'solid-parity' && scenarioRaw !== 'solid-emboss-pair' && scenarioRaw !== 'relief-replace-pair' && scenarioRaw !== 'tooth-burial' && scenarioRaw !== 'blender' && scenarioRaw !== 'photo-blend' && scenarioRaw !== 'color-stops' && scenarioRaw !== 'photo-tips' && scenarioRaw !== 'watercolor-gradient' && scenarioRaw !== 'relief-crest')")
     // The message name sits BEFORE the pinned tail: the khp adjacency
     // `"edge-rim", "pickup-under" or "bristle-tip"` and the terminal
     // `or "bristle-tip")` clause both survive untouched.
@@ -3938,7 +3938,7 @@ describe('the solid scenes registration (261206-gjh Q2b)', () => {
     expectContains(PROBE, "if (scenario === 'solid-parity') {")
     expectContains(
       RUN,
-      'relief-blur|edge-blur|solid-mixed|solid-twin|solid-parity|solid-emboss-pair|relief-replace-pair|tooth-burial|blender|photo-blend|color-stops|photo-tips|watercolor-gradient]',
+      'relief-blur|edge-blur|solid-mixed|solid-twin|solid-parity|solid-emboss-pair|relief-replace-pair|tooth-burial|blender|photo-blend|color-stops|photo-tips|watercolor-gradient|relief-crest]',
     )
     // The shared stroke loop is a no-op for the scenes that drive themselves.
     expectContains(
@@ -4140,7 +4140,7 @@ describe('the relief-replace-pair scene registration (quick 261220-owk)', () => 
     expectContains(COMPARE, "data.scenario === 'relief-replace-pair'")
     expectContains(RUN, '"relief-replace-pair", ')
     expectContains(PROBE, '"relief-replace-pair", ')
-    expectContains(RUN, 'solid-emboss-pair|relief-replace-pair|tooth-burial|blender|photo-blend|color-stops|photo-tips|watercolor-gradient]')
+    expectContains(RUN, 'solid-emboss-pair|relief-replace-pair|tooth-burial|blender|photo-blend|color-stops|photo-tips|watercolor-gradient|relief-crest]')
     expectContains(RUN, "scenarioRaw === 'relief-replace-pair' && sizeRaw === undefined")
     // quick 261225-hvk: the blender scene's tail follows tooth-burial; the
     // tooth-burial pins above keep their boundary and the blender block below
@@ -4181,7 +4181,7 @@ describe('the tooth-burial v3 scene registration (quick 261222-fhh)', () => {
     expectContains(COMPARE, "data.scenario === 'tooth-burial'")
     expectContains(RUN, '"tooth-burial", ')
     expectContains(PROBE, '"tooth-burial", ')
-    expectContains(RUN, 'relief-replace-pair|tooth-burial|blender|photo-blend|color-stops|photo-tips|watercolor-gradient]')
+    expectContains(RUN, 'relief-replace-pair|tooth-burial|blender|photo-blend|color-stops|photo-tips|watercolor-gradient|relief-crest]')
     expectContains(RUN, "scenarioRaw === 'tooth-burial' && sizeRaw === undefined")
     // The probe reads the SHIPPED Law 1 / Law 2 constants, never a private copy.
     expectContains(PROBE, "from '../../src/playground/toothGate'")
@@ -4412,7 +4412,7 @@ describe('the blender scene registration (quick 261226-qeu, pigment-free Medium 
     expectContains(PROBE, "raw !== 'blender'")
     expectContains(RUN, '"blender", ')
     expectContains(PROBE, '"blender", ')
-    expectContains(RUN, '|tooth-burial|blender|photo-blend|color-stops|photo-tips|watercolor-gradient]')
+    expectContains(RUN, '|tooth-burial|blender|photo-blend|color-stops|photo-tips|watercolor-gradient|relief-crest]')
     expectContains(RUN, "scenarioRaw === 'blender' && sizeRaw === undefined")
     // The blender scene still registers the probe tip mask — the registry arm joins.
     expectContains(PROBE, "if (scenario === 'bristle-tip' || scenario === 'blender' || scenario === 'photo-blend') registerProbeTip()")
@@ -4714,7 +4714,7 @@ describe('the photo-blend scene registration (quick 261227-e2b)', () => {
     expectContains(PROBE, "raw !== 'photo-blend'")
     expectContains(RUN, '"photo-blend", ')
     expectContains(PROBE, '"photo-blend", ')
-    expectContains(RUN, '|tooth-burial|blender|photo-blend|color-stops|photo-tips|watercolor-gradient]')
+    expectContains(RUN, '|tooth-burial|blender|photo-blend|color-stops|photo-tips|watercolor-gradient|relief-crest]')
     expectContains(RUN, "scenarioRaw === 'photo-blend' && sizeRaw === undefined")
     // The probe tip mask registry arm joins, and the closed-list message
     // names the scene BEFORE the pinned tail clause.
@@ -4845,7 +4845,7 @@ describe('medium-engine probe — color-stops scenario', () => {
     expectContains(PROBE, "&& raw !== 'color-stops'")
     expectContains(RUN, "scenarioRaw !== 'color-stops'")
     expectContains(RUN, '"color-stops", ')
-    expectContains(RUN, '|photo-blend|color-stops|photo-tips|watercolor-gradient]')
+    expectContains(RUN, '|photo-blend|color-stops|photo-tips|watercolor-gradient|relief-crest]')
     expectContains(RUN, "scenarioRaw === 'color-stops' && sizeRaw === undefined")
   })
 
@@ -4975,7 +4975,7 @@ describe('medium-engine probe — photo-tips scenario', () => {
     expectContains(PROBE, "&& raw !== 'photo-tips'")
     expectContains(RUN, "scenarioRaw !== 'photo-tips'")
     expectContains(RUN, '"photo-tips", ')
-    expectContains(RUN, '|photo-blend|color-stops|photo-tips|watercolor-gradient]')
+    expectContains(RUN, '|photo-blend|color-stops|photo-tips|watercolor-gradient|relief-crest]')
     expectContains(RUN, "scenarioRaw === 'photo-tips' && sizeRaw === undefined")
     // quick 261230-suy: the two appended Pen 1B photo rows.
     expectContains(PROBE, "tool?: 'lift' | 'water' | 'blender' | 'photoPrint'")
@@ -5216,7 +5216,7 @@ describe('medium-engine probe — watercolor-gradient scenario', () => {
     expectContains(PROBE, "'../../src/vector/spine'")
     expectContains(RUN, "scenarioRaw !== 'watercolor-gradient'")
     expectContains(RUN, '"watercolor-gradient", ')
-    expectContains(RUN, '|color-stops|photo-tips|watercolor-gradient]')
+    expectContains(RUN, '|color-stops|photo-tips|watercolor-gradient|relief-crest]')
     expectContains(RUN, "scenarioRaw === 'watercolor-gradient' && sizeRaw === undefined")
   })
 
@@ -5283,5 +5283,53 @@ describe('medium-engine probe — watercolor-gradient scenario', () => {
     expect(row.sampleColours[8]).toBe('#773366')
     expect(row.sampleColours[12]).toBe('#4d3c88')
     expect(row.sampleColours[16]).toBe('#2244aa')
+  })
+})
+
+// ============================================================
+//  quick 270101-kz9 — the relief-crest scene: the Medium relief crest
+//  light evidence (RELIEF_CREST_GAIN on the surface display arm).
+//  Six rows on a 512 sheet:
+//    darkCrestContrast  a dark pigment stroke (#2a1a12) reads a positive
+//                       mean light-facing crest lift at intensity 1 vs the
+//                       intensity-0 term-off control twin (bar >= 0.15 sRGB)
+//    lightControl       a light pigment's crests stay below paper white
+//    flatNeutral        the bare sheet exports byte-equal at intensity 1/0
+//    embossZero         Emboss 0: marker amp 0 + center-band exact identity
+//    replayDigest       two fresh replays agree
+//    liveVsCommitted    the single-dab open-layer live screen equals the
+//                       committed screen byte-for-byte
+//  Calibration stop: the locked ladder (2.0 -> 4.0) did not reach the
+//  0.15 bar (darkCrestContrast meanPositiveLift 0.0371 at 4.0) and
+//  lightControl.clippedPainted never reached 0 — recorded as an open
+//  calibration question in the quick SUMMARY. The baseline structure and
+//  row-evidence pins arrive with the committed baselines/relief-crest.json
+//  (the plan's "once every row passes" gate); only the registration half
+//  is pinned at the stop.
+// ============================================================
+
+describe('medium-engine probe — relief-crest scenario', () => {
+  it('registers the relief-crest scene in both closed lists and the usage', () => {
+    expectContains(PROBE, "if (scenario === 'relief-crest') {")
+    expectContains(PROBE, "if (scenario === 'relief-crest') return")
+    expectContains(PROBE, 'let reliefCrestCapture')
+    expectContains(
+      PROBE,
+      "const reliefCrestReport = scenario === 'relief-crest' && reliefCrestCapture !== null ? reliefCrestCapture : {}",
+    )
+    expectContains(PROBE, '...reliefCrestReport,')
+    expectContains(PROBE, "|| scenario === 'relief-crest'")
+    expectContains(PROBE, "&& raw !== 'relief-crest'")
+    expectContains(PROBE, 'const thresholds = { crestLiftMin: 0.15 }')
+    expectContains(PROBE, 'darkCrestContrast: rowDarkCrestContrast,')
+    expectContains(PROBE, 'lightControl: rowLightControl,')
+    expectContains(PROBE, 'flatNeutral: rowFlatNeutral,')
+    expectContains(PROBE, 'embossZero: rowEmbossZero,')
+    expectContains(PROBE, 'replayDigest: rowReplayDigest,')
+    expectContains(PROBE, 'liveVsCommitted: rowLiveVsCommitted,')
+    expectContains(RUN, "scenarioRaw !== 'relief-crest'")
+    expectContains(RUN, '"relief-crest", ')
+    expectContains(RUN, '|photo-tips|watercolor-gradient|relief-crest]')
+    expectContains(RUN, "scenarioRaw === 'relief-crest' && sizeRaw === undefined")
   })
 })
