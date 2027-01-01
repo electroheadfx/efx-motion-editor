@@ -106,13 +106,13 @@ describe('native-approved Physics Paint right sidebar', () => {
   it('owns three independently scrollable sections with 361.25:213:272 default shares of the content height', () => {
     // 36.15 Gap J: user trim of the Gap I-2 spec — color 425×0.85=361.25,
     // tool 213 unchanged, scripts/onion/motion 340×0.8=272 — as RATIOS of the
-    // content height (sidebar height minus the two fixed 32px grab handles).
+    // content height (sidebar height minus the two fixed 16px grab handles).
     expect(rightPanel).toContain('const DEFAULT_SHARE_SUM = 361.25 + 213 + 272');
     expect(rightPanel).toContain('const DEFAULT_BRUSH_SPLIT = (361.25 / DEFAULT_SHARE_SUM) * 100');
     expect(rightPanel).toContain('const DEFAULT_TOOL_SPLIT = (213 / DEFAULT_SHARE_SUM) * 100');
     expect(rightPanel).toContain('const [brushSplit, setBrushSplit] = useState(DEFAULT_BRUSH_SPLIT)');
     expect(rightPanel).toContain('const [toolSplit, setToolSplit] = useState(DEFAULT_TOOL_SPLIT)');
-    expect(rightPanel).toContain('gridTemplateRows: `minmax(0, ${brushSplit}fr) 32px minmax(0, ${toolSplit}fr) 32px minmax(0, ${100 - brushSplit - toolSplit}fr)`');
+    expect(rightPanel).toContain('gridTemplateRows: `minmax(0, ${brushSplit}fr) 16px minmax(0, ${toolSplit}fr) 16px minmax(0, ${100 - brushSplit - toolSplit}fr)`');
     expect(rightPanel.match(/class="physics-paint-right-pane /g)).toHaveLength(3);
     expect(rightPanel.match(/<SidebarScrollArea class="physics-paint-right-pane-scroll-area" interactive>/g)).toHaveLength(3);
     const pane = rule('.physics-paint-right-pane');
@@ -164,12 +164,12 @@ describe('native-approved Physics Paint right sidebar', () => {
     expect(rule('.physics-paint-swatch[aria-pressed="true"]')).toContain('inset 0 0 0 4px rgba(45, 91, 227, 0.95)');
   });
 
-  it('places a Lucide-grip 32px grab handle between each section pair with keyboard and pointer resize clamped to 15% minimum sections', () => {
+  it('places a Lucide-grip 16px grab handle between each section pair with keyboard and pointer resize clamped to 15% minimum sections', () => {
     // 36.15-12, UAT Gap H-3/H-4 + 36.15-13, UAT Gap I-2: two grab handles
     // reuse the existing GripHorizontal resize band look and pointer behavior
     // — one between the brush color and tool sections, one between the tool
-    // and scripts sections; Gap I-2 sets the fixed handle band to the user's
-    // 32px spec.
+    // and scripts sections; 270101: the fixed handle band was 32px, halved to
+    // 16px so the stacked tab rows sit closer (8px clipped the grip dots).
     // 261025-co0: the per-swatch X is gone — swatches toggle selection and the
     // grid owns palette Delete/Backspace; the panel keeps GripHorizontal for
     // the two resizer handles.
@@ -197,7 +197,7 @@ describe('native-approved Physics Paint right sidebar', () => {
     expect(rightPanel.match(/event\.key !== 'ArrowUp' && event\.key !== 'ArrowDown'/g)).toHaveLength(2);
     expect(rightPanel.match(/event\.key === 'ArrowDown' \? 5 : -5/g)).toHaveLength(2);
     const resizeBand = rule('.physics-paint-right-pane-resizer');
-    expect(resizeBand).toMatch(/min-height:\s*32px/);
+    expect(resizeBand).toMatch(/min-height:\s*16px/);
     expect(resizeBand).toMatch(/cursor:\s*row-resize/);
     expect(resizeBand).toMatch(/touch-action:\s*none/);
   });

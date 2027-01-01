@@ -155,7 +155,7 @@ const MIN_PANE_SPLIT = 15;
 
 /** Default sidebar shares (36.15-13, UAT Gap I-2; trimmed 36.15 Gap J): brush
  *  color 425×0.85=361.25 : tool 213 : scripts/onion/motion 340×0.8=272 — as
- *  ratios of the content height (sidebar height minus the two fixed 32px grab
+ *  ratios of the content height (sidebar height minus the two fixed 16px grab
  *  handles). Proportional shares, not absolute pixels. */
 const DEFAULT_SHARE_SUM = 361.25 + 213 + 272;
 const DEFAULT_BRUSH_SPLIT = (361.25 / DEFAULT_SHARE_SUM) * 100;
@@ -469,7 +469,7 @@ export function PhysicsPaintRightPanel({
       <div
         ref={paneLayoutRef}
         class="physics-paint-right-pane-layout"
-        style={{ gridTemplateRows: `minmax(0, ${brushSplit}fr) 32px minmax(0, ${toolSplit}fr) 32px minmax(0, ${100 - brushSplit - toolSplit}fr)` }}
+        style={{ gridTemplateRows: `minmax(0, ${brushSplit}fr) 16px minmax(0, ${toolSplit}fr) 16px minmax(0, ${100 - brushSplit - toolSplit}fr)` }}
       >
         <div class="physics-paint-right-pane physics-paint-right-pane-primary">
           <div class="physics-paint-options-tabs physics-paint-options-tabs-top" role="tablist" aria-label="Top pane panels">

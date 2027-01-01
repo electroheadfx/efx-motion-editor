@@ -1821,9 +1821,10 @@ button.destructive {
   align-items: center;
   justify-content: center;
   min-width: 0;
-  /* 32px fixed grab-handle band per the user's sidebar proportion spec
-     (36.15-13, UAT Gap I-2; was 28px in 36.15-12). */
-  min-height: 32px;
+  /* 270101: 16px fixed grab-handle band — 32px halved to pull the stacked
+     tab rows closer (36.15-13, UAT Gap I-2 was 32px); 8px (−75%) clipped
+     the grip dots. */
+  min-height: 16px;
   color: #9aa1aa;
   cursor: row-resize;
   touch-action: none;
