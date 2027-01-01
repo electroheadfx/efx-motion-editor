@@ -862,14 +862,17 @@ describe('wiring pins — auto-color (quick 261217-lze)', () => {
     const studio = readFileSync(resolve(__dirname, '../PhysicsPaintStudio.tsx'), 'utf8');
     expect(countOccurrences(studio, 'onAutoColorSample: handleAquarelleAutoColorSample,')).toBe(1);
     // quick 261227-ikj: the press handler and the move capture seam are the two
-    // call sites of the grid sampler / source fallback / live-pigment push.
+    // call sites of the grid sampler / source fallback. quick 270101-fsi: the
+    // press handler is the single live-pigment push — the move seam carries the
+    // per-sample pigment on the sample (onSamplePigment) and records a dense
+    // colorStops entry instead.
     expect(countOccurrences(studio, 'sampleAquarelleStackColorGrid(')).toBe(2);
     expect(countOccurrences(studio, 'const requestedSource = aquarelleAutoColorSource.peek();')).toBe(2);
     expect(countOccurrences(studio, 'source: effectiveSource,')).toBe(2);
     expect(countOccurrences(studio, 'photoSampler: photoSourceSampler,')).toBe(1);
     expect(countOccurrences(studio, 'photoSampler: frozen.photoSourceSampler,')).toBe(1);
     expect(countOccurrences(studio, 'includeHiddenReference: true')).toBe(1);
-    expect(countOccurrences(studio, 'pushAquarelleLivePigment(hex)')).toBe(2);
+    expect(countOccurrences(studio, 'pushAquarelleLivePigment(hex)')).toBe(1);
     expect(countOccurrences(studio, 'if (!aquarelleAutoColorEnabled.peek()) return;')).toBe(1);
   });
 

@@ -180,6 +180,9 @@ describe('quick 261227-ikj layer source pins', () => {
       ),
     ).toBe(1);
     expect(countOccurrences(LAYER_SOURCE, 'unregisterColorStopSink();')).toBe(1);
+    // Quick 12 (270101-fsi): the sink records EVERY pushed stop — the
+    // same-colour skip is gone (dense stops: one per processed sample).
+    expect(LAYER_SOURCE).not.toContain('currentColour');
   });
 });
 

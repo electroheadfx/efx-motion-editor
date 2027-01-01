@@ -3006,8 +3006,11 @@ export function PhysicsPaintStudio() {
   // Quick 261227-ikj UAT round 1: the palette/state colour of the last
   // re-sample is applied ONCE at stroke end — a state write per re-sample
   // re-renders the Studio mid-stroke (SPEC risk 6, palette colour thrash).
-  // The engine pigment still swaps synchronously per re-sample
-  // (pushAquarelleLivePigment).
+  // quick 270101-fsi: the live per-sample pigment rides the queued sample
+  // through the onSamplePigment seam (setAquarelleLiveSampleColor, a WeakMap
+  // keyed by the event) and the recorded dense colorStops carry the same
+  // series for replay; the engine base pigment is still set synchronously at
+  // the press (the press live-pigment push).
   const autoColorPendingColorRef = useRef<string | null>(null);
   // Quick 261227-ikj UAT round 2: the colour merge between re-samples — the
   // blend { from, to } (the previous colour lerped to the newly sampled target
@@ -3086,6 +3089,9 @@ export function PhysicsPaintStudio() {
       handleActiveColorChanged(hex);
       paintStore.setForeground(hex);
       pushAquarelleLivePigment(hex);
+      // quick 270101-fsi: the press sample carries its own pigment — live
+      // sample 0's pigFrom/pigTo equals the replay feed[0] (the base).
+      setAquarelleLiveSampleColor(event, hex);
     }
     // UAT round 2: a fresh stroke starts at the press colour — no blend, and
     // the colour in effect is the sampled press colour (null on an empty
@@ -3101,7 +3107,9 @@ export function PhysicsPaintStudio() {
   // sees every move). UAT round 2: the seam reads the COALESCED pointer
   // events (the engine's own idiom) — the browser coalesces pointermoves, so
   // the dispatched event alone ran at most once per frame while the engine
-  // consumed every coalesced sample.
+  // consumed every coalesced sample. quick 270101-fsi: a dense colorStops
+  // entry per processed sample is recorded beside the per-sample pigment so
+  // replay replays the identical series.
   const handleAquarelleAutoColorMoveSample = useCallback((event: PointerEvent, stack: HTMLElement): void => {
     if (aquarelleAutoColorEnabled.peek() !== true) return;
     // quick 261227-qi8: photo reveal is exclusive with Auto-color — the seam is inert while reveal is ON.
@@ -3154,7 +3162,6 @@ export function PhysicsPaintStudio() {
             autoColorCurrentRef.current = hex;
             autoColorPendingColorRef.current = hex;
             setAquarelleLiveSampleColor(sample, hex);
-            pushAquarelleLivePigment(hex);
             pushAquarelleColorStop(hex, k);
             continue;
           }
@@ -3176,17 +3183,19 @@ export function PhysicsPaintStudio() {
             Math.hypot(point.x - anchor.x, point.y - anchor.y) / resamplePx,
           );
       if (colour === null) continue;
-      // One colour per pointer sample: the sample carries its own pigment
-      // (the layer's onSamplePigment seam) so the ramp blends consecutive
-      // samples; a stop is recorded only when the colour changes (ascending
-      // i), and the palette/state write stays deferred to stroke end (SPEC
-      // risk 6, palette colour thrash).
+      // Quick 12 (270101-fsi) dense-stop law: one colour per pointer sample —
+      // the sample carries its own pigment (the layer's onSamplePigment seam)
+      // AND a colorStops entry is recorded for EVERY processed sample
+      // (ascending i); the stop IS the committed per-sample colour (the
+      // spec's arc-length gradient law interpolates a sparse record along the
+      // path). The guard only tracks the colour in effect and the deferred
+      // stroke-end colour (the palette/state write stays deferred to stroke
+      // end — SPEC risk 6, palette colour thrash).
       setAquarelleLiveSampleColor(sample, colour);
+      pushAquarelleColorStop(colour, k);
       if (colour.toLowerCase() !== autoColorCurrentRef.current?.toLowerCase()) {
         autoColorCurrentRef.current = colour;
         autoColorPendingColorRef.current = colour;
-        pushAquarelleLivePigment(colour);
-        pushAquarelleColorStop(colour, k);
       }
     }
   }, [isPlaying, currentFrame]);

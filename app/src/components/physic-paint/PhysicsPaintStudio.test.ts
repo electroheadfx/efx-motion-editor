@@ -4295,6 +4295,9 @@ describe('261019-mj2 Task 3 direct-paint auto-key self-promotion', () => {
     expect(pressSlice).toContain('placementSampler,');
     expect(pressSlice).toContain('autoColorBlendRef.current = null;');
     expect(pressSlice).toContain('autoColorCurrentRef.current = hex;');
+    // Quick 12 (270101-fsi): the press sample carries the press pigment itself,
+    // so live sample 0's pigFrom/pigTo equals the replay feed[0].
+    expect(pressSlice).toContain('setAquarelleLiveSampleColor(event, hex);');
     // The move handler guards, re-anchors, reads the frozen source and pushes a stop.
     const moveSlice = section(
       studio,
@@ -4315,13 +4318,26 @@ describe('261019-mj2 Task 3 direct-paint auto-key self-promotion', () => {
     expect(moveSlice).toContain('photoSampler: frozen.photoSourceSampler');
     expect(moveSlice).toContain('placementSampler: frozen.placementSampler,');
     // UAT round 2 — the colour merge: the sampled colour becomes a blend
-    // target, the per-sample colour is the lerp, and the sample carries its
-    // own pigment (onSamplePigment) so the engine ramp blends sample to sample.
+    // target and the per-sample colour is the lerp. Quick 12 (270101-fsi): the
+    // sample carries its own pigment (onSamplePigment) AND a dense colorStops
+    // entry is recorded for EVERY processed sample right after the live sample
+    // colour — the stop IS the committed per-sample colour; no mid-stroke
+    // live-pigment push remains.
     expect(moveSlice).toContain('autoColorBlendRef.current = { from: current, to: hex };');
     expect(moveSlice).toContain('lerpAutoColorHex(');
     expect(moveSlice).toContain('setAquarelleLiveSampleColor(sample, colour);');
     expect(moveSlice).toContain('pushAquarelleColorStop(colour, k);');
     expect(moveSlice).toContain('pushAquarelleColorStop(hex, k);');
+    expect(moveSlice).not.toContain('pushAquarelleLivePigment(');
+    expect(countOccurrences(moveSlice, 'pushAquarelleColorStop(colour, k);')).toBe(1);
+    const liveSampleAt = moveSlice.indexOf('setAquarelleLiveSampleColor(sample, colour);');
+    const denseStopAt = moveSlice.indexOf('pushAquarelleColorStop(colour, k);');
+    const guardAt = moveSlice.indexOf(
+      'if (colour.toLowerCase() !== autoColorCurrentRef.current?.toLowerCase()) {',
+    );
+    expect(liveSampleAt).toBeGreaterThan(-1);
+    expect(denseStopAt).toBeGreaterThan(liveSampleAt);
+    expect(guardAt).toBeGreaterThan(denseStopAt);
     // 261227-ikj UAT round 1: the palette/state write is deferred to stroke
     // end (one Studio re-render per stroke — SPEC risk 6, palette colour
     // thrash).

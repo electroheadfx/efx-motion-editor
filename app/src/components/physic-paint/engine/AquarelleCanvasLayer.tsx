@@ -1183,21 +1183,18 @@ export function AquarelleCanvasLayer(props: {
       if (!painting) pendingPressColor = hex;
       engine.setPigment(pigmentFromHex(hex));
     });
-    // quick 261227-ikj: a continuous re-sample pushes the new colour beside
-    // the pigment swap; the stop index is the drained sample count (the index
-    // of the first sample that will paint in the new pigment — the capture
-    // seam fires before the engine's own pointermove, so the pushed sample is
-    // still queued). UAT round 2: the seam reads the coalesced pointer events
-    // and passes the sample's index in that batch (`offset`), so a coalesced
-    // batch records one stop per colour change at drained + offset. A
-    // re-sample on the same index replaces the previous stop; a colour already
-    // in effect is not recorded.
+    // quick 270101-fsi (Quick 12): the Studio pushes one stop per processed
+    // pointer sample (dense — the record IS the per-sample colour series), so
+    // the sink records EVERY push (no same-colour skip). The stop index is
+    // the drained sample count (the index of the first sample that will paint
+    // in the new colour — the capture seam fires before the engine's own
+    // pointermove, so the pushed sample is still queued) plus the coalesced
+    // batch offset (`k`); a push on the same index replaces the previous stop
+    // so i stays unique and ascending.
     const unregisterColorStopSink = registerAquarelleColorStopSink((hex, offset = 0) => {
       const samples = (engine as unknown as { __samples?: RawSample[] }).__samples;
       const pending = engine.pendingSampleCount();
       const stopIndex = Math.max(0, (samples?.length ?? 0) - pending) + offset;
-      const currentColour = (strokeColorStops.length > 0 ? strokeColorStops[strokeColorStops.length - 1]!.color : (strokeBaseColor ?? colorRef.current)).toLowerCase();
-      if (currentColour === hex.toLowerCase()) return;
       if (strokeColorStops.length > 0 && strokeColorStops[strokeColorStops.length - 1]!.i === stopIndex) strokeColorStops.pop();
       strokeColorStops.push({ i: stopIndex, color: hex });
     });
