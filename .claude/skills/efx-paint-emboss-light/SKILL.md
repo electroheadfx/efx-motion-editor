@@ -75,7 +75,9 @@ round-1 Studio-screen display law.** The Studio composites the DOM fond ×
 the tracks group with `mix-blend-mode: multiply`; modes 4 / 2 return BEFORE
 the Law 1 paper section, so `uPaperFond` + `fondComp` pre-compensate the
 surface display against the aligned DOM fond (`lit = min(targetSrb /
-max(fondSrb, 1e-4), 1)`), `neutralGate` adds `&& uPaperFond < 0.5`,
+max(fondSrb, 1e-4), 1)`), `neutralGate` adds `&& uPaperFond < 0.5` (the
+Medium relief crest light, quick 270101-kz9, adds `&& crestLift == 0.0` on
+the surface arm only — the neutral guard is unchanged),
 `paperFondAligned` / `setPaperFondAligned` / `getPaperFondAligned` on the
 Engine + the `engineAdapter` `paperFondAligned` option (created engines
 only). Full law, uniforms, targets and the `uReliefRead` bind rule:
@@ -93,7 +95,8 @@ Emboss / `SOLID_EMBOSS_REFERENCE`) rides the RG16F surface marker's G lane
 `uSolidLiveGain`). The surface display computes the per-texel amplitude
 `solidAmp = marker.g / max(marker.r, 1e-5)` and applies it once per texel to
 the PAINT relief only — the T term of `solidSurfC`, `solidPaint`, the study
-shade (hue tint), occlusion and glint; gain 0 renders the paint relief flat
+shade (hue tint), occlusion, glint and the Medium relief crest light
+(quick 270101-kz9, `RELIEF_CREST_GAIN`); gain 0 renders the paint relief flat
 while the paper tooth still shows at `uPaperEmboss`. The signed emboss dig
 (`reliefDig`, Shift+drag) is untouched; `uMarkerGain` / `uSolidLiveGain` are
 float uniforms, so the 16-texture-unit display sampler budget (11/15/12/16) is
@@ -287,6 +290,38 @@ may retune; light intensity scales the diffuse AND the sheen together, so
 reduce the sheen alone only through the spec constants. UAT approved live
 2026-11-28 ("excellent résultat").
 
+**Medium relief crest light (quick 270101-kz9).** ONE additive lift on the
+surface display arm so the Medium surface relief reads on dark and
+same-colour paint: `crestLift = solidAmp * max(studyShadeC - 1.0, 0.0) *
+RELIEF_CREST_GAIN` (`RELIEF_CREST_GAIN = 4.0` in `bristles.ts` beside the
+`SOLID_*` calibration constants — calibration start 2.0, probe-tuned along
+the ladder 2.0 → 2.5 → 3.0 → 4.0, interpolated through `glslFloat`; no new
+sampler, no new uniform). The surface arm declares `float crestLift = 0.0;`
+beside `crestGlint` (after `nSurf`), computes it inside the `uFlat < 0.5 &&
+solidW > 0.0` study block directly after `studyShadeC`, and applies it at
+the transmittance on the surface permutations only, right after `lit +=
+vec3(crestGlint);`: `if (crestLift > 0.0) lit = min(lit + vec3(crestLift *
+solidW) * vec3(1.0, 0.98, 0.94), vec3(1.0));` (embedded at the top of the
+existing `fondComp` surface template literal — the neutral fallback stays
+the same `: '';`, so neutral displayFS / displayLayerFS bytes stay
+identical, the ten `: '';` fragments and the sampler budget 11/15/12/16 are
+unchanged). Safe by construction: exact zero at the flat field (studyShade
+1 → studyShadeC 1 → max(…, 0) 0) and on the shadow side (studyShadeC < 1),
+crest-only; scales through studyShadeC (Intensity, Shade lift), solidAmp
+(Emboss), solidW (marker union weight) and the uFlat guard; bounded
+`min(lit, vec3(1.0))`; the alpha law (`tMin`) is untouched; the mode-5
+`reliefShade` export is NOT widened (`clamp(crestGlint, 0.0, 1.0)`
+unchanged); the mode-4 surface neutral shortcut gains `crestLift == 0.0`
+(the crest light always flows through `lit`; `litLinear` unchanged — live =
+committed); no UI row — the existing `Shade lift` row is the master; the
+light follows Azimuth / Elevation. Probe scene `relief-crest` (six rows:
+`darkCrestContrast`, `lightControl`, `flatNeutral`, `embossZero`,
+`replayDigest`, `liveVsCommitted`; recalibrated bars `crestLiftMin` 0.03
+and `crestMaxLiftMin` 0.3 — the measured dark-stroke meanPositiveLift
+0.0371 / maxLift 0.3383 at gain 4.0 clear both; light-pigment
+`clippedPainted` 0 on real paint with near-paper fringe texels — gate luma
+>= `nearPaperLumaMin` 0.7 — excluded from the clip count).
+
 ## Decal emboss (Phase 67)
 
 The same emboss block also lights a deposited decal normal detail
@@ -310,10 +345,10 @@ displaySurfaceLayerFS 16, pinned in `decalNormal.test.ts`.
 
 | Concern | File |
 | --- | --- |
-| Emboss / sheen / light | `shaders.ts` (`displaySource` emboss block, `EMBOSS_GAIN`/`EMBOSS_SHADE_MAX`/`EMBOSS_SPEC_*`, `uSpecHalf`, `uDecalNormal`/`uDecalNormalOn`/`nShade`, mode 5), `Engine.ts` (`DEFAULT_LIGHT`, `setLight`/`getLight`, `RELIEF_BUMP`, the `drawDisplay` half-vector), `emboss.test.ts`, `decalNormal.test.ts` (decal normal + budget pin) |
+| Emboss / sheen / light | `shaders.ts` (`displaySource` emboss block, `EMBOSS_GAIN`/`EMBOSS_SHADE_MAX`/`EMBOSS_SPEC_*`, `uSpecHalf`, `uDecalNormal`/`uDecalNormalOn`/`nShade`, mode 5, the Medium relief crest light — `crestLift` declaration / study compute / bounded additive apply inside `fondComp`), `bristles.ts` (`RELIEF_CREST_GAIN` 4.0), `Engine.ts` (`DEFAULT_LIGHT`, `setLight`/`getLight`, `RELIEF_BUMP`, the `drawDisplay` half-vector), `emboss.test.ts`, `decalNormal.test.ts` (decal normal + budget pin), `solidMarker.test.ts` + `lightResponse.test.ts` (crest law + mode-4 surface guard pins), probe scene `relief-crest` |
 | Progressive Replace (`reliefReplace` ceiling / per-dab drive / per-texel layer weight) | `params.ts` (canonical key → ceiling = canonical/100 clamped 0..1, `reliefReplace` always returned), `mediums.ts`/`brushes.ts` (default 100 on the eight Medium preset bags, 0 for pen/watercolor), `Engine.ts` (`Params`/`DEFAULT_PARAMS`, `REPLACE_SPEED_SMOOTHING` `1 / 0.15`, `REPLACE_SPEED_LO` 1.0 / `REPLACE_SPEED_HI` 4.0, `speedDrive`, the per-sample `s.replaceSpeed` EMA + `s.replaceDrive` (pen `1 − clamp(q.p, 0, 1)`), `HeldDab.replaceDrive`, `const replace = P.reliefReplace * s.replaceDrive`, the pre-deposit erode pair `bristleReliefErode`/`reliefErode` inside `if (reliefAmount > 0)`, the `bristleReliefErode` layer branch to `layerRelief`, `bristleInk` → `bristleLayerInk(..., replace)` binding `uReplaceW`, `layerFilm`/`motionFilm` attachment 0 RG), `shaders.ts` (`bristleCoverLayerFS` `uniform float uReplaceW` + `o0 = vec4(target, uReplaceW * target, 0.0, a)`, `strokeLayerMotionFilmFS` `replaceB = mlbFieldY(uCoverR, uv)`, `slbReplaceW`, `mlbFieldY`, `layerReplaceW` in `STROKE_LAYER_ALPHA`, `strokeLayerReliefFS` `(1.0 - layerReplaceW(uv))`, `reliefAt` `(1.0 - layerReplaceW)`), `relief.test.ts`/`params.test.ts`/`mediums.test.ts`/`brushes.test.ts`/`shaders.test.ts`/`edgeBlur.test.ts`/`motionLayer.test.ts`, app `aquarelleRecordState.ts`/`aquarelleParamVisibility.ts`/`RightPanelLightTab.tsx` (the Medium-only Replace row in the Render tab's Brush & tip section; the top bar carries none), probe scene `relief-replace-pair` |
 | Decal relief depth / normal / AO / fold / ghost preview | `Skill("efx-paint-decal-relief")` |
-| Medium relief depth — grain burial + equalization (quick 261222-fhh) + thickness pressure taper (quick 261222-sdc) + pressure-thickness gain (quick 261225-gdd) | `toothGate.ts` (`MEDIUM_BURIAL_THICKNESS`, `burialThickFor`, `LEVEL_BASE`, `REPLACE_KEEP_BASE`, `levelRadiusPx`, `evalBase`, twins, `reliefTaper` + `RELIEF_TAPER_LOW` 0.28 / `RELIEF_TAPER_P_LO` 0.25 / `RELIEF_TAPER_P_HI` 0.60 / `RELIEF_TAPER_HIGH`, `thicknessGain` + `RELIEF_PRESSURE_DEFAULT` 0.5), `shaders.ts` (`TOOTH_LEVEL_GLSL`, `sampleOldMeanGLSL`, `visRelief` / `visColorFn` / `paintedWeight`, `SOLID_HEIGHT` under `uBurialOn` (`buryPress` / `buryGain` / `buryFromPress` through `uReliefPressure`, declared once in `SOLID_GATHER_UNIFORMS`, surface gather only), `strokeLayerReliefFS` `uLevelActive`, `bristleReliefUnifiedSource`, `uPaperFond` + `fondComp` + `neutralGate`), `Engine.ts` (`reliefPress = thicknessGain(P.reliefPressure, solid ? 1 : basePress)` at both `reliefAmount` sites, `bindGather` `uReliefPressure` from `clamp(this.params.reliefPressure, 0, 1)`, `liveReliefEq`, `reliefStart` / `reliefRead` / `strokeFilm` / `strokeFilmRead`, `unifiedFBO`, `burialOn`, `paperFondAligned` / `setPaperFondAligned` / `getPaperFondAligned`, `uPaperFond` bind), `adapter/engineAdapter.ts` (`paperFondAligned` option, `paperEmboss` option), paper emboss (261222-tgt: `uPaperEmboss` uniform + `solidSurfC` paper term + `paperCol` correction form, `setPaperEmboss` / `getPaperEmboss`, `|emb:` bake fingerprint), probe scene `tooth-burial` (v3 rows 1-12: row 8 `corrScreenPaperLuma` diagnostics, row 9 pressure sweep, row 10 `emboss-paper-invariance`, row 11 `edge-ridge`, row 12 `water-dilute`) |
+| Medium relief depth — grain burial + equalization (quick 261222-fhh) + thickness pressure taper (quick 261222-sdc) + pressure-thickness gain (quick 261225-gdd) | `toothGate.ts` (`MEDIUM_BURIAL_THICKNESS`, `burialThickFor`, `LEVEL_BASE`, `REPLACE_KEEP_BASE`, `levelRadiusPx`, `evalBase`, twins, `reliefTaper` + `RELIEF_TAPER_LOW` 0.28 / `RELIEF_TAPER_P_LO` 0.25 / `RELIEF_TAPER_P_HI` 0.60 / `RELIEF_TAPER_HIGH`, `thicknessGain` + `RELIEF_PRESSURE_DEFAULT` 0.5), `shaders.ts` (`TOOTH_LEVEL_GLSL`, `sampleOldMeanGLSL`, `visRelief` / `visColorFn` / `paintedWeight`, `SOLID_HEIGHT` under `uBurialOn` (`buryPress` / `buryGain` / `buryFromPress` through `uReliefPressure`, declared once in `SOLID_GATHER_UNIFORMS`, surface gather only), `strokeLayerReliefFS` `uLevelActive`, `bristleReliefUnifiedSource`, `uPaperFond` + `fondComp` + `neutralGate` (+ `crestLift == 0.0` on the surface arm, quick 270101-kz9)), `Engine.ts` (`reliefPress = thicknessGain(P.reliefPressure, solid ? 1 : basePress)` at both `reliefAmount` sites, `bindGather` `uReliefPressure` from `clamp(this.params.reliefPressure, 0, 1)`, `liveReliefEq`, `reliefStart` / `reliefRead` / `strokeFilm` / `strokeFilmRead`, `unifiedFBO`, `burialOn`, `paperFondAligned` / `setPaperFondAligned` / `getPaperFondAligned`, `uPaperFond` bind), `adapter/engineAdapter.ts` (`paperFondAligned` option, `paperEmboss` option), paper emboss (261222-tgt: `uPaperEmboss` uniform + `solidSurfC` paper term + `paperCol` correction form, `setPaperEmboss` / `getPaperEmboss`, `|emb:` bake fingerprint), probe scene `tooth-burial` (v3 rows 1-12: row 8 `corrScreenPaperLuma` diagnostics, row 9 pressure sweep, row 10 `emboss-paper-invariance`, row 11 `edge-ridge`, row 12 `water-dilute`) |
 | Medium edge-thickness ridge (quick 261222-vo7; pressure split + Paint-tab Relief row artist UAT revision 2026-12-23; ridge height revision 2 2026-12-23 — `RIDGE_GAIN` 128.0; ridge exemption quick 261225-gdd) | `toothGate.ts` (`RIDGE_GAIN` 128.0, `RIDGE_WIDTH` 0.18, `TILT_ASYMMETRY` 0.8, `TILT_THRESHOLD_DEG` 12, `TILT_MAG_REFERENCE` 60, `RIDGE_PRESS_POW` 2, `RIDGE_BASE_SPLIT` 0.25, `tiltMagnitude`, `tiltAcross`, `ridgePress`, `ridgeBasePress`), `shaders.ts` (`RIDGE_GLSL` + `ridgeEdge` + `ridgePress`, `uReliefEdge`, `uEdgePress` (authored stroke pressure), `uTiltAcross`, `uRidgeAmount` (pre-gain `ridgeAmount`, the ridge exempt from the pressure gain), `edgeTerm = uRidgeAmount * uReliefEdge * RIDGE_GAIN * ridgePress(uEdgePress) * e` in `bristleReliefFS` + `bristleReliefUnifiedFS` + four surface permutations, `strokeLayerReliefFS`), `Engine.ts` (`Params.reliefEdge` default 0, `basePress = bristle ? ridgeBasePress(pr, P.reliefEdge) : reliefTaper(pr)`, `ridgeAmount` + `reliefPress = thicknessGain(P.reliefPressure, solidFilm ? 1 : basePress)`, the widened positive gate `reliefAmount > 0 || (bristle && ridgeAmount > 0)`, `dabTiltX` / `dabTiltY`, `s.tiltX` / `s.tiltY`, `bindGather` `uTiltAcross`, `uReliefEdge` + `uEdgePress = clamp(pr, 0, 1)` + `uRidgeAmount` binds — direct unified path, `bristleReliefPass(..., reliefEdge, edgePress, ridgeAmount)`, `bristleReliefErode` `uReliefEdge` 0 / `uEdgePress` 0 / `uRidgeAmount` 0), `params.ts` (`reliefEdge: clamp01(num(p.reliefEdge, d.reliefEdge) / 100)`), `mediums.ts` / `brushes.ts` (8 Medium surface presets `reliefEdge: 20`, Pen 1B 0), app `view/aquarelleRecordState.ts` + `view/aquarelleParamVisibility.ts` (`AQUARELLE_PARAM_ROWS` Edge thickness in the Relief group beside Emboss, `BRISTLE_MEDIA` — Paint tab only; `RightPanelLightTab.tsx` carries Replace alone), `edgeRidge.test.ts`, `pressureThickness.test.ts`, `harness.test.ts` (row 11) |
 | Medium pressure-thickness gain (quick 261225-gdd) — `reliefPressure` 0..100 | `toothGate.ts` (`thicknessGain`, `RELIEF_PRESSURE_DEFAULT` 0.5), `shaders.ts` (`SOLID_HEIGHT` `buryPress` / `buryGain` / `buryFromPress` — the `thicknessGain` GLSL twin, `interiorMask` outside the gain; `uniform float uReliefPressure;` once in `SOLID_GATHER_UNIFORMS`, surface gather only; `uRidgeAmount` ridge exemption), `Engine.ts` (`Params.reliefPressure` default 0.5, `reliefPress = thicknessGain(P.reliefPressure, solid ? 1 : basePress)` at both `reliefAmount` sites, `bindGather` `gl.uniform1f(p.u.uReliefPressure!, clamp(this.params.reliefPressure, 0, 1))`), `params.ts` (`reliefPressure: clamp01(num(p.reliefPressure, d.reliefPressure) / 100)`, default 50), `mediums.ts` (`MediumParamKey` + watercolor derives 50 + acrylic 50), `brushes.ts` (8 Medium presets + Pen 1B `reliefPressure: 50`), app `view/aquarelleRecordState.ts` (`AQUARELLE_GLOBAL_KEYS`, `DEFAULT_AQUARELLE_PARAMS` 50, both bag-apply sites, snapshot/record + replay), `view/aquarelleParamVisibility.ts` (`Pressure thickness` row in the Relief group after Edge thickness, `BRISTLE_MEDIA`), `pressureThickness.test.ts`, `toothGate.test.ts`, `solidMarker.test.ts`, app `aquarelleParamVisibility.test.ts` / `AquarelleGlobalsPanel.test.ts` / `mediumSelection.test.ts` |
 | Water dilution law (quick 261223-nih — the wet tools erode thickness on their wet footprint) | `toothGate.ts` (`RELIEF_DILUTE_GAIN` 0.25, `RELIEF_DILUTE_MAX` 0.5, `reliefDilute`), `brushes.ts` (`brushGroupOf(preset: Pick<BrushPreset, 'group'>)`), `Engine.ts` (brush case after `brushWet`: `if (wet > 0 && brushGroupOf(b) === 'watercolor') this.reliefErode(..., reliefDilute(wet), dryness, grainThr, b.wetRound)` on the wet radius `dr * (1 + 0.12 * b.wetRound)`; water case after `brushWet`: `const dilute = reliefDilute(amp); if (dilute > 0) this.reliefErode(..., dilute, dryness, grainThr, Math.max(b.wetRound, 0.3))`; `drawRelief` / `reliefErode` trailing `round: number = 0` forwarded to `bindFootprint`), tests `toothGate.test.ts`, `relief.test.ts`, `edgeRidge.test.ts` (`brushGroupOf`), `harness.test.ts` (row 12, capture order, dilute import pins, dilute constants block); probe row 12 `water-dilute` |
@@ -463,5 +498,14 @@ displaySurfaceLayerFS 16, pinned in `decalNormal.test.ts`.
   light pass leaves a visible remnant; Medium stroke alone unchanged; Cmd+Z
   restores relief + paint together; re-render / replay identical; Eraser
   (Lift) unchanged.
+- Medium relief crest light (quick 270101-kz9):
+  `node packages/efx-watercolor/probe/medium-engine/run.mjs --gate
+  relief-crest --scenario relief-crest` + `compare.mjs relief-crest` PASS —
+  six rows (darkCrestContrast, lightControl, flatNeutral, embossZero,
+  replayDigest, liveVsCommitted; recalibrated bars `crestLiftMin` 0.03 +
+  `crestMaxLiftMin` 0.3, `nearPaperLumaMin` 0.7 fringe exclusion) + the
+  package pins `solidMarker.test.ts` + `lightResponse.test.ts` (crest law,
+  mode-4 surface guard `crestLift == 0.0`, neutral forbidden token
+  `crestLift`) + `compare.mjs neutral-identity` PASS.
 - A probe scene for any touched shading path through the real engine, plus a
   live UAT row naming the exact surface (live / committed / re-render).

@@ -98,6 +98,38 @@ formula). The lit side stays bounded by the document light's elevation:
 `studyShade = 1 + lift · (diff − L.z)` at elevation 74–75° caps the crest at
 +3.6 % shade — the study reference used elevation 40°.
 
+**The relief crest light (quick 270101-kz9).** ONE additive lift on the
+surface display arm so the Medium surface relief reads on dark and
+same-colour paint: `crestLift = solidAmp * max(studyShadeC - 1.0, 0.0) *
+RELIEF_CREST_GAIN`, computed inside the `uFlat < 0.5 && solidW > 0.0` study
+block right after `studyShadeC`; the surface arm declares `float crestLift =
+0.0;` beside `crestGlint` (after `nSurf`) and applies it at the transmittance
+on the surface permutations only, right after `lit += vec3(crestGlint);`: `if
+(crestLift > 0.0) lit = min(lit + vec3(crestLift * solidW) * vec3(1.0, 0.98,
+0.94), vec3(1.0));`. `RELIEF_CREST_GAIN = 4.0` lives in `bristles.ts` beside
+the `SOLID_*` calibration constants (calibration start 2.0, probe-tuned on
+the ladder 2.0 → 2.5 → 3.0 → 4.0; `glslFloat`-interpolated; no new sampler,
+no new uniform). Zero guarantees: exact 0 at the flat field (studyShade 1 →
+studyShadeC 1 → max(…, 0) 0) and on the shadow side (studyShadeC < 1);
+scales through studyShadeC (Intensity, Shade lift), solidAmp (Emboss — gain 0
+renders the paint relief flat), solidW (marker union weight) and the uFlat
+guard; bounded `min(lit, vec3(1.0))`. Surface-only + neutral byte identity:
+the apply is embedded at the TOP of the existing `fondComp` surface template
+literal — the neutral fallback stays the same `: '';` (ten fragments, eight
+fragment names and the 11/15/12/16 sampler budget unchanged; neutral
+displayFS / displayLayerFS bytes identical, neutral forbidden token
+`crestLift`). The mode-4 surface guard reads `if (shade == 1.0 && crestGlint
+== 0.0 && uPaperFond < 0.5 && crestLift == 0.0){` (the neutral guard stays
+`if (shade == 1.0 && crestGlint == 0.0){`); `litLinear` is unchanged — the
+crest lift always flows through `lit` (live = committed); the mode-5
+`reliefShade` export is NOT widened (`clamp(crestGlint, 0.0, 1.0)`). No UI
+row — the existing `Shade lift` row is the master. Probe scene
+`relief-crest` (six rows: `darkCrestContrast`, `lightControl`, `flatNeutral`,
+`embossZero`, `replayDigest`, `liveVsCommitted`; recalibrated bars
+`crestLiftMin` 0.03 + `crestMaxLiftMin` 0.3 — measured 0.0371 / 0.3383 at
+gain 4.0 — and `nearPaperLumaMin` 0.7 excluding near-paper fringe texels from
+the light-pigment clip count).
+
 **The relief grain leveling laws (quick 261222-fhh).** The marker is now an
 RGBA16F four-lane target (history pool-0 sixth slot `HALF_FLOAT_RGBA`,
 `captureWhole` 4 channels, `uploadWhole` gl.RGBA): R = union law weight, G =
@@ -174,7 +206,10 @@ group with CSS `mix-blend-mode: multiply`. Modes 4 / 2 return BEFORE the Law 1
 paper section, so the surface display pre-compensates against the aligned DOM
 fond: `uPaperFond` (surface-only uniform) + `fondComp` (when `uPaperFond >
 0.5`, `lit = min(targetSrb / max(fondSrb, 1e-4), vec3(1.0))`); `neutralGate`
-reads `&& uPaperFond < 0.5`. Engine `paperFondAligned` (default false),
+reads `&& uPaperFond < 0.5` (quick 270101-kz9: the surface arm adds `&&
+crestLift == 0.0` for the relief crest light — the neutral guard is
+unchanged and the neutral display bytes stay identical). Engine
+`paperFondAligned` (default false),
 `setPaperFondAligned` / `getPaperFondAligned`, `uPaperFond` bound in
 `drawDisplay`; `engineAdapter` `paperFondAligned` option (created engines
 only). Probe row 8 records `corrScreenPaperLuma` as diagnostics on TONED
@@ -258,6 +293,11 @@ row 8 `corrScreenPaperLuma` diagnostics, row 9 pressure taper sweep, row 10
 `edge-ridge` ladder + interiorSplit base-split pins / pressure ramp /
 pressureSplit contrast p=0.5 vs p=1 non-collapse / study tip / tilt / replay /
 layer parity, row 12 `water-dilute`) + `compare.mjs neutral-identity` PASS.
+Medium relief crest light gate (quick 270101-kz9): `node
+packages/efx-watercolor/probe/medium-engine/run.mjs --gate relief-crest
+--scenario relief-crest` (six rows: darkCrestContrast, lightControl,
+flatNeutral, embossZero, replayDigest, liveVsCommitted) + `compare.mjs
+relief-crest` PASS.
 
 **Ridge height calibration (revision 2, artist UAT 2026-12-23):** `RIDGE_GAIN`
 2.0 → 128.0 (rim height; probe row 11 l100 contrast p = 1: acrylic 0.265 →
