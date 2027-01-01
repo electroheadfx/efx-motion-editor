@@ -1736,7 +1736,9 @@ button.destructive {
   padding: 10px 10px;
   /* 261231: the grip gutter — 1px more air between the sidebar grip and the
      tab strip. */
-  padding-left: 11px;
+  /* 270101: +1px more — shifts the whole right-sidebar content (tab strips,
+     cards and panel bodies) 1px right. */
+  padding-left: 12px;
   overflow: hidden;
   background: #3e3f41;
   color: var(--sidebar-text-primary, #e5edf8);
@@ -2189,11 +2191,10 @@ button.destructive {
 /* 261104: each pane's tabs run edge to edge so the first and last tabs line up
    with the bordered card below them. Top-pane tabs were content-sized, so they
    also split the strip evenly to reach the right end. */
-/* 270101: the right-sidebar tab rows shift 1px right (artist UAT). */
 .physics-paint-options-tabs-top,
 .physics-paint-options-tabs-tool,
 .physics-paint-options-tabs-navigation {
-  padding: 0 0 0 1px;
+  padding: 0;
 }
 
 /* 261230-7c0 UAT round 1 (artist): content-sized basis so a long label
@@ -2448,7 +2449,7 @@ button.destructive {
 
 .physics-paint-options-tabs.physics-paint-color-mode-tabs {
   height: 18px;
-  padding: 0 0 0 1px;
+  padding: 0;
   border-bottom: 0;
 }
 
