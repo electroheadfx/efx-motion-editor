@@ -1,7 +1,7 @@
 ---
 phase: 67-decal-relief-paper-grain
 generated_from: "bd list --status open,in_progress,blocked,deferred --exclude-type epic --json -n 0"
-generated_at: 2027-01-01T10:22:28Z
+generated_at: 2027-01-01T14:18:39Z
 recall_status: ok
 ---
 
