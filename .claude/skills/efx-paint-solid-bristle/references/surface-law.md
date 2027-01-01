@@ -120,8 +120,11 @@ fragment names and the 11/15/12/16 sampler budget unchanged; neutral
 displayFS / displayLayerFS bytes identical, neutral forbidden token
 `crestLift`). The mode-4 surface guard reads `if (shade == 1.0 && crestGlint
 == 0.0 && uPaperFond < 0.5 && crestLift == 0.0){` (the neutral guard stays
-`if (shade == 1.0 && crestGlint == 0.0){`); `litLinear` is unchanged — the
-crest lift always flows through `lit` (live = committed); the mode-5
+`if (shade == 1.0 && crestGlint == 0.0){`); the surface arm's paper-path
+`litLinear` shortcut reads `shade == 1.0 && crestGlint == 0.0 && crestLift ==
+0.0` (review WR-01 — the neutral arm's `litLinear` stays byte-identical), so
+the crest lift always flows through `lit` / `fromSRGB(lit)` (live = committed);
+the mode-5
 `reliefShade` export is NOT widened (`clamp(crestGlint, 0.0, 1.0)`). No UI
 row — the existing `Shade lift` row is the master. Probe scene
 `relief-crest` (six rows: `darkCrestContrast`, `lightControl`, `flatNeutral`,

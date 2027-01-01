@@ -4151,6 +4151,11 @@ float solidSurfC(float T, float tooth, float amp, float visC){
   // lit-only lift, so the surface arm also closes the neutral shortcut while
   // any crest light is present (crestLift > 0) and the lit-derived else runs.
   const neutralGate = surface ? ' && uPaperFond < 0.5 && crestLift == 0.0' : '';
+  // quick 270101-kz9 (review WR-01): the paper-path neutral shortcut reads
+  // only shade / crestGlint and never reads lit, so the surface arm also
+  // closes it while any crest light is present (crestLift > 0) and
+  // fromSRGB(lit) runs — the crest lift always flows through lit.
+  const litLinearCrestGate = surface ? ' && crestLift == 0.0' : '';
   return `${HEADER}${layer ? `${STROKE_LAYER_BLUR}
 ${LATERAL_WEIGHT}` : ''}
 out vec4 o;
@@ -4400,8 +4405,11 @@ ${paperTint}  // On screen, a reference image shows through the paper, under the
   }
   // Back to linear for the paper multiply. The neutral condition (shade 1,
   // zero crest glint) keeps the legacy linear transmittance exactly, so a
-  // relief-free sheet stays byte-identical (Phase 67 D-22).
-  vec3 litLinear = shade == 1.0 && crestGlint == 0.0 ? rgb : fromSRGB(lit);
+  // relief-free sheet stays byte-identical (Phase 67 D-22). quick 270101-kz9
+  // (review WR-01): the surface arm also closes this shortcut while any
+  // Medium relief crest light is present, so the lift flows through
+  // fromSRGB(lit) on the paper path too.
+  vec3 litLinear = shade == 1.0 && crestGlint == 0.0${litLinearCrestGate} ? rgb : fromSRGB(lit);
   vec3 col = litLinear * paperCol;
 ${glint}
   // Wet paper reads darker and slightly cool.

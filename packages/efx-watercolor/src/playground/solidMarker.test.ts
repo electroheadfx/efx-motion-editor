@@ -244,15 +244,16 @@ describe('the neutral display variants stay byte-identical (261206-gjh)', () => 
     // empty neutral fallback (the neutral variant pays zero bytes).
     expectContains(SHADERS, 'function displaySource(layer: boolean, surface = false): string {')
     const generator = sliceBetween(SHADERS, 'function displaySource(', 'export const displayFS')
-    for (const name of ['surfaceUniforms', 'surfaceWeight', 'surfaceHelpers', 'hueTint', 'paperTint', 'glint', 'fondComp', 'neutralGate']) {
+    for (const name of ['surfaceUniforms', 'surfaceWeight', 'surfaceHelpers', 'hueTint', 'paperTint', 'glint', 'fondComp', 'neutralGate', 'litLinearCrestGate']) {
       expect(new RegExp(`const ${name} = surface\\s*\\?`).test(generator), `${name} is surface-gated`).toBe(true)
     }
     // The emboss block is the surface branch's swap: the neutral fallback is
     // the shipped text, the surface branch the blended study law.
     expect(new RegExp('const embossBlock = surface\\s*\\?').test(generator), 'embossBlock is surface-gated').toBe(true)
-    // layerUniforms + layerMix + the eight surface-only string fragments
-    // (including the two 261222-fhh UAT fond pre-compensation fragments).
-    expect((generator.match(/: '';/g) ?? []).length, 'ten surface-only fragments fall back to the empty string').toBe(10)
+    // layerUniforms + layerMix + the nine surface-only string fragments
+    // (including the two 261222-fhh UAT fond pre-compensation fragments and the
+    // quick 270101-kz9 litLinear crest gate, review WR-01).
+    expect((generator.match(/: '';/g) ?? []).length, 'eleven surface-only fragments fall back to the empty string').toBe(11)
   })
 })
 

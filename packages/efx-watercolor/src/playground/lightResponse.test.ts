@@ -20,6 +20,7 @@
 //      under if (shade == 1.0 && crestGlint == 0.0) and derives the
 //      straight-alpha lit form (litMin subtraction) otherwise (D-19, D-22).
 //   5. litLinear stays exactly rgb while shade == 1.0 && crestGlint == 0.0
+//      (the surface arm also requires crestLift == 0.0, quick 270101-kz9)
 //      and uses fromSRGB(lit) otherwise (D-22, PROJ-17).
 //   6. The light response is physical Lambert contrast: elevation enters only
 //      through L, grazing elevation raises |dot(n, L) - L.z| on a fixed slope,
@@ -143,7 +144,9 @@ describe('displaySource emboss law — wider stride, shadow floor, additive cres
       expect(source.includes('neutralCrestGlint = specDelta * (1.0 - uFlat);'), `${name}: neutralCrestGlint line`).toBe(true)
       expect(source.includes('float crestGlint = neutralCrestGlint * (1.0 - solidW);'), `${name}: crestGlint declaration`).toBe(true)
       expect(source.includes('lit += vec3(crestGlint);'), `${name}: additive glint line`).toBe(true)
-      expect(source.includes('vec3 litLinear = shade == 1.0 && crestGlint == 0.0 ? rgb : fromSRGB(lit);'), `${name}: litLinear condition`).toBe(true)
+      // quick 270101-kz9 (review WR-01): the surface arm's paper-path neutral
+      // shortcut also closes while any crest light is present (crestLift > 0).
+      expect(source.includes('vec3 litLinear = shade == 1.0 && crestGlint == 0.0 && crestLift == 0.0 ? rgb : fromSRGB(lit);'), `${name}: litLinear condition`).toBe(true)
     }
   })
 

@@ -311,9 +311,12 @@ crest-only; scales through studyShadeC (Intensity, Shade lift), solidAmp
 (Emboss), solidW (marker union weight) and the uFlat guard; bounded
 `min(lit, vec3(1.0))`; the alpha law (`tMin`) is untouched; the mode-5
 `reliefShade` export is NOT widened (`clamp(crestGlint, 0.0, 1.0)`
-unchanged); the mode-4 surface neutral shortcut gains `crestLift == 0.0`
-(the crest light always flows through `lit`; `litLinear` unchanged — live =
-committed); no UI row — the existing `Shade lift` row is the master; the
+unchanged); the mode-4 surface neutral shortcut AND the surface arm's
+paper-path `litLinear` shortcut gain `crestLift == 0.0` (review WR-01 — the
+crest light always flows through `lit` / `fromSRGB(lit)`, never dropped by a
+neutral shortcut at a coincident `shade == 1.0`; the neutral arm's
+`litLinear` stays byte-identical — live = committed); no UI row — the
+existing `Shade lift` row is the master; the
 light follows Azimuth / Elevation. Probe scene `relief-crest` (six rows:
 `darkCrestContrast`, `lightControl`, `flatNeutral`, `embossZero`,
 `replayDigest`, `liveVsCommitted`; recalibrated bars `crestLiftMin` 0.03
