@@ -1,0 +1,215 @@
+{
+  "gate": "watercolor-gradient",
+  "scenario": "watercolor-gradient",
+  "brush": "round",
+  "emboss": null,
+  "body": null,
+  "light": null,
+  "wetMode": 1,
+  "bakeMs": 680,
+  "renderMs": 25,
+  "width": 512,
+  "height": 512,
+  "digestPaper": "68a5bd9a",
+  "digestTransparent": "f47566c9",
+  "digestWhite": "60b774a7",
+  "digestPigment": "603a0add",
+  "digestRelief": "6abc9dc5",
+  "byteLength": 1048576,
+  "opaqueExportMinAlpha": 255,
+  "opaqueExportMinAlphaSurface": "paper",
+  "visibleAlphaMaxDelta": 0,
+  "visibleAlphaSamples": 7441,
+  "visibleAlphaWorstAt": "x=353,y=236",
+  "thresholds": {
+    "fieldZeroMax": 0.000001,
+    "blueSpanMin": 0.13,
+    "rightBlueShareMin": 0.17
+  },
+  "rows": {
+    "ramp": {
+      "columns": [
+        {
+          "rect": {
+            "x0": 252,
+            "y0": 236,
+            "x1": 260,
+            "y1": 276
+          },
+          "sums": {
+            "colour": 280.892663,
+            "relief": 0,
+            "cover": 0,
+            "wet": 0.908655
+          },
+          "red": 63.99,
+          "blue": 4.79,
+          "redShare": 0.9304,
+          "blueShare": 0.0696
+        },
+        {
+          "rect": {
+            "x0": 265,
+            "y0": 236,
+            "x1": 273,
+            "y1": 276
+          },
+          "sums": {
+            "colour": 365.42154,
+            "relief": 0,
+            "cover": 0,
+            "wet": 0.783192
+          },
+          "red": 56.43,
+          "blue": 10.29,
+          "redShare": 0.8458,
+          "blueShare": 0.1542
+        },
+        {
+          "rect": {
+            "x0": 278,
+            "y0": 236,
+            "x1": 286,
+            "y1": 276
+          },
+          "sums": {
+            "colour": 465.805462,
+            "relief": 0,
+            "cover": 0,
+            "wet": 0.930809
+          },
+          "red": 68.76,
+          "blue": 13.98,
+          "redShare": 0.831,
+          "blueShare": 0.169
+        },
+        {
+          "rect": {
+            "x0": 290,
+            "y0": 236,
+            "x1": 298,
+            "y1": 276
+          },
+          "sums": {
+            "colour": 602.992961,
+            "relief": 0,
+            "cover": 0,
+            "wet": 0.956405
+          },
+          "red": 64.77,
+          "blue": 21.72,
+          "redShare": 0.7488,
+          "blueShare": 0.2512
+        },
+        {
+          "rect": {
+            "x0": 303,
+            "y0": 236,
+            "x1": 311,
+            "y1": 276
+          },
+          "sums": {
+            "colour": 639.716287,
+            "relief": 0,
+            "cover": 0,
+            "wet": 0.866886
+          },
+          "red": 49.61,
+          "blue": 25.09,
+          "redShare": 0.6642,
+          "blueShare": 0.3358
+        }
+      ],
+      "blueSpan": 0.2662,
+      "pass": true
+    },
+    "replayDigest": {
+      "digestA": "f47566c9",
+      "digestB": "f47566c9",
+      "digestNoStops": "6a1f4111",
+      "replaysEqual": true,
+      "noStopsDiffers": true,
+      "pass": true
+    },
+    "liveVsReplay": {
+      "replayDigest": "f47566c9",
+      "liveDigest": "f47566c9",
+      "digestsEqual": true,
+      "replayMid": {
+        "rect": {
+          "x0": 287,
+          "y0": 236,
+          "x1": 343,
+          "y1": 276
+        },
+        "sums": {
+          "colour": 5427.82873,
+          "relief": 0,
+          "cover": 0,
+          "wet": 6.715517
+        },
+        "red": 362.47,
+        "blue": 215.66,
+        "redShare": 0.627,
+        "blueShare": 0.373
+      },
+      "liveMid": {
+        "rect": {
+          "x0": 287,
+          "y0": 236,
+          "x1": 343,
+          "y1": 276
+        },
+        "sums": {
+          "colour": 5427.82873,
+          "relief": 0,
+          "cover": 0,
+          "wet": 6.715517
+        },
+        "red": 362.47,
+        "blue": 215.66,
+        "redShare": 0.627,
+        "blueShare": 0.373
+      },
+      "pass": true
+    },
+    "stops": {
+      "count": 4,
+      "indices": [
+        4,
+        8,
+        12,
+        16
+      ],
+      "colours": [
+        "#a22b44",
+        "#773366",
+        "#4d3c88",
+        "#2244aa"
+      ],
+      "sampleColours": [
+        "#cc2222",
+        "#cc2222",
+        "#cc2222",
+        "#cc2222",
+        "#a22b44",
+        "#972d4d",
+        "#8d2f55",
+        "#82315e",
+        "#773366",
+        "#6d356e",
+        "#623777",
+        "#583a7f",
+        "#4d3c88",
+        "#423e91",
+        "#384099",
+        "#2d42a2",
+        "#2244aa"
+      ],
+      "pass": true
+    }
+  },
+  "pass": true,
+  "renderer": "WebKit WebGL",
+  "verdict": "MEDIUM-ENGINE CAPTURED"
+}

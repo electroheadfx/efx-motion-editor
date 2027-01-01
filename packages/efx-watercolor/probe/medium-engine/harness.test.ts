@@ -3559,8 +3559,8 @@ describe('the edge-blur scene registration (261128-r9p)', () => {
     // relaxed).
     expectContains(PROBE, "raw !== 'relief-blur' && raw !== 'edge-blur' && raw !== 'solid-mixed'")
     expectContains(RUN, "scenarioRaw !== 'relief-blur' && scenarioRaw !== 'edge-blur' && scenarioRaw !== 'solid-mixed'")
-    expectContains(PROBE, "raw !== 'edge-blur' && raw !== 'solid-mixed' && raw !== 'solid-twin' && raw !== 'solid-parity' && raw !== 'solid-emboss-pair' && raw !== 'relief-replace-pair' && raw !== 'tooth-burial' && raw !== 'blender' && raw !== 'photo-blend' && raw !== 'color-stops' && raw !== 'photo-tips')")
-    expectContains(RUN, "scenarioRaw !== 'edge-blur' && scenarioRaw !== 'solid-mixed' && scenarioRaw !== 'solid-twin' && scenarioRaw !== 'solid-parity' && scenarioRaw !== 'solid-emboss-pair' && scenarioRaw !== 'relief-replace-pair' && scenarioRaw !== 'tooth-burial' && scenarioRaw !== 'blender' && scenarioRaw !== 'photo-blend' && scenarioRaw !== 'color-stops' && scenarioRaw !== 'photo-tips')")
+    expectContains(PROBE, "raw !== 'edge-blur' && raw !== 'solid-mixed' && raw !== 'solid-twin' && raw !== 'solid-parity' && raw !== 'solid-emboss-pair' && raw !== 'relief-replace-pair' && raw !== 'tooth-burial' && raw !== 'blender' && raw !== 'photo-blend' && raw !== 'color-stops' && raw !== 'photo-tips' && raw !== 'watercolor-gradient')")
+    expectContains(RUN, "scenarioRaw !== 'edge-blur' && scenarioRaw !== 'solid-mixed' && scenarioRaw !== 'solid-twin' && scenarioRaw !== 'solid-parity' && scenarioRaw !== 'solid-emboss-pair' && scenarioRaw !== 'relief-replace-pair' && scenarioRaw !== 'tooth-burial' && scenarioRaw !== 'blender' && scenarioRaw !== 'photo-blend' && scenarioRaw !== 'color-stops' && scenarioRaw !== 'photo-tips' && scenarioRaw !== 'watercolor-gradient')")
     // The message name sits BEFORE the pinned tail: the khp adjacency
     // `"edge-rim", "pickup-under" or "bristle-tip"` and the terminal
     // `or "bristle-tip")` clause both survive untouched.
@@ -3938,7 +3938,7 @@ describe('the solid scenes registration (261206-gjh Q2b)', () => {
     expectContains(PROBE, "if (scenario === 'solid-parity') {")
     expectContains(
       RUN,
-      'relief-blur|edge-blur|solid-mixed|solid-twin|solid-parity|solid-emboss-pair|relief-replace-pair|tooth-burial|blender|photo-blend|color-stops|photo-tips]',
+      'relief-blur|edge-blur|solid-mixed|solid-twin|solid-parity|solid-emboss-pair|relief-replace-pair|tooth-burial|blender|photo-blend|color-stops|photo-tips|watercolor-gradient]',
     )
     // The shared stroke loop is a no-op for the scenes that drive themselves.
     expectContains(
@@ -4140,7 +4140,7 @@ describe('the relief-replace-pair scene registration (quick 261220-owk)', () => 
     expectContains(COMPARE, "data.scenario === 'relief-replace-pair'")
     expectContains(RUN, '"relief-replace-pair", ')
     expectContains(PROBE, '"relief-replace-pair", ')
-    expectContains(RUN, 'solid-emboss-pair|relief-replace-pair|tooth-burial|blender|photo-blend|color-stops|photo-tips]')
+    expectContains(RUN, 'solid-emboss-pair|relief-replace-pair|tooth-burial|blender|photo-blend|color-stops|photo-tips|watercolor-gradient]')
     expectContains(RUN, "scenarioRaw === 'relief-replace-pair' && sizeRaw === undefined")
     // quick 261225-hvk: the blender scene's tail follows tooth-burial; the
     // tooth-burial pins above keep their boundary and the blender block below
@@ -4181,7 +4181,7 @@ describe('the tooth-burial v3 scene registration (quick 261222-fhh)', () => {
     expectContains(COMPARE, "data.scenario === 'tooth-burial'")
     expectContains(RUN, '"tooth-burial", ')
     expectContains(PROBE, '"tooth-burial", ')
-    expectContains(RUN, 'relief-replace-pair|tooth-burial|blender|photo-blend|color-stops|photo-tips]')
+    expectContains(RUN, 'relief-replace-pair|tooth-burial|blender|photo-blend|color-stops|photo-tips|watercolor-gradient]')
     expectContains(RUN, "scenarioRaw === 'tooth-burial' && sizeRaw === undefined")
     // The probe reads the SHIPPED Law 1 / Law 2 constants, never a private copy.
     expectContains(PROBE, "from '../../src/playground/toothGate'")
@@ -4412,7 +4412,7 @@ describe('the blender scene registration (quick 261226-qeu, pigment-free Medium 
     expectContains(PROBE, "raw !== 'blender'")
     expectContains(RUN, '"blender", ')
     expectContains(PROBE, '"blender", ')
-    expectContains(RUN, '|tooth-burial|blender|photo-blend|color-stops|photo-tips]')
+    expectContains(RUN, '|tooth-burial|blender|photo-blend|color-stops|photo-tips|watercolor-gradient]')
     expectContains(RUN, "scenarioRaw === 'blender' && sizeRaw === undefined")
     // The blender scene still registers the probe tip mask — the registry arm joins.
     expectContains(PROBE, "if (scenario === 'bristle-tip' || scenario === 'blender' || scenario === 'photo-blend') registerProbeTip()")
@@ -4659,6 +4659,7 @@ describe('the blender scene registration (quick 261226-qeu, pigment-free Medium 
       'tip-law-off-plain.json',
       'tip-law-off-textured.json',
       'watercolor-50.json',
+      'watercolor-gradient.json',
       'white-over-blue.json',
     ])
     // The identity anchor's recorded digests are the pre-change literals.
@@ -4713,7 +4714,7 @@ describe('the photo-blend scene registration (quick 261227-e2b)', () => {
     expectContains(PROBE, "raw !== 'photo-blend'")
     expectContains(RUN, '"photo-blend", ')
     expectContains(PROBE, '"photo-blend", ')
-    expectContains(RUN, '|tooth-burial|blender|photo-blend|color-stops|photo-tips]')
+    expectContains(RUN, '|tooth-burial|blender|photo-blend|color-stops|photo-tips|watercolor-gradient]')
     expectContains(RUN, "scenarioRaw === 'photo-blend' && sizeRaw === undefined")
     // The probe tip mask registry arm joins, and the closed-list message
     // names the scene BEFORE the pinned tail clause.
@@ -4844,7 +4845,7 @@ describe('medium-engine probe — color-stops scenario', () => {
     expectContains(PROBE, "&& raw !== 'color-stops'")
     expectContains(RUN, "scenarioRaw !== 'color-stops'")
     expectContains(RUN, '"color-stops", ')
-    expectContains(RUN, '|photo-blend|color-stops|photo-tips]')
+    expectContains(RUN, '|photo-blend|color-stops|photo-tips|watercolor-gradient]')
     expectContains(RUN, "scenarioRaw === 'color-stops' && sizeRaw === undefined")
   })
 
@@ -4974,7 +4975,7 @@ describe('medium-engine probe — photo-tips scenario', () => {
     expectContains(PROBE, "&& raw !== 'photo-tips'")
     expectContains(RUN, "scenarioRaw !== 'photo-tips'")
     expectContains(RUN, '"photo-tips", ')
-    expectContains(RUN, '|photo-blend|color-stops|photo-tips]')
+    expectContains(RUN, '|photo-blend|color-stops|photo-tips|watercolor-gradient]')
     expectContains(RUN, "scenarioRaw === 'photo-tips' && sizeRaw === undefined")
     // quick 261230-suy: the two appended Pen 1B photo rows.
     expectContains(PROBE, "tool?: 'lift' | 'water' | 'blender' | 'photoPrint'")
@@ -5171,5 +5172,116 @@ describe('medium-engine probe — photo-tips scenario', () => {
     expectContains(PROBE, "throw new Error('photo-tips: the Photo spray dab image is not registered')")
     expectContains(PROBE, 'jitter: rowJitter,')
     expectContains(PROBE, 'const rowJitter = {')
+  })
+})
+
+// ============================================================
+//  quick 270101-fsi — the watercolor-gradient scene: a hand-drawn
+//  watercolor ('round') stroke across a red→blue gradient, carrying
+//  DENSE colorStops (one every 0.1 uv: i = 4, 8, 12, 16) whose
+//  per-sample colours resolve through the shipped sampleStopColors
+//  gradient law (arc-length linear sRGB — the Quick 12 law).
+//
+//  The scenario drives four rows on a 512 sheet:
+//    ramp           five columns across the stroke read strictly
+//                   increasing blueShare, midpoint bracketed, span
+//                   over the threshold (a ramp, not a step)
+//    replayDigest   two fresh replays of the dense-stops stroke
+//                   produce equal digests; the no-stops control differs
+//    liveVsReplay   the live per-sample pigment arm (every queued
+//                   sample carries its own `pig`, no setPigment swap)
+//                   equals the replay digest byte-for-byte and the mid
+//                   window advances past the ramp's first column
+//    stops          count 4, indices [4, 8, 12, 16], the stop colours
+//                   and the committed 17-sample colour series
+// ============================================================
+
+describe('medium-engine probe — watercolor-gradient scenario', () => {
+  const BASELINES = resolve(HERE, 'baselines')
+  const WATERCOLOR_GRADIENT = JSON.parse(readFileSync(resolve(BASELINES, 'watercolor-gradient.json'), 'utf8'))
+  const WATERCOLOR_GRADIENT_ROWS = ['ramp', 'replayDigest', 'liveVsReplay', 'stops']
+
+  it('registers the additive watercolor-gradient scene in both closed lists and the usage', () => {
+    expectContains(PROBE, "if (scenario === 'watercolor-gradient') {")
+    expectContains(PROBE, "if (scenario === 'watercolor-gradient') return")
+    expectContains(PROBE, 'let watercolorGradientCapture')
+    expectContains(
+      PROBE,
+      "const watercolorGradientReport = scenario === 'watercolor-gradient' && watercolorGradientCapture !== null ? watercolorGradientCapture : {}",
+    )
+    expectContains(PROBE, '...watercolorGradientReport,')
+    expectContains(PROBE, "|| scenario === 'watercolor-gradient'")
+    expectContains(PROBE, "&& raw !== 'watercolor-gradient'")
+    expectContains(PROBE, 'sampleStopColors')
+    expectContains(PROBE, "'../../src/vector/spine'")
+    expectContains(RUN, "scenarioRaw !== 'watercolor-gradient'")
+    expectContains(RUN, '"watercolor-gradient", ')
+    expectContains(RUN, '|color-stops|photo-tips|watercolor-gradient]')
+    expectContains(RUN, "scenarioRaw === 'watercolor-gradient' && sizeRaw === undefined")
+  })
+
+  it('carries the scene helpers and the four rows in the baseline', () => {
+    expect(Object.keys(WATERCOLOR_GRADIENT.rows)).toEqual(WATERCOLOR_GRADIENT_ROWS)
+    expect(WATERCOLOR_GRADIENT.gate).toBe('watercolor-gradient')
+    expect(WATERCOLOR_GRADIENT.scenario).toBe('watercolor-gradient')
+    expect(WATERCOLOR_GRADIENT.brush).toBe('round')
+    expect(WATERCOLOR_GRADIENT.width).toBe(512)
+    expect(WATERCOLOR_GRADIENT.height).toBe(512)
+    expect(WATERCOLOR_GRADIENT.pass).toBe(true)
+    expect(WATERCOLOR_GRADIENT.verdict).toBe('MEDIUM-ENGINE CAPTURED')
+    for (const row of WATERCOLOR_GRADIENT_ROWS) {
+      expect(WATERCOLOR_GRADIENT.rows[row].pass, `${row} must pass in the baseline`).toBe(true)
+    }
+  })
+
+  it('echoes the measured thresholds in the baseline', () => {
+    expect(WATERCOLOR_GRADIENT.thresholds).toEqual({
+      fieldZeroMax: 0.000001,
+      blueSpanMin: 0.13,
+      rightBlueShareMin: 0.17,
+    })
+  })
+
+  it('records the ramp evidence (five strictly increasing blueShare columns, midpoint bracketed)', () => {
+    const T = WATERCOLOR_GRADIENT.thresholds
+    const row = WATERCOLOR_GRADIENT.rows.ramp
+    expect(row.pass).toBe(true)
+    expect(row.columns).toHaveLength(5)
+    for (let i = 1; i < row.columns.length; i += 1) {
+      expect(row.columns[i].blueShare).toBeGreaterThan(row.columns[i - 1].blueShare)
+    }
+    expect(row.columns[2].blueShare).toBeGreaterThan(row.columns[0].blueShare)
+    expect(row.columns[2].blueShare).toBeLessThan(row.columns[4].blueShare)
+    expect(row.blueSpan).toBeGreaterThanOrEqual(T.blueSpanMin)
+  })
+
+  it('records the replay digest and the live per-sample parity', () => {
+    const T = WATERCOLOR_GRADIENT.thresholds
+    const replay = WATERCOLOR_GRADIENT.rows.replayDigest
+    expect(replay.pass).toBe(true)
+    expect(replay.replaysEqual).toBe(true)
+    expect(replay.digestA).toBe(replay.digestB)
+    expect(replay.noStopsDiffers).toBe(true)
+    expect(replay.digestNoStops).not.toBe(replay.digestA)
+    const live = WATERCOLOR_GRADIENT.rows.liveVsReplay
+    expect(live.pass).toBe(true)
+    expect(live.digestsEqual).toBe(true)
+    expect(live.liveDigest).toBe(live.replayDigest)
+    expect(live.liveMid.blueShare).toBeGreaterThanOrEqual(T.rightBlueShareMin)
+    expect(live.liveMid.blueShare).toBeGreaterThan(WATERCOLOR_GRADIENT.rows.ramp.columns[0].blueShare)
+  })
+
+  it('records the dense stop evidence: count, indices, colours and the per-sample series', () => {
+    const row = WATERCOLOR_GRADIENT.rows.stops
+    expect(row.pass).toBe(true)
+    expect(row.count).toBe(4)
+    expect(row.indices).toEqual([4, 8, 12, 16])
+    expect(row.colours).toEqual(['#a22b44', '#773366', '#4d3c88', '#2244aa'])
+    expect(row.sampleColours).toHaveLength(17)
+    expect(row.sampleColours[0]).toBe('#cc2222')
+    expect(row.sampleColours[4]).toBe('#a22b44')
+    expect(row.sampleColours[8]).toBe('#773366')
+    expect(row.sampleColours[12]).toBe('#4d3c88')
+    expect(row.sampleColours[16]).toBe('#2244aa')
   })
 })

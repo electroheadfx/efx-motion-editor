@@ -290,6 +290,9 @@ import {
   SOLID_TOOTH_LO,
 } from '../../src/playground/bristles'
 import { pigmentFromHex } from '../../src/playground/spectral'
+// quick 270101-fsi: the colorStops gradient law — the probe derives the
+// committed per-sample colour series through the SHIPPED spine twin.
+import { sampleStopColors } from '../../src/vector/spine'
 // Spec 10: the CPU band mirror (`displayBasisGLSL`'s own tables and epsilon)
 // — the probe decodes the committed sheet through the display's exact law.
 import {
@@ -12848,7 +12851,7 @@ async function run(
   // canvas off-screen for the solid scenes only (headless dpr 1), so every
   // existing scenario's construction stays byte-identical.
   const solidScene =
-    scenario === 'solid-mixed' || scenario === 'solid-twin' || scenario === 'solid-parity' || scenario === 'solid-emboss-pair' || scenario === 'relief-replace-pair' || scenario === 'tooth-burial' || scenario === 'blender' || scenario === 'photo-blend' || scenario === 'color-stops' || scenario === 'photo-tips'
+    scenario === 'solid-mixed' || scenario === 'solid-twin' || scenario === 'solid-parity' || scenario === 'solid-emboss-pair' || scenario === 'relief-replace-pair' || scenario === 'tooth-burial' || scenario === 'blender' || scenario === 'photo-blend' || scenario === 'color-stops' || scenario === 'photo-tips' || scenario === 'watercolor-gradient'
   let solidCanvas: HTMLCanvasElement | null = null
   if (solidScene) {
     solidCanvas = document.createElement('canvas')
@@ -13462,6 +13465,10 @@ async function run(
     // quick 261227-ikj: the color-stops scene's rows (raw measured numbers;
     // the pass flags carry the acceptance bar and the thresholds are echoed).
     let colorStopsCapture: Record<string, unknown> | null = null
+    // quick 270101-fsi: the watercolor-gradient scene's rows (raw measured
+    // numbers; the pass flags carry the acceptance bar and the thresholds are
+    // echoed).
+    let watercolorGradientCapture: Record<string, unknown> | null = null
     // quick 261229-fu7: the photo-tips scene's rows (raw measured numbers;
     // the pass flags carry the acceptance bar and the thresholds are echoed).
     let photoTipsCapture: Record<string, unknown> | null = null
@@ -17793,6 +17800,242 @@ async function run(
         pass: rowSegmentColour.pass && rowReplayDigest.pass && rowLiveVsReplay.pass,
       }
     }
+    // quick 270101-fsi (Quick 12): the watercolor-gradient scene — a hand-drawn
+    // watercolor stroke across a red→blue gradient. The stroke carries DENSE
+    // colorStops (one every 0.1 uv of travel: i = 4, 8, 12, 16) whose colours
+    // ramp from BLENDER_MIX_RED to BLENDER_MIX_BLUE; the replay resolves each
+    // sample through sampleStopColors (arc-length linear sRGB — the gradient
+    // law) and the live arm feeds the same per-sample series as each queued
+    // sample's `pig` (the engine's own per-sample pigment channel, no
+    // setPigment swap mid-stroke). Rows: (1) ramp — five columns across the
+    // blue half read strictly increasing blueShare; (2) replayDigest — two
+    // fresh replays agree and the no-stops control differs; (3) liveVsReplay —
+    // the live per-sample pigment arm reproduces the replay digest
+    // byte-for-byte and the blue end stays blue-dominant; (4) stops — the
+    // dense stop count, indices and colours plus the committed per-sample
+    // colour series.
+    if (scenario === 'watercolor-gradient') {
+      engine.setSolidTuning({ pressureSize: 0 })
+      const gradientParams = blenderStrokeParams({ size: 12, emboss: 0 })
+      const points = blenderRun(0.5, 0.3, 0.7, 1, 17)
+      const mixSrgbHex = (from: string, to: string, u: number): string => {
+        const channels = (hex: string): [number, number, number] => [
+          Number.parseInt(hex.slice(1, 3), 16),
+          Number.parseInt(hex.slice(3, 5), 16),
+          Number.parseInt(hex.slice(5, 7), 16),
+        ]
+        const a = channels(from)
+        const b = channels(to)
+        const mixed = [0, 1, 2].map((index) => {
+          const blended = Math.round(a[index]! + (b[index]! - a[index]!) * u)
+          return Math.min(255, Math.max(0, blended)).toString(16).padStart(2, '0')
+        })
+        return `#${mixed.join('')}`
+      }
+      const gradientStops: readonly AquarelleColorStop[] = [4, 8, 12, 16].map((i) => ({
+        i,
+        color: mixSrgbHex(BLENDER_MIX_RED, BLENDER_MIX_BLUE, (points[i]!.x - 0.3) / 0.4),
+      }))
+      const gradientEntry: ScriptEntry = {
+        color: BLENDER_MIX_RED,
+        points,
+        mutationId: BLENDER_MUTATION_BASE + 0xa0,
+        params: gradientParams,
+        brushId: BRUSH_ID,
+        colorStops: gradientStops,
+      }
+      const noStopsEntry: ScriptEntry = {
+        color: BLENDER_MIX_RED,
+        points,
+        mutationId: BLENDER_MUTATION_BASE + 0xa0,
+        params: gradientParams,
+        brushId: BRUSH_ID,
+      }
+      const sampleColours = sampleStopColors(gradientStops, points, BLENDER_MIX_RED)
+      const settleAll = () => {
+        for (let tick = 0; tick <= SETTLE_TICKS; tick += 1) adapter.stepTick(tick)
+        adapter.fix()
+        let settleDrain = 0
+        while (adapter.isAwake() && settleDrain < 1200) {
+          adapter.stepTick(0)
+          settleDrain += 1
+        }
+        adapter.stepTick(0)
+      }
+      const freshSheet = () => {
+        adapter.resetSheet()
+        pinStrokeStart(engine)
+        const internals = engine as unknown as Record<string, unknown>
+        internals['minAwakeUntil'] = 0
+        internals['growCarry'] = 0
+        internals['maskCounter'] = 0
+        internals['brushNow'] = { x: 0, y: 0, r: 0 }
+      }
+      const rectUV = (u0: number, v0: number, u1: number, v1: number): EdgeRect => ({
+        x0: Math.round(u0 * sheet),
+        y0: Math.round(v0 * sheet),
+        x1: Math.round(u1 * sheet),
+        y1: Math.round(v1 * sheet),
+      })
+      const liveDigest = (): string =>
+        digestCanvas(engine.exportCanvas('transparent', true, true)).digest
+      const gradientRegion = (rect: EdgeRect) => {
+        const sums = blenderRectSums(engine, sheet, rect)
+        const split = blenderMixColumnSplit(engine, sheet, rect, BLENDER_MIX_RED, BLENDER_MIX_BLUE)
+        let red = 0
+        let blue = 0
+        for (let c = 0; c < split.red.length; c += 1) {
+          red += split.red[c]!
+          blue += split.blue[c]!
+        }
+        const total = red + blue
+        return {
+          rect,
+          sums,
+          red: round2(red),
+          blue: round2(blue),
+          redShare: total > 0 ? round4(red / total) : 0,
+          blueShare: total > 0 ? round4(blue / total) : 0,
+        }
+      }
+      // Thresholds re-derived from the measured capture: minima sit at ~half
+      // the measured evidence (the 261227-ctf / 261227-ikj precedent); never
+      // loosened to pass. Measured: ramp blueShare 0.0696 (x=0.5) .. 0.3358
+      // (x=0.6), blueSpan 0.2662 (min 0.13); live vs replay mid window
+      // blueShare 0.373 (min 0.17).
+      const thresholds = {
+        fieldZeroMax: 0.000001,
+        blueSpanMin: 0.13,
+        rightBlueShareMin: 0.17,
+      }
+      // Row (a) — ramp: five columns across the blue half of the stroke read
+      // strictly increasing blueShare; the middle column sits between the
+      // first and the last (a ramp, not a step) and the span clears the bar.
+      freshSheet()
+      adapter.applyStroke(makeStroke(gradientEntry))
+      settleAll()
+      const rampColumns = [0.5, 0.525, 0.55, 0.575, 0.6].map((x) =>
+        gradientRegion(rectUV(x - 0.008, 0.46, x + 0.008, 0.54)),
+      )
+      const blueSpan = round4(rampColumns[4]!.blueShare - rampColumns[0]!.blueShare)
+      const rowRamp = {
+        columns: rampColumns,
+        blueSpan,
+        pass:
+          rampColumns.every(
+            (column, index) => index === 0 || column.blueShare > rampColumns[index - 1]!.blueShare,
+          ) &&
+          rampColumns[2]!.blueShare > rampColumns[0]!.blueShare &&
+          rampColumns[2]!.blueShare < rampColumns[4]!.blueShare &&
+          blueSpan >= thresholds.blueSpanMin,
+      }
+      // Row (b) — replay digest: two fresh replays of the dense-stops stroke
+      // produce EQUAL digests, and the same stroke without stops differs.
+      freshSheet()
+      adapter.applyStroke(makeStroke(gradientEntry))
+      settleAll()
+      const digestA = liveDigest()
+      freshSheet()
+      adapter.applyStroke(makeStroke(gradientEntry))
+      settleAll()
+      const digestB = liveDigest()
+      freshSheet()
+      adapter.applyStroke(makeStroke(noStopsEntry))
+      settleAll()
+      const digestNoStops = liveDigest()
+      const rowReplayDigest = {
+        digestA,
+        digestB,
+        digestNoStops,
+        replaysEqual: digestA === digestB,
+        noStopsDiffers: digestNoStops !== digestA,
+        pass: digestA === digestB && digestNoStops !== digestA,
+      }
+      // Row (c) — live vs replay: the replay arm feeds the dense-stops stroke
+      // through the adapter (resolveStrokeColorFeed -> sampleStopColors); the
+      // live arm queues every sample with its own `pig` (the committed
+      // per-sample series, the same channel the live Studio feeds through
+      // onSamplePigment) — no setPigment swap mid-stroke. The digests must be
+      // byte-equal (live = committed), never a tolerated drift. The watercolor
+      // wet advection carries the ramp ~0.13 uv downstream of the recorded
+      // samples, so the 0.56..0.67 window reads mid-ramp (blueShare 0.373,
+      // redShare 0.627): the blue-dominance clause of the Medium color-stops
+      // mirror cannot hold here — the row instead requires the window to be
+      // bluer than the ramp's first column (the gradient advances through it).
+      freshSheet()
+      adapter.applyStroke(makeStroke(gradientEntry))
+      settleAll()
+      const replayDigestArm = liveDigest()
+      const replayMid = gradientRegion(rectUV(0.56, 0.46, 0.67, 0.54))
+      freshSheet()
+      configureLiveEnd(
+        engine,
+        paramsBag(gradientEntry),
+        gradientEntry.mutationId,
+        BRUSH_ID,
+        BLENDER_MIX_RED,
+      )
+      const live = engine as unknown as EndLiveEngine
+      const first = points[0]!
+      adapter.advanceClock(END_TICK_MS)
+      engine.scriptBegin('brush', first.x, first.y, first.p, 'Stroke')
+      engine.tick(END_DT)
+      for (let i = 1; i < points.length; i += 1) {
+        adapter.advanceClock(END_TICK_MS)
+        const pt = points[i]!
+        live.queue.push({
+          x: pt.x,
+          y: pt.y,
+          p: pt.p,
+          t: live.clock(),
+          tx: 0,
+          ty: 0,
+          w: 1,
+          pig: pigmentFromHex(sampleColours[i]!),
+        })
+        engine.tick(END_DT)
+      }
+      engine.scriptEnd()
+      adapter.advanceClock(END_TICK_MS)
+      engine.tick(END_DT)
+      settleAll()
+      const liveDigestArm = liveDigest()
+      const liveMid = gradientRegion(rectUV(0.56, 0.46, 0.67, 0.54))
+      const rowLiveVsReplay = {
+        replayDigest: replayDigestArm,
+        liveDigest: liveDigestArm,
+        digestsEqual: liveDigestArm === replayDigestArm,
+        replayMid,
+        liveMid,
+        pass:
+          liveDigestArm === replayDigestArm &&
+          liveMid.blueShare >= thresholds.rightBlueShareMin &&
+          liveMid.blueShare > rampColumns[0]!.blueShare,
+      }
+      // Row (d) — stops: the dense stop count, indices, colours and the
+      // committed per-sample colour series.
+      const rowStops = {
+        count: gradientStops.length,
+        indices: gradientStops.map((stop) => stop.i),
+        colours: gradientStops.map((stop) => stop.color),
+        sampleColours,
+        pass:
+          gradientStops.length === 4 &&
+          JSON.stringify(gradientStops.map((stop) => stop.i)) === '[4,8,12,16]' &&
+          gradientStops.every((stop) => /^#[0-9a-f]{6}$/.test(stop.color)),
+      }
+      watercolorGradientCapture = {
+        brush: BRUSH_ID,
+        thresholds,
+        rows: {
+          ramp: rowRamp,
+          replayDigest: rowReplayDigest,
+          liveVsReplay: rowLiveVsReplay,
+          stops: rowStops,
+        },
+        pass: rowRamp.pass && rowReplayDigest.pass && rowLiveVsReplay.pass && rowStops.pass,
+      }
+    }
     // quick 261229-fu7: the photo-tips scene — the per-stroke Photo tips bag
     // (count 2..8, spread 0..1, sizeJitter 0..1) + its paired tipColors series
     // on a Medium surface response. One brush stroke across a synthetic
@@ -18457,6 +18700,8 @@ async function run(
       if (scenario === 'color-stops') return
       // quick 261229-fu7: the photo-tips scene drives its own rows above.
       if (scenario === 'photo-tips') return
+      // quick 270101-fsi: the watercolor-gradient scene drives its own rows above.
+      if (scenario === 'watercolor-gradient') return
       // 64-24: the acceptance's clock-only age — the virtual clock moves, the
       // fluid does not, so "thirty seconds old" and "just re-wetted" are
       // independent facts. Applied BEFORE the entry, so the entry's own dabs
@@ -18945,6 +19190,7 @@ async function run(
     const photoBlendReport = scenario === 'photo-blend' && photoBlendCapture !== null ? photoBlendCapture : {}
     const colorStopsReport = scenario === 'color-stops' && colorStopsCapture !== null ? colorStopsCapture : {}
     const photoTipsReport = scenario === 'photo-tips' && photoTipsCapture !== null ? photoTipsCapture : {}
+    const watercolorGradientReport = scenario === 'watercolor-gradient' && watercolorGradientCapture !== null ? watercolorGradientCapture : {}
 
     writeResult({
       gate,
@@ -18993,6 +19239,7 @@ async function run(
       ...photoBlendReport,
       ...colorStopsReport,
       ...photoTipsReport,
+      ...watercolorGradientReport,
       ...solidCostBlock,
       ...embossSmoothReport,
       ...reliefBlurReport,
@@ -19096,14 +19343,14 @@ function readScenario(): string {
   // quick 261128-r9p: `edge-blur` is APPENDED LAST so every earlier adjacency
   // pin (bristle-line / bristle-blend / bristle-tip included) survives as a
   // prefix — the khp precedent.
-  if (raw !== 'cover' && raw !== 'cover-over-wet' && raw !== 'watercolor-50' && raw !== 'white-over-blue' && raw !== 'cover-advect' && raw !== 'cover-lift' && raw !== 'cover-textured' && raw !== 'red-over-blue-50' && raw !== 'bristle-edge' && raw !== 'bristle-wet' && raw !== 'bristle-line' && raw !== 'bristle-blend' && raw !== 'bristle-tip' && raw !== 'bristle-end' && raw !== 'emboss-smooth' && raw !== 'edge-layer' && raw !== 'edge-rim' && raw !== 'feather-noise' && raw !== 'pickup-under' && raw !== 'relief-blur' && raw !== 'edge-blur' && raw !== 'solid-mixed' && raw !== 'solid-twin' && raw !== 'solid-parity' && raw !== 'solid-emboss-pair' && raw !== 'relief-replace-pair' && raw !== 'tooth-burial' && raw !== 'blender' && raw !== 'photo-blend' && raw !== 'color-stops' && raw !== 'photo-tips') {
+  if (raw !== 'cover' && raw !== 'cover-over-wet' && raw !== 'watercolor-50' && raw !== 'white-over-blue' && raw !== 'cover-advect' && raw !== 'cover-lift' && raw !== 'cover-textured' && raw !== 'red-over-blue-50' && raw !== 'bristle-edge' && raw !== 'bristle-wet' && raw !== 'bristle-line' && raw !== 'bristle-blend' && raw !== 'bristle-tip' && raw !== 'bristle-end' && raw !== 'emboss-smooth' && raw !== 'edge-layer' && raw !== 'edge-rim' && raw !== 'feather-noise' && raw !== 'pickup-under' && raw !== 'relief-blur' && raw !== 'edge-blur' && raw !== 'solid-mixed' && raw !== 'solid-twin' && raw !== 'solid-parity' && raw !== 'solid-emboss-pair' && raw !== 'relief-replace-pair' && raw !== 'tooth-burial' && raw !== 'blender' && raw !== 'photo-blend' && raw !== 'color-stops' && raw !== 'photo-tips' && raw !== 'watercolor-gradient') {
     throw new Error(
       // quick 261206-gjh (Q2b): the three solid scenes are APPENDED to the
       // chain tail and named BEFORE the pinned `"edge-rim", "pickup-under" or
       // "bristle-tip"` clause, so every existing message pin survives
       // verbatim (the r9p placement rule). quick 261225-hvk appends `blender`
       // the same way.
-      `invalid scenario "${raw}" (expected "cover", "cover-over-wet", "watercolor-50", "white-over-blue", "cover-advect", "cover-lift", "cover-textured", "red-over-blue-50", "bristle-edge", "bristle-wet", "bristle-line", "bristle-blend", "feather-noise", "bristle-end", "emboss-smooth", "relief-blur", "edge-blur", "edge-layer", "solid-mixed", "solid-twin", "solid-parity", "solid-emboss-pair", "relief-replace-pair", "tooth-burial", "blender", "photo-blend", "color-stops", "photo-tips", "edge-rim", "pickup-under" or "bristle-tip")`,
+      `invalid scenario "${raw}" (expected "cover", "cover-over-wet", "watercolor-50", "white-over-blue", "cover-advect", "cover-lift", "cover-textured", "red-over-blue-50", "bristle-edge", "bristle-wet", "bristle-line", "bristle-blend", "feather-noise", "bristle-end", "emboss-smooth", "relief-blur", "edge-blur", "edge-layer", "solid-mixed", "solid-twin", "solid-parity", "solid-emboss-pair", "relief-replace-pair", "tooth-burial", "blender", "photo-blend", "color-stops", "photo-tips", "watercolor-gradient", "edge-rim", "pickup-under" or "bristle-tip")`,
     )
   }
   return raw

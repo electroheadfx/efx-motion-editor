@@ -134,30 +134,47 @@ live pigment, colour merge; the hold-step `pigStep` flag is retired).
   held frozen for the stroke (the paint canvas snapshot is the pre-stroke
   sheet) — the stroke never samples its own paint; DOM layers (beneath /
   cached base / ghost / photo sampler / placement sampler) composite live.
-- **Colour merge (UAT round 2)**: on a re-sample the sampled hex becomes the
-  blend TARGET `{ from: current, to: hex }` (skipped when the hex equals the
-  colour in effect); the following samples lerp
-  `lerpAutoColorHex(from, to, travelled / resamplePx)` — the blend length is
-  the whole gap until the next re-sample (at the next re-sample the progress
-  is 1 and a new blend starts from the then-current colour). **One colour per
-  pointer sample** is pushed to the live sample door
-  (`setAquarelleLiveSampleColor(sample, colour)` — a WeakMap keyed by the
-  coalesced event); a `colorStops` entry (`{ i, color }`, ascending i) is
-  recorded only when the colour changes (`pushAquarelleColorStop(colour, k)`
-  → the layer sink `stopIndex = (samples.length - pending) + offset`). The
-  palette/state write (`handleActiveColorChanged` + `paintStore.setForeground`)
-  is DEFERRED to stroke end via `autoColorPendingColorRef` (UAT round 1: one
-  Studio re-render per stroke — SPEC risk 6, palette colour thrash); the
-  recorded stroke carries optional `colorStops` only when re-sampled (absent
-  stays absent; press-only / non-continuous strokes record none).
-- **Per-sample live pigment (UAT round 2)**: the layer's engine callback
-  `onSamplePigment(event)` (`EngineCallbacks`, `pushSample`) reads
-  `getAquarelleLiveSampleColor(event)` → `pigmentFromHex` → plants `pig` on
-  the queued live sample. `advanceSample` is the ONE 261111-wd6 ramp for live
-  and scripted samples alike (`s.pigFrom = s.pigTo; s.pigTo = q.pig ?? null`)
-  — consecutive samples interpolate their colours, so Re-sample 1 follows the
-  pointer sample to sample. A sample without a pigment keeps the base
-  `this.pigment` (the press colour — the pre-ikj deposit, byte-identical).
+- **Colour merge + dense stops (UAT round 2; quick 270101-fsi)**: on a
+  re-sample the sampled hex becomes the blend TARGET `{ from: current, to:
+  hex }` (skipped when the hex equals the colour in effect); the following
+  samples lerp `lerpAutoColorHex(from, to, travelled / resamplePx)` — the
+  blend length is the whole gap until the next re-sample (at the next
+  re-sample the progress is 1 and a new blend starts from the then-current
+  colour). **One colour per pointer sample**: the sample carries it on the
+  live sample door (`setAquarelleLiveSampleColor(sample, colour)` — a WeakMap
+  keyed by the coalesced event) AND a `colorStops` entry (`{ i, color }`,
+  ascending i) is recorded for EVERY processed sample right after it,
+  unconditionally (`pushAquarelleColorStop(colour, k)` outside the
+  colour-change guard — the dense stop series; the guard only writes
+  `autoColorCurrentRef` / `autoColorPendingColorRef`). The layer sink
+  computes `stopIndex = Math.max(0, (samples.length - pending) + offset)` —
+  the Quick 10 formula, kept — where `pending = engine.pendingSampleCount()`
+  and `offset` is the coalesced sample's index `k` in the batch; the formula
+  assumes the **drained-queue invariant** (the capture seam fires before the
+  engine's own pointermove, so at push time `pending` is 0, `samples.length`
+  is the next sample index and the pushed sample is still queued). The sink
+  records every push (no same-colour skip) and a same-index push replaces the
+  previous stop so `i` stays unique and ascending. The palette/state write
+  (`handleActiveColorChanged` + `paintStore.setForeground`) is DEFERRED to
+  stroke end via `autoColorPendingColorRef` (UAT round 1: one Studio
+  re-render per stroke — SPEC risk 6, palette colour thrash); the recorded
+  stroke carries optional `colorStops` only when re-sampled (absent stays
+  absent; press-only / non-continuous strokes record none).
+- **Per-sample live pigment (UAT round 2; quick 270101-fsi)**: the layer's
+  engine callback `onSamplePigment(event)` (`EngineCallbacks`, `pushSample`)
+  reads `getAquarelleLiveSampleColor(event)` → `pigmentFromHex` → plants
+  `pig` on the queued live sample; the colour rides the engine's own channel
+  `Sample.pig` → `advanceSample` (`s.pigFrom = s.pigTo; s.pigTo = q.pig ??
+  null`) → `pigmentAt` — the SAME path live and scripted. The press sample
+  carries its own pigment too: the press handler calls
+  `setAquarelleLiveSampleColor(event, hex)` beside the press
+  `pushAquarelleLivePigment(hex)` (the engine base pigment, `setPigment`,
+  press only — NO mid-stroke `pushAquarelleLivePigment`, the pigment rides
+  the queued sample). A sample without a pigment keeps the base
+  `this.pigment` (the pre-ikj deposit, byte-identical). Live = committed
+  byte-exact: the dense stops put every sample exactly on a stop, so the
+  replay feed pigment at index i equals the live colour(i) and both run the
+  same `advanceSample` ramp.
 - **Bristle carrier step law** (`uPigmentStep`, UAT round 1): the Medium
   (bristle) deposit is the reservoir's carried paint, seeded by `beginBristles`
   at stroke start and refilled from `uPigment` only at the `refill` rate — the
@@ -168,18 +185,34 @@ live pigment, colour merge; the hold-step `pigStep` flag is retired).
   and the carrier shader recharges `carried = pigment + level * state.w` (the
   load is untouched; Blend strokes never step). With the per-sample ramp the
   carrier steps to each ramped pigment — the Medium follows the blend.
-- **Replay / bake**: `resolveStrokeColorFeed` returns the per-sample
-  `Pigment[]` only (the same colours the live samples carried — the latest
-  stop with `stop.i <= i`, else the base colour) and the adapter passes each
-  pigment through `scriptBegin` / `scriptMove`; the engine applies the SAME
-  ramp law, so live = committed. (No hold-step flag: `pigStep` /
-  `pigmentStep` and the 12th/9th script args are gone.)
+- **Replay / bake — gradient law (quick 270101-fsi)**: `resolveStrokeColorFeed`
+  returns the per-sample `Pigment[]` only; with `colorStops` and no vector
+  anchors its `colorStops` branch is `sampleStopColors(stops, pts, base)
+  .map(pigmentFromHex)` — linear sRGB interpolation between consecutive stops
+  ALONG THE PATH, the `sampleVectorColors` / `mixAnchorColor` twin: station =
+  sample ARC LENGTH (the `sampleVectorWidths` mapping), stop `i` maps to that
+  sample's station clamped to [0, points.length - 1], the base colour precedes
+  the first stop, the last stop colour is held, a malformed stop colour falls
+  back to the base, empty stops return the base verbatim. The adapter passes
+  each pigment through `scriptBegin` / `scriptMove`, and the engine applies
+  the SAME ramp law, so live = committed. (No hold-step flag: `pigStep` /
+  `pigmentStep` and the 12th/9th script args are gone.) A vector-anchor stroke
+  or no stops keeps the 261111-wd6 path (`resolveStrokeColors`).
 - **Probe**: the `color-stops` medium-engine scene
   (`packages/efx-watercolor/probe/medium-engine/baselines/color-stops.json`,
   run with `refill: 0` — the Medium record) proves segment colour, replay
   replayability and live-vs-replay digest parity — the live arm pushes
   per-sample `pig` on its queued samples (the 261111-wd6 ramp, no
-  `setPigment` swap). The validation boundaries: payload `codec.ts`, Roto
+  `setPigment` swap). The `watercolor-gradient` scene
+  (`baselines/watercolor-gradient.json`, `--scenario watercolor-gradient`,
+  default sheet 512; quick 270101-fsi) proves the watercolor gradient law on
+  a `round` watercolor stroke across a red→blue gradient: rows `ramp` (five
+  columns, strictly increasing blueShare, midpoint bracketed), `replayDigest`
+  (two equal replays; a no-stops control differs), `liveVsReplay` (the live
+  arm feeds `sampleStopColors` per queued sample's `pig` — the Studio channel
+  — digest byte-equal to the replay) and `stops` (4 stops at [4, 8, 12, 16],
+  the committed per-sample colour series of 17 entries, base before the first
+  stop). The validation boundaries: payload `codec.ts`, Roto
   `physicsPaintRotoScriptSchema.ts`, AQTL v15 (`scriptTimelineCodec.ts`).
 
 ## Photo spray — third accordion, shares the Photo source sampler (quick 261229-fu7 / 261229-m9x)
@@ -512,9 +545,10 @@ every tip keeps the stroke's base pigment.
 | Photo sampler | `view/aquarellePhotoPick.ts` (`createPhotoPickSampler`, `createPlacementPickSampler`, `placementFromPhotoEvent`, `photoPixelAt`, `readImagePixelHex`, `rgbaToHex`, `PICK_MIN_ALPHA`) + `roto/physicsPaintReferenceColorGrade.ts` (`applyReferenceColorGrade`) |
 | Designation | `view/aquarellePhotoDesignation.ts` (`getColourReferencePhotoEvent`) |
 | Palette UI | `RightPanelColorModesTab.tsx` (sidebar Color sub-tabs: Solid color / Auto color / Photo reveal / Photo spray + the active panel), `RightPanelColorTab` (HSV picker panel), `PhysicsPaintAutoColorPanels.tsx` (shared `AutoColorPanel` — Sample size / Sample source / Re-sample row, `PhotoRevealPanel`, `PhotoSprayPanel`, `activateAutoColorMode`, `autoColorSprayDisabled`, `AUTO_COLOR_SUB_TAB_LABELS`), `PhysicsPaintAutoColorMenu.tsx` (FG-thumb four-accordion menu), `AquarelleGlobalsPanel.tsx` (Paint-tab "Dab brush" group — `aquarelle-param-group-dabBrush`, `aquarelle-dab-brush-toggle`, five `GlobalSlider` rows bound to the shared `aquarellePhotoTips` state) |
-| Continuous re-sample | `view/aquarelleAutoColor.ts` (`aquarelleAutoColorResamplePx`, `autoColorResampleDue`, `lerpAutoColorHex`), `PhysicsPaintStudio.tsx` (`handleAquarelleAutoColorMoveSample`, `handleAquarelleAutoColorStrokeEnd`), `view/PhysicsPaintStudioView.tsx` (`onPointerMoveCapture`), `view/aquarelleRecordState.ts` (`registerAquarelleColorStopSink`, `pushAquarelleColorStop`, `setAquarelleLiveSampleColor`, `getAquarelleLiveSampleColor`), `engine/AquarelleCanvasLayer.tsx` (`onSamplePigment`, `pendingSampleCount`, `colorStops` recording) |
-| Per-sample live pigment | `packages/efx-watercolor/src/playground/Engine.ts` (`EngineCallbacks.onSamplePigment`, `pushSample` `pig`, `advanceSample` ramp) |
-| `colorStops` payload + replay | `packages/efx-watercolor/src/payload/codec.ts`, `toStudioStroke.ts`, `adapter/engineAdapter.ts` (`resolveStrokeColorFeed`), Roto `physicsPaintRotoScriptSchema.ts`, AQTL v15 `performance/scriptTimelineCodec.ts` |
+| Continuous re-sample | `view/aquarelleAutoColor.ts` (`aquarelleAutoColorResamplePx`, `autoColorResampleDue`, `lerpAutoColorHex`), `PhysicsPaintStudio.tsx` (`handleAquarelleAutoColorMoveSample`, `handleAquarelleAutoColorStrokeEnd`, press `setAquarelleLiveSampleColor(event, hex)`, dense `pushAquarelleColorStop(colour, k)`), `view/PhysicsPaintStudioView.tsx` (`onPointerMoveCapture`), `view/aquarelleRecordState.ts` (`registerAquarelleColorStopSink`, `pushAquarelleColorStop`, `setAquarelleLiveSampleColor`, `getAquarelleLiveSampleColor`), `engine/AquarelleCanvasLayer.tsx` (`onSamplePigment`, `pendingSampleCount`, dense `colorStops` recording — no same-colour skip), `packages/efx-watercolor/src/vector/spine.ts` (`sampleStopColors` — the arc-length gradient law) |
+| Per-sample live pigment | `packages/efx-watercolor/src/playground/Engine.ts` (`EngineCallbacks.onSamplePigment`, `pushSample` `pig`, `Sample.pig` → `pigFrom`/`pigTo` → `pigmentAt`, `advanceSample` ramp) |
+| `colorStops` payload + replay | `packages/efx-watercolor/src/payload/codec.ts`, `toStudioStroke.ts`, `adapter/engineAdapter.ts` (`resolveStrokeColorFeed` → `sampleStopColors`), `vector/spine.ts` (`sampleStopColors`), Roto `physicsPaintRotoScriptSchema.ts`, AQTL v15 `performance/scriptTimelineCodec.ts` |
 | `color-stops` probe | `packages/efx-watercolor/probe/medium-engine/baselines/color-stops.json` (rows `segmentColour`, `replayDigest`, `liveVsReplay`) |
+| `watercolor-gradient` probe | `packages/efx-watercolor/probe/medium-engine/baselines/watercolor-gradient.json` (rows `ramp`, `replayDigest`, `liveVsReplay`, `stops`) |
 | Tests | `aquarelleAutoColor.test.ts`, `aquarellePhotoPick.test.ts` (document reference + placement source sampling + grade), `aquarellePhotoDesignation.test.ts`, `aquarelleColorPicker.test.ts`, `PhysicsPaintStudio.test.ts` (pick-deps + painted-placement + coalesced seam pins), `aquarelleRecordState.colorStopsRecord.test.ts`, `scriptTimelineCodec.colorStops.test.ts`, `physicsPaintRotoScriptSchema.test.ts`, `packages/efx-watercolor/src/payload/colorStops.test.ts`, `engineAdapter.test.ts`, `engineScriptPigment.test.ts` |
 | Photo reveal + peek | `view/aquarelleAutoColor.ts` (`aquarellePhotoRevealEnabled`, `aquarellePhotoSprayEnabled`, `aquarelleDabBrushEnabled`, `setAquarelleDabBrushEnabled` — independent session-only toggle, `cycleAquarelleColorMode`, `aquarelleColorMode`, `deactivateAquarelleAutoColorForManualPick` clears reveal / spray first, leaves the dab toggle untouched), `view/physicsPaintStudioKeyboard.ts` (`cycleColorMode`), `PhysicsPaintStudio.tsx` (`handleCycleColorMode` + the two reveal guards), `view/aquarelleRecordState.ts` (`aquarelleStrokeTool` → `'photoPrint'`, `aquarelleStrokeParams`, `getAquarellePhotoEventsBefore`, `getAquarellePhotoPrintStrokesForFrame`), `engine/AquarelleCanvasLayer.tsx` (`applyLiveConfig` + `handleVectorCommit` `tool: snap.tool` + `syncPhotoBase`, `setPhotoSprayArmed`), `PhysicsPaintAutoColorMenu.tsx` (FG-thumb four-accordion menu — 288 px positioning-only wrapper + one `.physics-paint-auto-color-accordions` card, Color | Auto color | Photo reveal | Photo spray (`aria-expanded`, `data-open`), leading `Image` / `ImagePlus` / `SprayCan` icons, `MiniColorPickerBody` (Color), full-width Default reset, spray sliders), `PhysicsPaintAutoColorPanels.tsx` (shared panels + `activateAutoColorMode`, `autoColorSprayDisabled`), `RightPanelColorModesTab.tsx` (sidebar Color sub-tabs + top-pane label follows the active sub-tab), `aquarelleAutoColor.ts` (`aquarelleAutoColorAccordionCollapsed`, `aquarelleAccordionIdForColorMode`), `ForegroundBackgroundSwatch.tsx` (colour-source thumb + FG-thumb menu trigger — `ForegroundBackgroundSwatch`, `data-auto-color-trigger`, `data-color-source`, `ImagePlus`, `SprayCan`, `Image` — Pipette retired), `view/aquarellePhotoPeek.ts` + `hooks/useAquarellePhotoPeek.ts` + `view/PhysicsPaintPhotoPeekLayer.tsx` (hold-to-peek), `photoPrint` recorded tool (AQTL v15 tool code 5) |

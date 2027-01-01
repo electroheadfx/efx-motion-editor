@@ -160,31 +160,44 @@ fixed the bristle carrier step law; see `uPigmentStep` below.
   this sample is `lerpAutoColorHex(from, to, hypot(point - anchor) /
   resamplePx)` — the blend length is the whole gap until the next re-sample
   (at the re-sample point u = 0 → still `from`; u reaches 1 at the next
-  re-sample). One colour per pointer sample: `setAquarelleLiveSampleColor(
-  sample, colour)` (the WeakMap door) on every sample; on a colour change
-  (case-insensitive) `pushAquarelleLivePigment(colour)` +
-  `pushAquarelleColorStop(colour, k)` and `autoColorPendingColorRef =
-  colour`. The palette/state write stays deferred —
+  re-sample). **Dense stops (quick 270101-fsi)**: one colour per pointer
+  sample — `setAquarelleLiveSampleColor(sample, colour)` (the WeakMap door)
+  then `pushAquarelleColorStop(colour, k)` UNCONDITIONALLY on every processed
+  sample (outside the colour-change guard), so the record is the per-sample
+  colour series; the guard
+  (`if (colour.toLowerCase() !== autoColorCurrentRef.current?.toLowerCase())`)
+  keeps only the `autoColorCurrentRef` / `autoColorPendingColorRef` writes —
+  no mid-stroke `pushAquarelleLivePigment` (the adopt branch drops it too;
+  the press handler is the single live-pigment push, plus
+  `setAquarelleLiveSampleColor(event, hex)` for the press sample). The
+  palette/state write stays deferred —
   `handleAquarelleAutoColorStrokeEnd` applies `handleActiveColorChanged(
   pending)` + `paintStore.setForeground(pending)` ONCE at stroke end (a state
   write per re-sample re-renders the whole Studio mid-stroke — SPEC risk 6,
   palette colour thrash). During a stroke the layer's per-frame palette
   re-apply is gated (`if (!painting)`) so a lagging `colorRef` can never
   clobber the re-sampled pigment.
-- **Per-sample live pigment (UAT round 2)**: `setAquarelleLiveSampleColor
+- **Per-sample live pigment (UAT round 2; quick 270101-fsi)**: `setAquarelleLiveSampleColor
   (event, hex)` / `getAquarelleLiveSampleColor(event)` (`aquarelleRecordState`)
   — a WeakMap keyed by the coalesced PointerEvent (the capture seam and the
   engine's pointermove loop iterate the same events). The layer's engine
   callback `onSamplePigment(event)` (`EngineCallbacks`; `Engine.pushSample`
   calls it and plants `pig` on the queued sample) returns
-  `pigmentFromHex(hex)` or null. `advanceSample` runs the ONE 261111-wd6 ramp
-  for live and scripted samples alike: `s.pigFrom = s.pigTo; s.pigTo = q.pig
-  ?? null` (pigmentAt interpolates from → to across the segment) — so
-  consecutive samples interpolate their colours and Re-sample 1 follows the
-  pointer sample to sample. A sample without a pigment keeps the base
-  `this.pigment` (press colour — the pre-ikj deposit, byte-identical). The
-  hold-step `pigStep` / `pigmentStep` flag and the 12th/9th script args are
-  RETIRED.
+  `pigmentFromHex(hex)` or null. The press handler also calls
+  `setAquarelleLiveSampleColor(event, hex)` beside the press
+  `pushAquarelleLivePigment(hex)`, so the press sample carries pig = the
+  press hex (the base): without it live sample 0 has pig null, sample 1's
+  pigFrom is null, and the engine paints the flat base while replay ramps
+  base → colour(1). The engine channel is `Sample.pig` → `advanceSample`
+  (`s.pigFrom = s.pigTo; s.pigTo = q.pig ?? null`) → `pigmentAt` — the same
+  path live and scripted; live = committed byte-exact because the dense
+  stops put every sample exactly on a stop. `advanceSample` runs the ONE
+  261111-wd6 ramp for live and scripted samples alike (pigmentAt
+  interpolates from → to across the segment) — so consecutive samples
+  interpolate their colours and Re-sample 1 follows the pointer sample to
+  sample. A sample without a pigment keeps the base `this.pigment` (press
+  colour — the pre-ikj deposit, byte-identical). The hold-step `pigStep` /
+  `pigmentStep` flag and the 12th/9th script args are RETIRED.
 - **Frozen pick source** (the stroke never samples its own paint): at press
   `handleAquarelleAutoColorSample` builds `buildAquarellePickSource()` ONCE
   and freezes it in `autoColorFrozenRef` (only when `resamplePx > 0`), with
@@ -199,12 +212,17 @@ fixed the bristle carrier step law; see `uPigmentStep` below.
   (last-registration-wins, same idiom as the live pigment sink) and
   `pushAquarelleColorStop(hex, offset = 0)`. `engine/AquarelleCanvasLayer.tsx`
   registers the sink: stop index = `Math.max(0, (samples?.length ?? 0) -
-  pending) + offset` with `pending = engine.pendingSampleCount()` (drained
-  sample count + the coalesced sample's index in the batch); a same-colour
-  push (case-insensitive) is skipped, a same-index stop replaces the previous
-  one. The recorded stroke carries `colorStops: [{ i, color }]` only when
-  there is at least one stop (absent stays absent). With the merge the stops
-  are the per-sample lerped colours (one per colour change, ascending i).
+  pending) + offset` with `pending = engine.pendingSampleCount()` (the Quick
+  10 formula, kept; drained sample count + the coalesced sample's index in
+  the batch). The formula assumes the **drained-queue invariant**: at push
+  time the engine queue is drained (`pending` is 0 — the capture seam fires
+  before the engine's own pointermove, so the pushed sample is still queued;
+  pending > 0 was not reachable on the live flow per the Task 2 tests). quick
+  270101-fsi: the sink records EVERY push (the same-colour skip is gone —
+  dense stops); a same-index stop replaces the previous one. The recorded
+  stroke carries `colorStops: [{ i, color }]` only when there is at least one
+  stop (absent stays absent). With the merge the stops are the per-sample
+  lerped colours (one per processed sample, ascending i).
 - **`colorStops` validation at the three boundaries** (fail-closed: non-empty
   array, safe integer `i >= 0`, `color` `/^#[0-9a-fA-F]{6}$/`, strictly
   ascending `i`; absent stays valid):
@@ -218,16 +236,25 @@ fixed the bristle carrier step law; see `uPigmentStep` below.
     reads v3..v14 (a v13 body still decodes and upgrades on re-encode) and
     refuses a presence not 0/1, a zero count, a table that runs past the body
     (`invalid-count`) and non-ascending `i`.
-- **Per-sample pigment replay** (`resolveStrokeColorFeed`,
+- **Per-sample pigment replay — gradient law** (`resolveStrokeColorFeed`,
   `adapter/engineAdapter.ts`): pure, derived once per active stroke, returns
-  `Pigment[] | null`. With `colorStops` and no vector anchors it returns a
-  per-sample `Pigment[]` (sample `i` takes the latest stop with `stop.i <= i`,
-  else the base colour) — the SAME list the live samples carried through
-  `onSamplePigment`. The adapter passes each pigment through
-  `scriptBegin`/`scriptMove`, and the engine's `advanceSample` ramps
-  `pigFrom → pigTo` exactly as on the live path (no hold-step flag), so live
-  = committed. A vector-anchor stroke or no stops keeps the 261111-wd6 path
-  (`resolveStrokeColors`).
+  `Pigment[] | null`. With `colorStops` and no vector anchors its branch is
+  `sampleStopColors(stops, pts, base).map(pigmentFromHex)` (quick
+  270101-fsi) — the arc-length linear sRGB gradient twin of
+  `sampleVectorColors` in `vector/spine.ts`: station = sample ARC LENGTH
+  (the `sampleVectorWidths` mapping), stop `i` maps to that sample's station
+  clamped to [0, points.length - 1], the base colour precedes the first stop,
+  the last stop colour is held, a malformed stop colour falls back to the
+  base, empty stops return the base verbatim, empty points return []. The
+  three guards stay: stops absent/empty → `resolveStrokeColors`; vector
+  anchors defined and non-empty → `resolveStrokeColors`; null base → null.
+  Dense stops (one per processed sample) put every sample exactly on a stop,
+  so the feed pigment at index i equals the live colour(i) — the SAME list
+  the live samples carried through `onSamplePigment`. The adapter passes each
+  pigment through `scriptBegin`/`scriptMove`, and the engine's `advanceSample`
+  ramps `pigFrom → pigTo` exactly as on the live path (no hold-step flag), so
+  live = committed. A vector-anchor stroke or no stops keeps the 261111-wd6
+  path (`resolveStrokeColors`).
 - **Bristle carrier step law** (UAT round 1, `uPigmentStep` / `bristleCarrierCoeffs`):
   the Medium (bristle) brush does not read the palette pigment per dab — its
   deposit is the reservoir's carried paint, seeded by `beginBristles` at
@@ -254,6 +281,25 @@ fixed the bristle carrier step law; see `uPigmentStep` below.
   colour 5764.06, right colour 18776.51 → thresholds 0.49 / 0.5 / 2800 /
   9300; `blender`, `neutral-identity`, `watercolor-50`, `photo-blend`
   baselines byte-identical).
+- **Probe scene** `watercolor-gradient` (`baselines/watercolor-gradient.json`;
+  `--scenario watercolor-gradient`, default sheet 512; quick 270101-fsi): a
+  `round` watercolor stroke across a red→blue gradient with 4 dense stops
+  (`i` = 4, 8, 12, 16 — base `#cc2222` before the first stop, then
+  `#a22b44`, `#773366`, `#4d3c88`, `#2244aa`); rows `ramp` (five columns
+  strictly increasing blueShare — measured 0.0696 → 0.3358, blueSpan 0.2662,
+  midpoint bracketed), `replayDigest` (two equal replays `f47566c9`; the
+  no-stops control `6a1f4111` differs), `liveVsReplay` (live arm feeds
+  `sampleStopColors` per queued sample's `pig` — the Studio channel, no
+  `setPigment` swap — digest `f47566c9` byte-equal to the replay; mid rect
+  red share 0.627 / blue share 0.373) and `stops` (count 4, indices
+  [4, 8, 12, 16], colours, the 17-entry `sampleColours` series with the
+  base prefix). Thresholds `{ fieldZeroMax: 0.000001, blueSpanMin: 0.13,
+  rightBlueShareMin: 0.17 }` — half-margin of the measured capture.
+  Watercolor wet advection (`splatVelocity`) shifts the deposited pigment
+  ~0.13 uv downstream, so the mid window reads mid-ramp (blueShare > the
+  first ramp column, not blue-dominant); live-vs-replay digest equality is
+  exact — `neutral-identity`, `watercolor-50` and `color-stops` baselines
+  stay byte-identical.
 
 ## Persistence (`lib/paintPreferences.ts`)
 
@@ -299,3 +345,10 @@ fixed the bristle carrier step law; see `uPigmentStep` below.
   (`createPlacementPickSampler` — `placementSampler` for the picker and the
   Auto-color canvas source; the colour-reference placement sampler for the
   Auto-color Photo source), paint on top still wins.
+- 2027-01-01 (quick 270101-fsi): Quick 12 gradient law — dense `colorStops`
+  (one stop per processed sample, pushed unconditionally; layer sink no
+  same-colour skip), `sampleStopColors` arc-length linear sRGB interpolation
+  in `resolveStrokeColorFeed`, press sample pigment
+  (`setAquarelleLiveSampleColor(event, hex)`); watercolor live = committed
+  byte-exact (`watercolor-gradient` probe `liveVsReplay.digestsEqual`);
+  live UAT PENDING.
