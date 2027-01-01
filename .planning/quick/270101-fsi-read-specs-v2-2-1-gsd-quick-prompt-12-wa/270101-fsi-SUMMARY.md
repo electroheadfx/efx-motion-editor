@@ -226,30 +226,30 @@ The plan's Task 3 automated verify command runs `run.mjs --gate watercolor-50 --
 - Plan verify command for `watercolor-50` omitted `--scenario watercolor-50` — re-run with the flag reproduces the baseline (documented above).
 - `dist` vs `src` tiny hex noise in an ad-hoc node comparison (i = 9, 10, 13) traced to a different float x computation in the throwaway script (`0.3 + 0.4*i/16` vs `blenderRun`'s `0.3 + (0.7−0.3)*t`), not a code difference; package dist rebuilt cleanly.
 
-## SPEC acceptance — live UAT (rows 1-6 verbatim from `SPECS/v2.2.1/GSD-QUICK-PROMPT-12-watercolor-photo-colour.md`)
+## Artist live-UAT — APPROVED (artist live UAT 2027-01-01)
+
+Automated verification is not live UAT. Every acceptance row below (rows 1-6 verbatim from `SPECS/v2.2.1/GSD-QUICK-PROMPT-12-watercolor-photo-colour.md`) is **APPROVED** — confirmed by the artist in the live app on 2027-01-01 (artist: "approbated UAT") after one live-UAT fix round: round 1 `cfa642d77` (dense stop index = `samples.length + offset` — the pushed sample's own index; the kept Quick 10 `pendingSampleCount` subtraction rewound into the previous batch on an undrained queue, stops went non-ascending and the Roto capture guard refused the script save: `Captured Roto script is not persistable (stroke N: engine.colorStops)`). The probe proves the gradient ramp, the replay digest and live-vs-replay byte-equality; live UAT is the authority.
 
 | # | Scenario | Expected | Status |
 |---|---|---|---|
-| 1 | Watercolor, Auto-color ON, Photo source, Re-sample ≈ 5 px, a portrait photo | the stroke takes the photo's colours along its length — the colour glides between the sampled points (a gradient, not one colour) | PENDING — live UAT |
-| 2 | Sweep across a photo colour edge | the colour follows the edge; no step halo longer than the stop interval | PENDING — live UAT |
-| 3 | Re-sample 0 (default) | today's press-only behaviour untouched | PENDING — live UAT |
-| 4 | Undo / redo, forced re-render, bake, Play Script | the same gradient — live = committed | PENDING — live UAT |
-| 5 | Medium photo tips stroke / vector path | untouched — their own colour laws | PENDING — live UAT |
-| 6 | Grid 2 / 4 / 16 px | the average changes the sampled colours as before (auto-color law) | PENDING — live UAT |
-
-Automated readiness only — no "done" before live UAT.
+| 1 | Watercolor, Auto-color ON, Photo source, Re-sample ≈ 5 px, a portrait photo | the stroke takes the photo's colours along its length — the colour glides between the sampled points (a gradient, not one colour) | APPROVED |
+| 2 | Sweep across a photo colour edge | the colour follows the edge; no step halo longer than the stop interval | APPROVED |
+| 3 | Re-sample 0 (default) | today's press-only behaviour untouched | APPROVED |
+| 4 | Undo / redo, forced re-render, bake, Play Script | the same gradient — live = committed | APPROVED |
+| 5 | Medium photo tips stroke / vector path | untouched — their own colour laws | APPROVED |
+| 6 | Grid 2 / 4 / 16 px | the average changes the sampled colours as before (auto-color law) | APPROVED |
 
 ### UAT round 1 (2027-01-01)
 
 - **Report:** the gradient is right, but saving the script fails — `Error: Captured Roto script is not persistable (stroke 13: engine.colorStops)`.
 - **Root cause:** `isValidColorStops` (`physicsPaintRotoScriptSchema.ts`) requires strictly ascending `i`. The layer stop sink kept the Quick 10 `stopIndex = max(0, samples.length - pendingSampleCount()) + offset`; the engine drains its sample queue once per tick (`processInput`), so a second pointermove dispatch inside one tick sees `pending > 0` and the base rewinds into the previous batch — stops pushed at lower `i` → non-ascending → the capture guard refuses the save (the plan-checker INFO advisory was real on the live flow).
 - **Fix:** `stopIndex = (samples?.length ?? 0) + offset` — the pushed sample's own index (`AquarelleCanvasLayer.tsx` sink + comment). `aquarelleRecordState.colorStopsRecord.test.ts` now pins `engine.pendingSampleCount()` = 0 occurrences in the layer source and the new formula; `Engine.pendingSampleCount` comment and the skill docs (`SKILL.md`, `references/auto-color.md`, `references/keywords.md`) updated.
-- **Re-test:** rows 1-6 still PENDING — re-run with the fix and save the script.
+- **Re-test:** PASSED — script save works with the fix; UAT APPROVED (artist) 2027-01-01 (6/6 rows).
 
 ## Next Phase Readiness
 
 - Package gates green (build, check, 2185 package tests), app gates green (tsc, 677 touched tests), probe gates green (watercolor-gradient, neutral-identity, watercolor-50, color-stops; only the new baseline added).
-- Live UAT round 1 found the script-save refusal (`engine.colorStops`), fixed (see UAT round 1); rows 1-6 pending re-test.
+- Live UAT APPROVED (artist) 2027-01-01 (6/6 rows) after UAT round 1 fix `cfa642d77` (script-save stop index).
 - Pre-existing unrelated `67-BEADS-RECALL.md` modification left untouched, as instructed.
 
 ## Self-Check: PASSED
