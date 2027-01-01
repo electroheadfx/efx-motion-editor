@@ -2639,6 +2639,63 @@ function edgeBlurFailures(data) {
   return failures
 }
 
+/**
+ * quick 270101-kz9 (Quick 24): the Medium relief crest light evidence rows.
+ * The capture's own six rows (computed by the probe from the real engine) are
+ * the gate: a capture whose `pass` is not true, whose recalibrated thresholds
+ * drifted, or whose darkCrestContrast / lightControl bars miss cannot pass
+ * `compare.mjs relief-crest` on the strength of matching digests alone.
+ * Recalibrated bars (artist decision 2027-01-01, RELIEF_CREST_GAIN 4.0): the
+ * measured darkCrestContrast meanPositiveLift 0.0371 / maxLift 0.3383 clears
+ * crestLiftMin 0.03 / crestMaxLiftMin 0.3; nearPaperLumaMin 0.7 excludes the
+ * near-paper fringe texels from the lightControl clip count.
+ */
+function reliefCrestFailures(data) {
+  const failures = []
+  if (data.pass !== true) failures.push('relief-crest capture reports pass !== true')
+  const thresholds = data.thresholds
+  if (
+    !thresholds ||
+    thresholds.crestLiftMin !== 0.03 ||
+    thresholds.crestMaxLiftMin !== 0.3 ||
+    thresholds.nearPaperLumaMin !== 0.7
+  ) {
+    failures.push(
+      `relief-crest thresholds ${JSON.stringify(thresholds)} do not echo the recalibrated bars ` +
+        '(crestLiftMin 0.03 / crestMaxLiftMin 0.3 / nearPaperLumaMin 0.7)',
+    )
+  }
+  const rows = data.rows
+  if (!rows || typeof rows !== 'object') {
+    return failures.concat('relief-crest capture carries no rows block')
+  }
+  for (const name of [
+    'darkCrestContrast',
+    'lightControl',
+    'flatNeutral',
+    'embossZero',
+    'replayDigest',
+    'liveVsCommitted',
+  ]) {
+    if (!rows[name] || rows[name].pass !== true) failures.push(`relief-crest row ${name} did not pass`)
+  }
+  const dark = rows.darkCrestContrast
+  if (
+    dark &&
+    thresholds &&
+    !(dark.meanPositiveLift >= thresholds.crestLiftMin && dark.maxLift >= thresholds.crestMaxLiftMin)
+  ) {
+    failures.push(
+      `darkCrestContrast meanPositiveLift ${dark.meanPositiveLift} / maxLift ${dark.maxLift} ` +
+        `misses the bars ${thresholds.crestLiftMin} / ${thresholds.crestMaxLiftMin}`,
+    )
+  }
+  if (rows.lightControl && rows.lightControl.clippedPainted !== 0) {
+    failures.push(`lightControl clippedPainted ${rows.lightControl.clippedPainted} is not 0 on real paint`)
+  }
+  return failures
+}
+
 const SCENARIO_INVARIANTS = {
   'white-over-blue': whiteOverBlueFailures,
   'cover-advect': coverAdvectFailures,
@@ -2652,6 +2709,7 @@ const SCENARIO_INVARIANTS = {
   'bristle-tip': bristleTipFailures,
   'bristle-blend': bristleBlendFailures,
   'edge-layer': edgeLayerFailures,
+  'relief-crest': reliefCrestFailures,
 }
 
 /** Run the scenario's invariant function, if it has one. `reference` is the

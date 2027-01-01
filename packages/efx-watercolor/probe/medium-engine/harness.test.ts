@@ -5345,7 +5345,13 @@ describe('medium-engine probe — relief-crest scenario', () => {
     expectContains(PROBE, 'embossZero: rowEmbossZero,')
     expectContains(PROBE, 'replayDigest: rowReplayDigest,')
     expectContains(PROBE, 'liveVsCommitted: rowLiveVsCommitted,')
+    // quick 270101-kz9 (review WR-02): the compare.mjs outcome invariant is
+    // registered like every other gated scenario — the alphaLaw bristle clause
+    // carries the same scenario string for the visible-alpha skip, so the
+    // registration is pinned explicitly.
     expectContains(COMPARE, "data.scenario === 'relief-crest'")
+    expectContains(COMPARE, "'relief-crest': reliefCrestFailures,")
+    expectContains(COMPARE, 'function reliefCrestFailures(data) {')
     expectContains(RUN, "scenarioRaw !== 'relief-crest'")
     expectContains(RUN, '"relief-crest", ')
     expectContains(RUN, '|photo-tips|watercolor-gradient|relief-crest]')
