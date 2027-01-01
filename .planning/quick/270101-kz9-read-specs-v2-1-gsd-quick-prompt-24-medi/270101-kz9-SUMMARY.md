@@ -360,23 +360,23 @@ Re-ran gates after the fixes: package vitest 80 files / 2193 passed | 8 skipped;
 - Live UAT remains the authority for the SPEC acceptance rows 1-11 (below) — nothing is marked done before the artist's live UAT.
 - Pre-existing unrelated `67-BEADS-RECALL.md` modification left untouched, as instructed. This quick's SUMMARY is left for the orchestrator's docs commit (STATE.md, ROADMAP.md not touched by this executor).
 
-## SPEC acceptance — live UAT rows (PENDING)
+## Artist live-UAT — APPROVED (artist live UAT 2027-01-01)
 
-Rows 1-11 verbatim from `SPECS/v2.2.1/GSD-QUICK-PROMPT-24-medium-relief-crest-light.md` lines 87-99 — live UAT is the authority; nothing here is marked done before the artist's live UAT.
+Automated verification is not live UAT. Every acceptance row below (rows 1-11 verbatim from `SPECS/v2.2.1/GSD-QUICK-PROMPT-24-medium-relief-crest-light.md` lines 87-99) is **APPROVED** — confirmed by the artist in the live app on 2027-01-01 (artist: "approbated UAT").
 
 | # | Scenario | Expected | Status |
 |---|---|---|---|
-| 1 | Dark-on-dark — a dark pigment stroke (dark brown / near-black) with a Medium surface response | light-facing ridge crests read brighter (lit ridges); shadow sides stay deep; the relief reads where today it is flat | PENDING — live UAT |
-| 2 | Same-colour second stroke over a dried stroke | the new stroke's own relief shows lit crests — no colour contrast needed | PENDING — live UAT |
-| 3 | Light / medium paint at the artist's usual settings | unchanged look — no blown-out white crests, the shipped relief read stays | PENDING — live UAT |
-| 4 | Emboss 0 | flat paint relief (crest light 0; paper tooth still at Paper emboss) | PENDING — live UAT |
-| 5 | Light Intensity 0 | unlit — no crest light, no shade | PENDING — live UAT |
-| 6 | Region pick (flat read) | unshaded sheet | PENDING — live UAT |
-| 7 | Shade lift row (Settings → Surface law) 0 → high | 0 kills the crest light and the shade; raising it strengthens both | PENDING — live UAT |
-| 8 | Azimuth / Elevation sweep (Render tab) | the lit crest side follows the light direction | PENDING — live UAT |
-| 9 | Opacity < 100 + Edge blur (open stroke layer) | live = committed | PENDING — live UAT |
-| 10 | Undo / redo, old recorded strokes, re-render / replay | identical — the crest light is a display law, replay produces it bit-equal | PENDING — live UAT |
-| 11 | Pen 1B / watercolor strokes on the same sheet | unchanged neutral emboss (no crest light) | PENDING — live UAT |
+| 1 | Dark-on-dark — a dark pigment stroke (dark brown / near-black) with a Medium surface response | light-facing ridge crests read brighter (lit ridges); shadow sides stay deep; the relief reads where today it is flat | APPROVED |
+| 2 | Same-colour second stroke over a dried stroke | the new stroke's own relief shows lit crests — no colour contrast needed | APPROVED |
+| 3 | Light / medium paint at the artist's usual settings | unchanged look — no blown-out white crests, the shipped relief read stays | APPROVED |
+| 4 | Emboss 0 | flat paint relief (crest light 0; paper tooth still at Paper emboss) | APPROVED |
+| 5 | Light Intensity 0 | unlit — no crest light, no shade | APPROVED |
+| 6 | Region pick (flat read) | unshaded sheet | APPROVED |
+| 7 | Shade lift row (Settings → Surface law) 0 → high | 0 kills the crest light and the shade; raising it strengthens both | APPROVED |
+| 8 | Azimuth / Elevation sweep (Render tab) | the lit crest side follows the light direction | APPROVED |
+| 9 | Opacity < 100 + Edge blur (open stroke layer) | live = committed | APPROVED |
+| 10 | Undo / redo, old recorded strokes, re-render / replay | identical — the crest light is a display law, replay produces it bit-equal | APPROVED |
+| 11 | Pen 1B / watercolor strokes on the same sheet | unchanged neutral emboss (no crest light) | APPROVED |
 
 ## Self-Check: PASSED
 
