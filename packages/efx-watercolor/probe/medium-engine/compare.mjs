@@ -295,6 +295,9 @@ function alphaLawFailures(data) {
   // gather (parity-style, three solid rows), so the clause set stays identical.
   // quick 261220-owk adds the relief-replace-pair scene — the same bristle gather.
   // quick 261222-fhh adds the tooth-burial v3 scene — the same bristle gather.
+  // quick 270101-kz9 adds the relief-crest scene — the same bristle gather
+  // (bristle-solid), so the probe's skip predicate and this clause stay
+  // identical clause for clause.
   const bristle =
     String(data.scenario).startsWith('bristle-') || data.scenario === 'edge-layer' ||
     data.scenario === 'edge-rim' || data.scenario === 'feather-noise' ||
@@ -303,7 +306,8 @@ function alphaLawFailures(data) {
     data.scenario === 'solid-parity' ||
     data.scenario === 'solid-emboss-pair' ||
     data.scenario === 'relief-replace-pair' ||
-    data.scenario === 'tooth-burial'
+    data.scenario === 'tooth-burial' ||
+    data.scenario === 'relief-crest'
   if (bristle) {
     if (typeof data.visibleAlphaSkip !== 'string' || data.visibleAlphaSkip.length === 0) {
       failures.push(

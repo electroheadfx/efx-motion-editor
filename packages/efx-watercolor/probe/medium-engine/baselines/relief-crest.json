@@ -1,0 +1,104 @@
+{
+  "gate": "relief-crest",
+  "scenario": "relief-crest",
+  "brush": "bristle-solid",
+  "emboss": null,
+  "body": null,
+  "light": null,
+  "wetMode": 1,
+  "bakeMs": 822,
+  "renderMs": 26,
+  "width": 512,
+  "height": 512,
+  "digestPaper": "8739dcd8",
+  "digestTransparent": "4bec9dc5",
+  "digestWhite": "8819cb26",
+  "digestPigment": "545c9dc5",
+  "digestRelief": "6abc9dc5",
+  "byteLength": 1048576,
+  "opaqueExportMinAlpha": 255,
+  "opaqueExportMinAlphaSurface": "paper",
+  "visibleAlphaMaxDelta": null,
+  "visibleAlphaSamples": 0,
+  "visibleAlphaWorstAt": null,
+  "visibleAlphaSkip": "bristle film blur: the display film blur makes the exported RGB and alpha intentionally disagree at the fringe",
+  "thresholds": {
+    "crestLiftMin": 0.03,
+    "crestMaxLiftMin": 0.3,
+    "nearPaperLumaMin": 0.7
+  },
+  "rows": {
+    "darkCrestContrast": {
+      "pigment": "#2a1a12",
+      "paintedTexels": 14232,
+      "positiveTexels": 6461,
+      "meanPositiveLift": 0.0371,
+      "meanSignedLift": 0.016,
+      "maxLift": 0.3383,
+      "maxAbsLumaDelta": 0.3383,
+      "clippedPainted": 0,
+      "fringeClipped": 4,
+      "maxChannelLit": 250,
+      "digestsEqual": false,
+      "litDigest": "80ee782e",
+      "gateDigest": "4f89da5e",
+      "pass": true
+    },
+    "lightControl": {
+      "pigment": "#6f6558",
+      "paintedTexels": 14181,
+      "positiveTexels": 6418,
+      "meanPositiveLift": 0.0393,
+      "meanSignedLift": 0.0155,
+      "maxLift": 0.3496,
+      "maxAbsLumaDelta": 0.3496,
+      "clippedPainted": 0,
+      "fringeClipped": 1,
+      "maxChannelLit": 243,
+      "digestsEqual": false,
+      "litDigest": "c2a42071",
+      "gateDigest": "4ef6cd69",
+      "pass": true
+    },
+    "flatNeutral": {
+      "litDigest": "4bec9dc5",
+      "gateDigest": "4bec9dc5",
+      "digestsEqual": true,
+      "exactBytesEqual": true,
+      "maxAbsLumaDelta": 0,
+      "pass": true
+    },
+    "embossZero": {
+      "ampMax": 0,
+      "gMax": 0,
+      "paintedTexels": 13992,
+      "centerBandDigestsEqual": true,
+      "centerBandMaxLift": 0,
+      "centerBandMeanPositiveLift": 0,
+      "wholeStrokeMeanPositiveLift": 0.0016,
+      "wholeStrokeMaxLift": 0.0045,
+      "pass": true
+    },
+    "replayDigest": {
+      "digestA": "939bf478",
+      "digestB": "939bf478",
+      "pass": true
+    },
+    "liveVsCommitted": {
+      "liveScreenDigest": "79eb58ba",
+      "committedScreenDigest": "79eb58ba",
+      "blankScreenDigest": "5578e772",
+      "liveNonEmpty": true,
+      "screenPairDiff": {
+        "differingBytes": 0,
+        "maxAbsDelta": 0,
+        "p95AbsDelta": 0
+      },
+      "digestsEqual": true,
+      "pass": true
+    }
+  },
+  "pass": true,
+  "renderer": "WebKit WebGL",
+  "verdict": "MEDIUM-ENGINE CAPTURED"
+}

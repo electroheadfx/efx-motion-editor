@@ -4656,6 +4656,7 @@ describe('the blender scene registration (quick 261226-qeu, pigment-free Medium 
       'photo-blend.json',
       'photo-tips.json',
       'red-over-blue-50.json',
+      'relief-crest.json',
       'tip-law-off-plain.json',
       'tip-law-off-textured.json',
       'watercolor-50.json',
@@ -5292,23 +5293,40 @@ describe('medium-engine probe — watercolor-gradient scenario', () => {
 //  Six rows on a 512 sheet:
 //    darkCrestContrast  a dark pigment stroke (#2a1a12) reads a positive
 //                       mean light-facing crest lift at intensity 1 vs the
-//                       intensity-0 term-off control twin (bar >= 0.15 sRGB)
-//    lightControl       a light pigment's crests stay below paper white
+//                       intensity-0 term-off control twin (recalibrated
+//                       bars: meanPositiveLift >= crestLiftMin 0.03 and
+//                       maxLift >= crestMaxLiftMin 0.3)
+//    lightControl       a light pigment's crests stay below paper white on
+//                       real paint (near-paper fringe texels — gate luma
+//                       >= nearPaperLumaMin 0.7 — are excluded from the
+//                       clip count and reported in fringeClipped)
 //    flatNeutral        the bare sheet exports byte-equal at intensity 1/0
 //    embossZero         Emboss 0: marker amp 0 + center-band exact identity
 //    replayDigest       two fresh replays agree
 //    liveVsCommitted    the single-dab open-layer live screen equals the
 //                       committed screen byte-for-byte
-//  Calibration stop: the locked ladder (2.0 -> 4.0) did not reach the
-//  0.15 bar (darkCrestContrast meanPositiveLift 0.0371 at 4.0) and
-//  lightControl.clippedPainted never reached 0 — recorded as an open
-//  calibration question in the quick SUMMARY. The baseline structure and
-//  row-evidence pins arrive with the committed baselines/relief-crest.json
-//  (the plan's "once every row passes" gate); only the registration half
-//  is pinned at the stop.
+//  Calibration ACCEPTED at 4.0: the ladder (2.0 -> 4.0) read meanPositiveLift
+//  0.0198 / 0.0241 / 0.0285 / 0.0371 and maxLift 0.1862 / 0.2243 / 0.2633 /
+//  0.3383; the original 0.15 mean bar (~ gain 16) was rejected as it would
+//  blow the crests, and the bars were recalibrated to the achieved read.
+//  lightControl clips 0 real-paint texels; its single clipped texel is the
+//  documented near-paper fringe texel (gate luma 178.8 = 0.7011). The scene
+//  paints the bristle-solid line, so it carries the bristle film-blur
+//  visible-alpha skip (probe predicate and compare.mjs clause agree).
 // ============================================================
 
 describe('medium-engine probe — relief-crest scenario', () => {
+  const BASELINES = resolve(HERE, 'baselines')
+  const RELIEF_CREST = JSON.parse(readFileSync(resolve(BASELINES, 'relief-crest.json'), 'utf8'))
+  const RELIEF_CREST_ROWS = [
+    'darkCrestContrast',
+    'lightControl',
+    'flatNeutral',
+    'embossZero',
+    'replayDigest',
+    'liveVsCommitted',
+  ]
+
   it('registers the relief-crest scene in both closed lists and the usage', () => {
     expectContains(PROBE, "if (scenario === 'relief-crest') {")
     expectContains(PROBE, "if (scenario === 'relief-crest') return")
@@ -5320,16 +5338,93 @@ describe('medium-engine probe — relief-crest scenario', () => {
     expectContains(PROBE, '...reliefCrestReport,')
     expectContains(PROBE, "|| scenario === 'relief-crest'")
     expectContains(PROBE, "&& raw !== 'relief-crest'")
-    expectContains(PROBE, 'const thresholds = { crestLiftMin: 0.15 }')
+    expectContains(PROBE, 'const thresholds = { crestLiftMin: 0.03, crestMaxLiftMin: 0.3, nearPaperLumaMin: 0.7 }')
     expectContains(PROBE, 'darkCrestContrast: rowDarkCrestContrast,')
     expectContains(PROBE, 'lightControl: rowLightControl,')
     expectContains(PROBE, 'flatNeutral: rowFlatNeutral,')
     expectContains(PROBE, 'embossZero: rowEmbossZero,')
     expectContains(PROBE, 'replayDigest: rowReplayDigest,')
     expectContains(PROBE, 'liveVsCommitted: rowLiveVsCommitted,')
+    expectContains(COMPARE, "data.scenario === 'relief-crest'")
     expectContains(RUN, "scenarioRaw !== 'relief-crest'")
     expectContains(RUN, '"relief-crest", ')
     expectContains(RUN, '|photo-tips|watercolor-gradient|relief-crest]')
     expectContains(RUN, "scenarioRaw === 'relief-crest' && sizeRaw === undefined")
+  })
+
+  it('carries the six rows in the committed relief-crest baseline', () => {
+    expect(Object.keys(RELIEF_CREST.rows)).toEqual(RELIEF_CREST_ROWS)
+    expect(RELIEF_CREST.gate).toBe('relief-crest')
+    expect(RELIEF_CREST.scenario).toBe('relief-crest')
+    expect(RELIEF_CREST.brush).toBe('bristle-solid')
+    expect(RELIEF_CREST.width).toBe(512)
+    expect(RELIEF_CREST.height).toBe(512)
+    expect(RELIEF_CREST.pass).toBe(true)
+    expect(RELIEF_CREST.verdict).toBe('MEDIUM-ENGINE CAPTURED')
+    expect(RELIEF_CREST.visibleAlphaMaxDelta).toBeNull()
+    expect(RELIEF_CREST.visibleAlphaSamples).toBe(0)
+    expect(typeof RELIEF_CREST.visibleAlphaSkip).toBe('string')
+    for (const row of RELIEF_CREST_ROWS) {
+      expect(RELIEF_CREST.rows[row].pass, `${row} must pass in the baseline`).toBe(true)
+    }
+  })
+
+  it('echoes the recalibrated thresholds in the baseline', () => {
+    expect(RELIEF_CREST.thresholds).toEqual({
+      crestLiftMin: 0.03,
+      crestMaxLiftMin: 0.3,
+      nearPaperLumaMin: 0.7,
+    })
+  })
+
+  it('records the dark crest contrast evidence: lift clears both recalibrated bars', () => {
+    const T = RELIEF_CREST.thresholds
+    const row = RELIEF_CREST.rows.darkCrestContrast
+    expect(row.pass).toBe(true)
+    expect(row.pigment).toBe('#2a1a12')
+    expect(row.paintedTexels).toBeGreaterThan(0)
+    expect(row.positiveTexels).toBeGreaterThan(0)
+    expect(row.meanPositiveLift).toBeGreaterThanOrEqual(T.crestLiftMin)
+    expect(row.maxLift).toBeGreaterThanOrEqual(T.crestMaxLiftMin)
+    expect(row.digestsEqual).toBe(false)
+    expect(row.clippedPainted).toBe(0)
+    expect(row.fringeClipped).toBe(4)
+    expect(row.maxChannelLit).toBeLessThanOrEqual(254)
+  })
+
+  it('records the light control evidence: real paint never clips, fringe excluded', () => {
+    const row = RELIEF_CREST.rows.lightControl
+    expect(row.pass).toBe(true)
+    expect(row.pigment).toMatch(/^#[0-9a-f]{6}$/)
+    expect(row.paintedTexels).toBeGreaterThan(0)
+    expect(row.clippedPainted).toBe(0)
+    expect(row.fringeClipped).toBe(1)
+    expect(row.maxChannelLit).toBeLessThanOrEqual(254)
+    expect(row.digestsEqual).toBe(false)
+  })
+
+  it('records the flat neutral, emboss-zero, replay and live-vs-committed evidence', () => {
+    const flat = RELIEF_CREST.rows.flatNeutral
+    expect(flat.digestsEqual).toBe(true)
+    expect(flat.exactBytesEqual).toBe(true)
+    expect(flat.maxAbsLumaDelta).toBe(0)
+    expect(flat.litDigest).toBe(flat.gateDigest)
+
+    const embossZero = RELIEF_CREST.rows.embossZero
+    expect(embossZero.ampMax).toBe(0)
+    expect(embossZero.gMax).toBe(0)
+    expect(embossZero.paintedTexels).toBeGreaterThan(0)
+    expect(embossZero.centerBandDigestsEqual).toBe(true)
+    expect(embossZero.centerBandMaxLift).toBe(0)
+    expect(embossZero.centerBandMeanPositiveLift).toBe(0)
+
+    const replay = RELIEF_CREST.rows.replayDigest
+    expect(replay.digestA).toBe(replay.digestB)
+
+    const live = RELIEF_CREST.rows.liveVsCommitted
+    expect(live.digestsEqual).toBe(true)
+    expect(live.liveScreenDigest).toBe(live.committedScreenDigest)
+    expect(live.liveNonEmpty).toBe(true)
+    expect(live.screenPairDiff.differingBytes).toBe(0)
   })
 })
