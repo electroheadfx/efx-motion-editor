@@ -3403,9 +3403,9 @@ button.destructive {
   gap: 5px;
   min-width: 0;
   min-height: 100%;
-  /* 270101: 10px clears the 6px scrollbar thumb (0px off this scroller) by
-     4px so the scrollbar never crowds the rows. */
-  padding-right: 10px;
+  /* 270101: 12px keeps the rows 6px clear of the 6px scrollbar thumb
+     (0px off this scroller). */
+  padding-right: 12px;
   overflow-x: hidden;
 }
 
