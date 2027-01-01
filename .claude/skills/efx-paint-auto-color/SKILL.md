@@ -147,14 +147,17 @@ live pigment, colour merge; the hold-step `pigStep` flag is retired).
   unconditionally (`pushAquarelleColorStop(colour, k)` outside the
   colour-change guard — the dense stop series; the guard only writes
   `autoColorCurrentRef` / `autoColorPendingColorRef`). The layer sink
-  computes `stopIndex = Math.max(0, (samples.length - pending) + offset)` —
-  the Quick 10 formula, kept — where `pending = engine.pendingSampleCount()`
-  and `offset` is the coalesced sample's index `k` in the batch; the formula
-  assumes the **drained-queue invariant** (the capture seam fires before the
-  engine's own pointermove, so at push time `pending` is 0, `samples.length`
-  is the next sample index and the pushed sample is still queued). The sink
-  records every push (no same-colour skip) and a same-index push replaces the
-  previous stop so `i` stays unique and ascending. The palette/state write
+  computes `stopIndex = samples.length + offset` — the pushed sample's OWN
+  index: the capture seam fires before the engine's own pointermove, so
+  `samples.length` is the count already pushed (the engine queue suffix
+  included) and the batch's `k`-th coalesced sample lands at `length + k`.
+  UAT round 1 (2027-01-01): never subtract `pendingSampleCount()` — with an
+  undrained queue (a second pointermove dispatch inside one tick) the Quick 10
+  `samples.length - pending` base rewound into the previous batch, stops went
+  non-ascending and the capture guard refused the script save
+  (`engine.colorStops`). The sink records every push (no same-colour skip)
+  and a same-index push replaces the previous stop so `i` stays unique and
+  ascending. The palette/state write
   (`handleActiveColorChanged` + `paintStore.setForeground`) is DEFERRED to
   stroke end via `autoColorPendingColorRef` (UAT round 1: one Studio
   re-render per stroke — SPEC risk 6, palette colour thrash); the recorded

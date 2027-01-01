@@ -168,10 +168,14 @@ const LAYER_SOURCE = readFileSync(resolve(__dirname, '..', 'engine', 'AquarelleC
 const RECORD_STATE_SOURCE = readFileSync(resolve(__dirname, 'aquarelleRecordState.ts'), 'utf8');
 
 describe('quick 261227-ikj layer source pins', () => {
-  it('the layer registers the color-stop sink once and computes the stop index from pendingSampleCount', () => {
+  it('the layer registers the color-stop sink once and computes the stop index from the pushed sample count', () => {
     expect(countOccurrences(LAYER_SOURCE, 'registerAquarelleColorStopSink(')).toBe(1);
-    expect(countOccurrences(LAYER_SOURCE, 'engine.pendingSampleCount()')).toBe(1);
-    expect(LAYER_SOURCE).toContain('(samples?.length ?? 0) - pending');
+    // quick 270101-fsi UAT round 1: the dense stop index is the sample's own
+    // index (samples.length + offset) — the pendingSampleCount subtraction
+    // rewound into a previous batch when the queue was not drained and broke
+    // the strictly-ascending rule (save refused: engine.colorStops).
+    expect(countOccurrences(LAYER_SOURCE, 'engine.pendingSampleCount()')).toBe(0);
+    expect(LAYER_SOURCE).toContain('const stopIndex = (samples?.length ?? 0) + offset;');
     expect(countOccurrences(LAYER_SOURCE, '...(stops.length > 0 ? { colorStops: stops } : {})')).toBe(1);
     expect(
       countOccurrences(
@@ -252,7 +256,7 @@ describe('quick 261227-ikj UAT round 2 — the per-sample colour door', () => {
   it('the layer wires the per-sample pigment callback and the offset stop index', () => {
     expect(countOccurrences(LAYER_SOURCE, 'onSamplePigment(event)')).toBe(1);
     expect(countOccurrences(LAYER_SOURCE, 'getAquarelleLiveSampleColor(event)')).toBe(1);
-    expect(LAYER_SOURCE).toContain('(samples?.length ?? 0) - pending) + offset');
+    expect(LAYER_SOURCE).toContain('const stopIndex = (samples?.length ?? 0) + offset;');
     expect(countOccurrences(LAYER_SOURCE, 'registerAquarelleColorStopSink((hex, offset = 0) =>')).toBe(1);
   });
 });

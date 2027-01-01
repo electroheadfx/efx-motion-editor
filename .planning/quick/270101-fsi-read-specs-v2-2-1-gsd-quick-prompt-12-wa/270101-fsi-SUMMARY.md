@@ -196,7 +196,7 @@ node -e "…git status --porcelain -- packages/efx-watercolor/probe/medium-engin
 - **Press sample pigment** — `setAquarelleLiveSampleColor(event, hex)` beside the press `pushAquarelleLivePigment(hex)` is required for parity: without it live sample 0 has `pig` null, sample 1's `pigFrom` is null, and the engine paints the flat base while replay ramps base -> colour(1).
 - **Gradient law** — `sampleStopColors(stops, points, baseColor)` interpolates linearly in sRGB per channel between consecutive stops; station = sample arc length (the `sampleVectorWidths` mapping), `stop.i` maps to that sample's station clamped, base before the first stop (strict `<`), held at the first/last stop, malformed stop colour -> base channels, un-normalisable base -> verbatim, empty stops -> base verbatim, empty points -> `[]`, never throws; zero imports, no RNG.
 - **Accepted residual corner** — a null press sample that adopts at sample j > 0: live sample j has `pigFrom` null, so the engine paints the flat base over that sample's dabs while replay ramps base -> hex across the same segment (one sample's dabs). The probe uses a base prefix (first stop at i = 4) and never exercises it.
-- **Drained-queue assumption (checker advisory, kept formula)** — the layer sink keeps the Quick 10 formula `stopIndex = Math.max(0, (samples.length - pending) + offset)` with `pending = engine.pendingSampleCount()`. The formula assumes the engine queue is drained at push time: the capture seam fires before the engine's own pointermove, so `pending` is 0, `samples.length` is the next sample index and `k` (`offset`) is the coalesced sample's index in the batch; the Task 2 tests observed pending > 0 not reachable on the live flow. Stated beside the formula in `AquarelleCanvasLayer.tsx`, in `SKILL.md` and in `references/auto-color.md`.
+- **Dense stop index (UAT round 1 fix, 2027-01-01)** — the layer sink's stop index is the pushed sample's OWN index: `stopIndex = (samples?.length ?? 0) + offset` (the capture seam fires before the engine's own pointermove, so `samples.length` is the count already pushed — engine queue suffix included — and the coalesced sample `k` lands at `length + k`). The Quick 10 `samples.length - pending` base kept at execution was wrong for dense stops: with an undrained queue (a second pointermove dispatch inside one tick — `pending = engine.pendingSampleCount() > 0`) the base rewound into the previous batch, `colorStops.i` went non-ascending and the Roto capture guard refused the script save (`Captured Roto script is not persistable (stroke N: engine.colorStops)`). The subtraction is gone; `pendingSampleCount()` stays an Engine observation API only.
 - **Sparse records** — Quick 10 records resolve through the same function (base before the first stop, the last stop held): the existing single-stop engineAdapter test (i = 8) stays green unmodified and the `color-stops` replay scene (single stop i = 8) resolves identically, baseline byte-identical.
 
 ## Deviations from Plan
@@ -239,10 +239,17 @@ The plan's Task 3 automated verify command runs `run.mjs --gate watercolor-50 --
 
 Automated readiness only — no "done" before live UAT.
 
+### UAT round 1 (2027-01-01)
+
+- **Report:** the gradient is right, but saving the script fails — `Error: Captured Roto script is not persistable (stroke 13: engine.colorStops)`.
+- **Root cause:** `isValidColorStops` (`physicsPaintRotoScriptSchema.ts`) requires strictly ascending `i`. The layer stop sink kept the Quick 10 `stopIndex = max(0, samples.length - pendingSampleCount()) + offset`; the engine drains its sample queue once per tick (`processInput`), so a second pointermove dispatch inside one tick sees `pending > 0` and the base rewinds into the previous batch — stops pushed at lower `i` → non-ascending → the capture guard refuses the save (the plan-checker INFO advisory was real on the live flow).
+- **Fix:** `stopIndex = (samples?.length ?? 0) + offset` — the pushed sample's own index (`AquarelleCanvasLayer.tsx` sink + comment). `aquarelleRecordState.colorStopsRecord.test.ts` now pins `engine.pendingSampleCount()` = 0 occurrences in the layer source and the new formula; `Engine.pendingSampleCount` comment and the skill docs (`SKILL.md`, `references/auto-color.md`, `references/keywords.md`) updated.
+- **Re-test:** rows 1-6 still PENDING — re-run with the fix and save the script.
+
 ## Next Phase Readiness
 
 - Package gates green (build, check, 2185 package tests), app gates green (tsc, 677 touched tests), probe gates green (watercolor-gradient, neutral-identity, watercolor-50, color-stops; only the new baseline added).
-- Live UAT pending (rows 1-6 above). No blockers.
+- Live UAT round 1 found the script-save refusal (`engine.colorStops`), fixed (see UAT round 1); rows 1-6 pending re-test.
 - Pre-existing unrelated `67-BEADS-RECALL.md` modification left untouched, as instructed.
 
 ## Self-Check: PASSED

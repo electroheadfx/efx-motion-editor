@@ -153,7 +153,8 @@ fixed the bristle carrier step law; see `uPigmentStep` below.
   `sampleAquarelleStackColorGrid` at that point (with `placementSampler:
   frozen.placementSampler`), and the stop index carries the coalesced
   sample's index in the batch (`pushAquarelleColorStop(colour, k)` — the
-  layer sink computes `(samples.length - pending) + offset`).
+  layer sink computes `samples.length + offset`, the pushed sample's own
+  index).
   **Colour merge (UAT round 2)**: the sampled hex becomes the blend target
   `autoColorBlendRef = { from: current, to: hex }` (skipped when the hex
   equals the colour in effect; `from: null` adopts outright); the colour for
@@ -211,18 +212,21 @@ fixed the bristle carrier step law; see `uPigmentStep` below.
 - **Stop sink** (`view/aquarelleRecordState.ts`): `registerAquarelleColorStopSink(sink)`
   (last-registration-wins, same idiom as the live pigment sink) and
   `pushAquarelleColorStop(hex, offset = 0)`. `engine/AquarelleCanvasLayer.tsx`
-  registers the sink: stop index = `Math.max(0, (samples?.length ?? 0) -
-  pending) + offset` with `pending = engine.pendingSampleCount()` (the Quick
-  10 formula, kept; drained sample count + the coalesced sample's index in
-  the batch). The formula assumes the **drained-queue invariant**: at push
-  time the engine queue is drained (`pending` is 0 — the capture seam fires
-  before the engine's own pointermove, so the pushed sample is still queued;
-  pending > 0 was not reachable on the live flow per the Task 2 tests). quick
-  270101-fsi: the sink records EVERY push (the same-colour skip is gone —
-  dense stops); a same-index stop replaces the previous one. The recorded
-  stroke carries `colorStops: [{ i, color }]` only when there is at least one
-  stop (absent stays absent). With the merge the stops are the per-sample
-  lerped colours (one per processed sample, ascending i).
+  registers the sink: stop index = `(samples?.length ?? 0) + offset` — the
+  pushed sample's OWN index (the capture seam fires before the engine's own
+  pointermove, so `samples.length` is the count already pushed — the engine
+  queue suffix included — and the batch's `k`-th coalesced sample lands at
+  `length + k`). UAT round 1 (2027-01-01): the Quick 10 `samples.length -
+  pending` base (`pending = engine.pendingSampleCount()`) was wrong for dense
+  stops — an undrained queue (a second pointermove dispatch inside one tick)
+  rewound the base into the previous batch, stops went non-ascending and the
+  capture guard refused the script save (`engine.colorStops`); the
+  subtraction is gone. quick 270101-fsi: the sink records EVERY push (the
+  same-colour skip is gone — dense stops); a same-index stop replaces the
+  previous one. The recorded stroke carries `colorStops: [{ i, color }]` only
+  when there is at least one stop (absent stays absent). With the merge the
+  stops are the per-sample lerped colours (one per processed sample, ascending
+  i).
 - **`colorStops` validation at the three boundaries** (fail-closed: non-empty
   array, safe integer `i >= 0`, `color` `/^#[0-9a-fA-F]{6}$/`, strictly
   ascending `i`; absent stays valid):

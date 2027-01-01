@@ -3065,11 +3065,12 @@ export class WatercolorEngine {
 
   /**
    * 261227-ikj: the samples queued by scriptBegin / scriptMove and not yet
-   * drained by processInput. The stop-index seam reads it synchronously from
-   * the app capture handler: `__samples.length - pendingSampleCount()` is
-   * the count of samples already stamped — the index of the FIRST sample
-   * that will paint in a newly pushed pigment (the queue is a suffix of the
-   * recorder's __samples).
+   * drained by processInput (the queue is a suffix of the recorder's
+   * __samples). Quick 12 UAT round 1 (2027-01-01): the dense colorStops sink
+   * no longer subtracts it — the stop index is the pushed sample's own index
+   * (`__samples.length + offset`); subtracting an undrained queue rewound
+   * into the previous batch and broke strict ascent (save refused:
+   * `engine.colorStops`). Kept as an observation API + test seam.
    */
   pendingSampleCount(): number { return this.queue.length; }
 

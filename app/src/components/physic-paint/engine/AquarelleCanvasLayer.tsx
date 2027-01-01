@@ -1186,15 +1186,19 @@ export function AquarelleCanvasLayer(props: {
     // quick 270101-fsi (Quick 12): the Studio pushes one stop per processed
     // pointer sample (dense — the record IS the per-sample colour series), so
     // the sink records EVERY push (no same-colour skip). The stop index is
-    // the drained sample count (the index of the first sample that will paint
-    // in the new colour — the capture seam fires before the engine's own
-    // pointermove, so the pushed sample is still queued) plus the coalesced
-    // batch offset (`k`); a push on the same index replaces the previous stop
-    // so i stays unique and ascending.
+    // the index this coalesced sample WILL take in `__samples`: the count of
+    // samples already pushed (the capture seam fires before the engine's own
+    // pointermove, so this dispatch's samples are not in yet) plus the
+    // sample's position `k` in the coalesced batch. The engine queue suffix
+    // is already counted in `__samples.length` — never subtract
+    // `pendingSampleCount()`: an undrained queue (a second pointermove
+    // dispatch inside one tick) repeated a previous batch's base and broke
+    // strict ascent, and the capture guard then refused the script save
+    // (`engine.colorStops`). A push on the same index still replaces the
+    // previous stop so i stays unique and ascending.
     const unregisterColorStopSink = registerAquarelleColorStopSink((hex, offset = 0) => {
       const samples = (engine as unknown as { __samples?: RawSample[] }).__samples;
-      const pending = engine.pendingSampleCount();
-      const stopIndex = Math.max(0, (samples?.length ?? 0) - pending) + offset;
+      const stopIndex = (samples?.length ?? 0) + offset;
       if (strokeColorStops.length > 0 && strokeColorStops[strokeColorStops.length - 1]!.i === stopIndex) strokeColorStops.pop();
       strokeColorStops.push({ i: stopIndex, color: hex });
     });
