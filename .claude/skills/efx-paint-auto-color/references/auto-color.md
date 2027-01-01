@@ -354,5 +354,8 @@ fixed the bristle carrier step law; see `uPigmentStep` below.
   same-colour skip), `sampleStopColors` arc-length linear sRGB interpolation
   in `resolveStrokeColorFeed`, press sample pigment
   (`setAquarelleLiveSampleColor(event, hex)`); watercolor live = committed
-  byte-exact (`watercolor-gradient` probe `liveVsReplay.digestsEqual`);
-  live UAT PENDING.
+  byte-exact (`watercolor-gradient` probe `liveVsReplay.digestsEqual`).
+  UAT round 1 `cfa642d77` (dense stop index = `samples.length + offset` —
+  the `pendingSampleCount` subtraction broke strict ascent on an undrained
+  queue, save refused `engine.colorStops`); UAT APPROVED (artist) 2027-01-01
+  (6/6 rows).
