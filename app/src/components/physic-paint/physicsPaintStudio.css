@@ -1796,14 +1796,17 @@ button.destructive {
   /* quick-261230: every Studio tab keeps its scrollbar visible at all times
      and insets the thumb a little off the card's right border. */
   --sidebar-scrollbar-idle-opacity: 1;
-  --sidebar-scrollbar-thumb-inset: 5px;
+  /* 270101: thumb 1px wider, growing toward the card's right border (inner
+     edge fixed, outer edge 1px closer to the border). */
+  --sidebar-scrollbar-thumb-width: 6px;
+  --sidebar-scrollbar-thumb-inset: 4px;
 }
 
 /* The Scripts panel pads its content 4px inside the card border, so its
    scroll areas shrink the thumb inset by that padding to sit the same
    distance off the card's right border as the right-pane tabs. */
 .physics-paint-scripts-list-scroll-area {
-  --sidebar-scrollbar-thumb-inset: 1px;
+  --sidebar-scrollbar-thumb-inset: 0px;
 }
 
 .physics-paint-right-pane-content {
@@ -3400,8 +3403,9 @@ button.destructive {
   gap: 5px;
   min-width: 0;
   min-height: 100%;
-  /* 8px clears the inset scrollbar thumb (5px wide, 1px off this scroller). */
-  padding-right: 8px;
+  /* 270101: 10px clears the 6px scrollbar thumb (0px off this scroller) by
+     4px so the scrollbar never crowds the rows. */
+  padding-right: 10px;
   overflow-x: hidden;
 }
 

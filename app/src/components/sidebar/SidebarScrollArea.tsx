@@ -146,7 +146,7 @@ export function SidebarScrollArea({ children, class: className, interactive = fa
           <div
             class="absolute right-0 top-0"
             style={{
-              width: '5px',
+              width: 'var(--sidebar-scrollbar-thumb-width, 5px)',
               // Studio tab panes inset the thumb off the right border.
               right: 'var(--sidebar-scrollbar-thumb-inset, 0px)',
               height: `${thumb.height}px`,
