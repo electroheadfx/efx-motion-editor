@@ -149,7 +149,7 @@ describe('native-approved Physics Paint right sidebar', () => {
     expect(parsed.permissions).toContain('store:default');
   });
 
-  it('locks the approved eight-column three-row palette and the selected-swatch accent outline', () => {
+  it('locks the approved eight-column three-row palette and the selected-swatch inner ring', () => {
     expect(rule('.physics-paint-swatch-grid')).toMatch(/grid-template-columns:\s*repeat\(8,\s*minmax\(0,\s*1fr\)\)/);
     expect(rule('.physics-paint-swatch-grid')).toMatch(/grid-auto-rows:\s*32px/);
     expect(rule('.physics-paint-swatch-grid')).toMatch(/gap:\s*0;/);
@@ -157,9 +157,11 @@ describe('native-approved Physics Paint right sidebar', () => {
     expect(rule('.physics-paint-swatch-cell')).toMatch(/height:\s*32px/);
     // 261025-co0: the per-swatch removal control and its CSS rules are gone.
     expect(css).not.toContain('.physics-paint-swatch-remove');
-    expect(rule('.physics-paint-swatch[aria-pressed="true"]')).toMatch(/outline:\s*2px solid #ffffff/);
-    expect(rule('.physics-paint-swatch[aria-pressed="true"]')).toMatch(/outline-offset:\s*2px/);
-    expect(rule('.physics-paint-swatch[aria-pressed="true"]')).toContain('rgba(111, 144, 255, 0.85)');
+    // 270101: no border on unselected swatches; the selected ring is inset so
+    // it never overlaps the neighbouring swatch.
+    expect(rule('.physics-paint-swatch')).toMatch(/border:\s*none/);
+    expect(rule('.physics-paint-swatch[aria-pressed="true"]')).toContain('inset 0 0 0 2px #ffffff');
+    expect(rule('.physics-paint-swatch[aria-pressed="true"]')).toContain('inset 0 0 0 4px rgba(45, 91, 227, 0.95)');
   });
 
   it('places a Lucide-grip 32px grab handle between each section pair with keyboard and pointer resize clamped to 15% minimum sections', () => {
